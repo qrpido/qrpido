@@ -284,7 +284,7 @@
           <button type="button" class="mini-pill on" id="btn-safe-mini" onclick="window.toggleSafeZones()">Safe: ON</button>
           <span class="mini-pill" id="badge-clip-num" style="pointer-events:none; color:#fdba74;">Clip 0/0</span>
         </div>
-        <button type="button" class="mini-pill on" id="btn-asp-mini" onclick="window.toggleAspectoRapido()">9:16</button>
+        <div class="float-grp"><button type="button" class="mini-pill on" id="btn-lang-mini" onclick="window.toggleIdiomaRapido()">ES</button><button type="button" class="mini-pill on" id="btn-asp-mini" onclick="window.toggleAspectoRapido()">9:16</button></div>
       </div>
       <canvas id="canvas-preview" width="540" height="960"></canvas>
     </div>
@@ -502,7 +502,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, limpiarCacheCompositor } from './piro-compositor.js';
+import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, normalizarSubCfgPiro, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, limpiarCacheCompositor } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -929,6 +929,7 @@ function actualizarHeaderEditor() {
   if (tit) tit.textContent = g.id + ' · ' + g.titulo;
   if (sub) sub.textContent = (vistaActual === 'guion' ? 'Guion IA' : 'Timeline') + ' · ' + asp + ' · ' + (g.escenas || []).length + ' clips';
   if (bAsp) bAsp.textContent = asp;
+  const bLng = document.getElementById('btn-lang-mini'); if (bLng) bLng.textContent = obtenerIdiomaEp(g).toUpperCase();
 }
 
 function renderTodo() {
@@ -1145,10 +1146,10 @@ window.generarGuionConAPI = async function() {
     const rg = obtenerReglasGuion();
     const bloqueReglas = '\n\nREGLAS OBLIGATORIAS DE ESTILO:\n' + (rg.normas || '') + (rg.prohibidas ? ('\nFRASES PROHIBIDAS (NUNCA USAR): ' + rg.prohibidas) : '') + (rg.ejemplo ? ('\nEJEMPLO DE TONO Y RITMO QUE SÍ FUNCIONA:\n' + rg.ejemplo) : '');
     const sys = esBilingue
-      ? 'Eres showrunner técnico de animación 2D hard sci-fi y motion-comic híbrido (Veo + cómic estático). Responde ÚNICAMENTE con un array JSON válido sin markdown.'
+      ? 'Eres director y guionista de thriller sci-fi animado 2D bilingüe ES/EN estilo Death Note (diálogos tensos, planos fijos con cámara digital lenta, expresiones precisas y giros dramáticos). Responde ÚNICAMENTE con un array JSON válido sin markdown.'
       : 'Eres guionista experto en comedia corta colombiana (estilo South Park / BoJack Horseman). Responde ÚNICAMENTE con un array JSON válido sin markdown.';
     const usr = (esBilingue
-      ? ('Adapta este texto fuente de "' + proyectoActivo.nombre + '" en un episodio ' + fmtTxt + ' de 8 escenas (Tensión ' + (g.tension || 8) + '/10, ' + planVeo.cat + ').\nREGLA VEO: índices [' + planVeo.indices.join(', ') + '] (base 1) llevan "render_mode":"VEO_ANIMATED","modo":"plano". Las demás "STATIC_COMIC".\nClaves exactas: {"actor":"NARRADOR","escenario":"' + (g.escenario_id || 'esc_001') + '","zona":"' + (g.zona_id || 'zona_01') + '","posicion":"centro","ojos":"neutro|enojado|duda|indignado","camara":"centro|zoom_actor|plano_general","modo":"plano","render_mode":"STATIC_COMIC|VEO_ANIMATED","prop":"","sfx":"","duracion":5.5,"texto":"diálogo ES","texto_en":"English dialogue","prompt_plano":"base static ' + asp + ' frame prompt in English","veo_bridge_prompt":"5-6s Veo animation or slow_zoom_in"}\n\nETIQUETAS:\nPersonajes:\n' + actoresTxt + '\nEscenarios:\n' + escTxt + '\nProps: ' + (propsTxt || 'ninguno') + '\nSFX: ' + (sfxTxt || 'ninguno') + '\n\nTEXTO FUENTE:\n' + g.anecdota.slice(0, 12000))
+      ? ('Adapta este texto fuente de "' + proyectoActivo.nombre + '" en un episodio ' + fmtTxt + ' de 8 a 10 escenas estilo thriller psicológico Death Note (Tensión ' + (g.tension || 8) + '/10).\nREGLA HÍBRIDA DEATH NOTE: Usa "modo":"rig" para los diálogos con personajes articulados (1 o 2 en "actores":[{"id":"...","posicion":"izq|centro|der","ojos":"...","cejas":"...","mirada":"interlocutor|camara|evadir_izq|shock","actuacion":"ninguna|pensar|senalar|asentir|negar|sorprenderse","brazo":"auto"}]) con cámaras lentas de tensión (dolly_lento|tension_ojos|tilt_dramatico|pan_sigiloso|pulso_latido|zoom_in). Usa "modo":"plano" SOLO en 2 o 3 planos cinematográficos épicos/cerrados ("render_mode":"VEO_ANIMATED" o "STATIC_COMIC").\nClaves exactas: {"actor":"per_001","hablante":"per_001","actores":[],"interaccion":"ninguna","actuacion":"ninguna","escenario":"' + (g.escenario_id || 'esc_001') + '","zona":"' + (g.zona_id || 'zona_01') + '","posicion":"centro","ojos":"neutro|enojado|duda|indignado|triste","cejas":"neutro|enojado|triste|duda_izq|sorpresa|sarcasmo","angulo":"3_4_der|frente|perfil_der|3_4_izq","mirada":"interlocutor|camara|evadir_izq|arriba_pensar|shock","camara":"dolly_lento|tension_ojos|tilt_dramatico|pan_sigiloso|pulso_latido|zoom_in|zoom_out|plano_general","modo":"rig|plano","render_mode":"STATIC_COMIC|VEO_ANIMATED","prop":"","sfx":"","duracion":4.5,"texto":"diálogo tenso en español","texto_en":"tense English dialogue","prompt_plano":"cinematic 2D thriller ' + asp + ' frame prompt in English","veo_bridge_prompt":"slow_zoom_in"}\n\nETIQUETAS:\nPersonajes:\n' + actoresTxt + '\nEscenarios:\n' + escTxt + '\nProps: ' + (propsTxt || 'ninguno') + '\nSFX: ' + (sfxTxt || 'ninguno') + '\n\nTEXTO FUENTE:\n' + g.anecdota.slice(0, 12000))
       : ('Convierte esta anécdota en un guion dinámico ' + fmtTxt + ' de ~' + duracionObjetivoSeg + 's (7 a 12 líneas cortas, gancho fuerte y remate).\nREGLA DE INTERACCIONES Y MOVIMIENTO: Si hay 2 personajes presentes incluye "actores":[{"id":"per_001","posicion":"izq","ojos":"...","actuacion":"...","brazo":"auto"},{"id":"per_002","posicion":"der","ojos":"...","actuacion":"...","brazo":"auto"}]. Usa "actuacion": ninguna|saludar|cantar_feliz|llorar_triste|rabieta_enojado|reir|sorprenderse|pensar|senalar|asentir|negar|caminar|correr|saltar|patalear|patear|sentarse. Si hay contacto fisico o pose especial usa "interaccion": ninguna|saludo_beso_abrazo|abrazo_fuerte|empujon_comico|esquina_romance|cargar_telenovela' + (posesCusTxt ? ('|' + (biblioteca.poses_custom || []).map(function(x) { return x.id; }).join('|') + ' [Poses del estudio: ' + posesCusTxt + ']') : '') + ' (con 2 actores si es pareja). Para planos comicos muy cerrados o poses especiales totalmente vestidos usa "modo":"plano" y redacta "prompt_plano" en ingles estilo 2D sitcom adulta con ropa.\nClaves exactas: {"actor":"per_001","hablante":"per_001","actores":[],"interaccion":"ninguna","actuacion":"ninguna","escenario":"' + (g.escenario_id || 'esc_001') + '","zona":"' + (g.zona_id || 'zona_01') + '","posicion":"izq|centro|der","ojos":"neutro|feliz|enojado|triste|duda|indignado","cejas":"neutro|enojado|triste|duda_izq|duda_der|sorpresa|sarcasmo","angulo":"3_4_der|frente|perfil_der|espalda_3_4_der|espalda|3_4_izq","mirada":"interlocutor|frente|arriba_frustracion|abajo_culpa|evadir_izq|evadir_der|arriba_pensar|camara|shock|ternura","camara":"centro|izq|der|zoom_actor|plano_general|paneo_der|paneo_izq|zoom_in|zoom_out","modo":"rig","prop":"","sfx":"","duracion":3.5,"texto":"diálogo colombiano","prompt_plano":"breve descripción ' + asp + ' en inglés"}\n\nETIQUETAS:\nPersonajes:\n' + actoresTxt + '\nEscenarios:\n' + escTxt + '\nProps: ' + (propsTxt || 'ninguno') + '\nSFX: ' + (sfxTxt || 'ninguno') + '\n\nANÉCDOTA:\n' + g.anecdota)) + bloqueReglas;
 
     const raw = await llamarLLM(sys, usr);
@@ -1322,10 +1323,11 @@ function renderTimeline() {
 
     const cAud = document.createElement('button');
     cAud.type = 'button';
-    cAud.className = 'tl-audio' + (sc.audio_url ? ' listo' : '') + (idx === clipSelIdx ? ' activo' : '');
+    const audU = obtenerAudioClipIdioma(sc, g), idmLbl = obtenerIdiomaEp(g).toUpperCase();
+    cAud.className = 'tl-audio' + (audU ? ' listo' : '') + (idx === clipSelIdx ? ' activo' : '');
     cAud.style.width = wPx + 'px';
     cAud.onclick = function() { window.seleccionarClip(idx); };
-    cAud.innerHTML = '<span>' + (sc.audio_url ? 'Voz OK' : (sc.continuar_audio ? 'L-cut' : 'Sin voz')) + '</span><b>' + dur.toFixed(1) + 's</b>';
+    cAud.innerHTML = '<span>' + (audU ? (idmLbl + ' OK') : (sc.continuar_audio ? 'L-cut' : ('Sin ' + idmLbl))) + '</span><b>' + dur.toFixed(1) + 's</b>';
     ta.appendChild(cAud);
 
     const cFx = document.createElement('button');
@@ -1359,6 +1361,7 @@ function renderDockTimeline() {
         '<button type="button" class="tool-btn accent" onclick="window.abrirToolTL(\'actores\')"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Actores</span></button>' +
       '<button type="button" class="tool-btn accent" style="border-color:rgba(244,63,94,0.55); color:#fda4af;" onclick="window.abrirToolTL(\'actuar\')"><svg class="svg-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg><span>Actuar</span></button>' +
         '<button type="button" class="tool-btn" onclick="window.abrirToolTL(\'dialogo\')"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Diálogo</span></button>' +
+      '<button type="button" class="tool-btn accent" onclick="window.abrirToolTL(\'subtitulos\')"><svg class="svg-ico" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="14" x2="18" y2="14"/><line x1="6" y1="10" x2="12" y2="10"/></svg><span>Subtít.</span></button>' +
         '<button type="button" class="tool-btn" onclick="window.abrirToolTL(\'camara\')"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>Cám/FX</span></button>' +
         '<button type="button" class="tool-btn" onclick="window.abrirToolTL(\'ia\')"><svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg><span>Voz/Img</span></button>' +
         (esBil ? '<button type="button" class="tool-btn" onclick="window.abrirToolTL(\'veo\')"><svg class="svg-ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Veo/EN</span></button>' : '') +
@@ -1449,13 +1452,40 @@ function renderDockTimeline() {
         '<div class="sub-top">' +
           '<div style="display:flex; gap:5px; align-items:center; overflow-x:auto;">' +
             '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'hablante\',this.value)">' + habOpts + '</select>' +
-            '<label style="font-size:10.5px; color:#7dd3fc; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;"><input type="checkbox"' + (sc.continuar_audio ? ' checked' : '') + ' style="accent-color:var(--azul);" onchange="window.editEscena(' + clipSelIdx + ',\'continuar_audio\',this.checked)"> L-cut</label>' +
+            '<button type="button" class="btn btn-xs btn-blue" onclick="window.toggleIdiomaRapido()">Idioma: ' + obtenerIdiomaEp(g).toUpperCase() + '</button><button type="button" class="btn btn-xs btn-purple" onclick="window.abrirToolTL(\'subtitulos\')">Encuadre</button><label style="font-size:10.5px; color:#7dd3fc; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;"><input type="checkbox"' + (sc.continuar_audio ? ' checked' : '') + ' style="accent-color:var(--azul);" onchange="window.editEscena(' + clipSelIdx + ',\'continuar_audio\',this.checked)"> L-cut</label>' +
           '</div>' +
           '<button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button>' +
         '</div>' +
         '<div class="sub-row">' +
-          '<input class="inp" style="flex:1;" value="' + esc(sc.texto || '') + '" placeholder="Diálogo ES (ElevenLabs + Subtítulos)..." oninput="window.editEscena(' + clipSelIdx + ',\'texto\',this.value)">' +
+          '<input class="inp" style="flex:1;" value="' + esc(obtenerIdiomaEp(g) === 'en' ? (sc.texto_en || '') : (sc.texto || '')) + '" placeholder="' + (obtenerIdiomaEp(g) === 'en' ? 'English dialogue (Voice EN + Subtitles)...' : 'Diálogo ES (Voz ES + Subtítulos)...') + '" oninput="window.editEscena(' + clipSelIdx + ',\'' + (obtenerIdiomaEp(g) === 'en' ? 'texto_en' : 'texto') + '\',this.value)">' +
         '</div>' +
+      '</div>';
+  } else if (tlToolActiva === 'subtitulos') {
+    const scf = obtenerSubCfgEdit(g, sc);
+    const defP = SUB_PARAMS_DEF.find(function(x) { return x.id === subEdParam; }) || SUB_PARAMS_DEF[0];
+    const vAct = Math.round(Number(scf[defP.id]) || 0);
+    const pBtns = SUB_PARAMS_DEF.map(function(d) {
+      return '<button type="button" class="btn btn-xs ' + (subEdParam === d.id ? 'btn-primary' : '') + '" onclick="window.selParamSubTL(\'' + d.id + '\')">' + d.lbl + ': ' + Math.round(scf[d.id]) + d.suf + '</button>';
+    }).join('');
+    dock.innerHTML =
+      '<div class="subpanel">' +
+      '<div class="sub-top">' +
+      '<div style="display:flex; gap:4px; align-items:center; overflow-x:auto;">' +
+      '<button type="button" class="btn btn-xs ' + (scf.oculto ? 'btn-danger' : 'btn-green') + '" onclick="window.editarSubCfgTL(\'oculto\',' + (!scf.oculto) + ')">' + (scf.oculto ? 'Subt: OFF' : 'Subt: ON') + '</button>' +
+      '<button type="button" class="btn btn-xs btn-blue" onclick="window.ciclarScopeSubTL()">' + (subEdScope === 'clip' ? 'Solo Clip' : 'Episodio') + '</button>' +
+      '<button type="button" class="btn btn-xs btn-purple" onclick="window.ciclarEstiloSubTL()">' + scf.estilo.toUpperCase() + '</button>' +
+      pBtns +
+      '<button type="button" class="btn btn-xs" onclick="window.resetSubCfgTL()">0</button>' +
+      '</div>' +
+      '<button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button>' +
+      '</div>' +
+      '<div class="sub-row">' +
+      '<span style="font-size:10.5px; font-weight:800; color:var(--miel); min-width:44px;">' + defP.lbl + '</span>' +
+      '<button type="button" class="pose-step-btn" onclick="window.pasoParamSubTL(-1)">-</button>' +
+      '<input type="range" min="' + defP.min + '" max="' + defP.max + '" step="' + defP.step + '" value="' + vAct + '" style="flex:1; accent-color:var(--naranja);" oninput="window.editarSubCfgTL(\'' + defP.id + '\',Number(this.value))">' +
+      '<button type="button" class="pose-step-btn" onclick="window.pasoParamSubTL(1)">+</button>' +
+      '<b style="font-size:11px; min-width:36px; text-align:right; color:var(--azul);">' + vAct + defP.suf + '</b>' +
+      '</div>' +
       '</div>';
   } else if (tlToolActiva === 'camara') {
     const fxOpts = '<option value="">Sin FX</option>' + (biblioteca.props || []).filter(function(x) { return x.categoria === 'fx'; }).map(function(x) { return '<option value="' + esc(x.id) + '"' + (sc.prop === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
@@ -1464,7 +1494,7 @@ function renderDockTimeline() {
       '<div class="subpanel">' +
         '<div class="sub-top"><div style="display:flex; gap:5px; align-items:center;"><span class="sub-title">Cám/FX</span><button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalAudioLib()">+ Música/SFX</button></div><button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button></div>' +
         '<div class="sub-row">' +
-          '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'camara\',this.value)">' + [['centro','Cám Centro'],['izq','Cám Izq'],['der','Cám Der'],['zoom_actor','Zoom'],['plano_general','General'],['paneo_der','2.5D Paneo →'],['paneo_izq','2.5D Paneo ←'],['zoom_in','2.5D Zoom In'],['zoom_out','2.5D Zoom Out']].map(function(c) { return '<option value="' + c[0] + '"' + ((sc.camara || 'centro') === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
+          '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'camara\',this.value)">' + [['centro','Cám Centro'],['dolly_lento','Dolly Lento (Cine)'],['tension_ojos','Tensión Ojos (DN)'],['tilt_dramatico','Tilt Dramático'],['pan_sigiloso','Paneo Sigiloso'],['pulso_latido','Pulso Latido'],['zoom_actor','Zoom'],['plano_general','General'],['izq','Cám Izq'],['der','Cám Der'],['paneo_der','2.5D Paneo →'],['paneo_izq','2.5D Paneo ←'],['zoom_in','2.5D Zoom In'],['zoom_out','2.5D Zoom Out']].map(function(c) { return '<option value="' + c[0] + '"' + ((sc.camara || 'centro') === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'modo\',this.value)"><option value="rig"' + ((sc.modo || 'rig') === 'rig' ? ' selected' : '') + '>Piro-Rig</option><option value="plano"' + (sc.modo === 'plano' ? ' selected' : '') + '>Plano IA</option></select>' +
           '<input type="number" step="0.1" min="0.5" class="sel-mini" style="width:62px; min-width:62px;" value="' + (Number(sc.duracion) || 3) + '" title="Duración (s)" oninput="window.editEscena(' + clipSelIdx + ',\'duracion\',this.value)">' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'prop\',this.value)">' + fxOpts + '</select>' +
@@ -1530,6 +1560,55 @@ function renderDockTimeline() {
 // =========================================================================
 // 5. GENERACIÓN DE VOCES Y PLANOS IA
 // =========================================================================
+let subEdScope = 'episodio', subEdParam = 'yPct';
+const SUB_PARAMS_DEF = [
+  { id: 'yPct', lbl: 'Pos Y', min: 8, max: 96, step: 1, suf: '%' },
+  { id: 'xPct', lbl: 'Pos X', min: 15, max: 85, step: 1, suf: '%' },
+  { id: 'size', lbl: 'Tam', min: 12, max: 44, step: 1, suf: 'px' },
+  { id: 'maxW', lbl: 'Ancho', min: 40, max: 96, step: 2, suf: '%' }
+];
+function obtenerIdiomaEp(g) { return (g && g.idioma_activo === 'en') ? 'en' : 'es'; }
+function obtenerAudioClipIdioma(sc, g) { return (!sc) ? '' : (obtenerIdiomaEp(g) === 'en' ? (sc.audio_url_en || '') : (sc.audio_url || '')); }
+function obtenerTextoClipIdioma(sc, g) { return (!sc) ? '' : (obtenerIdiomaEp(g) === 'en' ? ((sc.texto_en && String(sc.texto_en).trim()) ? sc.texto_en : (sc.texto || '')) : (sc.texto || '')); }
+window.toggleIdiomaRapido = function() {
+  const g = getEp(); if (!g) return;
+  window.detenerTimeline();
+  g.idioma_activo = obtenerIdiomaEp(g) === 'en' ? 'es' : 'en';
+  const b = document.getElementById('btn-lang-mini'); if (b) b.textContent = g.idioma_activo.toUpperCase();
+  guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
+  toast('Idioma activo: ' + (g.idioma_activo === 'en' ? 'English (EN)' : 'Español (ES)'), 'info');
+};
+function obtenerSubCfgEdit(g, sc) {
+  const esH = getAspectoEp(g) === '16:9';
+  return normalizarSubCfgPiro(g && g.sub_cfg, subEdScope === 'clip' ? (sc && sc.sub_cfg) : null, esH);
+}
+window.ciclarScopeSubTL = function() { subEdScope = subEdScope === 'episodio' ? 'clip' : 'episodio'; renderDockTimeline(); };
+window.selParamSubTL = function(pid) { subEdParam = pid || 'yPct'; renderDockTimeline(); };
+window.editarSubCfgTL = function(campo, val) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!g) return;
+  if (subEdScope === 'clip' && sc) { if (!sc.sub_cfg || typeof sc.sub_cfg !== 'object') sc.sub_cfg = {}; sc.sub_cfg[campo] = val; }
+  else { if (!g.sub_cfg || typeof g.sub_cfg !== 'object') g.sub_cfg = {}; g.sub_cfg[campo] = val; }
+  guardarBiblioteca(false); renderDockTimeline(); window.renderPreviewCanvas();
+};
+window.pasoParamSubTL = function(signo) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!g) return;
+  const def = SUB_PARAMS_DEF.find(function(x) { return x.id === subEdParam; }) || SUB_PARAMS_DEF[0];
+  const cur = Number(obtenerSubCfgEdit(g, sc)[def.id]) || 0;
+  window.editarSubCfgTL(def.id, Math.max(def.min, Math.min(def.max, cur + signo * def.step)));
+};
+window.ciclarEstiloSubTL = function() {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!g) return;
+  const cur = obtenerSubCfgEdit(g, sc).estilo;
+  const nxt = cur === 'cine' ? 'contorno' : (cur === 'contorno' ? 'limpio' : 'cine');
+  window.editarSubCfgTL('estilo', nxt);
+};
+window.resetSubCfgTL = function() {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!g) return;
+  if (subEdScope === 'clip' && sc) delete sc.sub_cfg; else delete g.sub_cfg;
+  guardarBiblioteca(true); renderDockTimeline(); window.renderPreviewCanvas();
+  toast('Encuadre de subtítulos restaurado.', 'info');
+};
+
 function medirDuracionAudio(blob) {
   return new Promise(function(resolve) {
     const u = URL.createObjectURL(blob);
@@ -1546,14 +1625,16 @@ window.cambiarMotorVozEditor = function(val) {
   toast('Motor de voz: ' + iaCloud.provVoz, 'info');
 };
 
-function resolverVozPersonajeParaMotor(per, provVoz) {
+function resolverVozPersonajeParaMotor(per, provVoz, idioma) {
+  const esEn = idioma === 'en';
   const p = per || {};
   if (provVoz === 'edge_tts') {
-    const v = String(p.voz_es || p.voz_en || '').trim();
-    return { voiceId: v || 'es-CO-GonzaloNeural', pitch: String(p.voz_pitch || '+0Hz').trim(), rate: String(p.voz_rate || '+0%').trim() };
+    const v = esEn ? String(p.voz_en || '').trim() : String(p.voz_es || p.voz_en || '').trim();
+    const esFem = String((p.encuesta_v2 && p.encuesta_v2.genero_presentacion) || '').toLowerCase().indexOf('fem') >= 0;
+    return { voiceId: v || (esEn ? (esFem ? 'en-US-JennyNeural' : 'en-US-BrianNeural') : 'es-CO-GonzaloNeural'), pitch: String(p.voz_pitch || '+0Hz').trim(), rate: String(p.voz_rate || '+0%').trim() };
   }
-  if (provVoz === 'polly_free') return { voiceId: String(p.voz_polly || 'Miguel').trim() };
-  if (provVoz === 'google_tts_free') return { voiceId: String(p.voz_gtts || 'es-CO').trim() };
+  if (provVoz === 'polly_free') return { voiceId: String(esEn ? (p.voz_polly_en || 'Brian') : (p.voz_polly || 'Miguel')).trim() };
+  if (provVoz === 'google_tts_free') return { voiceId: String(esEn ? 'en-US' : (p.voz_gtts || 'es-CO')).trim() };
   if (provVoz === 'gemini') return { voiceId: String(p.voz_gemini || 'Puck').trim() };
   if (provVoz === 'openai') return { voiceId: String(p.voz_openai || 'onyx').trim() };
   return { voiceId: String(p.voice_id || '').trim() };
@@ -1563,20 +1644,21 @@ window.generarVozClip = async function(idx) {
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
   const cfgVoz = obtenerCfgIAEditor();
-  if (!sc.texto || !sc.texto.trim()) { toast('Este clip no tiene diálogo.', 'error'); return; }
+  const idm = obtenerIdiomaEp(g), txtVoz = idm === 'en' ? String(sc.texto_en || '').trim() : String(sc.texto || '').trim();
+  if (!txtVoz) { toast('Este clip no tiene diálogo en ' + idm.toUpperCase() + '.', 'error'); return; }
     const idVoz = (sc.hablante && sc.hablante !== 'ninguno') ? sc.hablante : sc.actor;
   const per = biblioteca.personajes.find(function(p) { return p.id === idVoz; });
   let motorUsar = (sc.voz_motor_override || (per && per.voz_motor) || cfgVoz.provVoz || 'edge_tts');
-  let vozCfg = resolverVozPersonajeParaMotor(per, motorUsar);
+  let vozCfg = resolverVozPersonajeParaMotor(per, motorUsar, idm);
   if (motorUsar === 'elevenlabs' && !vozCfg.voiceId) {
-    if (cfgVoz.provVoz !== 'elevenlabs') { motorUsar = cfgVoz.provVoz; vozCfg = resolverVozPersonajeParaMotor(per, motorUsar); }
+    if (cfgVoz.provVoz !== 'elevenlabs') { motorUsar = cfgVoz.provVoz; vozCfg = resolverVozPersonajeParaMotor(per, motorUsar, idm); }
     else { toast('Asigna voice_id de ElevenLabs a ' + (per ? per.nombre : sc.actor) + ' en Contenido, o cambia el motor a Edge $0.', 'error'); return; }
   }
   const modUsar = motorUsar === 'gemini' ? 'gemini-2.5-flash-preview-tts' : (motorUsar === 'openai' ? 'tts-1' : (motorUsar === 'elevenlabs' ? 'eleven_multilingual_v2' : motorUsar));
   const btn = document.getElementById('btn-gen-voz-clip');
   if (btn) { btn.disabled = true; btn.textContent = 'Sintetizando...'; }
   try {
-    const resV = await GeokatuDB.PirobonianosService.llamarProxyIA({ proveedorId: motorUsar, accion: 'audio', tipoCobro: 'audio', modoPago: cfgVoz.modoPago, modelo: modUsar, payload: { text: sc.texto, voiceId: vozCfg.voiceId, pitch: vozCfg.pitch || '+0Hz', rate: vozCfg.rate || '+0%', voice_settings: { stability: 0.45, similarity_boost: 0.78 } } });
+    const resV = await GeokatuDB.PirobonianosService.llamarProxyIA({ proveedorId: motorUsar, accion: 'audio', tipoCobro: 'audio', modoPago: cfgVoz.modoPago, modelo: modUsar, payload: { text: txtVoz, voiceId: vozCfg.voiceId, pitch: vozCfg.pitch || '+0Hz', rate: vozCfg.rate || '+0%', voice_settings: { stability: 0.45, similarity_boost: 0.78 } } });
     if (!resV || !resV.success || !resV.b64) throw new Error((resV && resV.error) || 'Error sintetizando voz.');
     if (typeof resV.saldoRestante === 'number') window.sincronizarBovedaEd(false);
     const mimeAud = resV.mime || 'audio/mpeg';
@@ -1587,7 +1669,7 @@ window.generarVozClip = async function(idx) {
     const fileObj = new File([blob], 'voz_' + (idx + 1) + '.' + extAud, { type: mimeAud });
     const up = await GeokatuDB.PirobonianosService.subirActivoPirobonianos(getEpStorageBucket(g.id), 'voces/' + Date.now() + '_clip_' + (idx + 1) + '.' + extAud, fileObj);
     if (!up.success) throw new Error(up.error || 'Error subiendo audio');
-    sc.audio_url = up.url; sc.audio_storage = up.rutaStorage; sc.duracion = Number((dur + 0.25).toFixed(2)); sc.marcas_voz = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas = construirVisemasDesdeMarcasPiro(sc.marcas_voz, sc.texto, dur, envVoz); sc.visemas_meta = { motor: motorUsar, voiceId: vozCfg.voiceId, origen: sc.marcas_voz.length ? 'marcas' : (envVoz ? 'rms' : 'texto'), audio_url: up.url, dur: dur };
+    if (idm === 'en') { sc.audio_url_en = up.url; sc.audio_storage_en = up.rutaStorage; sc.marcas_voz_en = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas_en = construirVisemasDesdeMarcasPiro(sc.marcas_voz_en, txtVoz, dur, envVoz); if (!sc.audio_url) sc.duracion = Number((dur + 0.25).toFixed(2)); } else { sc.audio_url = up.url; sc.audio_storage = up.rutaStorage; sc.duracion = Number((dur + 0.25).toFixed(2)); sc.marcas_voz = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas = construirVisemasDesdeMarcasPiro(sc.marcas_voz, txtVoz, dur, envVoz); } sc.visemas_meta = { motor: motorUsar, voiceId: vozCfg.voiceId, idioma: idm, origen: (resV.marcas && resV.marcas.length) ? 'marcas' : (envVoz ? 'rms' : 'texto'), audio_url: up.url, dur: dur };
     guardarBiblioteca(true); renderTimeline();
     toast('Voz ' + motorUsar + ' (' + vozCfg.voiceId + ') guardada (' + dur + 's).', 'exito');
   } catch (err) {
@@ -1614,8 +1696,9 @@ function abrirConfirmacionLote(tipo) {
   let yaListos = 0;
   g.escenas.forEach(function(sc, i) {
     if (tipo === 'voces') {
-      if (sc.audio_url) { yaListos++; return; }
-      if (sc.texto && sc.texto.trim()) {
+      if (obtenerAudioClipIdioma(sc, g)) { yaListos++; return; }
+      const txtChkL = obtenerIdiomaEp(g) === 'en' ? sc.texto_en : sc.texto;
+      if (txtChkL && String(txtChkL).trim()) {
         indices.push(i);
         const idVoz = (sc.hablante && sc.hablante !== 'ninguno') ? sc.hablante : sc.actor;
         const per = (biblioteca.personajes || []).find(function(p) { return p.id === idVoz; });
@@ -2168,7 +2251,7 @@ window.renderPreviewCanvas = function(bocaForzada, hablanteOverride, subtituloOv
       if (!cvEdBuf || cvEdBuf.width !== W || cvEdBuf.height !== H) { cvEdBuf = document.createElement('canvas'); cvEdBuf.width = W; cvEdBuf.height = H; }
       const ctxB = cvEdBuf.getContext('2d');
       const sc = (g.escenas || [])[r.clipIdx];
-      await componerEscenaPiro(ctxB, { escena: sc, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: r.boca, hablanteActivoId: r.hab, subtituloOverride: r.sub, safeZones: safeZonesOn, tiempoLocal: r.tLoc });
+      await componerEscenaPiro(ctxB, { escena: sc, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: r.boca, hablanteActivoId: r.hab, subtituloOverride: r.sub, idioma: obtenerIdiomaEp(g), safeZones: safeZonesOn, tiempoLocal: r.tLoc });
       if (r.seq !== edRenderSeq || r.proyId !== proyectoActivo.id || r.epId !== epIdActivo) return;
       const ctxVis = cv.getContext('2d'); ctxVis.clearRect(0, 0, W, H); ctxVis.drawImage(cvEdBuf, 0, 0);
     } finally {
@@ -2379,12 +2462,13 @@ window.ejecutarExportacionNavegador = async function() {
     const clipsData = [], envsPorIdx = [], fallosAud = []; let totDur = 0;
     for (let i = 0; i < g.escenas.length; i++) {
       const sc = g.escenas[i], d = Math.max(0.5, Number(sc.duracion) || 3);
-      const aBuf = sc.audio_url ? await decodificar(sc.audio_url) : null;
-      if (sc.audio_url && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
+      const uAudExp = obtenerAudioClipIdioma(sc, g);
+      const aBuf = uAudExp ? await decodificar(uAudExp) : null;
+      if (uAudExp && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
       const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
-      const env = sc.audio_url ? await extraerEnvolventeAudio(sc.audio_url, fps) : null;
+      const env = uAudExp ? await extraerEnvolventeAudio(uAudExp, fps) : null;
       envsPorIdx.push(env);
-      let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !g.escenas[k].audio_url) durSpan += Math.max(0.5, Number(g.escenas[k].duracion) || 3); else break; }
+      let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += Math.max(0.5, Number(g.escenas[k].duracion) || 3); else break; }
       clipsData.push({ sc: sc, ini: totDur, dur: d, durSpan: durSpan, aBuf: aBuf, sBuf: sBuf, env: env }); totDur += d;
     }
     if (fallosAud.length > 0) throw new Error('Falló decodificar ' + fallosAud.join(', ') + '. Revisa tu conexión antes de exportar.');
@@ -2409,16 +2493,17 @@ window.ejecutarExportacionNavegador = async function() {
     rec.start(250); const modoLS = obtenerModoLipSyncEp(g);
     while (!exportNavAbortar) {
       const t = Math.max(0, ac.currentTime - t0Ac); if (t >= totDur) break;
-      const evT = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventesPorIdx: envsPorIdx, modoLipSync: modoLS });
+      const idmExp = obtenerIdiomaEp(g);
+      const evT = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventesPorIdx: envsPorIdx, modoLipSync: modoLS, idioma: idmExp });
       if (!evT) break;
-      await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
+      await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, idioma: idmExp, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
       setProg(10 + Math.round((t / Math.max(0.1, totDur)) * 88), 'Renderizando ' + t.toFixed(1) + 's / ' + totDur.toFixed(1) + 's (' + extVid.toUpperCase() + ')...');
       await new Promise(function(r) { setTimeout(r, Math.max(12, Math.floor(1000 / fps))); });
     }
     if (rec.state !== 'inactive') rec.stop(); await finProm;
     if (exportNavAbortar) { setProg(0, 'Exportación cancelada.'); return; }
     const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
-    const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(blobVid); aDl.download = proyectoActivo.id + '_' + g.id + '.' + extVid;
+    const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(blobVid); aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '.' + extVid;
     document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
     const bloqCors = obtenerBloqueosCorsPiro();
     setProg(100, 'Listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB).' + (bloqCors.length ? (' Aviso: ' + bloqCors.length + ' imagen(es) omitidas por CORS.') : ''));
@@ -2475,7 +2560,7 @@ window.togglePlayTimeline = function() {
     const t = (now - playInicioMs) / 1000, total = duracionTotalEp();
     if (t >= total) { window.detenerTimeline(); return; }
     playOffsetSeg = t; actualizarPlayheadUI(t);
-        const evPre = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventeActiva: envolventeActiva, modoLipSync: obtenerModoLipSyncEp(g) });
+        const evPre = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventeActiva: envolventeActiva, modoLipSync: obtenerModoLipSyncEp(g), idioma: obtenerIdiomaEp(g) });
     if (!evPre) { window.detenerTimeline(); return; }
     const idxAct = evPre.clipIdx;
     if (idxAct !== clipSonandoIdx) {
@@ -2486,10 +2571,11 @@ window.togglePlayTimeline = function() {
     if (evPre.clipAudioIdx !== clipAudioOrigenIdx) {
       const aud = document.getElementById('audio-player-tl');
       clipAudioOrigenIdx = evPre.clipAudioIdx; audioOrigenInicioSeg = evPre.audioInicioSeg; envolventeActiva = null;
-      if (evPre.clipAudio && evPre.clipAudio.audio_url) {
+      const uAudPlay = evPre.clipAudio ? obtenerAudioClipIdioma(evPre.clipAudio, g) : '';
+      if (uAudPlay) {
         const aIdxCap = evPre.clipAudioIdx;
-        extraerEnvolventeAudio(evPre.clipAudio.audio_url, 24).then(function(env) { if (clipAudioOrigenIdx === aIdxCap) envolventeActiva = env; });
-        aud.src = evPre.clipAudio.audio_url; aud.currentTime = Math.max(0, evPre.tLocalAudio); aud.play().catch(function() {});
+        extraerEnvolventeAudio(uAudPlay, 24).then(function(env) { if (clipAudioOrigenIdx === aIdxCap) envolventeActiva = env; });
+        aud.src = uAudPlay; aud.currentTime = Math.max(0, evPre.tLocalAudio); aud.play().catch(function() {});
       } else { aud.pause(); }
     }
     const mAudDuck = document.getElementById('audio-musica-tl');
@@ -2505,7 +2591,8 @@ window.exportarPaqueteEpisodio = function() {
   const g = getEp(); if (!g) return;
   const descargas = [];
   (g.escenas || []).forEach(function(sc, idx) {
-    if (sc.audio_url) descargas.push({ ruta_local: 'episodios/' + g.id + '/voces/clip_' + (idx + 1) + '.mp3', url: sc.audio_url });
+    const uDlAud = obtenerAudioClipIdioma(sc, g);
+    if (uDlAud) descargas.push({ ruta_local: 'episodios/' + g.id + '/voces/clip_' + (idx + 1) + '.mp3', url: uDlAud });
     if (sc.plano_url) descargas.push({ ruta_local: 'episodios/' + g.id + '/medios/plano_' + (idx + 1) + '.png', url: sc.plano_url });
     const sfxUDl = resolverSfxUrlClip(sc); if (sfxUDl) descargas.push({ ruta_local: 'episodios/' + g.id + '/sfx/sfx_' + (idx + 1) + '.mp3', url: sfxUDl });
   });
