@@ -786,12 +786,50 @@ function construirSpecPerspectiva(baseSpec, persp) {
   const suf = baseSpec.key.slice(pref.length), tag = persp === 'frente' ? 'Frente' : 'Perfil';
   return Object.assign({}, baseSpec, { key: pref + persp + '_' + suf, archivo: persp + '_' + baseSpec.archivo, titulo: baseSpec.titulo + ' (' + tag + ')', perspectiva: persp, moldeKey: persp === 'frente' ? 'cabeza_frente' : 'cabeza_perfil' });
 }
+function clasificarSlotContenido(k) {
+  const s = String(k || '');
+  if (s.indexOf('ojos_') === 0) return { grupo: 'ojos', preset: 'per_ojos' };
+  if (s.indexOf('cejas_') === 0) return { grupo: 'cejas', preset: 'per_ojos' };
+  if (s.indexOf('boca_') === 0) return { grupo: 'bocas', preset: 'per_boca' };
+  if (s.indexOf('mano_') === 0) return { grupo: 'manos', preset: 'per_mano' };
+  if (s.indexOf('brazo') === 0 || s === 'manos_cintura') return { grupo: 'extremidades', preset: 'per_brazo' };
+  if (s.indexOf('pierna_') === 0 || s.indexOf('torso_') === 0) return { grupo: 'piernas', preset: 'per_cuerpo' };
+  if (s.indexOf('acc_') === 0) return { grupo: 'acc', preset: 'per_cuerpo' };
+  return { grupo: 'base', preset: (s.indexOf('cabeza_') === 0 ? 'per_cabeza' : (s.indexOf('maestro_') === 0 ? 'per_ref' : 'per_cuerpo')) };
+}
+function construirCatalogoDinamicoPiezas(p) {
+  const map = new Map();
+  SLOTS_BASICOS_PERSONAJE.forEach(function(s) {
+    const cl = clasificarSlotContenido(s.key);
+    map.set(s.key, Object.assign({}, s, { grupo: cl.grupo }));
+  });
+  const bpLienzos = (p && p.blueprint_v2 && Array.isArray(p.blueprint_v2.lienzos)) ? p.blueprint_v2.lienzos : [];
+  bpLienzos.forEach(function(l) {
+    ((l && l.piezas) || []).forEach(function(pz) {
+      const k = String((pz && pz.slot_key) || '').trim(); if (!k || map.has(k)) return;
+      const cl = clasificarSlotContenido(k);
+      map.set(k, { key: k, grupo: cl.grupo, titulo: (pz.etiqueta_ui || k.replace(/_/g, ' ')), preset: cl.preset, archivo: k, dim: '1000×1600', desc: 'Creada en Fábrica (' + (l.titulo_boton || l.id_lienzo) + ').' });
+    });
+  });
+  const pzs = (p && p.piezas) || {};
+  Object.keys(pzs).forEach(function(k) {
+    if (map.has(k)) return;
+    const o = pzs[k] || {};
+    const cl = clasificarSlotContenido(k);
+    map.set(k, { key: k, grupo: cl.grupo, titulo: (o.etiqueta || k.replace(/_/g, ' ')), preset: cl.preset, archivo: k, dim: '1000×1600', desc: 'Pieza modular de ' + (p.nombre || 'personaje') + ' (' + k + ').' });
+  });
+  return Array.from(map.values());
+}
+
 function buscarSpecSlot(p, slotKey, esVariante) {
   if (esVariante) return ((p && p.variantes) || []).find(function(v) { return v.id === slotKey; }) || null;
   const d = SLOTS_BASICOS_PERSONAJE.find(function(s) { return s.key === slotKey; });
   if (d) return d;
   const m = String(slotKey || '').match(/^(ojos|boca)_(frente|perfil)_(.+)$/);
   if (m) { const b = SLOTS_BASICOS_PERSONAJE.find(function(s) { return s.key === (m[1] + '_' + m[3]); }); if (b) return construirSpecPerspectiva(b, m[2]); }
+  const din = construirCatalogoDinamicoPiezas(p).find(function(s) { return s.key === slotKey; });
+  if (din) return din;
+  if (slotKey) { const cl = clasificarSlotContenido(slotKey); return { key: slotKey, grupo: cl.grupo, titulo: slotKey.replace(/_/g, ' '), preset: cl.preset, archivo: slotKey, dim: '1000×1600', desc: 'Pieza de personaje.' }; }
   return null;
 }
 function construirReglasMoldeIA(p, tipo, zonaOverride, perspOverride) {
@@ -1108,18 +1146,22 @@ function actualizarHeaderYSubtabs() {
     sub.textContent = pr.capacidad;
     btnQ.textContent = subTabPersonaje === 'variantes' ? '+ Variante' : '+ Personaje';
     const cnt = function(g) {
-      const it = SLOTS_BASICOS_PERSONAJE.filter(function(s) { return s.grupo === g; });
+      const it = construirCatalogoDinamicoPiezas(p).filter(function(s) { return s.grupo === g; });
       const ok = it.filter(function(s) { return p.piezas && p.piezas[s.key] && p.piezas[s.key].url; }).length;
       return ok + '/' + it.length;
     };
     strip.classList.remove('hidden');
     strip.innerHTML =
       '<button type="button" class="sub-pill hot' + (subTabPersonaje === 'sandwich' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'sandwich\')">Sándwich</button>' +
+      '<button type="button" class="sub-pill' + (subTabPersonaje === 'todas' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'todas\')">Todas (' + Object.keys(p.piezas || {}).filter(function(k){ return Boolean(p.piezas[k] && p.piezas[k].url); }).length + ')</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'base' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'base\')">Base ' + cnt('base') + '</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'ojos' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'ojos\')">Ojos ' + cnt('ojos') + '</button>' +
+      '<button type="button" class="sub-pill' + (subTabPersonaje === 'cejas' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'cejas\')">Cejas ' + cnt('cejas') + '</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'bocas' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'bocas\')">Bocas ' + cnt('bocas') + '</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'extremidades' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'extremidades\')">Brazos ' + cnt('extremidades') + '</button>' +
 '<button type="button" class="sub-pill' + (subTabPersonaje === 'manos' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'manos\')">Manos ' + cnt('manos') + '</button>' +
+      '<button type="button" class="sub-pill' + (subTabPersonaje === 'piernas' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'piernas\')">Piernas ' + cnt('piernas') + '</button>' +
+      '<button type="button" class="sub-pill' + (subTabPersonaje === 'acc' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'acc\')">Accesorios ' + cnt('acc') + '</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'variantes' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'variantes\')">Extras +' + pr.totalExtras + '</button>' +
       '<button type="button" class="sub-pill' + (subTabPersonaje === 'ficha' ? ' activo' : '') + '" onclick="window.setSubTabPersonaje(\'ficha\')">Ficha & Prompts</button>';
   } else if (catActiva === 'escenarios') {
@@ -1321,8 +1363,19 @@ function renderizarVistaPersonajes() {
       }).join('');
     }
   } else {
-    const slotsGrupo = SLOTS_BASICOS_PERSONAJE.filter(function(s) { return s.grupo === subTabPersonaje; });
-    slidesHtml = slotsGrupo.map(function(s) { const sp = (subTabPersonaje === 'ojos' || subTabPersonaje === 'bocas') ? construirSpecPerspectiva(s, perspCarrusel) : s; return construirSlideSlot(p, sp, p.piezas[sp.key] || null); }).join('');
+    const catAllDin = construirCatalogoDinamicoPiezas(p);
+    const slotsGrupo = (subTabPersonaje === 'todas')
+      ? catAllDin.filter(function(s) { return p.piezas && p.piezas[s.key] && p.piezas[s.key].url; })
+      : catAllDin.filter(function(s) {
+          if (s.grupo !== subTabPersonaje) return false;
+          if (subTabPersonaje === 'ojos' || subTabPersonaje === 'bocas') {
+            if (perspCarrusel === 'frente') return s.key.indexOf('_frente_') >= 0 || (subTabPersonaje === 'bocas' && s.key.indexOf('_perfil_') < 0);
+            if (perspCarrusel === 'perfil') return s.key.indexOf('_perfil_') >= 0;
+            return s.key.indexOf('_frente_') < 0 && s.key.indexOf('_perfil_') < 0;
+          }
+          return true;
+        }).sort(function(a, b) { return (p.piezas[a.key] && p.piezas[a.key].url ? 0 : 1) - (p.piezas[b.key] && p.piezas[b.key].url ? 0 : 1); });
+    slidesHtml = slotsGrupo.length ? slotsGrupo.map(function(s) { return construirSlideSlot(p, s, p.piezas[s.key] || null); }).join('') : '<div class="slide-card" style="justify-content:center; align-items:center; text-align:center;"><small style="color:var(--muted);">Sin piezas en esta sección todavía.</small></div>';
   }
 
   ws.innerHTML =
@@ -1536,8 +1589,10 @@ const CATS_SW_RUEDA = [
   { id: 'ojos', nom: 'Ojos' },
   { id: 'cejas', nom: 'Cejas' },
   { id: 'boca', nom: 'Bocas' },
-  { id: 'mano', nom: 'Manos' },
-  { id: 'brazo', nom: 'Brazos' },
+  { id: 'mano', nom: 'Mano Der' },
+  { id: 'manoTras', nom: 'Mano Izq' },
+  { id: 'brazo', nom: 'Brazo Der' },
+  { id: 'brazoTras', nom: 'Brazo Izq' },
   { id: 'cuerpo', nom: 'Ropa' },
   { id: 'acc', nom: 'Accesorios' },
   { id: 'prop', nom: 'Props' }
@@ -1567,6 +1622,8 @@ function obtenerItemsRuedaSandwich(p, catId) {
     const baseB = keys.filter(function(k) { return k.indexOf('boca_') === 0; });
     return (baseB.length ? baseB : ['boca_cerrada', 'boca_media', 'boca_abierta', 'boca_sonrisa']).map(function(k) { return { key: k, lbl: (pzs[k] && pzs[k].etiqueta) || k.replace('boca_', ''), ok: keys.indexOf(k) >= 0 }; });
   }
+  if (catId === 'manoTras') { const baseMT = keys.filter(function(k) { return k.indexOf('mano_') === 0; }); return [{ key: '', lbl: 'Auto / Sin mano', ok: true }, { key: 'ninguno', lbl: 'Ocultar Mano Izq', ok: true }].concat(baseMT.map(function(k) { return { key: k, lbl: (pzs[k] && pzs[k].etiqueta) || k.replace('mano_', ''), ok: true }; })); }
+  if (catId === 'brazoTras') { const tieneArtT = resolverCapacidadesRigPiro(p).artTrasCompleto; return [{ key: 'auto', lbl: tieneArtT ? 'Auto (Codo Izq)' : 'Auto (Entero Izq)', ok: true }, { key: 'articulado', lbl: 'Articulado Izq', ok: tieneArtT }, { key: 'brazo_trasero_reposo', lbl: 'Brazo Izq Entero', ok: keys.indexOf('brazo_trasero_reposo') >= 0 }, { key: 'ninguno', lbl: 'Sin Brazo Izq', ok: true }]; }
   if (catId === 'mano') {
     const baseM = keys.filter(function(k) { return k.indexOf('mano_') === 0; });
     return [{ key: '', lbl: 'Sin mano', ok: true }].concat(baseM.map(function(k) { return { key: k, lbl: (pzs[k] && pzs[k].etiqueta) || k.replace('mano_', ''), ok: true }; }));
@@ -1985,7 +2042,7 @@ async function ejecutarDibujoSandwichSerial(r) {
     ojos: (an && an.ojos === 'ojos_cerrados') ? 'ojos_cerrados' : sandwichCfg.ojos,
     cejas: sandwichCfg.cejas || '', cejasOffsetY: an ? (an.cejasOffsetY || 0) : 0,
     boca: (lv && lv.boca) ? lv.boca : sandwichCfg.boca,
-    brazoDel: modBrSw.brazoDel, brazoTras: modBrSw.brazoTras, mano: sandwichCfg.mano || (an && an.mano ? an.mano : ''), forzarManoSuelta: Boolean(sandwichCfg.mano), acc: sandwichCfg.acc || '',
+    brazoDel: modBrSw.brazoDel, brazoTras: modBrSw.brazoTras, mano: sandwichCfg.mano || (an && an.mano ? an.mano : ''), manoTras: sandwichCfg.manoTras || '', forzarManoSuelta: Boolean(sandwichCfg.mano), forzarManoTrasSuelta: Boolean(sandwichCfg.manoTras && sandwichCfg.manoTras !== 'ninguno'), acc: sandwichCfg.acc || '',
     rotCab: sandwichCfg.rotCab + (an ? an.rotCab : 0), rotBrazo: sandwichCfg.rotBrazo + (an ? an.rotBrazo : 0), rotAntebrazo: sandwichCfg.rotAntebrazo + (an ? an.rotAntebrazo : 0), rotMano: sandwichCfg.rotMano + (an ? an.rotMano : 0), rotBrazoTras: sandwichCfg.rotBrazoTras + (an ? (an.rotBrazoTras || 0) : 0), rotAntebrazoTras: (sandwichCfg.rotAntebrazoTras || 0) + (an ? (an.rotAntebrazoTras || 0) : 0),
     scaleX: an ? an.scaleX : 1, scaleY: an ? an.scaleY : 1, offsetY: an ? an.offsetY : 0,
     piernas: sandwichCfg.piernas, propImg: propImg, mostrarGuias: Boolean(sandwichCfg.guias), soloPerspectiva: true, adaptarBocas: true, miradaVec: (lv && lv.miradaVec) ? lv.miradaVec : (MIRADAS_PIRO[sandwichCfg.mirada || 'frente'] || MIRADAS_PIRO.frente)
