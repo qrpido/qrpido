@@ -1048,8 +1048,8 @@ const REGLA_BOCAS_LIMPIAS_EN = ' CRITICAL MOUTH RIG STYLE: Simple flat 2D #00000
 const REGLA_MANOS_LIMPIAS_EN = ' STRICT HAND RIG RULE: Isolated hands cut cleanly at the wrist with closed outline, ZERO forearm, ZERO sleeve, ZERO props. UNIFORM ORIENTATION across all cells: wrist cut ALWAYS at top/top-left and fingers pointing down/right, IDENTICAL hand scale in every cell.';
 const REGLA_ACC_LIMPIOS_EN = ' STRICT ACCESSORY RIG RULE: Isolated flat 2D wearable items/props ONLY. ZERO mannequin, ZERO head, ZERO body, ZERO hands wearing or holding the item. Generous pure #00FF00 margin around every cell.';
 const REGLA_BRAZOS_BASE_EN = ' OPTION A STRAIGHT ARMS & TORSO OVERLAYS ONLY (2x2 invisible grid, 1:1 canvas): ZERO bent L-shaped arms (elbow bending is animated separately by the articulated elbow rig). ZERO head, ZERO torso behind arms, ZERO props. R1C1 = brazo_trasero_reposo (relaxed straight rear arm hanging vertically down with rounded shoulder sleeve cap at top); R1C2 = brazo_delantero_reposo (relaxed straight front arm hanging vertically down with rounded shoulder sleeve cap at top); R2C1 = manos_cintura (both arms akimbo with hands on hips, strictly torso-wide overlay, ZERO torso behind); R2C2 = brazos_cruzados (arms crossed neatly over chest, strictly torso-wide overlay, ZERO extra protruding shoulders, ZERO torso behind).';
-const REGLA_BRAZOS_SUP_EN = ' STRICT UPPER-ARM-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 tall upper arm filling 65-75% of canvas height): Draw ONLY the 2 UPPER ARMS (shoulder to elbow). ZERO forearms, ZERO hands, ZERO fingers, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_del_sup, Front Upper Arm): Straight vertical downward upper arm with rounded shoulder sleeve cap at top covering upper 55-65% + short exposed bicep fur/skin ending in a smooth semicircular rounded elbow joint cap at bottom. RIGHT HALF (C2 = brazo_tras_sup, Rear Upper Arm): Matching straight vertical rear upper arm (same height, same sleeve length, same semicircular elbow joint width at bottom) for the far-side shoulder. Wide #00FF00 margin around both pieces.';
-const REGLA_ANTEBRAZOS_EN = ' STRICT FOREARM-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 FULL-LENGTH slender forearm filling 72-82% of canvas height): Draw ONLY the 2 BARE FOREARMS (elbow to wrist) with realistic slender anatomical proportions (length ~3.2x to 3.8x its top width, NEVER short or stubby). ZERO sleeves, ZERO shirt fabric, ZERO upper arm, ZERO hands, ZERO fingers, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_del_ant, Front Forearm): Straight vertical downward bare forearm starting with a smooth semicircular rounded elbow cap at top and tapering gently down to a clean flat closed wrist cuff at bottom. RIGHT HALF (C2 = brazo_tras_ant, Rear Forearm): Matching straight vertical bare rear forearm (identical length, identical elbow cap width, subtle matching fur/skin markings, clean closed wrist cuff at bottom). Wide #00FF00 margin around both pieces.';
+const REGLA_BRAZOS_SUP_EN = ' STRICT 2D ANATOMICAL UPPER-ARM RIG SHEET (2x1 side-by-side on 1:1 square canvas, hand-drawn 2D cartoon illustration matching the EXACT thin #000000 ink line weight and proportions of the attached character reference — NEVER thick geometric capsules or primitive cylinders): Draw ONLY the 2 UPPER ARMS (shoulder to elbow) hanging vertically straight down, each filling 65-75% of canvas height. ZERO forearms, ZERO hands, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_del_sup, Front Upper Arm): Natural sleeve cap at shoulder matching the reference shirt + slim anatomical bicep ending in a clean rounded elbow contour at bottom. RIGHT HALF (C2 = brazo_tras_sup, Rear Upper Arm): Matching rear upper arm (same scale, same sleeve length, same thin line weight and elbow width). Wide #00FF00 margin around both pieces.';
+const REGLA_ANTEBRAZOS_EN = ' STRICT 2D ANATOMICAL FOREARM RIG SHEET (2x1 side-by-side on 1:1 square canvas, hand-drawn 2D cartoon art matching the EXACT thin #000000 ink line weight, slim natural forearm curve and fur/skin pattern of the attached character reference — NEVER thick geometric bowling pins, NEVER chunky borders, NEVER primitive shapes): Draw ONLY the 2 slim anatomical BARE FOREARMS (elbow to wrist) hanging vertically straight down, each filling 70-80% of canvas height with subtle natural muscle taper from elbow to slim wrist. TOON BOOM SEAMLESS JOINT RULE: Leave the top semicircular elbow overlap end OPEN / BORDERLESS (flat fill color ONLY with NO black ink outline across the top dome so it welds seamlessly onto the upper arm without a plastic joint seam; keep crisp thin #000000 black outlines ONLY along the left and right sides down to the wrist). ZERO sleeves, ZERO shirt fabric, ZERO upper arm, ZERO hands, ZERO fingers, ZERO torso. LEFT HALF (C1 = brazo_del_ant, Front Forearm), RIGHT HALF (C2 = brazo_tras_ant, Rear Forearm). Wide #00FF00 margin around both pieces.';
 const REGLA_CUERPO_SIN_MANGAS_EN = ' CRITICAL SLEEVELESS RIG RULE (OPTION A): Draw ONLY the headless, ARMLESS, SLEEVELESS body (torso + neck jewelry/pendant + pants/skirt + footwear + tail) in the EXACT SAME 5 clockwise angles and floor/collar height as the reference turnaround. ZERO head, ZERO neck, ZERO arms, ZERO hands, ZERO short sleeves, ZERO hanging oversized sleeves. Cut the top shirt/garment strictly SLEEVELESS like a clean tank-top/vest silhouette with smooth closed vertical shoulder edges (sleeves belong to the separate upper-arm layer). Clean open collar rim at top where head welds.';
 const REGLA_MUSLOS_EN = ' STRICT THIGH-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 vertical thigh filling 65-75% of canvas height): Draw ONLY the 2 UPPER LEGS / THIGHS (hip to knee) matching the pants fabric/color. ZERO torso, ZERO shirt, ZERO lower legs, ZERO shoes, ZERO feet, ZERO head. CRITICAL ROUNDED CAPSULE RULE: Both the top hip end AND the bottom knee end MUST be smooth semicircular rounded capsule caps (NEVER flat straight cuts) so hip and knee rotation leaves ZERO gap. LEFT HALF (C1 = pierna_del_sup, Front Thigh): Straight vertical upper leg/pants thigh from rounded hip cap to rounded knee cap. RIGHT HALF (C2 = pierna_tras_sup, Rear Thigh): Matching straight vertical rear thigh (identical length and identical knee cap width). Wide #00FF00 margin around both pieces.';
 const REGLA_PANTORRILLAS_EN = ' STRICT LOWER-LEG-AND-SHOE RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 vertical lower leg + shoe filling 75-82% of canvas height): Draw ONLY the 2 LOWER LEGS / SHINS WITH FOOTWEAR (knee down to shoe) matching pants lower leg and sneakers/shoes. ZERO torso, ZERO thighs, ZERO hands, ZERO head. CRITICAL ROUNDED KNEE CAP RULE: Top of each lower leg MUST start with a smooth semicircular rounded knee cap (NEVER a flat cut) tapering down into the pant cuff and full shoe/sneaker pointing right in 3/4 view with flat bottom sole. LEFT HALF (C1 = pierna_del_inf, Front Lower Leg + Shoe). RIGHT HALF (C2 = pierna_tras_inf, Rear Lower Leg + Shoe, matching length and knee width). Wide #00FF00 margin around both pieces.';
@@ -1868,6 +1868,56 @@ function medirExtremoCodoSrc(cvCell, bbox, extremo) {
   return { w: Math.max(8, spans[mid]), cx: cxs[mid] };
 }
 
+function soldarArticulacionSinBorde(cvCanon, ptCodo, radCodo) {
+  if (!cvCanon || !ptCodo || !radCodo || radCodo < 6) return;
+  const w = cvCanon.width, h = cvCanon.height;
+  const ctx = cvCanon.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, w, h), d = imgData.data;
+  const pcx = Math.max(0, Math.min(w - 1, Math.round(ptCodo.x)));
+  const pcy = Math.max(0, Math.min(h - 1, Math.round(ptCodo.y)));
+  const rPx = Math.max(8, Math.round(radCodo));
+  let inkThick = 0, started = false;
+  const yScan0 = Math.max(0, pcy - rPx - 24);
+  for (let y = yScan0; y <= pcy; y++) {
+    const i4 = (y * w + pcx) * 4;
+    if (d[i4 + 3] > 60) {
+      const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
+      if (lum < 72) { started = true; inkThick++; }
+      else if (started) break;
+      else break;
+    }
+  }
+  const er = Math.max(3, Math.min(14, (inkThick > 0 ? inkThick : 4) + 1));
+  const x0 = Math.max(0, pcx - rPx - 28), x1 = Math.min(w - 1, pcx + rPx + 28);
+  const y0 = Math.max(0, pcy - rPx - 28), y1 = Math.min(h - 1, pcy + 2);
+  const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+  const alphaOrig = new Uint8Array(rw * rh);
+  for (let ly = 0; ly < rh; ly++) {
+    for (let lx = 0; lx < rw; lx++) {
+      alphaOrig[ly * rw + lx] = d[((y0 + ly) * w + (x0 + lx)) * 4 + 3] > 40 ? 1 : 0;
+    }
+  }
+  for (let y = y0; y <= pcy; y++) {
+    const ly = y - y0;
+    for (let x = x0; x <= x1; x++) {
+      const lx = x - x0;
+      if (!alphaOrig[ly * rw + lx]) continue;
+      let esBorde = false;
+      for (let dy = -er; dy <= er && !esBorde; dy++) {
+        const nly = ly + dy;
+        if (nly < 0 || nly >= rh) { esBorde = true; break; }
+        const dxLim = Math.floor(Math.sqrt(Math.max(0, er * er - dy * dy)));
+        for (let dx = -dxLim; dx <= dxLim; dx++) {
+          const nlx = lx + dx;
+          if (nlx < 0 || nlx >= rw || !alphaOrig[nly * rw + nlx]) { esBorde = true; break; }
+        }
+      }
+      if (esBorde) d[(y * w + x) * 4 + 3] = 0;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
   const out = document.createElement('canvas'); out.width = 1000; out.height = 1600;
   const ctx = out.getContext('2d');
@@ -1887,7 +1937,10 @@ function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
     dy = cajaDst.codoExtremo === 'bottom' ? Math.round(cajaDst.ptCodo.y - (dh - radCodo)) : Math.round(cajaDst.ptCodo.y - radCodo);
     out._codoW = Math.round(med.w * sc);
   }
-  ctx.drawImage(cvCell, bbox.x, bbox.y, bbox.w, bbox.h, dx, dy, dw, dh);
+    ctx.drawImage(cvCell, bbox.x, bbox.y, bbox.w, bbox.h, dx, dy, dw, dh);
+  if (cajaDst.codoExtremo === 'top' && cajaDst.ptCodo && out._codoW) {
+    soldarArticulacionSinBorde(out, cajaDst.ptCodo, out._codoW / 2);
+  }
   if (metaRecorteOjoTmp && metaRecorteOjoTmp.esOjoAb) {
     const escl = detectarYVaciarPupilasOjo(out, vaciarPupilaAuto);
     if (escl && escl.length && metaRecorteOjoTmp.p) {
@@ -1961,7 +2014,7 @@ function construirLienzo14Antebrazos(p) {
   const pelaje = [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') || 'character fur/skin';
   return {
     id_lienzo: 'antebrazos_codo', categoria_rueda: 'Brazos', titulo_boton: '14. Antebrazos (2x1)',
-    dependencia: 'cuerpo', ref_mode: 'ninguna', grid: { cols: 2, rows: 1, orden: 'lectura' },
+    dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 2, rows: 1, orden: 'lectura' },
     prompt_imagen_en: 'STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY (' + pelaje + ', length ~3.5x top width, filling 75-80% of canvas height). Rounded semicircular elbow cap at top tapering gently to clean closed wrist cuff at bottom. ZERO sleeves, ZERO upper arms, ZERO hands. C1=brazo_del_ant (Front Forearm), C2=brazo_tras_ant (Rear Forearm).',
     piezas: [
       { celda: 1, slot_key: 'brazo_del_ant', etiqueta_ui: 'Antebrazo Del', tipo_anclaje: 'brazo' },
@@ -2027,7 +2080,9 @@ function asegurarLienzosBrazosSeparados(p) {
   }
   const idxOld = ls.findIndex(function(l) { return l && l.id_lienzo === 'brazos_articulados'; });
   const hasSup = ls.some(function(l) { return l && l.id_lienzo === 'brazos_superiores'; });
-  const hasAnt = ls.some(function(l) { return l && l.id_lienzo === 'antebrazos_codo'; });
+    const hasAnt = ls.some(function(l) { return l && l.id_lienzo === 'antebrazos_codo'; });
+  const lAntEx = ls.find(function(l) { return l && l.id_lienzo === 'antebrazos_codo'; });
+  if (lAntEx && lAntEx.ref_mode !== 'cuerpo') { lAntEx.ref_mode = 'cuerpo'; cambio = true; }
   if (idxOld >= 0) {
     const rep = [];
     if (!hasSup) rep.push(construirLienzo13BrazosSup(p));
@@ -2073,7 +2128,7 @@ function inferirModoRefLienzo(lienzo) {
   const cat = String((lienzo && lienzo.categoria_rueda) || '').toLowerCase();
   if (id === 'turnaround_360' || id === 'maestro_cuerpo') return 'foto';
   if (id === 'cabezas_360') return 'recorte_cabeza';
-  if (id === 'antebrazos_codo') return 'ninguna';
+  if (id === 'antebrazos_codo') return 'cuerpo';
   if (id === 'cuerpos_360' || id === 'brazos_base' || id === 'brazos_superiores' || id === 'brazos_articulados' || id === 'muslos_cadera' || id === 'pantorrillas_rodilla' || id === 'torso_sin_piernas' || cat === 'ropa' || cat === 'brazos' || cat === 'piernas') return 'cuerpo';
   return 'ninguna';
 }
