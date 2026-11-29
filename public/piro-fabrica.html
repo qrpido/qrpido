@@ -63,6 +63,8 @@
     background: rgba(5, 8, 14, 0.9); color: var(--text); font-size: 12px; outline: none;
   }
   .inp:focus, .sel:focus { border-color: var(--naranja); }
+  .inp-ta { resize: vertical; min-height: 54px; line-height: 1.35; }
+  .campo-wide { grid-column: 1 / -1; }
   .enc-foot {
     padding: 9px 10px; flex-shrink: 0; background: rgba(11, 14, 22, 0.98); border-top: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -210,6 +212,8 @@
         <button type="button" class="btn btn-xs" id="btn-modo-comp" onclick="window.setModoEncuesta('completo')">Completo (60)</button>
         <button type="button" class="btn btn-xs btn-purple" onclick="window.autollenarFernando()">Autollenar Fernando</button>
         <button type="button" class="btn btn-xs btn-blue" onclick="document.getElementById('inp-foto-ref').click()">Foto Ref</button>
+        <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarPlantillaEncuestaJSON()">Plantilla JSON</button>
+        <button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalCargarEncuestaJSON()">Cargar JSON</button>
         <span id="badge-foto-ref" style="font-size:10px; color:#86efac; font-weight:800;"></span>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
@@ -442,6 +446,23 @@
       <button type="button" class="btn btn-xs btn-purple" onclick="document.getElementById('inp-importar-plano').click()">Importar .json</button>
       <button type="button" class="btn btn-xs btn-blue" onclick="window.copiarJsonPlano()">Copiar JSON</button>
       <button type="button" class="btn btn-xs btn-green" onclick="window.guardarJsonPlanoEditado()">Guardar Cambios</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="inp-importar-encuesta" accept=".json,application/json,text/plain" class="hidden" onchange="window.importarArchivoEncuestaJSON(this.files[0]); this.value='';">
+<div class="modal-ov" id="modal-cargar-encuesta" onclick="if(event.target.id==='modal-cargar-encuesta') window.cerrarModalFab('modal-cargar-encuesta')">
+  <div class="modal-card" style="max-width:560px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="font-size:13.5px; color:#86efac;">Cargar Encuesta de Personaje (JSON)</strong>
+      <button type="button" class="btn btn-xs" onclick="window.cerrarModalFab('modal-cargar-encuesta')">Cerrar</button>
+    </div>
+    <div style="font-size:11px; color:var(--muted);">Sube un archivo .json relleno o pega el JSON abajo para completar los 60 campos y campos personalizados en el personaje activo.</div>
+    <textarea id="txt-json-encuesta" class="inp" rows="12" style="font-family:monospace; font-size:10.5px;" placeholder="Pega aquí el JSON relleno del personaje..."></textarea>
+    <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
+      <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarPlantillaEncuestaJSON()">Descargar Plantilla</button>
+      <button type="button" class="btn btn-xs btn-purple" onclick="document.getElementById('inp-importar-encuesta').click()">Subir .json</button>
+      <button type="button" class="btn btn-xs btn-green" onclick="window.aplicarEncuestaJsonPegado()">Aplicar a Encuesta</button>
     </div>
   </div>
 </div>
@@ -923,17 +944,53 @@ window.setModoEncuesta = function(m) {
 };
 
 // ENCUESTA 60 CAMPOS (AUTO-GUARDADO LETRA POR LETRA + PRESUPUESTO TOKENS)
+function obtenerMaxCampo60(c) {
+  const k = c[0], tipo = c[2], base = Number(c[3]) || 60;
+  if (tipo === 'select') return Math.max(base, 120);
+  if (k === 'estatura_cm') return 10;
+  if (k === 'nombre_personaje' || k === 'edad_aparente') return Math.max(base * 2, 90);
+  if (base >= 55) return 500;
+  if (base >= 40) return 320;
+  return 200;
+}
+
+function obtenerCamposPersonalizadosEnc() {
+  if (!Array.isArray(datosEncuesta._campos_personalizados)) datosEncuesta._campos_personalizados = [];
+  return datosEncuesta._campos_personalizados;
+}
+
+function construirFichaLimpiaParaIA() {
+  const ficha = {};
+  Object.keys(datosEncuesta).forEach(function(k) {
+    if (k === '_campos_personalizados') return;
+    const raw = datosEncuesta[k];
+    if (raw === null || raw === undefined || typeof raw === 'object') return;
+    const v = String(raw).trim();
+    if (v) ficha[k] = v;
+  });
+  const extras = obtenerCamposPersonalizadosEnc().filter(function(x) { return x && String(x.etiqueta || '').trim() && String(x.valor || '').trim(); });
+  if (extras.length) {
+    ficha.campos_personalizados = {};
+    extras.forEach(function(x) { ficha.campos_personalizados[String(x.etiqueta).trim()] = String(x.valor).trim(); });
+  }
+  return ficha;
+}
+
 function actualizarPresupuestoTokens() {
-  let chars = 0, llenos = 0;
+  let chars = 0, llenos = 0, maxTot = 0;
   BLOQUES_60.forEach(function(b) {
     b.campos.forEach(function(c) {
+      const m = obtenerMaxCampo60(c);
+      if (c[2] !== 'select') maxTot += m;
       const v = String(datosEncuesta[c[0]] || '').trim();
       if (v) { chars += v.length; llenos++; }
     });
   });
+  const extras = obtenerCamposPersonalizadosEnc().filter(function(x) { return x && (String(x.etiqueta || '').trim() || String(x.valor || '').trim()); });
+  extras.forEach(function(x) { chars += String(x.etiqueta || '').length + String(x.valor || '').length; });
   const tokEst = Math.round((chars + 2400) / 3.8) + (fotoRefDataUrl ? 512 : 0);
   const el = document.getElementById('lbl-presupuesto-in');
-  if (el) el.textContent = llenos + '/60 · ' + chars + '/2305 car. (~' + tokEst + ' tok)';
+  if (el) el.textContent = llenos + '/60' + (extras.length ? (' +' + extras.length) : '') + ' · ' + chars + ' car. (~' + tokEst + ' tok)';
 }
 
 function renderEncuesta() {
@@ -943,34 +1000,183 @@ function renderEncuesta() {
     const visibles = b.campos.filter(function(c) { return modoEncuesta === 'completo' || c[4] === 1; });
     if (!visibles.length) return '';
     const camposHtml = visibles.map(function(c) {
-      const key = c[0], lbl = c[1], tipo = c[2], max = c[3], req = c[4] === 1, phOOpts = c[5];
+      const key = c[0], lbl = c[1], tipo = c[2], max = obtenerMaxCampo60(c), req = c[4] === 1, phOOpts = c[5];
       const val = datosEncuesta[key] !== undefined ? String(datosEncuesta[key]) : (tipo === 'select' && Array.isArray(phOOpts) ? phOOpts[0] : '');
       if (tipo === 'select' && Array.isArray(phOOpts) && datosEncuesta[key] === undefined) datosEncuesta[key] = val;
       let ctrl = '';
       if (tipo === 'select' && Array.isArray(phOOpts)) {
+        const opts = (val && phOOpts.indexOf(val) < 0) ? [val].concat(phOOpts) : phOOpts;
         ctrl = '<select class="sel" onchange="window.alEditarCampo60(\'' + key + '\',this.value,' + max + ')">' +
-          phOOpts.map(function(op) { return '<option value="' + esc(op) + '"' + (val === op ? ' selected' : '') + '>' + esc(op) + '</option>'; }).join('') +
-        '</select>';
+          opts.map(function(op) { return '<option value="' + esc(op) + '"' + (val === op ? ' selected' : '') + '>' + esc(op) + '</option>'; }).join('') +
+          '</select>';
+      } else if (max >= 260) {
+        ctrl = '<textarea class="inp inp-ta" rows="2" maxlength="' + max + '" placeholder="' + esc(phOOpts || '') + '" oninput="window.alEditarCampo60(\'' + key + '\',this.value,' + max + ')">' + esc(val) + '</textarea>';
       } else {
         ctrl = '<input type="text" class="inp" maxlength="' + max + '" value="' + esc(val) + '" placeholder="' + esc(phOOpts || '') + '" oninput="window.alEditarCampo60(\'' + key + '\',this.value,' + max + ')">';
       }
-      return '<div class="campo-wrap">' +
+      return '<div class="campo-wrap' + (max >= 400 ? ' campo-wide' : '') + '">' +
         '<div class="campo-lbl"><span>' + esc(lbl) + (req ? '<span class="campo-req">*</span>' : '') + '</span><span class="campo-cnt" id="cnt_' + key + '">' + val.length + '/' + max + '</span></div>' +
         ctrl +
-      '</div>';
+        '</div>';
     }).join('');
     return '<div class="bloque-card"><div class="bloque-head"><span>' + esc(b.tit) + '</span><span>' + visibles.length + ' campos</span></div><div class="bloque-grid">' + camposHtml + '</div></div>';
   }).join('');
-  cont.innerHTML = html;
+  const extras = obtenerCamposPersonalizadosEnc();
+  const extrasHtml = extras.length ? extras.map(function(it, i) {
+    const etq = String((it && it.etiqueta) || ''), valE = String((it && it.valor) || '');
+    return '<div class="campo-wrap campo-wide" style="padding:8px; border-radius:10px; border:1px solid rgba(56,189,248,0.25); background:rgba(5,8,14,0.55);">' +
+      '<div style="display:flex; gap:6px; align-items:center; margin-bottom:4px;">' +
+      '<input type="text" class="inp" style="flex:1; padding:5px 8px; font-size:11px; font-weight:800; color:var(--miel);" maxlength="80" value="' + esc(etq) + '" placeholder="Nombre del campo (ej: Rasgo thriller / Relación / Voz EN)" oninput="window.editarCampoPersonalizadoEnc(' + i + ',\'etiqueta\',this.value)">' +
+      '<span class="campo-cnt" id="cnt_ext_' + i + '">' + valE.length + '/500</span>' +
+      '<button type="button" class="btn btn-xs btn-danger" onclick="window.borrarCampoPersonalizadoEnc(' + i + ')">X</button>' +
+      '</div>' +
+      '<textarea class="inp inp-ta" rows="2" maxlength="500" placeholder="Detalles específicos de este personaje..." oninput="window.editarCampoPersonalizadoEnc(' + i + ',\'valor\',this.value)">' + esc(valE) + '</textarea>' +
+      '</div>';
+  }).join('') : '<div style="grid-column:1/-1; font-size:11px; color:var(--muted);">Sin campos personalizados aún. Úsalos para detalles extra del libro, rasgos de vestuario o notas de actuación.</div>';
+  const bloqueExtras = '<div class="bloque-card"><div class="bloque-head"><span>9. Campos Personalizados (' + extras.length + ')</span><button type="button" class="btn btn-xs btn-blue" onclick="window.agregarCampoPersonalizadoEnc()">+ Agregar Campo</button></div><div class="bloque-grid">' + extrasHtml + '</div></div>';
+  cont.innerHTML = html + bloqueExtras;
   actualizarPresupuestoTokens();
 }
 
 window.alEditarCampo60 = function(key, val, max) {
-  const limpio = String(val || '').slice(0, max || 80);
+  const limpio = String(val || '').slice(0, max || 400);
   datosEncuesta[key] = limpio;
   const cnt = document.getElementById('cnt_' + key);
   if (cnt) cnt.textContent = limpio.length + '/' + max;
   guardarBorradorEncuestaLocal();
+};
+
+window.agregarCampoPersonalizadoEnc = function() {
+  const list = obtenerCamposPersonalizadosEnc();
+  list.push({ etiqueta: 'Detalle Extra ' + (list.length + 1), valor: '' });
+  guardarBorradorEncuestaLocal();
+  renderEncuesta();
+};
+
+window.editarCampoPersonalizadoEnc = function(idx, prop, val) {
+  const list = obtenerCamposPersonalizadosEnc();
+  if (!list[idx]) return;
+  const lim = prop === 'etiqueta' ? 80 : 500;
+  list[idx][prop] = String(val || '').slice(0, lim);
+  if (prop === 'valor') { const cnt = document.getElementById('cnt_ext_' + idx); if (cnt) cnt.textContent = list[idx][prop].length + '/500'; }
+  guardarBorradorEncuestaLocal();
+};
+
+window.borrarCampoPersonalizadoEnc = function(idx) {
+  const list = obtenerCamposPersonalizadosEnc();
+  list.splice(idx, 1);
+  guardarBorradorEncuestaLocal();
+  renderEncuesta();
+};
+
+window.descargarPlantillaEncuestaJSON = function() {
+  const campos = {};
+  const guia = {};
+  BLOQUES_60.forEach(function(b) {
+    b.campos.forEach(function(c) {
+      const k = c[0], lbl = c[1], tipo = c[2], max = obtenerMaxCampo60(c), ph = c[5];
+      campos[k] = datosEncuesta[k] !== undefined ? String(datosEncuesta[k]) : '';
+      guia[k] = { bloque: b.tit, etiqueta: lbl, max_caracteres: max, tipo: tipo };
+      if (tipo === 'select' && Array.isArray(ph)) guia[k].opciones_sugeridas = ph;
+      else if (ph) guia[k].ejemplo = ph;
+    });
+  });
+  const extrasAct = obtenerCamposPersonalizadosEnc();
+  const p = obtenerPersonajeActual();
+  const paq = {
+    tipo: 'piro_plantilla_encuesta_personaje_v1',
+    proyecto: proyectoActivo.nombre || proyectoActivo.id,
+    instrucciones_para_ia: 'Rellena cada campo de encuesta_60_campos (respetando max_caracteres de guia_campos) y agrega los campos_personalizados que necesites (etiqueta + valor hasta 500 car.) para UN personaje. Devuelve UNICAMENTE el JSON resultante listo para cargar en PIRO Fabrica.',
+    voz_es: (p && p.voz_es) || '',
+    voz_en: (p && p.voz_en) || '',
+    encuesta_60_campos: campos,
+    campos_personalizados: extrasAct.length ? extrasAct : [
+      { etiqueta: 'Rasgos distintivos y lenguaje corporal', valor: '' },
+      { etiqueta: 'Notas de vestuario y paleta secundaria', valor: '' }
+    ],
+    guia_campos: guia
+  };
+  const nom = 'plantilla_encuesta_' + slug(datosEncuesta.nombre_personaje || (p && p.nombre) || 'personaje', 'personaje') + '.json';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(paq, null, 2)], { type: 'application/json' }));
+  a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  toast('Plantilla descargada (' + nom + '). Pásamela para devolvértela rellena por personaje.', 'exito', 4600);
+};
+
+window.abrirModalCargarEncuestaJSON = function() {
+  const el = document.getElementById('txt-json-encuesta');
+  if (el) el.value = '';
+  document.getElementById('modal-cargar-encuesta').classList.add('open');
+};
+
+window.importarArchivoEncuestaJSON = function(file) {
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = function(ev) {
+    const el = document.getElementById('txt-json-encuesta');
+    if (el) el.value = String(ev.target.result || '');
+    window.aplicarEncuestaJsonPegado();
+  };
+  fr.readAsText(file);
+};
+
+window.aplicarEncuestaJsonPegado = async function() {
+  try {
+    const raw = extraerJsonSeguro(document.getElementById('txt-json-encuesta').value);
+    if (!raw || typeof raw !== 'object') throw new Error('JSON vacío');
+    const src = (raw.encuesta_60_campos && typeof raw.encuesta_60_campos === 'object') ? raw.encuesta_60_campos : ((raw.encuesta && typeof raw.encuesta === 'object') ? raw.encuesta : ((raw.datos && typeof raw.datos === 'object') ? raw.datos : raw));
+    const mapaMax = {};
+    BLOQUES_60.forEach(function(b) { b.campos.forEach(function(c) { mapaMax[c[0]] = obtenerMaxCampo60(c); }); });
+    let nCampos = 0;
+    const nuevaEnc = {};
+    Object.keys(mapaMax).forEach(function(k) {
+      if (src[k] !== undefined && src[k] !== null && typeof src[k] !== 'object') {
+        const v = String(src[k]).trim().slice(0, mapaMax[k]);
+        if (v) { nuevaEnc[k] = v; nCampos++; }
+      }
+    });
+    const extrasRaw = raw.campos_personalizados || src.campos_personalizados || raw._campos_personalizados || src._campos_personalizados;
+    const extrasOk = [];
+    if (Array.isArray(extrasRaw)) {
+      extrasRaw.forEach(function(it) {
+        if (!it || typeof it !== 'object') return;
+        const et = String(it.etiqueta || it.nombre || it.key || '').trim().slice(0, 80);
+        const vl = String(it.valor !== undefined ? it.valor : (it.value || '')).trim().slice(0, 500);
+        if (et || vl) extrasOk.push({ etiqueta: et || ('Extra ' + (extrasOk.length + 1)), valor: vl });
+      });
+    } else if (extrasRaw && typeof extrasRaw === 'object') {
+      Object.keys(extrasRaw).forEach(function(ek) {
+        const vl = String(extrasRaw[ek] || '').trim().slice(0, 500);
+        if (vl) extrasOk.push({ etiqueta: String(ek).trim().slice(0, 80), valor: vl });
+      });
+    }
+    const ignorar = { tipo: 1, proyecto: 1, fecha: 1, instrucciones_para_ia: 1, instruccion_para_chat: 1, guia_campos: 1, prompt_arquitecto: 1, encuesta_60_campos: 1, encuesta: 1, datos: 1, campos_personalizados: 1, _campos_personalizados: 1, voz_es: 1, voz_en: 1 };
+    Object.keys(src).forEach(function(k) {
+      if (mapaMax[k] || ignorar[k]) return;
+      if (src[k] !== null && src[k] !== undefined && typeof src[k] !== 'object') {
+        const vl = String(src[k]).trim().slice(0, 500);
+        if (vl) extrasOk.push({ etiqueta: String(k).replace(/_/g, ' ').slice(0, 80), valor: vl });
+      }
+    });
+    if (nCampos === 0 && extrasOk.length === 0) throw new Error('No se encontraron campos válidos de encuesta en el JSON.');
+    if (extrasOk.length) nuevaEnc._campos_personalizados = extrasOk;
+    datosEncuesta = nuevaEnc;
+    modoEncuesta = 'completo';
+    const bRap = document.getElementById('btn-modo-rap'), bCmp = document.getElementById('btn-modo-comp');
+    if (bRap) bRap.className = 'btn btn-xs';
+    if (bCmp) bCmp.className = 'btn btn-xs btn-primary';
+    const p = asegurarPersonajeDesdeEncuesta();
+    if (raw.voz_es && typeof raw.voz_es === 'string') p.voz_es = raw.voz_es.trim();
+    if (raw.voz_en && typeof raw.voz_en === 'string') p.voz_en = raw.voz_en.trim();
+    guardarBorradorEncuestaLocal();
+    await guardarBiblioteca(true);
+    renderEncuesta();
+    window.cerrarModalFab('modal-cargar-encuesta');
+    toast('Encuesta cargada: ' + nCampos + ' campos' + (extrasOk.length ? (' + ' + extrasOk.length + ' personalizados') : '') + ' (' + (p.nombre || 'Personaje') + ').', 'exito', 4600);
+  } catch (err) {
+    toast('Error cargando encuesta JSON: ' + err.message, 'error', 4600);
+  }
 };
 
 window.autollenarFernando = function() {
@@ -1041,7 +1247,7 @@ function asegurarPersonajeDesdeEncuesta() {
   p.pose = datosEncuesta.pose_iconica || p.pose || '';
   p.personalidad = datosEncuesta.personalidad_3_rasgos || p.personalidad || '';
   p.voz_motor = p.voz_motor || 'edge_tts';
-  p.encuesta_v2 = Object.assign({}, datosEncuesta);
+  p.encuesta_v2 = JSON.parse(JSON.stringify(datosEncuesta));
   renderSelectorPersonajes();
   return p;
 }
@@ -1540,8 +1746,7 @@ function construirInstruccionesArquitecto(fichaLimpia) {
 }
 
 function construirPaqueteEncuestaDescargable() {
-  const fichaLimpia = {};
-  Object.keys(datosEncuesta).forEach(function(k) { const v = String(datosEncuesta[k] || '').trim(); if (v) fichaLimpia[k] = v; });
+  const fichaLimpia = construirFichaLimpiaParaIA();
   return {
     tipo: 'piro_encuesta_arquitecto_v2',
     fecha: new Date().toISOString(),
@@ -1565,9 +1770,8 @@ window.descargarEncuestaJSON = function() {
 
 window.copiarEncuestaJSON = function() {
   if (!String(datosEncuesta.nombre_personaje || '').trim()) { toast('Escribe al menos el Nombre del personaje (o toca Autollenar Fernando).', 'error'); return; }
-  asegurarPersonajeDesdeEncuesta();
-  const fichaLimpia = {};
-  Object.keys(datosEncuesta).forEach(function(k) { const v = String(datosEncuesta[k] || '').trim(); if (v) fichaLimpia[k] = v; });
+    asegurarPersonajeDesdeEncuesta();
+  const fichaLimpia = construirFichaLimpiaParaIA();
   const txt = construirInstruccionesArquitecto(fichaLimpia) + '\n' + REGLA_OJOS_SIN_PUPILA_EN;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(function() { toast('Prompt + 60 campos copiado. Pégalo en Gemini para recibir el Plano JSON ($0).', 'exito', 4000); });
@@ -1586,9 +1790,8 @@ window.generarPlanoMaestroIA = async function() {
     const selMod = (document.getElementById('sel-modelo-arq').value || 'gemini:gemini-2.5-pro').split(':');
     const prefs = leerPrefsVault();
     const provId = selMod[0] === 'auto' ? (prefs.provLlm || 'gemini') : selMod[0];
-    const mod = selMod[1] === 'default' ? '' : selMod[1];
-    const fichaLimpia = {};
-    Object.keys(datosEncuesta).forEach(function(k) { const v = String(datosEncuesta[k] || '').trim(); if (v) fichaLimpia[k] = v; });
+        const mod = selMod[1] === 'default' ? '' : selMod[1];
+    const fichaLimpia = construirFichaLimpiaParaIA();
 
     const instrucciones = construirInstruccionesArquitecto(fichaLimpia);
 
