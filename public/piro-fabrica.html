@@ -626,6 +626,7 @@ const CATS_RUEDA = [
   { id: 'boca', nom: 'Bocas', pref: 'boca_' },
   { id: 'mano', nom: 'Manos', pref: 'mano_' },
   { id: 'brazo', nom: 'Brazos', pref: 'brazo_' },
+  { id: 'pierna', nom: 'Piernas', pref: 'pierna_' },
   { id: 'cuerpo', nom: 'Ropa', pref: 'cuerpo_' },
   { id: 'acc', nom: 'Accesorios', pref: 'acc_' }
 ];
@@ -639,7 +640,7 @@ let datosEncuesta = {};
 let fotoRefDataUrl = '';
 let catIdxRueda = 1;
 let bgModo = 'grid';
-let estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_base', ojos: 'ojos_neutro', cejas: '', boca: 'boca_cerrada', brazo: 'brazo_delantero_reposo', mano: '', acc: '' };
+let estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_base', ojos: 'ojos_neutro', cejas: '', boca: 'boca_cerrada', brazo: 'brazo_delantero_reposo', pierna: 'auto', mano: '', acc: '' };
 let cacheLocalUrls = {};
 let ocupandoApi = false;
 let lienzoSelId = '';
@@ -1050,6 +1051,9 @@ const REGLA_BRAZOS_BASE_EN = ' OPTION A STRAIGHT ARMS & TORSO OVERLAYS ONLY (2x2
 const REGLA_BRAZOS_SUP_EN = ' STRICT UPPER-ARM-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 tall upper arm filling 65-75% of canvas height): Draw ONLY the 2 UPPER ARMS (shoulder to elbow). ZERO forearms, ZERO hands, ZERO fingers, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_del_sup, Front Upper Arm): Straight vertical downward upper arm with rounded shoulder sleeve cap at top covering upper 55-65% + short exposed bicep fur/skin ending in a smooth semicircular rounded elbow joint cap at bottom. RIGHT HALF (C2 = brazo_tras_sup, Rear Upper Arm): Matching straight vertical rear upper arm (same height, same sleeve length, same semicircular elbow joint width at bottom) for the far-side shoulder. Wide #00FF00 margin around both pieces.';
 const REGLA_ANTEBRAZOS_EN = ' STRICT FOREARM-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 FULL-LENGTH slender forearm filling 72-82% of canvas height): Draw ONLY the 2 BARE FOREARMS (elbow to wrist) with realistic slender anatomical proportions (length ~3.2x to 3.8x its top width, NEVER short or stubby). ZERO sleeves, ZERO shirt fabric, ZERO upper arm, ZERO hands, ZERO fingers, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_del_ant, Front Forearm): Straight vertical downward bare forearm starting with a smooth semicircular rounded elbow cap at top and tapering gently down to a clean flat closed wrist cuff at bottom. RIGHT HALF (C2 = brazo_tras_ant, Rear Forearm): Matching straight vertical bare rear forearm (identical length, identical elbow cap width, subtle matching fur/skin markings, clean closed wrist cuff at bottom). Wide #00FF00 margin around both pieces.';
 const REGLA_CUERPO_SIN_MANGAS_EN = ' CRITICAL SLEEVELESS RIG RULE (OPTION A): Draw ONLY the headless, ARMLESS, SLEEVELESS body (torso + neck jewelry/pendant + pants/skirt + footwear + tail) in the EXACT SAME 5 clockwise angles and floor/collar height as the reference turnaround. ZERO head, ZERO neck, ZERO arms, ZERO hands, ZERO short sleeves, ZERO hanging oversized sleeves. Cut the top shirt/garment strictly SLEEVELESS like a clean tank-top/vest silhouette with smooth closed vertical shoulder edges (sleeves belong to the separate upper-arm layer). Clean open collar rim at top where head welds.';
+const REGLA_MUSLOS_EN = ' STRICT THIGH-ONLY RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 vertical thigh filling 65-75% of canvas height): Draw ONLY the 2 UPPER LEGS / THIGHS (hip to knee) matching the pants fabric/color. ZERO torso, ZERO shirt, ZERO lower legs, ZERO shoes, ZERO feet, ZERO head. CRITICAL ROUNDED CAPSULE RULE: Both the top hip end AND the bottom knee end MUST be smooth semicircular rounded capsule caps (NEVER flat straight cuts) so hip and knee rotation leaves ZERO gap. LEFT HALF (C1 = pierna_del_sup, Front Thigh): Straight vertical upper leg/pants thigh from rounded hip cap to rounded knee cap. RIGHT HALF (C2 = pierna_tras_sup, Rear Thigh): Matching straight vertical rear thigh (identical length and identical knee cap width). Wide #00FF00 margin around both pieces.';
+const REGLA_PANTORRILLAS_EN = ' STRICT LOWER-LEG-AND-SHOE RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, each vertical half holds 1 vertical lower leg + shoe filling 75-82% of canvas height): Draw ONLY the 2 LOWER LEGS / SHINS WITH FOOTWEAR (knee down to shoe) matching pants lower leg and sneakers/shoes. ZERO torso, ZERO thighs, ZERO hands, ZERO head. CRITICAL ROUNDED KNEE CAP RULE: Top of each lower leg MUST start with a smooth semicircular rounded knee cap (NEVER a flat cut) tapering down into the pant cuff and full shoe/sneaker pointing right in 3/4 view with flat bottom sole. LEFT HALF (C1 = pierna_del_inf, Front Lower Leg + Shoe). RIGHT HALF (C2 = pierna_tras_inf, Rear Lower Leg + Shoe, matching length and knee width). Wide #00FF00 margin around both pieces.';
+const REGLA_TORSO_SIN_PIERNAS_EN = ' CRITICAL LEG-FREE SLEEVELESS TORSO RIG RULE (5x1 horizontal 16:9 strip): Draw ONLY the headless, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO + PELVIS/SHIRT HEM (shirt/t-shirt + neck chain/pendant + clean closed bottom shirt hem/waistband + tail if visible) in the EXACT SAME 5 clockwise angles as the turnaround (C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back). ZERO head, ZERO arms, ZERO sleeves, ZERO thighs, ZERO pants legs, ZERO knees, ZERO shoes. The bottom edge is the clean closed shirt/waist hem so animated articulated legs swing seamlessly underneath it.';
 window.toggleVaciarPupilaFab = function() {
   vaciarPupilaAuto = !vaciarPupilaAuto;
   const b = document.getElementById('btn-vaciar-pup');
@@ -1492,7 +1496,7 @@ window.togglePlayAmb25D = function() {
 
 function construirInstruccionesArquitecto(fichaLimpia) {
   return [
-    'You are a Senior 2D Cut-Out Animation Rig Architect (Toon Boom / Archer / BoJack Horseman standard). Convert the character survey JSON into a strict production blueprint JSON (v4) for 14 modular 2D puppet sheets on pure flat chroma green (#00FF00).',
+    'You are a Senior 2D Cut-Out Animation Rig Architect (Toon Boom / Archer / BoJack Horseman standard). Convert the character survey JSON into a strict production blueprint JSON (v4) for 17 modular 2D puppet sheets on pure flat chroma green (#00FF00).',
     'Return ONLY valid JSON (no markdown fences, no commentary) with this EXACT top-level structure:',
     '{',
     '  "version_esquema": "piro_blueprint_v4",',
@@ -1506,7 +1510,7 @@ function construirInstruccionesArquitecto(fichaLimpia) {
     '    { "id_lienzo": "turnaround_360", "categoria_rueda": "Base", "titulo_boton": "1. Turnaround 360 (5x1)", "dependencia": "foto", "ref_mode": "foto", "grid": { "cols": 5, "rows": 1, "orden": "lectura" }, "prompt_imagen_en": "...", "piezas": [{ "celda": 1, "slot_key": "maestro_frente", "etiqueta_ui": "0° Frente", "tipo_anclaje": "cuerpo" }] }',
     '  ]',
     '}',
-    'MANDATORY 14 LIENZOS IN THIS EXACT ORDER (strict ref_mode & Option A clean cut-out rig with separate upper arms and forearms):',
+    'MANDATORY 17 LIENZOS IN THIS EXACT ORDER (strict ref_mode & Option A clean cut-out rig with articulated arms and articulated legs):',
     '1. id_lienzo:"turnaround_360" (5x1 horizontal 16:9, ref_mode:"foto"): 5 FULL-BODY standing views in a relaxed soft A-pose (arms slightly away from hips so torso edges read cleanly), CONTINUOUS CLOCKWISE ROTATION on the EXACT SAME crown and floor line on #00FF00: C1=0-deg STRAIGHT FRONT (maestro_frente), C2=45-deg 3/4 RIGHT nose pointing right (maestro_cuerpo), C3=90-deg STRICT PROFILE RIGHT nose pointing right (maestro_perfil), C4=135-deg BACK 3/4 RIGHT head turned away right (maestro_espalda_3_4), C5=180-deg STRAIGHT BACK (maestro_espalda). All tipo_anclaje:"cuerpo".',
     '2. id_lienzo:"cuerpos_360" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A STRICTLY SLEEVELESS TANK-TOP/VEST RIG TORSO+LEGS+SHOES in exact same 5 clockwise angles and floor/collar height on #00FF00: ZERO head, ZERO neck, ZERO arms, ZERO hands, ZERO short or oversized hanging sleeves (cut shirt strictly sleeveless with closed vertical shoulder edges). C1=cuerpo_frente, C2=cuerpo_base, C3=cuerpo_perfil, C4=cuerpo_espalda_3_4, C5=cuerpo_espalda (all tipo_anclaje:"cuerpo").',
     '3. id_lienzo:"cabezas_360" (5x1 horizontal 16:9, ref_mode:"recorte_cabeza"): 5 FLOATING DETACHED FEATURELESS BLANK HEADS ONLY (ZERO shoulders, ZERO shirt, ZERO collar, ZERO torso, ZERO arms) with a short rounded neck stub at bottom to weld inside collar, 100% SMOOTH BLANK FACE (ZERO eyes, ZERO dark eye sockets, ZERO eyebrows, ZERO mouth line) on #00FF00: C1=0-deg Front (cabeza_frente), C2=45-deg 3/4 Right (cabeza_base), C3=90-deg Profile Right (cabeza_perfil), C4=135-deg Back 3/4 Right (cabeza_espalda_3_4), C5=180-deg Back (cabeza_espalda). All tipo_anclaje:"cabeza".',
@@ -1521,6 +1525,9 @@ function construirInstruccionesArquitecto(fichaLimpia) {
     '12. id_lienzo:"accesorios_ropa" (3x3, ref_mode:"ninguna"): 9 isolated flat 2D wearable accessories, alternative outfits or props from survey on #00FF00 (ZERO mannequin, ZERO head, ZERO body, ZERO hands): acc_1..acc_9 (tipo_anclaje:"acc", clear Spanish etiqueta_ui, AND mandatory explicit "zona_anclaje": "ojos|cabeza_top|cuello|torso|mano" on every piece).',
 '13. id_lienzo:"brazos_superiores" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A UPPER ARMS ONLY (shoulder to elbow, ZERO forearms, ZERO hands, ZERO torso) filling 65-75% of canvas height on #00FF00: C1=brazo_del_sup (front upper arm: rounded shoulder sleeve cap + short bicep ending in smooth semicircular elbow cap), C2=brazo_tras_sup (rear upper arm matching C1). All tipo_anclaje:"brazo".',
 '14. id_lienzo:"antebrazos_codo" (2x1 side-by-side on 1:1 canvas, ref_mode:"ninguna"): OPTION A FULL-LENGTH SLENDER BARE FOREARMS ONLY (elbow to wrist, ZERO sleeves, ZERO upper arms, ZERO hands, length ~3.5x top width, filling 72-82% of canvas height) on #00FF00: C1=brazo_del_ant (front bare forearm: smooth semicircular elbow cap at top tapering gently to clean flat closed wrist cuff at bottom), C2=brazo_tras_ant (rear bare forearm matching C1). All tipo_anclaje:"brazo".',
+'15. id_lienzo:"muslos_cadera" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A UPPER LEGS / THIGHS ONLY (hip to knee, matching pants fabric, smooth rounded semicircular capsule caps at BOTH hip top and knee bottom, ZERO torso, ZERO lower legs, ZERO shoes) on #00FF00: C1=pierna_del_sup (front thigh), C2=pierna_tras_sup (rear thigh). All tipo_anclaje:"pierna".',
+'16. id_lienzo:"pantorrillas_rodilla" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A LOWER LEGS + SHOES ONLY (smooth rounded semicircular knee cap at top down to full shoe/sneaker pointing right at bottom, ZERO thighs, ZERO torso) on #00FF00: C1=pierna_del_inf (front shin+shoe), C2=pierna_tras_inf (rear shin+shoe). All tipo_anclaje:"pierna".',
+'17. id_lienzo:"torso_sin_piernas" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO ONLY (shirt/top + clean closed bottom shirt hem so articulated legs swing underneath, ZERO legs/pants/shoes) in exact 5 clockwise angles on #00FF00: C1=torso_frente, C2=torso_base, C3=torso_perfil, C4=torso_espalda_3_4, C5=torso_espalda (all tipo_anclaje:"torso_art").',
     'CRITICAL RULES FOR EVERY prompt_imagen_en: Always mandate pure flat #00FF00 chroma green background, ZERO grid lines, ZERO boxes, ZERO text/numbers, crisp outlines matching estilo_visual_en, generous green margin around each cell, and explicit C1..C5 or R1C1..RnCn cell descriptions.',
     'CHARACTER SURVEY DATA: ' + JSON.stringify(fichaLimpia)
   ].join('\n');
@@ -1568,7 +1575,7 @@ window.generarPlanoMaestroIA = async function() {
   }
   const p = asegurarPersonajeDesdeEncuesta();
   const btn = document.getElementById('btn-generar-plano');
-  ocupandoApi = true; if (btn) { btn.disabled = true; btn.textContent = 'Diseñando 13 lienzos maestros (JSON)...'; }
+  ocupandoApi = true; if (btn) { btn.disabled = true; btn.textContent = 'Diseñando 17 lienzos maestros (JSON)...'; }
   try {
     const selMod = (document.getElementById('sel-modelo-arq').value || 'gemini:gemini-2.5-pro').split(':');
     const prefs = leerPrefsVault();
@@ -1791,6 +1798,42 @@ function obtenerCajaDestino(p, tipoAnc, slotKey, etiquetaUi, zonaExplicit) {
     if (zBr) return zBr;
     return { x: Math.round(piv.hombro_delantero.x - 75), y: Math.round(piv.hombro_delantero.y - 22), w: 175, h: 420 };
   }
+    if (tipoAnc === 'torso_art' || skStr.indexOf('torso_') === 0) {
+    const zC = getC('cuerpo');
+    const yTopT = Math.min(zC ? zC.y : (ptCuelloY - 8), ptCuelloY - 8);
+    const yBotT = Math.max(yTopT + 220, Math.round(piv.cadera_delantera.y + 52));
+    const wT = zC ? Math.max(240, Math.round(zC.w * 0.92)) : 320;
+    const xT = zC ? Math.round(zC.x + (zC.w - wT) / 2) : Math.round(500 - wT / 2);
+    return { x: xT, y: yTopT, w: wT, h: Math.max(220, yBotT - yTopT), bottomAlign: true };
+  }
+  if (tipoAnc === 'pierna' || skStr.indexOf('pierna_') === 0) {
+    if (skStr === 'pierna_del_sup') {
+      const cx = Math.round((piv.cadera_delantera.x + piv.rodilla_delantera.x) / 2);
+      const y0 = Math.round(piv.cadera_delantera.y - 26), y1 = Math.round(piv.rodilla_delantera.y + 24);
+      const h = Math.max(150, y1 - y0), w = Math.max(96, Math.round(h * 0.56));
+      return { x: Math.round(cx - w / 2), y: y0, w: w, h: h, bottomAlign: true, codoExtremo: 'bottom', ptCodo: piv.rodilla_delantera };
+    }
+    if (skStr === 'pierna_del_inf') {
+      const cx = Math.round((piv.rodilla_delantera.x + piv.pie_delantero.x) / 2);
+      const y0 = Math.round(piv.rodilla_delantera.y - 24), y1 = 1480;
+      const h = Math.max(180, y1 - y0), w = Math.max(118, Math.round(h * 0.58));
+      const refW = (p && p.piezas && p.piezas.pierna_del_sup && Number(p.piezas.pierna_del_sup.codo_w_px)) || 0;
+      return { x: Math.round(cx - w / 2), y: y0, w: w, h: h, topAlign: true, codoExtremo: 'top', ptCodo: piv.rodilla_delantera, codoWObj: refW };
+    }
+    if (skStr === 'pierna_tras_sup') {
+      const cx = Math.round((piv.cadera_trasera.x + piv.rodilla_trasera.x) / 2);
+      const y0 = Math.round(piv.cadera_trasera.y - 26), y1 = Math.round(piv.rodilla_trasera.y + 24);
+      const h = Math.max(150, y1 - y0), w = Math.max(92, Math.round(h * 0.56));
+      return { x: Math.round(cx - w / 2), y: y0, w: w, h: h, bottomAlign: true, codoExtremo: 'bottom', ptCodo: piv.rodilla_trasera };
+    }
+    if (skStr === 'pierna_tras_inf') {
+      const cx = Math.round((piv.rodilla_trasera.x + piv.pie_trasero.x) / 2);
+      const y0 = Math.round(piv.rodilla_trasera.y - 24), y1 = 1480;
+      const h = Math.max(180, y1 - y0), w = Math.max(114, Math.round(h * 0.58));
+      const refWT = (p && p.piezas && p.piezas.pierna_tras_sup && Number(p.piezas.pierna_tras_sup.codo_w_px)) || (p && p.piezas && p.piezas.pierna_del_sup && Number(p.piezas.pierna_del_sup.codo_w_px)) || 0;
+      return { x: Math.round(cx - w / 2), y: y0, w: w, h: h, topAlign: true, codoExtremo: 'top', ptCodo: piv.rodilla_trasera, codoWObj: refWT };
+    }
+  }
   if (tipoAnc === 'acc' || skStr.indexOf('acc_') === 0) {
     const zAcc = (zonaExplicit && ['ojos', 'cabeza_top', 'cuello', 'torso', 'mano'].indexOf(zonaExplicit) >= 0) ? zonaExplicit : inferirZonaAccesorio(skStr, etiquetaUi);
     const zCab = getC('cabeza') || { x: 365, y: 205, w: 270, h: 270 };
@@ -1927,6 +1970,52 @@ function construirLienzo14Antebrazos(p) {
   };
 }
 
+function construirLienzo15Muslos(p) {
+  const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const pant = enc.prenda_inferior || 'base pants';
+  return {
+    id_lienzo: 'muslos_cadera', categoria_rueda: 'Piernas', titulo_boton: '15. Muslos (2x1)',
+    dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 2, rows: 1, orden: 'lectura' },
+    prompt_imagen_en: 'STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER LEGS / THIGHS ONLY matching (' + pant + '). Rounded semicircular hip cap at top AND rounded semicircular knee cap at bottom. ZERO torso, ZERO lower legs, ZERO shoes. C1=pierna_del_sup (Front Thigh), C2=pierna_tras_sup (Rear Thigh).',
+    piezas: [
+      { celda: 1, slot_key: 'pierna_del_sup', etiqueta_ui: 'Muslo Del', tipo_anclaje: 'pierna' },
+      { celda: 2, slot_key: 'pierna_tras_sup', etiqueta_ui: 'Muslo Tras', tipo_anclaje: 'pierna' }
+    ]
+  };
+}
+
+function construirLienzo16Pantorrillas(p) {
+  const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const pant = enc.prenda_inferior || 'base pants';
+  const calz = enc.calzado || 'base shoes';
+  return {
+    id_lienzo: 'pantorrillas_rodilla', categoria_rueda: 'Piernas', titulo_boton: '16. Pantorrillas+Pies (2x1)',
+    dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 2, rows: 1, orden: 'lectura' },
+    prompt_imagen_en: 'STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical LOWER LEGS WITH SHOES ONLY matching (' + pant + ', ' + calz + '). Smooth rounded semicircular knee cap at top down to full shoe/sneaker pointing right at bottom. ZERO thighs, ZERO torso. C1=pierna_del_inf (Pantorrilla+Pie Del), C2=pierna_tras_inf (Pantorrilla+Pie Tras).',
+    piezas: [
+      { celda: 1, slot_key: 'pierna_del_inf', etiqueta_ui: 'Pant+Pie Del', tipo_anclaje: 'pierna' },
+      { celda: 2, slot_key: 'pierna_tras_inf', etiqueta_ui: 'Pant+Pie Tras', tipo_anclaje: 'pierna' }
+    ]
+  };
+}
+
+function construirLienzo17TorsoSinPiernas(p) {
+  const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const topP = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ') || 'sleeveless top shirt';
+  return {
+    id_lienzo: 'torso_sin_piernas', categoria_rueda: 'Ropa', titulo_boton: '17. Torso Sin Piernas (5x1)',
+    dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 5, rows: 1, orden: 'lectura' },
+    prompt_imagen_en: '2D cut-out puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO views (' + topP + ') with clean closed shirt hem at bottom in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back. ZERO legs, ZERO pants, ZERO shoes, ZERO sleeves.',
+    piezas: [
+      { celda: 1, slot_key: 'torso_frente', etiqueta_ui: 'Torso Frente', tipo_anclaje: 'torso_art' },
+      { celda: 2, slot_key: 'torso_base', etiqueta_ui: 'Torso 3/4', tipo_anclaje: 'torso_art' },
+      { celda: 3, slot_key: 'torso_perfil', etiqueta_ui: 'Torso Perfil', tipo_anclaje: 'torso_art' },
+      { celda: 4, slot_key: 'torso_espalda_3_4', etiqueta_ui: 'Torso Esp 3/4', tipo_anclaje: 'torso_art' },
+      { celda: 5, slot_key: 'torso_espalda', etiqueta_ui: 'Torso Espalda', tipo_anclaje: 'torso_art' }
+    ]
+  };
+}
+
 function asegurarLienzosBrazosSeparados(p) {
   if (!p || !p.blueprint_v2 || !Array.isArray(p.blueprint_v2.lienzos)) return false;
   const ls = p.blueprint_v2.lienzos;
@@ -1947,6 +2036,9 @@ function asegurarLienzosBrazosSeparados(p) {
     if (lienzoSelId === 'brazos_articulados') lienzoSelId = 'antebrazos_codo';
     cambio = true;
   }
+    if (!ls.some(function(l) { return l && l.id_lienzo === 'muslos_cadera'; })) { ls.push(construirLienzo15Muslos(p)); cambio = true; }
+  if (!ls.some(function(l) { return l && l.id_lienzo === 'pantorrillas_rodilla'; })) { ls.push(construirLienzo16Pantorrillas(p)); cambio = true; }
+  if (!ls.some(function(l) { return l && l.id_lienzo === 'torso_sin_piernas'; })) { ls.push(construirLienzo17TorsoSinPiernas(p)); cambio = true; }
   return cambio;
 }
 
@@ -1982,7 +2074,7 @@ function inferirModoRefLienzo(lienzo) {
   if (id === 'turnaround_360' || id === 'maestro_cuerpo') return 'foto';
   if (id === 'cabezas_360') return 'recorte_cabeza';
   if (id === 'antebrazos_codo') return 'ninguna';
-  if (id === 'cuerpos_360' || id === 'brazos_base' || id === 'brazos_superiores' || id === 'brazos_articulados' || cat === 'ropa' || cat === 'brazos') return 'cuerpo';
+  if (id === 'cuerpos_360' || id === 'brazos_base' || id === 'brazos_superiores' || id === 'brazos_articulados' || id === 'muslos_cadera' || id === 'pantorrillas_rodilla' || id === 'torso_sin_piernas' || cat === 'ropa' || cat === 'brazos' || cat === 'piernas') return 'cuerpo';
   return 'ninguna';
 }
 
@@ -2018,6 +2110,9 @@ function armarPromptFinalLienzo(p, lienzo) {
   const esCuerpoL = id === 'cuerpos_360';
   const esBrazoSupL = id === 'brazos_superiores';
   const esAntebrazoL = id === 'antebrazos_codo' || id === 'brazos_articulados';
+  const esMuslosL = id === 'muslos_cadera';
+  const esPantL = id === 'pantorrillas_rodilla';
+  const esTorsoArtL = id === 'torso_sin_piernas';
   const estilo = obtenerEstiloVisualBase(p);
   const rasgos = obtenerPaletaRasgosBase(p);
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
@@ -2054,10 +2149,23 @@ function armarPromptFinalLienzo(p, lienzo) {
     pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
     cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY matching the sleeve and arm fur/skin above.';
     extra = REGLA_BRAZOS_SUP_EN;
-  } else if (esAntebrazoL) {
+    } else if (esAntebrazoL) {
     pref = 'STYLE BIBLE: ' + estilo + '. BARE FOREARM FUR/SKIN ONLY: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
     cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY matching the fur/skin markings above.';
     extra = REGLA_ANTEBRAZOS_EN;
+  } else if (esMuslosL) {
+    pref = 'STYLE BIBLE: ' + estilo + '. PANTS / THIGH FABRIC: ' + (enc.prenda_inferior || 'base pants') + '. ';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical UPPER LEGS / THIGHS ONLY matching the pants above.';
+    extra = REGLA_MUSLOS_EN;
+  } else if (esPantL) {
+    pref = 'STYLE BIBLE: ' + estilo + '. LOWER PANTS & FOOTWEAR: ' + [enc.prenda_inferior, enc.calzado].filter(Boolean).join(', ') + '. ';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical LOWER LEGS WITH SHOES ONLY matching the pants and footwear above.';
+    extra = REGLA_PANTORRILLAS_EN;
+  } else if (esTorsoArtL) {
+    const topT = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
+    pref = 'STYLE BIBLE: ' + estilo + '. UPPER TORSO SHIRT (SLEEVELESS & LEGLESS): ' + (topT || 'base sleeveless top') + '. ';
+    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS upper torso views in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.';
+    extra = REGLA_TORSO_SIN_PIERNAS_EN;
   } else {
     const fullBib = (p && p.blueprint_v2 && p.blueprint_v2.identidad_canonica_en) ? p.blueprint_v2.identidad_canonica_en : (estilo + '. ' + rasgos);
     pref = 'CHARACTER BIBLE: ' + fullBib + '. ';
@@ -2182,6 +2290,7 @@ window.procesarLienzoManualSubido = function(file) {
       else if (l.id_lienzo === 'cuerpos_360' || l.id_lienzo === 'cabezas_360') { setTimeout(function() { window.toggleAsistenteCascada(true, 'cuerpo_cab'); }, 350); }
       else if (l.id_lienzo === 'brazos_superiores' || l.id_lienzo === 'brazos_articulados' || l.id_lienzo === 'brazos_base') { setTimeout(function() { window.toggleAsistenteCascada(true, 'brazos_sup'); }, 350); }
       else if (l.id_lienzo === 'antebrazos_codo') { setTimeout(function() { window.toggleAsistenteCascada(true, 'antebrazos'); }, 350); }
+      else if (l.id_lienzo === 'muslos_cadera' || l.id_lienzo === 'pantorrillas_rodilla' || l.id_lienzo === 'torso_sin_piernas') { setTimeout(function() { window.toggleAsistenteCascada(true, 'piernas'); }, 350); }
       else if (l.id_lienzo === 'manos_base') { setTimeout(function() { window.toggleAsistenteCascada(true, 'manos'); }, 350); }
       else if (/^(ojos|cejas|bocas)_/.test(String(l.id_lienzo || ''))) { setTimeout(function() { window.toggleAsistenteCascada(true, 'cara'); }, 350); }
     } catch (err) {
@@ -2298,6 +2407,9 @@ function obtenerItemsCategoriaRueda(p, catId) {
     lista = prefBr.concat((base.length ? base : ['brazo_delantero_reposo', 'brazo_delantero_prop']).map(function(k) {
       return { key: k, lbl: (pzs[k] && pzs[k].etiqueta) || k.replace('brazo_delantero_', ''), ok: keys.indexOf(k) >= 0 };
     }));
+  } else if (catId === 'pierna') {
+    const tienePA = keys.indexOf('pierna_del_sup') >= 0 && keys.indexOf('pierna_del_inf') >= 0;
+    lista = [{ key: 'auto', lbl: tienePA ? 'Articuladas (Rodilla)' : 'Auto (Fijas)', ok: true }, { key: 'fijas', lbl: 'Piernas Fijas', ok: true }];
   } else if (catId === 'cuerpo') {
     const base = keys.filter(function(k) { return k.indexOf('cuerpo_') === 0; });
     lista = (base.length ? base : ['cuerpo_base', 'cuerpo_sentado']).map(function(k) {
@@ -2447,7 +2559,7 @@ async function ejecutarDibujoOfflineSerial(r) {
     cejas: estadoRueda.cejas, cejasOffsetY: an ? (an.cejasOffsetY || 0) : 0,
     boca: (lv && lv.boca) ? lv.boca : estadoRueda.boca,
     brazoDel: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, 'auto', false).brazoDel, brazoTras: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, 'auto', false).brazoTras, mano: estadoRueda.mano || (an && an.mano ? an.mano : ''), forzarManoSuelta: Boolean(estadoRueda.mano), acc: estadoRueda.acc,
-    rotCab: an ? an.rotCab : 0, rotBrazo: an ? an.rotBrazo : 0, rotAntebrazo: an ? an.rotAntebrazo : 0, rotMano: an ? an.rotMano : 0, rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0, rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0,
+    modoPiernas: estadoRueda.pierna || 'auto', rotCuerpo: an ? (an.rotCuerpo || 0) : 0, rotCab: an ? an.rotCab : 0, rotBrazo: an ? an.rotBrazo : 0, rotAntebrazo: an ? an.rotAntebrazo : 0, rotMano: an ? an.rotMano : 0, rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0, rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0, rotMusloDel: an ? (an.rotMusloDel || 0) : 0, rotRodillaDel: an ? (an.rotRodillaDel || 0) : 0, rotMusloTras: an ? (an.rotMusloTras || 0) : 0, rotRodillaTras: an ? (an.rotRodillaTras || 0) : 0,
     scaleX: an ? an.scaleX : 1, scaleY: an ? an.scaleY : 1, offsetY: an ? an.offsetY : 0,
     soloPerspectiva: true, adaptarBocas: true, mostrarGuias: ajusteCapaAbierto, miradaVec: (lv && lv.miradaVec) ? lv.miradaVec : (MIRADAS_PIRO[miradaPreviewId] || MIRADAS_PIRO.frente)
   });
@@ -2484,7 +2596,10 @@ const PASOS_CAL_34 = [
   { id: 'hombro_trasero', tipo: 'pt', nom: 'X Hombro Tras', col: '#ef4444', tip: 'Toca el hombro trasero.' },
   { id: 'codo_trasero', tipo: 'pt', nom: 'X Codo Tras', col: '#ef4444', tip: 'Toca el codo trasero (para articular el brazo de atrás).' },
   { id: 'mano_trasera', tipo: 'pt', nom: 'X Mano Tras', col: '#ef4444', tip: 'Toca la muñeca/mano trasera (cierre de la cadena trasera).' },
-  { id: 'cadera_delantera', tipo: 'pt', nom: 'X Cadera', col: '#ef4444', tip: 'Toca la cadera (eje de torso/piernas).' }
+  { id: 'cadera_delantera', tipo: 'pt', nom: 'X Cadera Del', col: '#ef4444', tip: 'Toca la cadera delantera (eje del muslo frontal).' },
+  { id: 'rodilla_delantera', tipo: 'pt', nom: 'X Rodilla Del', col: '#ef4444', tip: 'Toca la rodilla delantera.' },
+  { id: 'cadera_trasera', tipo: 'pt', nom: 'X Cadera Tras', col: '#ef4444', tip: 'Toca la cadera trasera.' },
+  { id: 'rodilla_trasera', tipo: 'pt', nom: 'X Rodilla Tras', col: '#ef4444', tip: 'Toca la rodilla trasera.' }
 ];
 const PASOS_CAL_FRENTE = [
   { id: 'cabeza', tipo: 'box', nom: 'Cabeza Frente', col: '#38bdf8', tip: 'Arrastra el rectángulo sobre la cabeza frontal (0°).' },
@@ -2551,7 +2666,8 @@ const CASCADA_ETAPAS = [
   { id: 'brazos_sup', nom: '3. Brazos Sup' },
   { id: 'antebrazos', nom: '4. Antebrazos' },
   { id: 'manos', nom: '5. Manos' },
-  { id: 'cara', nom: '6. Cara (O/C/B)' }
+  { id: 'cara', nom: '6. Cara (O/C/B)' },
+  { id: 'piernas', nom: '7. Piernas' }
 ];
 let cascadaActiva = false, cascEtapaIdx = 1, cascItemIdx = 0, cascPivoteActivo = '';
 
@@ -2587,6 +2703,15 @@ function obtenerItemsEtapaCascada(p, etapaId) {
       return { capa: 'mano', slot: k, nom: (pzs[k] && pzs[k].etiqueta) || k.replace('mano_', ''), piv: 'mano_delantera', pivLbl: 'X Muñeca' };
     });
   }
+    if (etapaId === 'piernas') {
+    const outP = [];
+    if (tiene('torso_base')) outP.push({ capa: 'cuerpo', slot: 'torso_base', nom: 'Torso Sin Piernas', piv: 'cadera_delantera', pivLbl: 'X Cadera Del' });
+    if (tiene('pierna_del_sup')) outP.push({ capa: 'pierna', slot: 'pierna_del_sup', segP: 'pierna_del_sup', nom: 'Muslo Delantero', piv: 'rodilla_delantera', pivLbl: 'X Rodilla Del' });
+    if (tiene('pierna_del_inf')) outP.push({ capa: 'pierna', slot: 'pierna_del_inf', segP: 'pierna_del_inf', nom: 'Pantorrilla+Pie Del', piv: 'rodilla_delantera', pivLbl: 'X Rodilla Del' });
+    if (tiene('pierna_tras_sup')) outP.push({ capa: 'pierna', slot: 'pierna_tras_sup', segP: 'pierna_tras_sup', nom: 'Muslo Trasero', piv: 'rodilla_trasera', pivLbl: 'X Rodilla Tras' });
+    if (tiene('pierna_tras_inf')) outP.push({ capa: 'pierna', slot: 'pierna_tras_inf', segP: 'pierna_tras_inf', nom: 'Pantorrilla+Pie Tras', piv: 'rodilla_trasera', pivLbl: 'X Rodilla Tras' });
+    return outP.length ? outP : [{ capa: 'pierna', slot: 'pierna_del_sup', segP: 'pierna_del_sup', nom: 'Sube 15. Muslos y 16. Pantorrillas', piv: 'rodilla_delantera', pivLbl: 'X Rodilla Del' }];
+  }
   const cara = [];
   keys.filter(function(k) { return k.indexOf('ojos_') === 0 && k.indexOf('_frente') < 0; }).forEach(function(k) { cara.push({ capa: 'ojos', slot: k, nom: 'Ojos · ' + ((pzs[k] && pzs[k].etiqueta) || k.replace('ojos_', '')) }); });
   keys.filter(function(k) { return k.indexOf('cejas_') === 0 && k.indexOf('_frente') < 0; }).forEach(function(k) { cara.push({ capa: 'cejas', slot: k, nom: 'Cejas · ' + ((pzs[k] && pzs[k].etiqueta) || k.replace('cejas_', '')) }); });
@@ -2618,7 +2743,8 @@ function aplicarPasoCascadaActual() {
     else if (it.capa === 'cejas') { estadoRueda.cejas = it.slot; }
     else if (it.capa === 'boca') { estadoRueda.boca = it.slot; }
     else if (it.capa === 'cuerpo') { estadoRueda.cuerpo = it.slot; }
-    else if (it.capa === 'cabeza') { estadoRueda.cabeza = it.slot; }
+        else if (it.capa === 'cabeza') { estadoRueda.cabeza = it.slot; }
+    else if (it.capa === 'pierna') { estadoRueda.pierna = 'auto'; if (it.segP) ajPiernaSeg = it.segP; }
     const cIdx = CATS_RUEDA.findIndex(function(c) { return c.id === it.capa; });
     if (cIdx >= 0) catIdxRueda = cIdx;
     refrescarPanelAjusteFab();
@@ -2942,9 +3068,9 @@ window.guardarCalibracionRig = async function() {
 
 function mapearCatAAjuste(catId) {
   if (catId === 'angulo') return 'cabeza';
-  return ['cabeza', 'ojos', 'cejas', 'boca', 'brazo', 'mano', 'cuerpo', 'acc'].indexOf(catId) >= 0 ? catId : 'ojos';
+  return ['cabeza', 'ojos', 'cejas', 'boca', 'brazo', 'mano', 'pierna', 'cuerpo', 'acc'].indexOf(catId) >= 0 ? catId : 'ojos';
 }
-let ajScope = 'pieza', ajBrazoSeg = 'brazo_del_sup', ajGestoModo = 'paneo', ajCtrlActivo = '', menuTopColapsado = false, ruedasOcultasEncuadre = false;
+let ajScope = 'pieza', ajBrazoSeg = 'brazo_del_sup', ajPiernaSeg = 'pierna_del_sup', ajGestoModo = 'paneo', ajCtrlActivo = '', menuTopColapsado = false, ruedasOcultasEncuadre = false;
 let fabZoom = 1, fabPanX = 0, fabPanY = 0;
 
 function obtenerSlotActivoAjusteFab(p) {
@@ -2955,6 +3081,7 @@ function obtenerSlotActivoAjusteFab(p) {
   if (ajCapaActiva === 'boca') return estadoRueda.boca || 'boca_cerrada';
   if (ajCapaActiva === 'mano') return estadoRueda.mano || 'mano_relajada';
   if (ajCapaActiva === 'brazo') return (estadoRueda.brazo === 'articulado') ? ajBrazoSeg : (estadoRueda.brazo || 'brazo_delantero_reposo');
+  if (ajCapaActiva === 'pierna') return ajPiernaSeg || 'pierna_del_sup';
   if (ajCapaActiva === 'acc') return estadoRueda.acc || '';
   return '';
 }
@@ -2987,6 +3114,7 @@ window.zoomStageFab = function(delta) {
 };
 window.resetZoomStageFab = function() { fabZoom = 1; fabPanX = 0; fabPanY = 0; aplicarTransformStageFab(); };
 window.selSegmentoBrazoAjFab = function(seg) { ajBrazoSeg = seg || 'brazo_del_sup'; ajScope = 'pieza'; refrescarPanelAjusteFab(); };
+window.selSegmentoPiernaAjFab = function(seg) { ajPiernaSeg = seg || 'pierna_del_sup'; ajScope = 'pieza'; refrescarPanelAjusteFab(); };
 window.ciclarScopeAjusteFab = function() {
   if (ajCapaActiva === 'mano') ajScope = ajScope === 'pieza' ? 'trasera' : (ajScope === 'trasera' ? 'capa' : 'pieza');
   else ajScope = ajScope === 'pieza' ? 'capa' : 'pieza';
@@ -3054,13 +3182,19 @@ window.toggleProbarEncuadreFab = function() {
   const tickProbar = function(now) {
     if (!probarEncOn) return;
     const t = (now - probarEncT0) / 1000;
-    const an = { rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, scaleX: 1, scaleY: 1, offsetY: 0, cejasOffsetY: 0 };
+    const an = { rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0, cejasOffsetY: 0 };
     let bocaTest = estadoRueda.boca;
     if (capa === 'brazo' || capa === 'mano') {
       const cyc = (t % 3.6) / 3.6;
       const ang = cyc < 0.25 ? (cyc / 0.25) * 45 : (cyc < 0.55 ? 45 + ((cyc - 0.25) / 0.30) * 45 : (cyc < 0.85 ? 90 - ((cyc - 0.55) / 0.30) * 90 : 0));
       if (esTras) { an.rotBrazoTras = -ang * 0.28; an.rotAntebrazoTras = -ang; }
       else { an.rotBrazo = -ang * 0.25; an.rotAntebrazo = -ang; an.rotMano = Math.sin(t * 5) * (capa === 'mano' ? 18 : 6); }
+    } else if (capa === 'pierna') {
+      const wP = t * 5.2;
+      an.rotMusloDel = Math.sin(wP) * 36; an.rotRodillaDel = Math.max(0, Math.cos(wP)) * 58;
+      an.rotMusloTras = -Math.sin(wP) * 36; an.rotRodillaTras = Math.max(0, -Math.cos(wP)) * 58;
+      an.rotBrazo = -Math.sin(wP) * 24; an.rotAntebrazo = -18;
+      an.offsetY = -Math.abs(Math.sin(wP)) * 16;
     } else if ((capa === 'ojos' || capa === 'cejas' || capa === 'boca') && cicloItems.length >= 2) {
       const idxC = Math.floor(t / 0.85) % cicloItems.length;
       const kC = cicloItems[idxC].key;
@@ -3130,6 +3264,8 @@ function refrescarPanelAjusteFab() {
   const sel = document.getElementById('sel-aj-capa-fab'); if (sel) sel.value = ajCapaActiva;
   const selSeg = document.getElementById('sel-aj-brz-seg');
   if (selSeg) { selSeg.classList.toggle('hidden', !(ajCapaActiva === 'brazo' && estadoRueda.brazo === 'articulado')); selSeg.value = ajBrazoSeg; }
+  const selSegP = document.getElementById('sel-aj-prn-seg');
+  if (selSegP) { selSegP.classList.toggle('hidden', ajCapaActiva !== 'pierna'); selSegP.value = ajPiernaSeg; }
   const lblF = document.getElementById('lbl-focus-pieza');
   if (lblF) lblF.textContent = ajScope === 'capa' ? ('Cat: ' + ajCapaActiva.toUpperCase()) : ((ajScope === 'trasera' ? 'Tras: ' : '') + (sk || ajCapaActiva));
   const bScp = document.getElementById('btn-aj-scope');
@@ -3193,7 +3329,8 @@ function refrescarPanelAjusteFab() {
       '<button type="button" class="btn btn-xs" id="btn-aj-gesto-mover" onclick="window.toggleMoverDedoFab()">Mover</button>' +
       '<button type="button" class="btn btn-xs btn-purple" id="btn-aj-flip" onclick="window.toggleFlipAjusteFab()">Espejo</button>' +
       '<button type="button" class="btn btn-xs btn-blue hidden" id="btn-aj-mano-tras" onclick="window.toggleCalibrarManoTraseraFab()">Mano Tras</button>' +
-      '<select id="sel-aj-capa-fab" class="sel-top" style="font-size:10px; padding:3px 5px;" onchange="window.selCapaAjusteFab(this.value)"><option value="cabeza">Cabeza</option><option value="ojos">Ojos</option><option value="cejas">Cejas</option><option value="boca">Bocas</option><option value="brazo">Brazos</option><option value="mano">Manos</option><option value="cuerpo">Cuerpo</option><option value="acc">Accesorios</option></select>' +
+      '<select id="sel-aj-capa-fab" class="sel-top" style="font-size:10px; padding:3px 5px;" onchange="window.selCapaAjusteFab(this.value)"><option value="cabeza">Cabeza</option><option value="ojos">Ojos</option><option value="cejas">Cejas</option><option value="boca">Bocas</option><option value="brazo">Brazos</option><option value="mano">Manos</option><option value="pierna">Piernas</option><option value="cuerpo">Cuerpo</option><option value="acc">Accesorios</option></select>' +
+      '<select id="sel-aj-prn-seg" class="sel-top hidden" style="font-size:10px; padding:3px 5px;" onchange="window.selSegmentoPiernaAjFab(this.value)"><option value="pierna_del_sup">Muslo Del</option><option value="pierna_del_inf">Pant+Pie Del</option><option value="pierna_tras_sup">Muslo Tras</option><option value="pierna_tras_inf">Pant+Pie Tras</option></select>' +
       '<select id="sel-aj-brz-seg" class="sel-top hidden" style="font-size:10px; padding:3px 5px;" onchange="window.selSegmentoBrazoAjFab(this.value)"><option value="brazo_del_sup">Del Sup</option><option value="brazo_del_ant">Del Ant</option><option value="brazo_tras_sup">Tras Sup</option><option value="brazo_tras_ant">Tras Ant</option></select>' +
       '<button type="button" class="btn btn-xs btn-blue" id="btn-aj-scope" onclick="window.ciclarScopeAjusteFab()">Pieza</button>' +
       '<button type="button" class="btn btn-xs" onclick="window.resetAjusteCapaFab()">0</button>' +
@@ -3242,7 +3379,7 @@ function construirPromptVisionCalibracion(vista) {
     '    "hombro_trasero": [560, 560],',
     '    "codo_trasero": [605, 710],',
     '    "mano_trasera": [635, 880],',
-    '    "cadera_delantera": [480, 920]',
+    '    "cadera_delantera": [465, 920], "cadera_trasera": [535, 920], "rodilla_delantera": [465, 1200], "rodilla_trasera": [535, 1200]',
     '  }',
     '}',
     'STRICT ANATOMY RULES: cuerpo = ONLY torso+legs+shoes EXCLUDING head and EXCLUDING outer arm width (from shirt collar rim to shoes Y=1480). cabeza = ears/hair top down to lower neck welded inside collar. ojos = tight box around both eyes ONLY. cejas = thin box right above eyes. boca = mouth/smile zone on muzzle. brazo = front arm shoulder-to-wrist. mano = single hand bounding box. cuello = exact neck rotation point at shirt collar.'
@@ -3267,7 +3404,7 @@ function aplicarObjetoVisionCalibracion(obj, targetDatos, vistaDef) {
     zonasVal[k] = { caja: bx, puntos: [{ x: Math.round(bx.x + bx.w / 2), y: Math.round(bx.y + bx.h / 2) }] };
     nOk++;
   });
-  ['cuello', 'hombro_delantero', 'codo_delantero', 'mano_delantera', 'hombro_trasero', 'codo_trasero', 'mano_trasera', 'cadera_delantera'].forEach(function(k) {
+  ['cuello', 'hombro_delantero', 'codo_delantero', 'mano_delantera', 'hombro_trasero', 'codo_trasero', 'mano_trasera', 'cadera_delantera', 'cadera_trasera', 'rodilla_delantera', 'rodilla_trasera'].forEach(function(k) {
     const pt = pvs[k];
     if (!Array.isArray(pt) || pt.length < 2) return;
     const px = Number(pt[0]), py = Number(pt[1]);
@@ -3587,7 +3724,7 @@ window.fabricarPersonajeCompleto1Clic = async function() {
   const p = asegurarPersonajeDesdeEncuesta();
   lote1ClicActivo = true; lote1ClicCancelar = false;
   window.setVistaFab('rueda');
-  actualizarBarraLote1Clic(true, 4, 'Paso 1/14 · Diseñando Plano Maestro (13 lienzos) + Voz automática...');
+  actualizarBarraLote1Clic(true, 4, 'Paso 1/18 · Diseñando Plano Maestro (17 lienzos) + Voz automática...');
   try {
     if (!p.blueprint_v2 || !Array.isArray(p.blueprint_v2.lienzos) || !p.blueprint_v2.lienzos.length) {
       await window.generarPlanoMaestroIA();
