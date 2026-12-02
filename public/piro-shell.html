@@ -506,7 +506,7 @@
 
 <!-- MODAL: CREAR NUEVO PROYECTO / SERIE -->
 <div id="modal-nuevo-proyecto-shell" onclick="if(event.target.id==='modal-nuevo-proyecto-shell') window.PiroShell.cerrarModalProyecto()" style="position:fixed; inset:0; z-index:86000; background:rgba(4,6,10,0.82); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; padding:16px;">
-  <div style="width:100%; max-width:440px; background:linear-gradient(150deg, rgba(22,27,38,0.99), rgba(11,14,20,0.99)); border:1px solid rgba(255,255,255,0.2); border-radius:18px; padding:18px;">
+  <div style="width:100%; max-width:440px; max-height:90dvh; overflow-y:auto; background:linear-gradient(150deg, rgba(22,27,38,0.99), rgba(11,14,20,0.99)); border:1px solid rgba(255,255,255,0.2); border-radius:18px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
       <strong id="np-modal-tit" style="font-size:14px;">Crear Nuevo Proyecto / Serie</strong>
       <button type="button" onclick="window.PiroShell.cerrarModalProyecto()" style="background:none; border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:4px 9px; font-size:11px; cursor:pointer;">Cerrar</button>
@@ -515,12 +515,29 @@
       <label style="display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:4px;">Nombre del Proyecto</label>
       <input id="np-nombre" class="bunker-input" placeholder="Ej: Cruzando la Frontera · Libro 2" required>
       <label style="display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:4px;">Plantilla Base</label>
-      <select id="np-plantilla" class="bunker-input" onchange="window.PiroShell.actualizarEstiloPlantilla(this.value)">
+      <div style="display:flex; gap:6px; align-items:stretch; margin-bottom:10px;">
+      <select id="np-plantilla" class="bunker-input" style="margin-bottom:0; flex:1; min-width:0;" onchange="window.PiroShell.actualizarEstiloPlantilla(this.value)">
         <option value="piro_rig">Comedia 2D / Marionetas Piro-Rig</option>
         <option value="scifi_pantheon">Thriller Hard Sci-Fi 2D (Pantheon / Mars Express · Bilingüe)</option>
         <option value="scifi_hibrido">Novela / Serie Sci-Fi Híbrida (Bilingüe + Veo)</option>
         <option value="personalizado">Personalizado (Estilo libre)</option>
       </select>
+              <button type="button" id="np-btn-add-pl" title="Crear nueva plantilla de estilo" onclick="window.PiroShell.toggleCrearPlantilla()" style="width:40px; flex-shrink:0; border-radius:10px; border:1px solid rgba(56,189,248,0.5); background:rgba(56,189,248,0.16); color:#7dd3fc; font-size:18px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">+</button>
+        <button type="button" id="np-btn-del-pl" title="Eliminar plantilla personalizada" onclick="window.PiroShell.eliminarPlantillaCustom()" style="display:none; width:38px; flex-shrink:0; border-radius:10px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.14); color:#fca5a5; font-size:15px; font-weight:900; cursor:pointer; align-items:center; justify-content:center;">x</button>
+      </div>
+      <div id="np-nueva-pl-box" style="display:none; padding:10px; margin-bottom:10px; border-radius:12px; border:1px solid rgba(56,189,248,0.45); background:rgba(8,14,26,0.92);">
+        <div style="font-size:11px; font-weight:800; color:#7dd3fc; margin-bottom:6px;">Nueva Plantilla de Estilo Reutilizable</div>
+        <input type="text" id="np-pl-nom" class="bunker-input" style="margin-bottom:6px; padding:8px 10px; font-size:12px;" placeholder="Nombre (ej: Anime Noir 90s / Cyberpunk)">
+        <input type="text" id="np-pl-tipo" class="bunker-input" style="margin-bottom:6px; padding:8px 10px; font-size:12px;" placeholder="Tipo de personaje (ej: Human / Hard Sci-Fi character)">
+        <textarea id="np-pl-estilo" class="bunker-input" style="min-height:68px; margin-bottom:6px; padding:8px 10px; font-size:12px; resize:vertical;" placeholder="Pega aqui el prompt de Estilo Visual Maestro..."></textarea>
+        <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); margin-bottom:8px; cursor:pointer;">
+          <input type="checkbox" id="np-pl-bil" style="accent-color:var(--azul);"> Activar bilingüe (ES + EN) y modo Veo por defecto
+        </label>
+        <div style="display:flex; gap:6px; justify-content:flex-end;">
+          <button type="button" onclick="window.PiroShell.toggleCrearPlantilla(false)" style="padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:rgba(255,255,255,0.06); color:var(--muted); font-size:11.5px; font-weight:700; cursor:pointer;">Cancelar</button>
+          <button type="button" onclick="window.PiroShell.guardarPlantillaCustom()" style="padding:6px 12px; border-radius:8px; border:1px solid rgba(34,197,94,0.55); background:rgba(34,197,94,0.18); color:#86efac; font-size:11.5px; font-weight:800; cursor:pointer;">Guardar Plantilla</button>
+        </div>
+      </div>
       <label style="display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:4px;">Estilo Visual Maestro (para prompts IA)</label>
       <textarea id="np-estilo" class="bunker-input" style="min-height:72px; resize:vertical;">A 2D cartoon animation character, BoJack Horseman style, clean black ink outlines, flat vibrant colors.</textarea>
       <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin-bottom:12px; cursor:pointer;">
@@ -725,12 +742,36 @@ const PROYECTOS_BASE = [
 ];
 let listaProyectosStudio = PROYECTOS_BASE.slice();
 let proyectoActivo = PROYECTOS_BASE[0];
+const CLAVE_PLANTILLAS_CUSTOM = 'piro_plantillas_custom_v1';
+const PLANTILLAS_BASE_SHELL = [
+  { id: 'piro_rig', nombre: 'Comedia 2D / Marionetas Piro-Rig', bilingue: false, tipo_personaje: 'Anthropomorphic dog', estilo_visual: 'A 2D cartoon animation character, BoJack Horseman style, clean black ink outlines, flat vibrant colors.' },
+  { id: 'scifi_pantheon', nombre: 'Thriller Hard Sci-Fi 2D (Pantheon / Mars Express · Bilingüe)', bilingue: true, tipo_personaje: 'Human / Hard Sci-Fi character', estilo_visual: '2D adult hard sci-fi animation style in the visual language of Pantheon and Mars Express, realistic adult character anatomy, restrained clean linework with minimalist two-tone cel shading, detailed atmospheric lineless backgrounds, realistic near-future espionage thriller lighting, muted cold fluorescent and natural tungsten contrast, subtle glowing screen reflections, cinematic off-center composition, deep shadows, vertical 9:16 aspect ratio, no text.' },
+  { id: 'scifi_hibrido', nombre: 'Novela / Serie Sci-Fi Híbrida (Bilingüe + Veo)', bilingue: true, tipo_personaje: 'Human / Hard Sci-Fi character', estilo_visual: '2D adult hard sci-fi animation style in the visual language of Pantheon and Mars Express, realistic adult character anatomy, restrained clean linework with minimalist two-tone cel shading, detailed atmospheric lineless backgrounds, realistic near-future espionage thriller lighting, muted cold fluorescent and natural tungsten contrast, subtle glowing screen reflections, cinematic off-center composition, deep shadows, vertical 9:16 aspect ratio, no text.' },
+  { id: 'personalizado', nombre: 'Personalizado (Estilo libre)', bilingue: false, tipo_personaje: 'Custom 2D character', estilo_visual: '' }
+];
+let plantillasCustomShell = [];
+function obtenerTodasPlantillasShell() { return PLANTILLAS_BASE_SHELL.concat(plantillasCustomShell); }
+function buscarPlantillaShell(id) { return obtenerTodasPlantillasShell().find(function(x) { return x && x.id === id; }) || null; }
+function esPlantillaCustomShell(id) { return plantillasCustomShell.some(function(x) { return x && x.id === id; }); }
+function renderSelectPlantillasModal(selId) {
+  const sel = document.getElementById('np-plantilla'); if (!sel) return;
+  const todas = obtenerTodasPlantillasShell();
+  sel.innerHTML = todas.map(function(pl) {
+    const pref = esPlantillaCustomShell(pl.id) ? '[Mia] ' : '';
+    return '<option value="' + pl.id + '">' + pref + pl.nombre + '</option>';
+  }).join('');
+  const target = (selId && buscarPlantillaShell(selId)) ? selId : (sel.value || 'scifi_pantheon');
+  sel.value = target;
+  const bDel = document.getElementById('np-btn-del-pl');
+  if (bDel) bDel.style.display = esPlantillaCustomShell(sel.value) ? 'inline-flex' : 'none';
+}
 let editandoProyId = '';
 
 function sincronizarProyectosLocal() {
   try {
     localStorage.setItem(CLAVE_INDICE_PROY, JSON.stringify(listaProyectosStudio));
     localStorage.setItem(CLAVE_PROY_ACTIVO, JSON.stringify(proyectoActivo));
+    localStorage.setItem(CLAVE_PLANTILLAS_CUSTOM, JSON.stringify(plantillasCustomShell));
   } catch (e) {}
 }
 
@@ -751,6 +792,8 @@ async function cargarProyectosStudio() {
       const arr = JSON.parse(rawL);
       if (Array.isArray(arr) && arr.length > 0) listaProyectosStudio = arr;
     }
+    const rawPl = localStorage.getItem(CLAVE_PLANTILLAS_CUSTOM);
+    if (rawPl) { const arrPl = JSON.parse(rawPl); if (Array.isArray(arrPl)) plantillasCustomShell = arrPl; }
     const rawA = localStorage.getItem(CLAVE_PROY_ACTIVO);
     if (rawA) {
       const act = JSON.parse(rawA);
@@ -763,6 +806,7 @@ async function cargarProyectosStudio() {
       const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(DOC_INDICE_PROY);
       if (res.success && res.data && Array.isArray(res.data.proyectos) && res.data.proyectos.length > 0) {
         listaProyectosStudio = res.data.proyectos;
+        if (Array.isArray(res.data.plantillas_custom)) plantillasCustomShell = res.data.plantillas_custom;
         const found = listaProyectosStudio.find(function(x) { return x.id === (proyectoActivo ? proyectoActivo.id : res.data.activo_id); });
         proyectoActivo = found || listaProyectosStudio[0];
       }
@@ -785,7 +829,8 @@ function guardarIndiceProyectosNube() {
     GeokatuDB.PirobonianosService.guardarProyectoEDT(DOC_INDICE_PROY, {
       tipo_doc: 'biblioteca',
       proyectos: listaProyectosStudio,
-      activo_id: proyectoActivo.id
+      activo_id: proyectoActivo.id,
+      plantillas_custom: plantillasCustomShell
     }).catch(function() {});
   }
 }
@@ -902,27 +947,76 @@ window.PiroShell = {
   abrirModalProyecto: function(editarActual) {
     editandoProyId = editarActual && proyectoActivo ? proyectoActivo.id : '';
     document.getElementById('np-nombre').value = '';
-    document.getElementById('np-plantilla').value = 'piro_rig';
+    renderSelectPlantillasModal(editandoProyId && proyectoActivo ? proyectoActivo.plantilla : 'scifi_pantheon');
+    this.toggleCrearPlantilla(false);
     const titM = document.getElementById('np-modal-tit'), btnM = document.getElementById('np-btn-submit');
     if (editandoProyId && proyectoActivo) {
       if (titM) titM.textContent = 'Editar Proyecto / Estilo Visual';
       if (btnM) btnM.textContent = 'Guardar Cambios del Proyecto';
       document.getElementById('np-nombre').value = proyectoActivo.nombre || '';
-      document.getElementById('np-plantilla').value = proyectoActivo.plantilla || 'scifi_pantheon';
+      renderSelectPlantillasModal(proyectoActivo.plantilla || 'scifi_pantheon');
       document.getElementById('np-estilo').value = proyectoActivo.estilo_visual || '';
       document.getElementById('np-bilingue').checked = Boolean(proyectoActivo.bilingue);
     } else {
       if (titM) titM.textContent = 'Crear Nuevo Proyecto / Serie';
       if (btnM) btnM.textContent = 'Crear y Activar Proyecto';
-      document.getElementById('np-plantilla').value = 'scifi_pantheon';
+      renderSelectPlantillasModal('scifi_pantheon');
       this.actualizarEstiloPlantilla('scifi_pantheon');
     }
     document.getElementById('modal-nuevo-proyecto-shell').style.display = 'flex';
   },
   cerrarModalProyecto: function() {
+    this.toggleCrearPlantilla(false);
     document.getElementById('modal-nuevo-proyecto-shell').style.display = 'none';
   },
+    toggleCrearPlantilla: function(forzar) {
+    const box = document.getElementById('np-nueva-pl-box'); if (!box) return;
+    const abrir = typeof forzar === 'boolean' ? forzar : (box.style.display === 'none' || !box.style.display);
+    box.style.display = abrir ? 'block' : 'none';
+    if (abrir) {
+      document.getElementById('np-pl-nom').value = '';
+      document.getElementById('np-pl-tipo').value = 'Human / Hard Sci-Fi character';
+      document.getElementById('np-pl-estilo').value = document.getElementById('np-estilo').value.trim();
+      document.getElementById('np-pl-bil').checked = document.getElementById('np-bilingue').checked;
+      document.getElementById('np-pl-nom').focus();
+    }
+  },
+  guardarPlantillaCustom: function() {
+    const nom = document.getElementById('np-pl-nom').value.trim();
+    const est = document.getElementById('np-pl-estilo').value.trim();
+    const tipoP = document.getElementById('np-pl-tipo').value.trim() || 'Custom 2D character';
+    const bil = document.getElementById('np-pl-bil').checked;
+    if (!nom) { mostrarToastShell('Escribe un nombre para la nueva plantilla.', 'error'); return; }
+    if (!est) { mostrarToastShell('Escribe o pega el prompt de estilo visual.', 'error'); return; }
+    const baseSlug = nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 26) || 'estilo';
+    const pid = 'pl_' + baseSlug + '_' + String(Date.now()).slice(-4);
+    const nuevaPl = { id: pid, nombre: nom, bilingue: bil, tipo_personaje: tipoP, estilo_visual: est };
+    plantillasCustomShell.push(nuevaPl);
+    guardarIndiceProyectosNube();
+    renderSelectPlantillasModal(pid);
+    this.actualizarEstiloPlantilla(pid);
+    this.toggleCrearPlantilla(false);
+    mostrarToastShell('Plantilla guardada: ' + nom, 'exito');
+  },
+  eliminarPlantillaCustom: function() {
+    const sel = document.getElementById('np-plantilla'); if (!sel) return;
+    const pid = sel.value;
+    if (!esPlantillaCustomShell(pid)) return;
+    plantillasCustomShell = plantillasCustomShell.filter(function(x) { return x && x.id !== pid; });
+    guardarIndiceProyectosNube();
+    renderSelectPlantillasModal('scifi_pantheon');
+    this.actualizarEstiloPlantilla('scifi_pantheon');
+    mostrarToastShell('Plantilla personalizada eliminada.', 'info');
+  },
   actualizarEstiloPlantilla: function(pl) {
+    const bDel = document.getElementById('np-btn-del-pl');
+    if (bDel) bDel.style.display = esPlantillaCustomShell(pl) ? 'inline-flex' : 'none';
+    const plObj = buscarPlantillaShell(pl);
+    if (plObj && pl !== 'personalizado') {
+      document.getElementById('np-estilo').value = plObj.estilo_visual || '';
+      document.getElementById('np-bilingue').checked = Boolean(plObj.bilingue);
+      return;
+    }
     const esSciFi = pl === 'scifi_hibrido';
     if (pl === 'scifi_pantheon') { document.getElementById('np-estilo').value = '2D adult hard sci-fi animation style in the visual language of Pantheon and Mars Express, realistic adult character anatomy, restrained clean linework with minimalist two-tone cel shading, detailed atmospheric lineless backgrounds, realistic near-future espionage thriller lighting, muted cold fluorescent and natural tungsten contrast, subtle glowing screen reflections, cinematic off-center composition, deep shadows, vertical 9:16 aspect ratio, no text.'; }
     else if (pl === 'personalizado') { document.getElementById('np-estilo').value = ''; document.getElementById('np-estilo').placeholder = 'Pega aquí tu Estilo Visual Maestro personalizado...'; }
@@ -939,7 +1033,8 @@ window.PiroShell = {
       const ex = listaProyectosStudio.find(function(x) { return x.id === editandoProyId; });
       if (ex) {
         ex.nombre = nom; ex.plantilla = pl; ex.bilingue = bil;
-        ex.tipo_personaje = (pl === 'scifi_pantheon' || pl === 'scifi_hibrido') ? 'Human / Hard Sci-Fi character' : (pl === 'personalizado' ? (ex.tipo_personaje || 'Custom 2D character') : 'Anthropomorphic dog');
+        const plRefEx = buscarPlantillaShell(pl);
+        ex.tipo_personaje = (plRefEx && plRefEx.tipo_personaje) ? plRefEx.tipo_personaje : (ex.tipo_personaje || 'Custom 2D character');
         if (est) ex.estilo_visual = est;
         editandoProyId = '';
         this.cerrarModalProyecto();
@@ -956,7 +1051,7 @@ window.PiroShell = {
       storageDir: 'bib_' + idUnico,
       plantilla: pl,
       bilingue: bil,
-      tipo_personaje: (pl === 'scifi_pantheon' || pl === 'scifi_hibrido') ? 'Human / Hard Sci-Fi character' : (pl === 'personalizado' ? 'Custom 2D character' : 'Anthropomorphic dog'),
+      tipo_personaje: (buscarPlantillaShell(pl) && buscarPlantillaShell(pl).tipo_personaje) || 'Custom 2D character',
       estilo_visual: est || PROYECTOS_BASE[0].estilo_visual
     };
     listaProyectosStudio.push(nuevo);
