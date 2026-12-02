@@ -627,9 +627,119 @@ function crearBibliotecaSemilla() {
   };
 }
 
+let filtroDrawerCont = '';
+function esProyectoNoPerroCont() {
+  return Boolean(proyectoActivo && proyectoActivo.id !== 'pirobonianos' && proyectoActivo.plantilla !== 'piro_rig');
+}
+function generarIdUnicoCont(lista, pref, pad) {
+  const arr = Array.isArray(lista) ? lista : [];
+  const pLen = pad || 3;
+  let maxN = 0;
+  const usados = {};
+  arr.forEach(function(x) {
+    if (!x || !x.id) return;
+    usados[x.id] = true;
+    const m = String(x.id).match(new RegExp('^' + pref + '(\\d+)$'));
+    if (m) { const n = parseInt(m[1], 10); if (n > maxN) maxN = n; }
+  });
+  let candN = maxN + 1;
+  let cand = pref + String(candN).padStart(pLen, '0');
+  while (usados[cand]) { candN++; cand = pref + String(candN).padStart(pLen, '0'); }
+  return cand;
+}
+function asegurarIdUnicoManualCont(lista, cand) {
+  const arr = Array.isArray(lista) ? lista : [];
+  if (!arr.some(function(x) { return x && x.id === cand; })) return cand;
+  let n = 2;
+  while (arr.some(function(x) { return x && x.id === (cand + '_' + n); })) n++;
+  return cand + '_' + n;
+}
+async function hidratarGuionActivoCont(g) {
+  if (!g || !g._ep_sharded || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.cargarEpisodioEDT) return g;
+  const resE = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(getDocBibId(), g);
+  if (resE && resE.success && resE.data) {
+    const idxG = (biblioteca.guiones || []).findIndex(function(x) { return x && x.id === g.id; });
+    if (idxG >= 0) biblioteca.guiones[idxG] = resE.data;
+    return resE.data;
+  }
+  return g;
+}
+window.filtrarDrawerCont = function(val) {
+  filtroDrawerCont = String(val || '').trim().toLowerCase();
+  const listEl = document.getElementById('drawer-ent-list');
+  if (listEl) listEl.innerHTML = construirItemsListaDrawerCont();
+};
+function construirItemsListaDrawerCont() {
+  const q = filtroDrawerCont;
+  if (catActiva === 'personajes') {
+    const listP = (biblioteca.personajes || []).filter(function(p) {
+      if (!q || p.id === selId.personajes) return true;
+      return String(p.nombre || '').toLowerCase().indexOf(q) >= 0 || String(p.id || '').toLowerCase().indexOf(q) >= 0;
+    });
+    return listP.map(function(p) {
+      const pr = calcularProgresoPersonaje(p);
+      return '<button type="button" class="drawer-item' + (p.id === selId.personajes ? ' activo' : '') + '" onclick="window.selEntidadDesdeDrawer(\'personajes\',\'' + esc(p.id) + '\')">' +
+        '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(p.nombre) + '</span><span class="pct-mini' + (pr.pct === 100 ? ' full' : '') + '">' + pr.pct + '%</span></button>';
+    }).join('') || '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin coincidencias.</div>';
+  }
+  if (catActiva === 'escenarios') {
+    const listE = (biblioteca.escenarios || []).filter(function(e) {
+      if (!q || e.id === selId.escenarios) return true;
+      return String(e.nombre || '').toLowerCase().indexOf(q) >= 0 || String(e.id || '').toLowerCase().indexOf(q) >= 0;
+    });
+    return listE.map(function(e) {
+      return '<button type="button" class="drawer-item' + (e.id === selId.escenarios ? ' activo' : '') + '" onclick="window.selEntidadDesdeDrawer(\'escenarios\',\'' + esc(e.id) + '\')">' +
+        '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(e.id + ' · ' + e.nombre) + '</span><span class="pct-mini">' + (e.zonas || []).length + 'z</span></button>';
+    }).join('') || '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin coincidencias.</div>';
+  }
+  if (catActiva === 'guiones') {
+    const listG = (biblioteca.guiones || []).filter(function(g) {
+      if (!q || g.id === selId.guiones) return true;
+      return String(g.titulo || '').toLowerCase().indexOf(q) >= 0 || String(g.id || '').toLowerCase().indexOf(q) >= 0;
+    });
+    return listG.map(function(g) {
+      const nC = (Array.isArray(g.escenas) && g.escenas.length) ? g.escenas.length : (Number(g._ep_clips_count) || 0);
+      return '<button type="button" class="drawer-item' + (g.id === selId.guiones ? ' activo' : '') + '" onclick="window.selEntidadDesdeDrawer(\'guiones\',\'' + esc(g.id) + '\')">' +
+        '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(g.id + ' · ' + g.titulo) + '</span><span class="pct-mini">' + nC + 'c</span></button>';
+    }).join('') || '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin coincidencias.</div>';
+  }
+  return '';
+}
+function construirDrawerEntHtmlCont() {
+  const busqHtml = function(ph) { return '<input class="inp" style="padding:6px 8px; font-size:11.5px; margin-bottom:2px;" value="' + esc(filtroDrawerCont) + '" placeholder="' + ph + '" oninput="window.filtrarDrawerCont(this.value)">'; };
+  if (catActiva === 'personajes') {
+    const pAct = obtenerPersonajeActual();
+    return '<div class="drawer-sec-lbl">Personajes (' + biblioteca.personajes.length + ')</div>' +
+      (biblioteca.personajes.length > 5 ? busqHtml('Buscar entre ' + biblioteca.personajes.length + ' personajes...') : '') +
+      '<div id="drawer-ent-list" style="display:flex; flex-direction:column; gap:5px;">' + construirItemsListaDrawerCont() + '</div>' +
+      '<button type="button" class="btn btn-xs btn-primary" style="width:100%; margin-top:4px;" onclick="window.toggleDrawerCont(false); window.abrirModalCrear(\'personaje\');">+ Nuevo Personaje</button>' +
+      (pAct ? '<div style="display:flex; gap:5px; margin-top:6px;">' +
+        '<button type="button" class="btn btn-xs btn-blue" style="flex:1;" onclick="window.toggleDrawerCont(false); window.enviarFaltantesATickets();">+ Tickets Faltantes</button>' +
+        '<button type="button" class="btn btn-xs btn-danger" onclick="window.toggleDrawerCont(false); window.eliminarPersonajeActual();">Eliminar</button>' +
+        '</div>' : '');
+  }
+  if (catActiva === 'escenarios') {
+    return '<div class="drawer-sec-lbl">Escenarios (' + biblioteca.escenarios.length + ')</div>' +
+      (biblioteca.escenarios.length > 5 ? busqHtml('Buscar escenario...') : '') +
+      '<div id="drawer-ent-list" style="display:flex; flex-direction:column; gap:5px;">' + construirItemsListaDrawerCont() + '</div>' +
+      '<button type="button" class="btn btn-xs btn-primary" style="width:100%; margin-top:4px;" onclick="window.toggleDrawerCont(false); window.abrirModalCrear(\'escenario\');">+ Nuevo Escenario</button>';
+  }
+  if (catActiva === 'props') {
+    return '<div class="drawer-sec-lbl">Props, FX y Audio (' + (biblioteca.props || []).length + ')</div>' +
+      '<button type="button" class="btn btn-xs btn-primary" style="width:100%;" onclick="window.toggleDrawerCont(false); window.abrirModalCrear(\'prop\');">+ Añadir Prop / FX / Audio</button>';
+  }
+  if (catActiva === 'guiones') {
+    return '<div class="drawer-sec-lbl">Guiones (' + biblioteca.guiones.length + ')</div>' +
+      (biblioteca.guiones.length > 5 ? busqHtml('Buscar guion / episodio...') : '') +
+      '<div id="drawer-ent-list" style="display:flex; flex-direction:column; gap:5px;">' + construirItemsListaDrawerCont() + '</div>' +
+      '<button type="button" class="btn btn-xs btn-primary" style="width:100%; margin-top:4px;" onclick="window.toggleDrawerCont(false); window.abrirModalCrear(\'guion\');">+ Nuevo Guion</button>';
+  }
+  return '';
+}
+
 function crearSemillaPorProyecto() {
   if (proyectoActivo.id === 'pirobonianos') return crearBibliotecaSemilla();
-  if (proyectoActivo.id === 'cruzando_la_frontera' || proyectoActivo.plantilla === 'scifi_hibrido') {
+  if (proyectoActivo.id === 'cruzando_la_frontera' || proyectoActivo.plantilla === 'scifi_hibrido' || proyectoActivo.plantilla === 'scifi_pantheon') {
     const baseCast = [
       ['NARRADOR', 'Narrador', 'Voz en off documental', 'en-US-BrianNeural', 'es-MX-JorgeNeural'],
       ['DANIEL_CHEN', 'Daniel Chen', 'Ingeniero protagonista', 'en-US-ChristopherNeural', 'es-CO-GonzaloNeural'],
@@ -685,16 +795,16 @@ async function cargarBiblioteca() {
   actualizarBadgeProy();
   setSyncBadge('...', 'warn');
   let bibTmp = { tipo_doc: 'biblioteca', personajes: [], escenarios: [], props: [], guiones: [] };
-  try { const raw = localStorage.getItem(kLoc); if (raw) bibTmp = JSON.parse(raw); } catch (e) {}
+  try { const idbB = GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.obtenerCacheLocalEDT ? await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(targetDocId) : null; if (idbB && Array.isArray(idbB.personajes)) bibTmp = idbB; else { const raw = localStorage.getItem(kLoc); if (raw) bibTmp = JSON.parse(raw); } } catch (e) {}
   biblioteca = bibTmp;
 
   if (GeokatuDB.PirobonianosService && navigator.onLine) {
-    const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId);
+    const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId, { soloMaestro: true });
     if (seq !== loadSeqCont || proyectoActivo.id !== targetProyId) return;
     if (res.success && res.data && Array.isArray(res.data.personajes)) {
       if (!biblioteca.fecha_actualizacion || String(res.data.fecha_actualizacion || '') >= String(biblioteca.fecha_actualizacion)) {
         biblioteca = res.data;
-        try { localStorage.setItem(kLoc, JSON.stringify(biblioteca)); } catch (e) {}
+        try { const sB = JSON.stringify(biblioteca); if (sB.length < 300000) localStorage.setItem(kLoc, sB); else localStorage.removeItem(kLoc); } catch (e) {}
       }
       setSyncBadge(res.origen === 'nube' ? 'Nube OK' : 'Local', res.origen === 'nube' ? 'ok' : 'warn');
     } else if (res.success) {
@@ -736,13 +846,19 @@ function guardarBiblioteca(inmediato) {
   biblioteca.meta_proyecto = snapProy;
   biblioteca.fecha_actualizacion = new Date().toISOString();
   const limpioJson = JSON.parse(JSON.stringify(biblioteca));
-  try { localStorage.setItem(snapLocalKey, JSON.stringify(limpioJson)); } catch (e) {}
+  try { const sL = JSON.stringify(limpioJson); if (sL.length < 300000) localStorage.setItem(snapLocalKey, sL); else localStorage.removeItem(snapLocalKey); } catch (e) {}
   setSyncBadge('Guardando...', 'warn');
   clearTimeout(debounceGuardar);
   const run = async function() {
     pendingSaveContRun = null;
     if (!GeokatuDB.PirobonianosService) { if (proyectoActivo.id === snapProyId) setSyncBadge('Local', 'warn'); return { success: false, offline: true, error: 'Servicio no disponible' }; }
     const res = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, limpioJson);
+    if (res && res.success && res.data && proyectoActivo.id === snapProyId) {
+      if (res.data._doc_rev) biblioteca._doc_rev = res.data._doc_rev;
+      if (res.data._storage_rev) biblioteca._storage_rev = res.data._storage_rev;
+      if (res.data._storage_overflow) biblioteca._storage_overflow = true;
+      if (res.data._storage_url) biblioteca._storage_url = res.data._storage_url;
+    }
     const esActual = proyectoActivo.id === snapProyId;
     if (res && res.success && !res.offline) {
       if (esActual) { hayCambiosPendientes = false; setSyncBadge('Nube OK', 'ok'); }
@@ -904,7 +1020,7 @@ function tipoROIParaSlot(tipo, specObj) {
 
 function generarPromptPersonaje(p, tipo, specObj, baseOverride) {
   const baseStyle = proyectoActivo.estilo_visual || 'A 2D cartoon animation character, BoJack Horseman style, clean black ink outlines, flat vibrant colors.';
-  const prefId = proyectoActivo.plantilla === 'scifi_hibrido' ? ('Character profile: ' + (p.raza || 'human sci-fi character')) : ('Anthropomorphic ' + (p.raza || 'dog') + ' character');
+  const prefId = esProyectoNoPerroCont() ? ('Character profile: ' + (p.raza || proyectoActivo.tipo_personaje || 'human character')) : ('Anthropomorphic ' + (p.raza || 'dog') + ' character');
   const identidad = prefId + '. Physique: ' + (p.contextura || 'adult stylized') + '. Features: ' + (p.pelaje_rasgos || 'distinctive look') + '.';
   const ropa = 'Wearing: ' + (p.vestuario_base || 'casual clothes') + '.';
     const hardEdge = 'HARD-EDGE 2D CEL-SHADING: Seal every cut edge, neckline, armhole, shoulder opening, and isolated contour with a crisp, continuous solid black ink outline (#000000) of uniform line weight. Keep flat solid garment/fur colors right up to the black ink line. ZERO airbrushing, ZERO feathering, ZERO gradients, ZERO green spill or green tint on fabric, skin, or fur. Pure flat chroma green (#00FF00) background outside the black outline only. ';
@@ -1105,17 +1221,19 @@ function renderizarDrawer() {
         '<button type="button" class="drawer-item' + (catActiva === 'guiones' ? ' activo' : '') + '" onclick="window.cambiarCategoria(\'guiones\', true)">Guiones</button>' +
       '</div>' +
     '</div>' +
-    '<div style="display:flex; flex-direction:column; gap:5px;">' + entHtml + '</div>';
+    '<div style="display:flex; flex-direction:column; gap:5px;">' + construirDrawerEntHtmlCont() + '</div>';
 }
 
-window.selEntidadDesdeDrawer = function(cat, id) {
+window.selEntidadDesdeDrawer = async function(cat, id) {
   catActiva = cat;
   selId[cat] = id;
+  if (cat === 'guiones') { const gS = (biblioteca.guiones || []).find(function(x) { return x.id === id; }); if (gS && gS._ep_sharded) await hidratarGuionActivoCont(gS); }
   window.toggleDrawerCont(false);
   renderizarTodo();
 };
 
 window.cambiarCategoria = function(cat, desdeDrawer) {
+  filtroDrawerCont = '';
   catActiva = cat;
   if (desdeDrawer) renderizarDrawer();
   renderizarTodo();
@@ -1183,12 +1301,12 @@ function actualizarHeaderYSubtabs() {
   } else if (catActiva === 'guiones') {
     const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }) || biblioteca.guiones[0];
     tit.textContent = g ? (g.id + ' · ' + g.titulo) : 'Guiones';
-    sub.textContent = g ? ((g.escenas || []).length + ' líneas de escena') : 'Sin guiones';
+    sub.textContent = g ? (((g.escenas && g.escenas.length) || Number(g._ep_clips_count) || 0) + ' líneas de escena') : 'Sin guiones';
     btnQ.textContent = 'Ir a Editor';
     strip.classList.remove('hidden');
     strip.innerHTML =
       '<button type="button" class="sub-pill' + (subGuionPanel === 'resumen' ? ' activo' : '') + '" onclick="window.setSubGuionPanel(\'resumen\')">Resumen & Reparto</button>' +
-      '<button type="button" class="sub-pill' + (subGuionPanel === 'escenas' ? ' activo' : '') + '" onclick="window.setSubGuionPanel(\'escenas\')">Escenas (' + (g && g.escenas ? g.escenas.length : 0) + ')</button>';
+      '<button type="button" class="sub-pill' + (subGuionPanel === 'escenas' ? ' activo' : '') + '" onclick="window.setSubGuionPanel(\'escenas\')">Escenas (' + (g ? ((g.escenas && g.escenas.length) || Number(g._ep_clips_count) || 0) : 0) + ')</button>';
   }
 }
 
@@ -1268,7 +1386,7 @@ function renderizarVistaPersonajes() {
         '<div class="compact-pane">' +
           '<div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">' +
             '<div class="field"><label>Nombre</label><input class="inp" value="' + esc(p.nombre) + '" oninput="window.editarCampoPersonaje(\'nombre\', this.value)"></div>' +
-            '<div class="field"><label>' + (proyectoActivo.plantilla === 'scifi_hibrido' ? 'Rol' : 'Raza') + '</label><input class="inp" value="' + esc(p.raza) + '" oninput="window.editarCampoPersonaje(\'raza\', this.value)"></div>' +
+            '<div class="field"><label>' + (esProyectoNoPerroCont() ? 'Rol / Perfil' : 'Raza') + '</label><input class="inp" value="' + esc(p.raza) + '" oninput="window.editarCampoPersonaje(\'raza\', this.value)"></div>' +
           '</div>' +
           '<div class="field"><label>Contextura Física</label><input class="inp" value="' + esc(p.contextura) + '" oninput="window.editarCampoPersonaje(\'contextura\', this.value)"></div>' +
           '<div class="field"><label>Pelaje y Rasgos Faciales</label><textarea class="inp" rows="2" oninput="window.editarCampoPersonaje(\'pelaje_rasgos\', this.value)">' + esc(p.pelaje_rasgos) + '</textarea></div>' +
@@ -2447,6 +2565,7 @@ function renderizarVistaGuiones() {
   const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }) || biblioteca.guiones[0];
   if (!g) { ws.innerHTML = '<div style="margin:auto; color:var(--muted);">Crea un guion desde el menú ▶.</div>'; return; }
   selId.guiones = g.id;
+  if (g._ep_sharded && (!Array.isArray(g.escenas) || g.escenas.length === 0)) { hidratarGuionActivoCont(g).then(function() { if (catActiva === 'guiones' && selId.guiones === g.id) renderizarTodo(); }); }
   if (!Array.isArray(g.escenas)) g.escenas = [];
 
   if (subGuionPanel === 'resumen') {
@@ -2559,11 +2678,11 @@ window.abrirModalCrear = function(tipo) {
   const tit = document.getElementById('modal-crear-titulo');
   const form = document.getElementById('form-crear-entidad');
   if (tipo === 'personaje') {
-    const nextNum = String(biblioteca.personajes.length + 1).padStart(3, '0');
-    const esSciFi = proyectoActivo.plantilla === 'scifi_hibrido';
+    const nextIdP = generarIdUnicoCont(biblioteca.personajes, 'per_', 3);
+    const esSciFi = esProyectoNoPerroCont();
     tit.textContent = 'Nuevo Personaje (' + (proyectoActivo.nombre || 'Proyecto') + ')';
     form.innerHTML =
-      '<div class="field"><label>ID Permanente</label><input id="mc-id" class="inp" value="per_' + nextNum + '" required></div>' +
+      '<div class="field"><label>ID Permanente</label><input id="mc-id" class="inp" value="' + nextIdP + '" required></div>' +
       '<div class="field"><label>Nombre Visible</label><input id="mc-nom" class="inp" placeholder="' + (esSciFi ? 'Ej: Clara' : 'Ej: Brayan el Bully') + '" required></div>' +
       '<div class="field"><label>' + (esSciFi ? 'Rol / Perfil' : 'Raza / Especie') + '</label><input id="mc-raza" class="inp" placeholder="' + (esSciFi ? 'Ingeniera' : 'Dálmata / Pitbull') + '" required></div>' +
       (proyectoActivo.bilingue ? '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;"><div class="field"><label>Voz EN</label><input id="mc-voz-en" class="inp"></div><div class="field"><label>Voz ES</label><input id="mc-voz-es" class="inp"></div></div>' : '') +
@@ -2577,10 +2696,10 @@ window.abrirModalCrear = function(tipo) {
       '<div class="field"><label>Nota para prompt</label><input id="mc-nota" class="inp"></div>' +
       '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;"><button type="submit" class="btn btn-primary">Añadir</button></div>';
   } else if (tipo === 'escenario') {
-    const nextNum = String(biblioteca.escenarios.length + 1).padStart(3, '0');
+    const nextIdE = generarIdUnicoCont(biblioteca.escenarios, 'esc_', 3);
     tit.textContent = 'Nuevo Escenario (1920×1920)';
     form.innerHTML =
-      '<div class="field"><label>ID</label><input id="mc-id" class="inp" value="esc_' + nextNum + '" required></div>' +
+      '<div class="field"><label>ID</label><input id="mc-id" class="inp" value="' + nextIdE + '" required></div>' +
       '<div class="field"><label>Nombre del Lugar</label><input id="mc-nom" class="inp" required></div>' +
       '<div class="field"><label>Primera Sub-Zona</label><input id="mc-zona" class="inp" value="Principal" required></div>' +
       '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;"><button type="submit" class="btn btn-primary">Crear</button></div>';
@@ -2594,10 +2713,10 @@ window.abrirModalCrear = function(tipo) {
       '<div class="field"><label>Categoría</label><select id="mc-cat" class="sel"><option value="prop">Prop Cotidiano (512×512 PNG)</option><option value="fx">Ícono FX (512×512 PNG)</option><option value="audio">Audio SFX / Música / Fuente</option></select></div>' +
       '<div style="display:flex; justify-content:flex-end; margin-top:10px;"><button type="submit" class="btn btn-primary">Añadir</button></div>';
   } else if (tipo === 'guion') {
-    const nextNum = String(biblioteca.guiones.length + 1).padStart(3, '0');
+    const nextIdG = generarIdUnicoCont(biblioteca.guiones, 'ep', 3);
     tit.textContent = 'Nuevo Guion';
     form.innerHTML =
-      '<div class="field"><label>ID Episodio</label><input id="mc-id" class="inp" value="ep' + nextNum + '" required></div>' +
+      '<div class="field"><label>ID Episodio</label><input id="mc-id" class="inp" value="' + nextIdG + '" required></div>' +
       '<div class="field"><label>Título</label><input id="mc-nom" class="inp" required></div>' +
       '<div style="display:flex; justify-content:flex-end; margin-top:10px;"><button type="submit" class="btn btn-primary">Crear</button></div>';
   } else if (tipo === 'importar_escenas') {
@@ -2612,7 +2731,7 @@ window.cerrarModalC = function(id) { const m = document.getElementById(id); if (
 window.confirmarCrearEntidad = function() {
   const cleanId = function(s, fb) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || fb; };
   if (tipoModalCrear === 'personaje') {
-    const id = cleanId(document.getElementById('mc-id').value, 'per_' + Date.now());
+    const id = asegurarIdUnicoManualCont(biblioteca.personajes, cleanId(document.getElementById('mc-id').value, generarIdUnicoCont(biblioteca.personajes, 'per_', 3)));
     biblioteca.personajes.push({
       id: id, nombre: document.getElementById('mc-nom').value.trim(), raza: document.getElementById('mc-raza').value.trim(),
       contextura: '', pelaje_rasgos: '', vestuario_base: '', pose_iconica: 'De pie mirando a la derecha',
@@ -2629,19 +2748,19 @@ window.confirmarCrearEntidad = function() {
       subTabPersonaje = 'variantes';
     }
   } else if (tipoModalCrear === 'escenario') {
-    const id = cleanId(document.getElementById('mc-id').value, 'esc_' + Date.now());
+    const id = asegurarIdUnicoManualCont(biblioteca.escenarios, cleanId(document.getElementById('mc-id').value, generarIdUnicoCont(biblioteca.escenarios, 'esc_', 3)));
     biblioteca.escenarios.push({ id: id, nombre: document.getElementById('mc-nom').value.trim(), iluminacion: '', zonas: [{ id: 'zona_01', nombre: document.getElementById('mc-zona').value.trim(), fondo: null, frente: null }] });
     catActiva = 'escenarios'; selId.escenarios = id;
   } else if (tipoModalCrear === 'zona') {
     const e = biblioteca.escenarios.find(function(x) { return x.id === selId.escenarios; });
-    if (e) e.zonas.push({ id: 'zona_' + String((e.zonas || []).length + 1).padStart(2, '0'), nombre: document.getElementById('mc-nom').value.trim(), fondo: null, frente: null });
+    if (e) e.zonas.push({ id: generarIdUnicoCont(e.zonas, 'zona_', 2), nombre: document.getElementById('mc-nom').value.trim(), fondo: null, frente: null });
   } else if (tipoModalCrear === 'prop') {
     const cat = document.getElementById('mc-cat').value, nom = document.getElementById('mc-nom').value.trim();
     const pref = cat === 'fx' ? 'fx_' : (cat === 'audio' ? 'sfx_' : 'prop_');
     biblioteca.props.push({ id: pref + cleanId(nom, String(Date.now()).slice(-4)), nombre: nom, categoria: cat, archivo: null });
     catActiva = 'props';
   } else if (tipoModalCrear === 'guion') {
-    const id = cleanId(document.getElementById('mc-id').value, 'ep_' + Date.now());
+    const id = asegurarIdUnicoManualCont(biblioteca.guiones, cleanId(document.getElementById('mc-id').value, generarIdUnicoCont(biblioteca.guiones, 'ep', 3)));
     biblioteca.guiones.push({ id: id, titulo: document.getElementById('mc-nom').value.trim(), escenario_id: biblioteca.escenarios[0] ? biblioteca.escenarios[0].id : '', reparto: [], estado: 'Borrador', anecdota: '', escenas: [] });
     catActiva = 'guiones'; selId.guiones = id;
   } else if (tipoModalCrear === 'importar_escenas') {
