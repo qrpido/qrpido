@@ -433,7 +433,7 @@
         <div id="exp-nav-estado" style="font-size:11px; color:var(--azul); margin-bottom:6px;">Listo para renderizar.</div>
         <div style="height:7px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden; margin-bottom:10px;"><div id="exp-nav-barra" style="height:100%; width:0%; background:linear-gradient(90deg, var(--naranja), var(--verde)); transition:width .15s;"></div></div>
         <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-green" id="btn-run-exp-nav" style="flex:1;" onclick="window.ejecutarExportacionNavegador()">Renderizar y Descargar Video</button>
+          <button type="button" class="btn btn-blue" onclick="window.ajustarDuracionesAVocesIdioma()">Ajustar a Voces</button><button type="button" class="btn btn-green" id="btn-run-exp-nav" style="flex:1;" onclick="window.ejecutarExportacionNavegador()">Renderizar y Descargar Video</button>
           <button type="button" class="btn btn-danger hidden" id="btn-cancel-exp-nav" onclick="window.cancelarExportacionNavegador()">Detener</button>
         </div>
       </div>
@@ -502,7 +502,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, normalizarSubCfgPiro, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, limpiarCacheCompositor } from './piro-compositor.js';
+import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, limpiarCacheCompositor } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -1238,7 +1238,8 @@ window.agregarClipTimeline = function() {
 
 window.editEscena = function(idx, campo, val) {
   const g = getEp(); if (!g || !g.escenas || !g.escenas[idx]) return;
-  g.escenas[idx][campo] = campo === 'duracion' ? Math.max(0.5, Number(val) || 2) : val;
+  const campReal = (campo === 'duracion' && obtenerIdiomaEp(g) === 'en') ? 'duracion_en' : campo;
+  g.escenas[idx][campReal] = (campo === 'duracion' || campo === 'duracion_en') ? Math.max(0.5, Number(val) || 2) : val;
   guardarBiblioteca(false);
   if (vistaActual === 'timeline') {
     if (campo !== 'texto' && campo !== 'texto_en' && campo !== 'prompt_plano' && campo !== 'veo_bridge_prompt') renderTimeline();
@@ -1283,13 +1284,13 @@ window.selActorIdxDock = function(i) { actorSelIdx = i; renderDockTimeline(); };
 
 function duracionTotalEp() {
   const g = getEp(); if (!g || !Array.isArray(g.escenas)) return 0;
-  return g.escenas.reduce(function(acc, sc) { return acc + (Number(sc.duracion) || 3); }, 0);
+  return g.escenas.reduce(function(acc, sc) { return acc + obtenerDurClipIdioma(sc, g); }, 0);
 }
 
 function inicioSegDeClip(idx) {
   const g = getEp(); if (!g || !Array.isArray(g.escenas)) return 0;
   let t = 0;
-  for (let i = 0; i < idx && i < g.escenas.length; i++) t += (Number(g.escenas[i].duracion) || 3);
+  for (let i = 0; i < idx && i < g.escenas.length; i++) t += obtenerDurClipIdioma(g.escenas[i], g);
   return t;
 }
 
@@ -1307,7 +1308,7 @@ function renderTimeline() {
 
   tv.innerHTML = ''; ta.innerHTML = ''; tf.innerHTML = '';
   g.escenas.forEach(function(sc, idx) {
-    const dur = Math.max(0.8, Number(sc.duracion) || 3);
+    const dur = Math.max(0.8, obtenerDurClipIdioma(sc, g));
     const wPx = Math.max(76, Math.round(dur * zoomPxSeg));
     const per = biblioteca.personajes.find(function(p) { return p.id === sc.actor; });
     const thumbUrl = sc.plano_url || (per && per.piezas && ((per.piezas.maestro_perfil && per.piezas.maestro_perfil.url) || (per.piezas.maestro_cuerpo && per.piezas.maestro_cuerpo.url))) || '';
@@ -1379,6 +1380,9 @@ function renderDockTimeline() {
         const prOpts = '<option value="">Sin prop</option>' + propsMano.map(function(x) { return '<option value="' + esc(x.id) + '"' + (a.prop === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
     const perSel = (biblioteca.personajes || []).find(function(x) { return x.id === a.id; });
     const accKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('acc_') === 0 && perSel.piezas[k] && perSel.piezas[k].url; }) : [];
+    const manoKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('mano_') === 0 && perSel.piezas[k] && perSel.piezas[k].url; }) : [];
+    const manoDerOpts = '<option value="">Mano Der: Auto</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.mano === k ? ' selected' : '') + '>MD: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join('');
+    const manoIzqOpts = '<option value="">Mano Izq: Auto</option><option value="ninguno"' + (a.manoTras === 'ninguno' ? ' selected' : '') + '>Mano Izq: Ocultar</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.manoTras === k ? ' selected' : '') + '>MI: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join('');
     const accOpts = '<option value="">Acc: Ninguno</option>' + accKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.acc === k ? ' selected' : '') + '>Acc: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k) + '</option>'; }).join('');
     const capsPer = resolverCapacidadesRigPiro(perSel);
     const cuerpoKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('cuerpo_') === 0 && perSel.piezas[k] && perSel.piezas[k].url && (k === 'cuerpo_base' || CUERPOS_ANGULO_STD_PIRO.indexOf(k) < 0); }) : [];
@@ -1407,6 +1411,8 @@ function renderDockTimeline() {
             '<option value="brazo_delantero_prop"' + (a.brazo === 'brazo_delantero_prop' ? ' selected' : '') + '>Brazo Prop</option>' +
             '<option value="brazos_cruzados"' + (a.brazo === 'brazos_cruzados' ? ' selected' : '') + '>Cruzados</option>' +
             '<option value="ninguno"' + (a.brazo === 'ninguno' ? ' selected' : '') + '>Sin Brazo</option></select>' +
+      '<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'brazoTras\',this.value)"><option value="auto"' + ((a.brazoTras || 'auto') === 'auto' ? ' selected' : '') + '>Br.Izq Auto</option>' + (capsPer.artTrasCompleto ? ('<option value="articulado"' + (a.brazoTras === 'articulado' ? ' selected' : '') + '>Br.Izq Codo</option>') : '') + '<option value="brazo_trasero_reposo"' + (a.brazoTras === 'brazo_trasero_reposo' ? ' selected' : '') + '>Br.Izq Entero</option><option value="ninguno"' + (a.brazoTras === 'ninguno' ? ' selected' : '') + '>Sin Br.Izq</option></select>' +
+      (manoKeys.length ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'mano\',this.value)">' + manoDerOpts + '</select><select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'manoTras\',this.value)">' + manoIzqOpts + '</select>') : '') +
             (capsPer.piernasArtDel ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'modoPiernas\',this.value)"><option value="auto"' + ((a.modoPiernas || 'auto') === 'auto' ? ' selected' : '') + '>Piernas Art</option><option value="fijas"' + (a.modoPiernas === 'fijas' ? ' selected' : '') + '>Piernas Fijas</option></select>') : '') +
       (cuerpoKeys.length > 1 ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'cuerpo\',this.value)">' + cuerpoOpts + '</select>') : '') +
           '<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'prop\',this.value)">' + prOpts + '</select>' +
@@ -1496,7 +1502,7 @@ function renderDockTimeline() {
         '<div class="sub-row">' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'camara\',this.value)">' + [['centro','Cám Centro'],['dolly_lento','Dolly Lento (Cine)'],['tension_ojos','Tensión Ojos (DN)'],['tilt_dramatico','Tilt Dramático'],['pan_sigiloso','Paneo Sigiloso'],['pulso_latido','Pulso Latido'],['zoom_actor','Zoom'],['plano_general','General'],['izq','Cám Izq'],['der','Cám Der'],['paneo_der','2.5D Paneo →'],['paneo_izq','2.5D Paneo ←'],['zoom_in','2.5D Zoom In'],['zoom_out','2.5D Zoom Out']].map(function(c) { return '<option value="' + c[0] + '"' + ((sc.camara || 'centro') === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'modo\',this.value)"><option value="rig"' + ((sc.modo || 'rig') === 'rig' ? ' selected' : '') + '>Piro-Rig</option><option value="plano"' + (sc.modo === 'plano' ? ' selected' : '') + '>Plano IA</option></select>' +
-          '<input type="number" step="0.1" min="0.5" class="sel-mini" style="width:62px; min-width:62px;" value="' + (Number(sc.duracion) || 3) + '" title="Duración (s)" oninput="window.editEscena(' + clipSelIdx + ',\'duracion\',this.value)">' +
+          '<input type="number" step="0.1" min="0.5" class="sel-mini" style="width:62px; min-width:62px;" value="' + obtenerDurClipIdioma(sc, g) + '" title="Duración ' + obtenerIdiomaEp(g).toUpperCase() + ' (s)" oninput="window.editEscena(' + clipSelIdx + ',\'duracion\',this.value)">' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'prop\',this.value)">' + fxOpts + '</select>' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'sfx\',this.value)">' + sfxOpts + '</select>' +
         '</div>' +
@@ -1570,6 +1576,7 @@ const SUB_PARAMS_DEF = [
 function obtenerIdiomaEp(g) { return (g && g.idioma_activo === 'en') ? 'en' : 'es'; }
 function obtenerAudioClipIdioma(sc, g) { return (!sc) ? '' : (obtenerIdiomaEp(g) === 'en' ? (sc.audio_url_en || '') : (sc.audio_url || '')); }
 function obtenerTextoClipIdioma(sc, g) { return (!sc) ? '' : (obtenerIdiomaEp(g) === 'en' ? ((sc.texto_en && String(sc.texto_en).trim()) ? sc.texto_en : (sc.texto || '')) : (sc.texto || '')); }
+function obtenerDurClipIdioma(sc, g) { return obtenerDuracionClipIdiomaPiro(sc, obtenerIdiomaEp(g)); }
 window.toggleIdiomaRapido = function() {
   const g = getEp(); if (!g) return;
   window.detenerTimeline();
@@ -1669,7 +1676,7 @@ window.generarVozClip = async function(idx) {
     const fileObj = new File([blob], 'voz_' + (idx + 1) + '.' + extAud, { type: mimeAud });
     const up = await GeokatuDB.PirobonianosService.subirActivoPirobonianos(getEpStorageBucket(g.id), 'voces/' + Date.now() + '_clip_' + (idx + 1) + '.' + extAud, fileObj);
     if (!up.success) throw new Error(up.error || 'Error subiendo audio');
-    if (idm === 'en') { sc.audio_url_en = up.url; sc.audio_storage_en = up.rutaStorage; sc.marcas_voz_en = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas_en = construirVisemasDesdeMarcasPiro(sc.marcas_voz_en, txtVoz, dur, envVoz); if (!sc.audio_url) sc.duracion = Number((dur + 0.25).toFixed(2)); } else { sc.audio_url = up.url; sc.audio_storage = up.rutaStorage; sc.duracion = Number((dur + 0.25).toFixed(2)); sc.marcas_voz = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas = construirVisemasDesdeMarcasPiro(sc.marcas_voz, txtVoz, dur, envVoz); } sc.visemas_meta = { motor: motorUsar, voiceId: vozCfg.voiceId, idioma: idm, origen: (resV.marcas && resV.marcas.length) ? 'marcas' : (envVoz ? 'rms' : 'texto'), audio_url: up.url, dur: dur };
+    if (idm === 'en') { sc.audio_url_en = up.url; sc.audio_storage_en = up.rutaStorage; sc.duracion_en = Number((dur + 0.25).toFixed(2)); sc.marcas_voz_en = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas_en = construirVisemasDesdeMarcasPiro(sc.marcas_voz_en, txtVoz, dur, envVoz); if (!sc.audio_url) sc.duracion = sc.duracion_en; } else { sc.audio_url = up.url; sc.audio_storage = up.rutaStorage; sc.duracion = Number((dur + 0.25).toFixed(2)); sc.marcas_voz = Array.isArray(resV.marcas) ? resV.marcas : []; sc.visemas = construirVisemasDesdeMarcasPiro(sc.marcas_voz, txtVoz, dur, envVoz); } sc.visemas_meta = { motor: motorUsar, voiceId: vozCfg.voiceId, idioma: idm, origen: (resV.marcas && resV.marcas.length) ? 'marcas' : (envVoz ? 'rms' : 'texto'), audio_url: up.url, dur: dur };
     guardarBiblioteca(true); renderTimeline();
     toast('Voz ' + motorUsar + ' (' + vozCfg.voiceId + ') guardada (' + dur + 's).', 'exito');
   } catch (err) {
@@ -2436,6 +2443,29 @@ window.descargarScriptTermux = function() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/x-python' })); a.download = 'render_piro_termux.py';
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); toast('render_piro_termux.py descargado.', 'exito');
 };
+window.ajustarDuracionesAVocesIdioma = async function() {
+  const g = getEp(); if (!g || !Array.isArray(g.escenas) || !g.escenas.length) return;
+  const idm = obtenerIdiomaEp(g), AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC(); let ajustados = 0;
+  try {
+    for (let i = 0; i < g.escenas.length; i++) {
+      const sc = g.escenas[i], u = obtenerAudioClipIdioma(sc, g); if (!u) continue;
+      try {
+        const r = await fetch(u); if (!r.ok) continue;
+        const buf = await ac.decodeAudioData(await r.arrayBuffer());
+        const durNec = Number((buf.duration + 0.25).toFixed(2));
+        if (durNec > obtenerDurClipIdioma(sc, g)) {
+          if (idm === 'en') sc.duracion_en = durNec; else sc.duracion = durNec;
+          ajustados++;
+        }
+      } catch (eD) {}
+    }
+  } finally { try { ac.close(); } catch (eC) {} }
+  guardarBiblioteca(true); renderTimeline();
+  toast(ajustados > 0 ? ('Ajustados ' + ajustados + ' clip(s) a su audio ' + idm.toUpperCase() + '.') : ('Todos los clips ya cubren su audio ' + idm.toUpperCase() + '.'), 'exito');
+};
+
 window.cancelarExportacionNavegador = function() { exportNavAbortar = true; if (exportNavRecorder && exportNavRecorder.state !== 'inactive') { try { exportNavRecorder.stop(); } catch (e) {} } };
 window.ejecutarExportacionNavegador = async function() {
   const g = getEp(); if (!g || !g.escenas || !g.escenas.length) { toast('No hay clips para exportar.', 'error'); return; }
@@ -2461,17 +2491,27 @@ window.ejecutarExportacionNavegador = async function() {
     const musBuf = g.musica_url ? await decodificar(g.musica_url) : null;
     const clipsData = [], envsPorIdx = [], fallosAud = []; let totDur = 0;
     for (let i = 0; i < g.escenas.length; i++) {
-      const sc = g.escenas[i], d = Math.max(0.5, Number(sc.duracion) || 3);
+      const sc = g.escenas[i], d = obtenerDurClipIdioma(sc, g);
       const uAudExp = obtenerAudioClipIdioma(sc, g);
       const aBuf = uAudExp ? await decodificar(uAudExp) : null;
       if (uAudExp && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
       const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
       const env = uAudExp ? await extraerEnvolventeAudio(uAudExp, fps) : null;
       envsPorIdx.push(env);
-      let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += Math.max(0.5, Number(g.escenas[k].duracion) || 3); else break; }
+      let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += obtenerDurClipIdioma(g.escenas[k], g); else break; }
       clipsData.push({ sc: sc, ini: totDur, dur: d, durSpan: durSpan, aBuf: aBuf, sBuf: sBuf, env: env }); totDur += d;
     }
     if (fallosAud.length > 0) throw new Error('Falló decodificar ' + fallosAud.join(', ') + '. Revisa tu conexión antes de exportar.');
+    const cortesAud = [];
+    clipsData.forEach(function(cd, idxC) {
+      if (cd.aBuf && cd.aBuf.duration > cd.durSpan + 0.15) {
+        const sobra = (cd.aBuf.duration - cd.durSpan).toFixed(2);
+        cortesAud.push('Clip #' + (idxC + 1) + ' (' + obtenerIdiomaEp(g).toUpperCase() + ': audio ' + cd.aBuf.duration.toFixed(2) + 's en ' + cd.durSpan.toFixed(2) + 's, -' + sobra + 's)');
+      }
+    });
+    if (cortesAud.length > 0) {
+      throw new Error('Audio se cortaría al exportar · ' + cortesAud.join(' | ') + '. Ajusta la duración en Cám/FX o pulsa Ajustar a Voces.');
+    }
     const mimes = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const mimeOk = mimes.find(function(m) { return MediaRecorder.isTypeSupported(m); }) || '', extVid = mimeOk.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
     const vStream = cvExp.captureStream(fps), tracks = vStream.getVideoTracks().concat(dest.stream.getAudioTracks());
@@ -2604,7 +2644,7 @@ window.exportarPaqueteEpisodio = function() {
   const asp = getAspectoEp(g);
   const epNorm = Object.assign({}, g, {
     escenas: (g.escenas || []).map(function(sc) {
-      return Object.assign({}, sc, { actores: normalizarActoresEscena(sc), hablante: sc.hablante !== undefined ? sc.hablante : sc.actor, continuar_audio: Boolean(sc.continuar_audio), actuacion: sc.actuacion || 'ninguna', interaccion: sc.interaccion || 'ninguna', vida_auto: sc.vida_auto !== false, eventos_actuacion: Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : [] });
+      return Object.assign({}, sc, { duracion: obtenerDurClipIdioma(sc, g), audio_url: obtenerAudioClipIdioma(sc, g) || sc.audio_url || '', actores: normalizarActoresEscena(sc), hablante: sc.hablante !== undefined ? sc.hablante : sc.actor, continuar_audio: Boolean(sc.continuar_audio), actuacion: sc.actuacion || 'ninguna', interaccion: sc.interaccion || 'ninguna', vida_auto: sc.vida_auto !== false, eventos_actuacion: Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : [] });
     })
   });
   const payload = { contrato_anim_version: '1.0', proyecto: proyectoActivo, formato_video: { aspecto: asp, ancho: asp === '16:9' ? 1920 : 1080, alto: asp === '16:9' ? 1080 : 1920 }, plan_veo: calcularPlanVeo(g.tension || 8), instrucciones_puente_veo: instruccionesVeo, episodio: epNorm, descargas_episodio: descargas, biblioteca: biblioteca, exportado_en: new Date().toISOString() };
