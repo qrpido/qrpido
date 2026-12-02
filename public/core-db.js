@@ -5592,6 +5592,374 @@ esperarResolucionFiscal: (idNegocio, ticketFirestoreId, timeoutMs = 4000) => {
 // ==========================================
 // BUS DE EVENTOS EN MEMORIA (SINCRONIZACION MISMA PESTANA 0ms)
 // ==========================================
+// =========================================================================
+// BOVEDA ESCALABLE PIRO STUDIO (INDEXEDDB + STORAGE JSON + SHARDING EPISODIOS)
+// =========================================================================
+const DB_NAME_PIRO_EDT = 'GeokatuPiroEdtDB';
+const STORE_PIRO_EDT = 'proyectos_edt';
+const _piroEpHashes = {};
+
+function _abrirDBPiroEdt() {
+  return new Promise(function(resolve) {
+    try {
+      const req = indexedDB.open(DB_NAME_PIRO_EDT, 1);
+      req.onupgradeneeded = function(e) {
+        const dbI = e.target.result;
+        if (!dbI.objectStoreNames.contains(STORE_PIRO_EDT)) dbI.createObjectStore(STORE_PIRO_EDT);
+      };
+      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onerror = function() { resolve(null); };
+    } catch (err) { resolve(null); }
+  });
+}
+async function _piroIdbLeer(clave) {
+  const dbI = await _abrirDBPiroEdt();
+  if (dbI) {
+    const hit = await new Promise(function(res) {
+      try {
+        const tx = dbI.transaction(STORE_PIRO_EDT, 'readonly');
+        const rq = tx.objectStore(STORE_PIRO_EDT).get(String(clave));
+        rq.onsuccess = function() { res(rq.result !== undefined ? rq.result : null); };
+        rq.onerror = function() { res(null); };
+      } catch (e) { res(null); }
+    });
+    if (hit !== null) return hit;
+  }
+  try {
+    const raw = localStorage.getItem(String(clave));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (dbI) _piroIdbGuardar(clave, parsed).catch(function() {});
+      return parsed;
+    }
+  } catch (eL) {}
+  return null;
+}
+async function _piroIdbGuardar(clave, valor) {
+  const dbI = await _abrirDBPiroEdt();
+  if (dbI) {
+    await new Promise(function(res) {
+      try {
+        const tx = dbI.transaction(STORE_PIRO_EDT, 'readwrite');
+        tx.objectStore(STORE_PIRO_EDT).put(valor, String(clave));
+        tx.oncomplete = function() { res(true); };
+        tx.onerror = function() { res(false); };
+      } catch (e) { res(false); }
+    });
+    try { localStorage.removeItem(String(clave)); } catch (eR) {}
+    return true;
+  }
+  try { localStorage.setItem(String(clave), JSON.stringify(valor)); return true; } catch (eS) { return false; }
+}
+async function _piroIdbBorrar(clave) {
+  try { localStorage.removeItem(String(clave)); } catch (eR) {}
+  const dbI = await _abrirDBPiroEdt();
+  if (!dbI) return;
+  await new Promise(function(res) {
+    try {
+      const tx = dbI.transaction(STORE_PIRO_EDT, 'readwrite');
+      tx.objectStore(STORE_PIRO_EDT).delete(String(clave));
+      tx.oncomplete = function() { res(true); };
+      tx.onerror = function() { res(false); };
+    } catch (e) { res(false); }
+  });
+}
+function _hashTextoPiro(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16) + '_' + str.length;
+}
+function _crearStubEpisodioPiro(g) {
+  const escs = Array.isArray(g && g.escenas) ? g.escenas : [];
+  return {
+    id: String((g && g.id) || 'ep001'),
+    titulo: String((g && g.titulo) || (g && g.id) || 'Episodio'),
+    escenario_id: String((g && g.escenario_id) || ''),
+    zona_id: String((g && g.zona_id) || 'zona_01'),
+    reparto: Array.isArray(g && g.reparto) ? g.reparto.slice() : [],
+    estado: String((g && g.estado) || 'Borrador'),
+    aspecto: String((g && g.aspecto) || '9:16'),
+    idioma_activo: String((g && g.idioma_activo) || 'es'),
+    bilingue: g ? g.bilingue : undefined,
+    tension: g ? g.tension : undefined,
+    tipo_episodio: String((g && g.tipo_episodio) || ''),
+    musica_url: String((g && g.musica_url) || ''),
+    musica_nombre: String((g && g.musica_nombre) || ''),
+    anecdota: String((g && g.anecdota) || '').slice(0, 600),
+    _ep_sharded: true,
+    _ep_url: String((g && g._ep_url) || ''),
+    _ep_rev: Number(g && g._ep_rev) || Date.now(),
+    _ep_clips_count: escs.length || Number(g && g._ep_clips_count) || 0,
+    escenas: []
+  };
+}
+async function _descargarJsonStoragePiro(url, rev) {
+  if (!url) return null;
+  const sep = url.indexOf('?') >= 0 ? '&' : '?';
+  const resp = await fetch(url + sep + 'v=' + (rev || Date.now()));
+  if (!resp.ok) throw new Error('HTTP Storage ' + resp.status);
+  return await resp.json();
+}
+function _fusionarSeccionBibliotecaPiro(remoto, local, seccion) {
+  if (!remoto || typeof remoto !== 'object' || remoto.tipo_doc !== 'biblioteca') return local;
+  const out = Object.assign({}, remoto, local);
+  if (seccion === 'fabrica') {
+    out.personajes = Array.isArray(local.personajes) ? local.personajes : (remoto.personajes || []);
+    out.escenarios = Array.isArray(local.escenarios) ? local.escenarios : (remoto.escenarios || []);
+    if (Array.isArray(remoto.guiones)) out.guiones = remoto.guiones;
+    if (Array.isArray(remoto.props)) out.props = remoto.props;
+    if (Array.isArray(remoto.poses_custom)) out.poses_custom = remoto.poses_custom;
+    if (remoto.guion_reglas) out.guion_reglas = remoto.guion_reglas;
+  } else if (seccion === 'editor') {
+    if (Array.isArray(remoto.personajes)) out.personajes = remoto.personajes;
+    if (Array.isArray(remoto.escenarios)) out.escenarios = remoto.escenarios;
+    if (Array.isArray(remoto.props)) out.props = remoto.props;
+    out.guiones = Array.isArray(local.guiones) ? local.guiones : (remoto.guiones || []);
+    if (Array.isArray(local.poses_custom)) out.poses_custom = local.poses_custom;
+    if (local.guion_reglas) out.guion_reglas = local.guion_reglas;
+  }
+  return out;
+}
+
+Object.assign(GeokatuDB.PirobonianosService, {
+    obtenerCacheLocalEDT: async (idProyecto) => {
+      const idLimpio = String(idProyecto || '').trim();
+      if (!idLimpio) return null;
+      return await _piroIdbLeer('piro_edt_cache_' + idLimpio);
+    },
+    cargarEpisodioEDT: async (idProyecto, epStub, forzarRed = false) => {
+      if (!_verificarAcceso()) return { success: false, error: 'Sesion no autorizada.' };
+      if (!epStub || typeof epStub !== 'object') return { success: false, error: 'Episodio invalido.' };
+      if (!epStub._ep_sharded || (Array.isArray(epStub.escenas) && epStub.escenas.length > 0 && !forzarRed)) {
+        return { success: true, data: epStub, origen: 'memoria' };
+      }
+      const idLimpio = String(idProyecto || 'bib_pirobonianos').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      const epSlug = String(epStub.id || 'ep').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const kEp = 'piro_ep_' + idLimpio + '_' + epSlug;
+      const locEp = await _piroIdbLeer(kEp);
+      const revRem = Number(epStub._ep_rev) || 0;
+      if (!forzarRed && locEp && Array.isArray(locEp.escenas) && (!revRem || (Number(locEp._ep_rev) || 0) >= revRem || !navigator.onLine)) {
+        return { success: true, data: Object.assign({}, epStub, locEp, { _ep_sharded: false }), origen: 'local_idb' };
+      }
+      if (epStub._ep_url && navigator.onLine) {
+        try {
+          const epNube = await _descargarJsonStoragePiro(epStub._ep_url, revRem);
+          if (epNube && typeof epNube === 'object') {
+            epNube._ep_url = epStub._ep_url;
+            epNube._ep_rev = revRem || Number(epNube._ep_rev) || Date.now();
+            epNube._ep_sharded = false;
+            _piroEpHashes[idLimpio + '::' + epSlug] = _hashTextoPiro(JSON.stringify(epNube));
+            await _piroIdbGuardar(kEp, epNube);
+            return { success: true, data: epNube, origen: 'nube_storage' };
+          }
+        } catch (errEp) {
+          if (locEp) return { success: true, data: Object.assign({}, epStub, locEp, { _ep_sharded: false }), origen: 'fallback_idb' };
+          return { success: false, error: errEp.message };
+        }
+      }
+      if (locEp) return { success: true, data: Object.assign({}, epStub, locEp, { _ep_sharded: false }), origen: 'fallback_idb' };
+      return { success: true, data: Object.assign({}, epStub, { _ep_sharded: false, escenas: Array.isArray(epStub.escenas) ? epStub.escenas : [] }), origen: 'vacio' };
+    },
+    obtenerProyectoEDT: async (idProyecto, opciones = {}) => {
+      if (!_verificarAcceso()) return { success: false, error: 'Sesion no autorizada.' };
+      const idLimpio = String(idProyecto || '').trim();
+      const claveLocal = 'piro_edt_cache_' + idLimpio;
+      const opt = (opciones && typeof opciones === 'object') ? opciones : {};
+      const local = await _piroIdbLeer(claveLocal);
+      if (!navigator.onLine) {
+        return local ? { success: true, data: local, origen: 'local' } : { success: false, offline: true };
+      }
+      try {
+        const snap = await getDoc(doc(db, 'Pirobonianos_EDT', idLimpio));
+        if (!snap.exists()) return { success: true, data: null, origen: 'nube' };
+        const docData = { id: snap.id, ...snap.data() };
+        if (docData._storage_overflow && docData._storage_url) {
+          let data = null;
+          const revRem = Number(docData._storage_rev || docData._doc_rev) || 0;
+          if (!opt.forzarRed && local && Number(local._storage_rev) === revRem && revRem > 0) {
+            data = local;
+          } else {
+            data = await _descargarJsonStoragePiro(docData._storage_url, revRem);
+            if (!data || typeof data !== 'object') throw new Error('Archivo maestro de biblioteca vacio.');
+            data.id = snap.id;
+            data._storage_overflow = true;
+            data._storage_url = docData._storage_url;
+            data._storage_rev = revRem;
+            data._doc_rev = revRem;
+            data._episodios_sharded = Boolean(docData._episodios_sharded || data._episodios_sharded);
+            if (local && Array.isArray(local.guiones) && Array.isArray(data.guiones)) {
+              const locMap = {};
+              local.guiones.forEach(function(lg) { if (lg && lg.id) locMap[lg.id] = lg; });
+              data.guiones = data.guiones.map(function(rg) {
+                const lg = rg && rg.id ? locMap[rg.id] : null;
+                if (rg && rg._ep_sharded && lg && Array.isArray(lg.escenas) && lg.escenas.length > 0 && (Number(lg._ep_rev) || 0) >= (Number(rg._ep_rev) || 0)) {
+                  return Object.assign({}, rg, lg, { _ep_sharded: false, _ep_url: rg._ep_url || lg._ep_url, _ep_rev: rg._ep_rev || lg._ep_rev });
+                }
+                return rg;
+              });
+            }
+          }
+          if (!opt.soloMaestro && Array.isArray(data.guiones)) {
+            const sharded = data.guiones.filter(function(g) { return g && g._ep_sharded && (!Array.isArray(g.escenas) || g.escenas.length === 0); });
+            if (opt.epIdHydrate) {
+              const idxH = data.guiones.findIndex(function(g) { return g && g.id === opt.epIdHydrate; });
+              if (idxH >= 0 && data.guiones[idxH]._ep_sharded) {
+                const rH = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(idLimpio, data.guiones[idxH]);
+                if (rH && rH.success && rH.data) data.guiones[idxH] = rH.data;
+              }
+            } else if (sharded.length > 0 && sharded.length <= 6) {
+              for (let i = 0; i < data.guiones.length; i++) {
+                if (data.guiones[i] && data.guiones[i]._ep_sharded) {
+                  const rH = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(idLimpio, data.guiones[i]);
+                  if (rH && rH.success && rH.data) data.guiones[i] = rH.data;
+                }
+              }
+            }
+          }
+          await _piroIdbGuardar(claveLocal, data);
+          return { success: true, data: data, origen: 'nube', viaStorage: true };
+        }
+        await _piroIdbGuardar(claveLocal, docData);
+        return { success: true, data: docData, origen: 'nube' };
+      } catch (e) {
+        if (local) return { success: true, data: local, origen: 'fallback_local' };
+        return { success: false, error: e.message };
+      }
+    },
+    guardarProyectoEDT: async (idProyecto, payloadProyecto, opciones = {}) => {
+      if (!_verificarAcceso()) return { success: false, error: 'Sesion no autorizada.' };
+      const idLimpio = String(idProyecto || 'edt_maestro_pirobonianos').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      const claveLocal = 'piro_edt_cache_' + idLimpio;
+      const opt = (opciones && typeof opciones === 'object') ? opciones : {};
+      const ahoraISO = new Date().toISOString();
+      const revLocalPrev = Number(payloadProyecto && (payloadProyecto._doc_rev || payloadProyecto._storage_rev)) || 0;
+      const revAhora = Date.now();
+      let payloadFinal = Object.assign({}, payloadProyecto, {
+        id: idLimpio,
+        _doc_rev: revAhora,
+        fecha_actualizacion: ahoraISO,
+        actualizado_por: (auth && auth.currentUser && auth.currentUser.email) ? auth.currentUser.email : 'superadmin'
+      });
+      await _piroIdbGuardar(claveLocal, payloadFinal);
+      if (!navigator.onLine) return { success: true, data: payloadFinal, offline: true };
+      try {
+        const esBib = payloadFinal.tipo_doc === 'biblioteca';
+        if (esBib && (opt.seccion === 'fabrica' || opt.seccion === 'editor')) {
+          try {
+            const snapChk = await getDoc(doc(db, 'Pirobonianos_EDT', idLimpio));
+            if (snapChk.exists()) {
+              const dRem = snapChk.data() || {};
+              const revRem = Number(dRem._doc_rev || dRem._storage_rev) || 0;
+              if (revRem > 0 && revRem > revLocalPrev) {
+                const remFull = (dRem._storage_overflow && dRem._storage_url) ? await _descargarJsonStoragePiro(dRem._storage_url, revRem) : dRem;
+                payloadFinal = _fusionarSeccionBibliotecaPiro(remFull, payloadFinal, opt.seccion);
+                payloadFinal._doc_rev = revAhora;
+                payloadFinal.fecha_actualizacion = ahoraISO;
+              }
+            }
+          } catch (eMerge) {}
+        }
+        const rawStr = JSON.stringify(payloadFinal);
+        const tieneShards = Array.isArray(payloadFinal.guiones) && payloadFinal.guiones.some(function(g) { return g && g._ep_sharded; });
+        const usarStorage = Boolean(
+          rawStr.length > 420000 ||
+          payloadFinal._storage_overflow ||
+          tieneShards ||
+          (esBib && ((Array.isArray(payloadFinal.personajes) && payloadFinal.personajes.length >= 10) || (Array.isArray(payloadFinal.guiones) && payloadFinal.guiones.length >= 5)))
+        );
+        if (usarStorage) {
+          const maestro = JSON.parse(rawStr);
+          if (esBib && Array.isArray(maestro.guiones)) {
+            for (let i = 0; i < maestro.guiones.length; i++) {
+              const g = maestro.guiones[i];
+              if (!g || !g.id) continue;
+              const esStubSinCargar = Boolean(g._ep_sharded && (!Array.isArray(g.escenas) || g.escenas.length === 0) && g._ep_url);
+              if (esStubSinCargar) { maestro.guiones[i] = _crearStubEpisodioPiro(g); continue; }
+              if (Array.isArray(g.escenas) && g.escenas.length > 0) {
+                const epSlug = String(g.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+                const gLimpio = Object.assign({}, g, { _ep_sharded: false });
+                const epJson = JSON.stringify(gLimpio);
+                const hKey = idLimpio + '::' + epSlug;
+                const hVal = _hashTextoPiro(epJson);
+                let epUrl = String(g._ep_url || '');
+                let epRev = Number(g._ep_rev) || revAhora;
+                if (!epUrl || _piroEpHashes[hKey] !== hVal) {
+                  const rutaEp = 'pirobonianos/_bibliotecas/' + idLimpio + '/ep_' + epSlug + '.json';
+                  const refEp = ref(storage, rutaEp);
+                  await uploadBytes(refEp, new Blob([epJson], { type: 'application/json' }), { contentType: 'application/json' });
+                  epUrl = await getDownloadURL(refEp);
+                  epRev = Date.now();
+                  _piroEpHashes[hKey] = hVal;
+                  gLimpio._ep_url = epUrl; gLimpio._ep_rev = epRev;
+                  await _piroIdbGuardar('piro_ep_' + idLimpio + '_' + epSlug, gLimpio);
+                }
+                if (payloadFinal.guiones && payloadFinal.guiones[i]) {
+                  payloadFinal.guiones[i]._ep_url = epUrl;
+                  payloadFinal.guiones[i]._ep_rev = epRev;
+                  payloadFinal.guiones[i]._ep_sharded = false;
+                }
+                g._ep_url = epUrl; g._ep_rev = epRev;
+                maestro.guiones[i] = _crearStubEpisodioPiro(g);
+              }
+            }
+            maestro._episodios_sharded = true;
+          }
+          maestro._storage_overflow = true;
+          maestro._storage_rev = revAhora;
+          maestro._doc_rev = revAhora;
+          const maestroStr = JSON.stringify(maestro);
+          const rutaMaestro = 'pirobonianos/_bibliotecas/' + idLimpio + '/maestro.json';
+          const refMaestro = ref(storage, rutaMaestro);
+          await uploadBytes(refMaestro, new Blob([maestroStr], { type: 'application/json' }), { contentType: 'application/json' });
+          const urlMaestro = await getDownloadURL(refMaestro);
+          const punteroDoc = {
+            id: idLimpio,
+            tipo_doc: maestro.tipo_doc || 'biblioteca',
+            meta_proyecto: maestro.meta_proyecto || null,
+            _storage_overflow: true,
+            _storage_url: urlMaestro,
+            _storage_path: rutaMaestro,
+            _storage_rev: revAhora,
+            _doc_rev: revAhora,
+            _storage_bytes: maestroStr.length,
+            _episodios_sharded: Boolean(maestro._episodios_sharded),
+            total_personajes: Array.isArray(maestro.personajes) ? maestro.personajes.length : 0,
+            total_escenarios: Array.isArray(maestro.escenarios) ? maestro.escenarios.length : 0,
+            total_guiones: Array.isArray(maestro.guiones) ? maestro.guiones.length : 0,
+            fecha_actualizacion: ahoraISO,
+            actualizado_por: payloadFinal.actualizado_por
+          };
+          await setDoc(doc(db, 'Pirobonianos_EDT', idLimpio), punteroDoc);
+          payloadFinal._storage_overflow = true;
+          payloadFinal._storage_url = urlMaestro;
+          payloadFinal._storage_rev = revAhora;
+          payloadFinal._doc_rev = revAhora;
+          payloadFinal._episodios_sharded = Boolean(maestro._episodios_sharded);
+          await _piroIdbGuardar(claveLocal, payloadFinal);
+          return { success: true, data: payloadFinal, offline: false, viaStorage: true, bytes: maestroStr.length };
+        }
+        await setDoc(doc(db, 'Pirobonianos_EDT', idLimpio), payloadFinal, { merge: true });
+        await _piroIdbGuardar(claveLocal, payloadFinal);
+        return { success: true, data: payloadFinal, offline: false, viaStorage: false };
+      } catch (e) {
+        return { success: false, error: e.message, offline: true };
+      }
+    },
+    eliminarProyectoEDT: async (idProyecto) => {
+      if (!_verificarAcceso()) return { success: false, error: 'Sesion no autorizada.' };
+      const idLimpio = String(idProyecto || '').trim();
+      if (!idLimpio) return { success: false, error: 'ID requerido.' };
+      await _piroIdbBorrar('piro_edt_cache_' + idLimpio);
+      try {
+        await deleteDoc(doc(db, 'Pirobonianos_EDT', idLimpio));
+        try { await deleteObject(ref(storage, 'pirobonianos/_bibliotecas/' + idLimpio + '/maestro.json')); } catch (eS) {}
+        return { success: true };
+      } catch (e) {
+        return { success: false, error: e.message };
+      }
+    }
+});
+
 GeokatuDB.emitirCambioLocal = (clave, valor) => {
  if (!clave) return;
  const valorStr = (valor === undefined || valor === null) ? null : String(valor);
