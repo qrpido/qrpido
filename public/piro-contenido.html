@@ -845,7 +845,7 @@ function construirReglasMoldeIA(p, tipo, zonaOverride, perspOverride) {
   let conteoTxt = '';
   if (zn === 'ojos') {
     const nO = nX > 0 ? nX : (persp === 'perfil' ? 1 : 2);
-    conteoTxt = nO === 1 ? 'EXACTLY 1 EYE + 1 EYEBROW (2 elements total)' : (nO === 2 ? 'EXACTLY 2 EYES + 2 EYEBROWS (4 elements total, left and right)' : ('EXACTLY ' + nO + ' EYES + ' + nO + ' EYEBROWS (' + (nO * 2) + ' elements arranged across calibrated eye zone)'));
+    conteoTxt = nO === 1 ? 'EXACTLY 1 ISOLATED EYE ONLY (ZERO eyebrows, ZERO pupils, ZERO iris)' : ('EXACTLY ' + nO + ' ISOLATED EYES ONLY (ZERO eyebrows, ZERO pupils, ZERO iris — eyebrows belong on cejas_* layer and pupils are rendered dynamically)');
   } else if (zn === 'boca') {
     const nB = nX > 1 ? nX : 1;
     conteoTxt = nB === 1 ? 'EXACTLY 1 ISOLATED MOUTH SHAPE ONLY' : ('EXACTLY ' + nB + ' ISOLATED MOUTHS matching calibrated anchors');
@@ -941,20 +941,20 @@ if (tipo === 'brazos_cruzados' || tipo === 'manos_cintura') {
   }
         if (tipo.indexOf('ojos') === 0) {
     const mapaOjos = {
-      ojos_neutro: 'relaxed natural almond eyes looking slightly right with calm horizontal eyebrows',
-      ojos_feliz: 'bright cheerful eyes with gently curved upward lower eyelids (joyful squint) and high arched eyebrows — STRICTLY EYES AND EYEBROWS ONLY, NEVER draw any smile or mouth',
-      ojos_enojado: 'narrowed fierce eyes with sharp downward V-angled furrowed eyebrows',
-      ojos_triste: 'heavy-lidded drooping eyes with inner eyebrow corners tilted upward in worry',
-      ojos_duda: 'half-narrowed skeptical eyes looking sideways with one eyebrow raised high and the other low',
-      ojos_indignado: 'wide-open startled eyes with small pupils and very high arched eyebrows',
-      ojos_celoso: 'narrowed side-glancing eyes with low flat tense eyebrows',
-      ojos_cerrados: 'gently shut curved closed eyelid lines with relaxed eyebrows (no open sclera)',
-      ojos_reojo: 'eyes with pupils shifted sharply to the far corner and tense flat eyebrows',
-      ojos_cansado: 'half-closed droopy eyelids with subtle dark tired under-eye crease lines and low eyebrows'
+      ojos_neutro: 'relaxed natural almond open eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_feliz: 'bright cheerful open eyes with gently curved upward lower eyelids (joyful squint) and empty white sclera — STRICTLY EYES ONLY, ZERO eyebrows, ZERO pupils, ZERO smile',
+      ojos_enojado: 'narrowed fierce angled open eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_triste: 'heavy-lidded drooping open eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_duda: 'half-narrowed skeptical asymmetric open eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_indignado: 'wide-open startled eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_celoso: 'narrowed tense side-glance eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_cerrados: 'gently shut curved closed #000000 eyelid lines only (no open sclera, ZERO eyebrows)',
+      ojos_reojo: 'slightly narrowed open eye outlines with empty white sclera (ZERO eyebrows, ZERO pupils)',
+      ojos_cansado: 'half-closed droopy eyelids with subtle under-eye crease line and empty white sclera (ZERO eyebrows, ZERO pupils)'
     };
         const kBaseO = claveBaseDeSlot(tipo), regO = construirReglasMoldeIA(p, tipo, 'ojos');
     const emoDesc = mapaOjos[kBaseO] || kBaseO.replace('ojos_', '');
-    return 'STRICT 2D PUPPET EYE LAYER — ' + regO.conteoTxt + ' floating on pure flat chroma green (#00FF00). ZERO mouth, ZERO smile, ZERO lips, ZERO nose, ZERO head, ZERO fur, ZERO hair, ZERO beard, ZERO ears. Angle: ' + regO.angDesc + '.' + regO.propTxt + ' Match the exact eye shape, pupil style, and crisp solid #000000 ink line weight from the attached character reference (' + baseStyle + '). Draw ONLY the eyes and eyebrows with: ' + emoDesc + '. Pure solid #FFFFFF sclera, flat dark irises/pupils, flat 2D cel-shading, zero gradients, zero green tint.';
+    return 'STRICT 2D PUPPET EYE LAYER (DYNAMIC PUPIL & SEPARATE EYEBROWS RULE) — ' + regO.conteoTxt + ' floating on pure flat chroma green (#00FF00). ZERO eyebrows, ZERO pupils, ZERO iris, ZERO black dots inside sclera, ZERO mouth, ZERO smile, ZERO nose, ZERO head, ZERO fur, ZERO hair, ZERO beard, ZERO ears. Angle: ' + regO.angDesc + '.' + regO.propTxt + ' Match ONLY the eye contour shape and crisp solid #000000 ink line weight from the attached character reference (' + baseStyle + '). Draw ONLY the isolated eyes/eyelids with: ' + emoDesc + '. Every open eye MUST have a 100% CLOSED #000000 black outline around EMPTY PURE WHITE SCLERA (#FFFFFF) with ZERO pupils or iris inside, flat 2D cel-shading, zero gradients, zero green tint.';
   }
   if (tipo.indexOf('boca') === 0) {
     const mapaBocas = {
@@ -2091,8 +2091,16 @@ window.quitarMuestraVozPersonaje = async function() {
 };
 
 function mezclarPivotesSeguro(prevPiv, recPiv) {
-  const out = Object.assign({}, prevPiv || {});
+  const out = JSON.parse(JSON.stringify(prevPiv || {}));
   if (!recPiv || typeof recPiv !== 'object') return out;
+  const prevTs = Number(out._moldes_ts) || 0;
+  const recTs = Number(recPiv._moldes_ts) || 0;
+  const esRecAntiguo = Boolean(prevTs > 0 && recTs > 0 && recTs < prevTs);
+  const normPt = function(v) {
+    if (Array.isArray(v) && v.length >= 2 && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1]))) return [Math.round(Number(v[0])), Math.round(Number(v[1]))];
+    if (v && typeof v === 'object' && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) return [Math.round(Number(v.x)), Math.round(Number(v.y))];
+    return null;
+  };
   Object.keys(recPiv).forEach(function(k) {
     const v = recPiv[k];
     if (v === null || v === undefined) return;
@@ -2101,31 +2109,43 @@ function mezclarPivotesSeguro(prevPiv, recPiv) {
       Object.keys(v).forEach(function(mk) {
         const mv = v[mk];
         if (!mv || typeof mv !== 'object') return;
-        const prevM = mOut[mk] || {};
-        const mergedM = Object.assign({}, prevM, mv);
-        if (prevM.zonas || mv.zonas) mergedM.zonas = Object.assign({}, prevM.zonas || {}, mv.zonas || {});
-        if (!mv.cuello && prevM.cuello) mergedM.cuello = prevM.cuello;
+        const prevM = (mOut[mk] && typeof mOut[mk] === 'object') ? mOut[mk] : {};
+        const mergedM = esRecAntiguo ? Object.assign({}, mv, prevM) : Object.assign({}, prevM, mv);
+        if (prevM.zonas || mv.zonas) {
+          mergedM.zonas = esRecAntiguo ? Object.assign({}, mv.zonas || {}, prevM.zonas || {}) : Object.assign({}, prevM.zonas || {}, mv.zonas || {});
+        }
+        if (prevM.pivotes || mv.pivotes) {
+          const pBase = Object.assign({}, prevM.pivotes || {});
+          const pRec = (mv.pivotes && typeof mv.pivotes === 'object') ? mv.pivotes : {};
+          Object.keys(pRec).forEach(function(pk) {
+            const ptNorm = normPt(pRec[pk]);
+            if (!ptNorm) return;
+            if (esRecAntiguo && pBase[pk]) return;
+            pBase[pk] = ptNorm;
+          });
+          mergedM.pivotes = pBase;
+        }
+        if (esRecAntiguo && prevM.cuello) mergedM.cuello = prevM.cuello;
+        else if (!mv.cuello && prevM.cuello) mergedM.cuello = prevM.cuello;
         mOut[mk] = mergedM;
       });
       out._moldes = mOut;
-      out._moldes_ts = Math.max(Number(out._moldes_ts) || 0, Number(recPiv._moldes_ts) || Date.now());
+      out._moldes_ts = esRecAntiguo ? prevTs : Math.max(prevTs, recTs || Date.now());
       return;
     }
     if (k === '_cajas' && typeof v === 'object') {
       const cOut = Object.assign({}, out._cajas || {});
       Object.keys(v).forEach(function(ck) {
         const cv = v[ck];
+        if (esRecAntiguo && cOut[ck]) return;
         if (cv && typeof cv === 'object' && Number.isFinite(Number(cv.x)) && Number.isFinite(Number(cv.y)) && Number(cv.w) > 4 && Number(cv.h) > 4) cOut[ck] = cv;
       });
       out._cajas = cOut;
       return;
     }
-    if (k === '_moldes_ts') { if (Number(v) > 0) out._moldes_ts = Math.max(Number(out._moldes_ts) || 0, Number(v)); return; }
-    if (Array.isArray(v) && v.length >= 2 && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1]))) {
-      out[k] = [Math.round(Number(v[0])), Math.round(Number(v[1]))];
-    } else if (typeof v === 'object' && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) {
-      out[k] = [Math.round(Number(v.x)), Math.round(Number(v.y))];
-    }
+    if (k === '_moldes_ts') { out._moldes_ts = esRecAntiguo ? prevTs : Math.max(prevTs, Number(v) || 0); return; }
+    const ptTop = normPt(v);
+    if (ptTop && !(esRecAntiguo && out[k])) out[k] = ptTop;
   });
   return out;
 }
@@ -2629,7 +2649,7 @@ window.confirmarCrearEntidad = function() {
     try {
       const raw = document.getElementById('mc-json-esc').value.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim();
       const arr = JSON.parse(raw); if (!Array.isArray(arr)) throw new Error('Debe ser un array JSON');
-      g.escenas = arr.map(function(i) { return { actor: String(i.actor || 'per_001'), ojos: String(i.ojos || 'neutro'), camara: String(i.camara || 'centro'), prop: String(i.prop || ''), sfx: String(i.sfx || ''), texto: String(i.texto || '') }; });
+      g.escenas = arr.map(function(i, idx) { const b = (i && typeof i === 'object') ? JSON.parse(JSON.stringify(i)) : {}; const act0 = String(b.actor || (Array.isArray(b.actores) && b.actores[0] && b.actores[0].id) || 'per_001'); return Object.assign(b, { id: String(b.id || ('sc_' + Date.now() + '_' + idx)), actor: act0, hablante: b.hablante !== undefined ? String(b.hablante) : act0, ojos: String(b.ojos || 'neutro'), camara: String(b.camara || 'centro'), modo: String(b.modo || 'rig'), prop: String(b.prop || ''), sfx: String(b.sfx || ''), duracion: Math.max(0.5, Number(b.duracion) || 3), texto: String(b.texto || ''), texto_en: String(b.texto_en || ''), interaccion: String(b.interaccion || 'ninguna'), actuacion: String(b.actuacion || 'ninguna') }); });
       catActiva = 'guiones'; subGuionPanel = 'escenas';
     } catch (err) { toast('JSON inválido: ' + err.message, 'error'); return; }
   }
@@ -3439,7 +3459,7 @@ window.ejecutarGeneracionIAPieza = async function() {
             const lookD = await urlADataUrlSeguro(pAct.piezas.maestro_perfil.url);
             const lookROI = await extraerROISobreCromaBase64(lookD, 'cabeza');
             parts.push({ inlineData: { mimeType: lookROI.mime, data: lookROI.data } });
-            prefijoRefs += 'STYLE & EYE DESIGN MATCH: Copy the exact eye shape, pupil style, eyebrow thickness, and 2D ink line weight of the character in the second attached reference image. ';
+            prefijoRefs += 'STYLE & EYE CONTOUR MATCH: Copy ONLY the exact eye contour shape and 2D #000000 ink line weight of the character in the second attached reference image (DO NOT copy eyebrows, pupils, or iris — keep open sclera empty pure #FFFFFF white). ';
           } catch (eLk) {}
         }
       } else {
@@ -3523,9 +3543,9 @@ function gridLote(n) { return n <= 4 ? { c: 2, r: 2 } : (n <= 6 ? { c: 3, r: 2 }
 function promptLoteHoja(p, grupo, keys) {
   const bs = proyectoActivo.estilo_visual || '2D cartoon BoJack Horseman style, clean black ink outlines, flat colors.';
   const gr = gridLote(keys.length);
-  const m = { ojos_neutro:'NEUTRAL calm eyes', ojos_feliz:'HAPPY bright eyes + curved brows', ojos_enojado:'ANGRY fierce eyes + V brows', ojos_triste:'SAD heavy-lidded eyes + worried inner brows', ojos_duda:'SKEPTICAL side-glance + 1 raised brow', ojos_indignado:'SHOCKED wide eyes + high brows', ojos_cerrados:'CLOSED blinking eyelids', ojos_reojo:'AWKWARD side-glance eyes', ojos_celoso:'JEALOUS narrowed tense eyes', ojos_cansado:'TIRED half-closed eyes + faint under-eye lines', boca_cerrada:'CLOSED calm mouth', boca_media:'HALF-OPEN talking mouth', boca_abierta:'WIDE OPEN A/E mouth with teeth/tongue', boca_sonrisa:'SMILING mouth', boca_molesta:'ANNOYED frowning mouth', boca_o_u:'ROUNDED O/U mouth', boca_f_v:'F/V upper teeth on lower lip', boca_dientes:'CLENCHED TEETH grimace', boca_triste:'SAD downward frown', boca_grito:'SHOUTING wide open mouth', mano_relajada:'RELAXED hand', mano_abierta:'OPEN PALM gesturing hand', mano_senalando:'POINTING index finger hand', mano_puno:'CLENCHED FIST', mano_prop:'GRIPPING hand for cup/prop', mano_pecho:'DRAMATIC hand for chest', mano_ok:'THUMBS UP / OK hand', mano_telefono:'HOLDING PHONE / pinching hand' };
+  const m = { ojos_neutro:'NEUTRAL calm empty-sclera eyes', ojos_feliz:'HAPPY squinted empty-sclera eyes (NO brows)', ojos_enojado:'ANGRY narrowed empty-sclera eyes (NO brows)', ojos_triste:'SAD heavy-lidded empty-sclera eyes (NO brows)', ojos_duda:'SKEPTICAL half-narrowed empty-sclera eyes (NO brows)', ojos_indignado:'SHOCKED wide empty-sclera eyes (NO brows)', ojos_cerrados:'CLOSED blinking eyelid lines (NO brows)', ojos_reojo:'AWKWARD narrowed empty-sclera eyes (NO brows)', ojos_celoso:'JEALOUS tense empty-sclera eyes (NO brows)', ojos_cansado:'TIRED droopy empty-sclera eyes + faint under-eye line (NO brows)', boca_cerrada:'CLOSED calm mouth', boca_media:'HALF-OPEN talking mouth', boca_abierta:'WIDE OPEN A/E mouth with teeth/tongue', boca_sonrisa:'SMILING mouth', boca_molesta:'ANNOYED frowning mouth', boca_o_u:'ROUNDED O/U mouth', boca_f_v:'F/V upper teeth on lower lip', boca_dientes:'CLENCHED TEETH grimace', boca_triste:'SAD downward frown', boca_grito:'SHOUTING wide open mouth', mano_relajada:'RELAXED hand', mano_abierta:'OPEN PALM gesturing hand', mano_senalando:'POINTING index finger hand', mano_puno:'CLENCHED FIST', mano_prop:'GRIPPING hand for cup/prop', mano_pecho:'DRAMATIC hand for chest', mano_ok:'THUMBS UP / OK hand', mano_telefono:'HOLDING PHONE / pinching hand' };
   const znL = grupo === 'ojos' ? 'ojos' : (grupo === 'bocas' ? 'boca' : 'mano'), pvL = (loteCtx && loteCtx.persp) || '3_4', regL = construirReglasMoldeIA(p, keys[0] || '', znL, pvL); const celdas = keys.map(function(k, i) { const kb = claveBaseDeSlot(k); return 'R' + (Math.floor(i / gr.c) + 1) + 'C' + ((i % gr.c) + 1) + ':' + (m[kb] || kb); }).join('; ');
-    const tt = grupo === 'ojos' ? ('isolated EYE SETS ONLY (' + regL.conteoTxt + ' per cell, ' + regL.angDesc + ', STRICTLY NO mouth, NO smile, NO lips, NO head, NO fur, NO nose)') : (grupo === 'bocas' ? ('isolated 2D MOUTHS ONLY (' + regL.conteoTxt + ' per cell, ' + regL.angDesc + ', STRICTLY NO eyes, NO eyebrows, NO head, NO fur, NO nose)') : 'isolated RIGHT HANDS from wrist down matching attached character fur/markings (NO arm/body/objects)');
+    const tt = grupo === 'ojos' ? ('isolated EYE SETS ONLY (' + regL.conteoTxt + ' per cell, ' + regL.angDesc + ', 100% CLOSED #000000 outlines around EMPTY PURE WHITE #FFFFFF SCLERA, STRICTLY ZERO eyebrows, ZERO pupils, ZERO iris, ZERO mouth, ZERO head, ZERO fur, ZERO nose)') : (grupo === 'bocas' ? ('isolated 2D MOUTHS ONLY (' + regL.conteoTxt + ' per cell, ' + regL.angDesc + ', STRICTLY NO eyes, NO eyebrows, NO head, NO fur, NO nose)') : 'isolated RIGHT HANDS from wrist down matching attached character fur/markings (NO arm/body/objects)');
   return 'STRICT 2D SPRITE SHEET (' + gr.c + 'x' + gr.r + ' invisible square grid, 1:1 canvas): Match attached character art style (' + bs + '). Place exactly ' + keys.length + ' ' + tt + ' neatly centered in each cell with wide margin: ' + celdas + '. Pure flat #00FF00 background everywhere, ZERO grid lines, ZERO boxes, ZERO text/numbers, crisp #000000 outlines, flat cel-shading.';
 }
 function renderChecksLote() {
