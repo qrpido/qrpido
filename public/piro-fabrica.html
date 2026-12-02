@@ -2154,6 +2154,10 @@ function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
     dx = Math.round(cajaDst.ptCodo.x - (med.cx - bbox.x) * sc);
     dy = cajaDst.codoExtremo === 'bottom' ? Math.round(cajaDst.ptCodo.y - (dh - radCodo)) : Math.round(cajaDst.ptCodo.y - radCodo);
     out._codoW = Math.round(med.w * sc);
+    if (cajaDst.codoWObj && cajaDst.codoWObj > 10) {
+      const espW = Math.round(cajaDst.codoWObj);
+      out._codoDiff = { esperado: espW, medido: out._codoW, diff: Math.abs(out._codoW - espW) };
+    }
   }
     ctx.drawImage(cvCell, bbox.x, bbox.y, bbox.w, bbox.h, dx, dy, dw, dh);
   if (cajaDst.codoExtremo === 'top' && cajaDst.ptCodo && out._codoW) {
@@ -2376,6 +2380,22 @@ function sanitizarPromptBoca(txt) {
     return String(txt || '').replace(/\blips?\b(?!\s*-?\s*sync\b)(?:\s+line\b)?/gi, 'thin black ink mouth line').replace(/\b(canine-cartoon|canine|snout|muzzle)\b/gi, 'flat 2D cartoon').replace(/\bline\s+line\b/gi, 'line');
 }
 
+function obtenerDetallesExtraLienzo(p, lienzo) {
+  const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const out = [];
+  const mp = String(enc.marcas_permanentes || '').trim();
+  if (mp && !/^(ningun[ao]?|none|n\/a|-)$/i.test(mp)) out.push('PERMANENT MARKS: ' + mp);
+  const extras = Array.isArray(enc._campos_personalizados) ? enc._campos_personalizados : [];
+  extras.forEach(function(it) {
+    if (!it || typeof it !== 'object') return;
+    const et = String(it.etiqueta || '').trim(), vl = String(it.valor || '').trim();
+    if (et && vl) out.push(et + ': ' + vl);
+  });
+  const lPr = String((lienzo && lienzo.prompt_imagen_en) || '').trim();
+  if (lPr) out.push('SHEET SPEC: ' + lPr);
+  return out.length ? (' SPECIFIC DETAILS (MUST INCLUDE): ' + out.join(' | ') + '.') : '';
+}
+
 function armarPromptFinalLienzo(p, lienzo) {
   const id = String((lienzo && lienzo.id_lienzo) || '').toLowerCase();
   const cat = String((lienzo && lienzo.categoria_rueda) || '').toLowerCase();
@@ -2396,6 +2416,7 @@ function armarPromptFinalLienzo(p, lienzo) {
   const rasgos = obtenerPaletaRasgosBase(p);
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
   let pref = '', extra = '', cuerpoPrompt = String((lienzo && lienzo.prompt_imagen_en) || '');
+  const detallesExtra = obtenerDetallesExtraLienzo(p, lienzo);
   if (esOjoL) {
     pref = 'STYLE BIBLE: ' + estilo + '. ';
     extra = REGLA_OJOS_SIN_PUPILA_EN;
@@ -2414,7 +2435,7 @@ function armarPromptFinalLienzo(p, lienzo) {
     extra = REGLA_ACC_LIMPIOS_EN;
   } else if (esBrazoBaseL) {
     pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas, enc.guantes_manos].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 relaxed straight vertical FULL ARMS ONLY matching the sleeve and arm fur/skin above.';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 relaxed straight vertical FULL ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
     extra = REGLA_BRAZOS_BASE_EN;
     } else if (esCabezaL) {
     pref = 'STYLE BIBLE: ' + estilo + '. HEAD TRAITS ONLY: ' + rasgos + '. ';
@@ -2422,28 +2443,28 @@ function armarPromptFinalLienzo(p, lienzo) {
     } else if (esCuerpoL) {
     const vestCuerpo = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
     pref = 'STYLE BIBLE: ' + estilo + '. BODY OUTFIT (CUT STRICTLY SLEEVELESS): ' + (vestCuerpo || (p && p.vestuario) || 'base outfit cut sleeveless') + '. ';
-    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS body views matching the reference turnaround in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.';
+    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS body views matching the reference turnaround in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
     extra = REGLA_CUERPO_SIN_MANGAS_EN;
   } else if (esBrazoSupL) {
     pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY matching the sleeve and arm fur/skin above.';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
     extra = REGLA_BRAZOS_SUP_EN;
     } else if (esAntebrazoL) {
     pref = 'STYLE BIBLE: ' + estilo + '. BARE FOREARM FUR/SKIN ONLY: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY matching the fur/skin markings above.';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY matching the fur/skin markings above.' + detallesExtra;
     extra = REGLA_ANTEBRAZOS_EN;
   } else if (esMuslosL) {
     pref = 'STYLE BIBLE: ' + estilo + '. PANTS / THIGH FABRIC: ' + (enc.prenda_inferior || 'base pants') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical UPPER LEGS / THIGHS ONLY matching the pants above.';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical UPPER LEGS / THIGHS ONLY matching the pants above.' + detallesExtra;
     extra = REGLA_MUSLOS_EN;
   } else if (esPantL) {
     pref = 'STYLE BIBLE: ' + estilo + '. LOWER PANTS & FOOTWEAR: ' + [enc.prenda_inferior, enc.calzado].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical LOWER LEGS WITH SHOES ONLY matching the pants and footwear above.';
+    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical LOWER LEGS WITH SHOES ONLY matching the pants and footwear above.' + detallesExtra;
     extra = REGLA_PANTORRILLAS_EN;
   } else if (esTorsoArtL) {
     const topT = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
     pref = 'STYLE BIBLE: ' + estilo + '. UPPER TORSO SHIRT (SLEEVELESS & LEGLESS): ' + (topT || 'base sleeveless top') + '. ';
-    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS upper torso views in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.';
+    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS upper torso views in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
     extra = REGLA_TORSO_SIN_PIERNAS_EN;
   } else {
     const fullBib = (p && p.blueprint_v2 && p.blueprint_v2.identidad_canonica_en) ? p.blueprint_v2.identidad_canonica_en : (estilo + '. ' + rasgos);
@@ -2508,7 +2529,7 @@ async function procesarYRecortarImagenLienzo(p, lienzo, imgSrc) {
   quitarChromaExterior(ctxF, cvFull.width, cvFull.height);
   const cw = Math.floor(cvFull.width / cols), ch = Math.floor(cvFull.height / rows);
   const piezasSpec = Array.isArray(lienzo.piezas) ? lienzo.piezas : [];
-  let guardadas = 0; const faltantes = [];
+  let guardadas = 0; const faltantes = []; const avisosEmpalme = [];
   for (let idx = 0; idx < piezasSpec.length; idx++) {
         const sp = piezasSpec[idx];
     const celIdx = (typeof sp.celda === 'number' && sp.celda >= 1 && sp.celda <= cols * rows) ? (sp.celda - 1) : idx;
@@ -2545,13 +2566,17 @@ async function procesarYRecortarImagenLienzo(p, lienzo, imgSrc) {
     const nuevaPz = Object.assign({}, prevPz, { url: urlNube, etiqueta: sp.etiqueta_ui || prevPz.etiqueta || sk, updatedAt: revNow, assetRevision: revNow, soloLocal: urlNube.indexOf('data:') === 0 });
     if (sp.zona_anclaje) nuevaPz.zona_anclaje = sp.zona_anclaje;
     if (cvCanon._codoW) nuevaPz.codo_w_px = cvCanon._codoW;
+    if (cvCanon._codoDiff && cvCanon._codoDiff.diff >= 5) {
+      nuevaPz.empalme_aviso = cvCanon._codoDiff;
+      avisosEmpalme.push(sk + ' (' + cvCanon._codoDiff.medido + 'px vs ' + cvCanon._codoDiff.esperado + 'px)');
+    } else { delete nuevaPz.empalme_aviso; }
     delete nuevaPz.escleroticas; delete nuevaPz.pupila_dinamica;
     p.piezas[sk] = nuevaPz;
     guardadas++;
   }
   await guardarBiblioteca(true);
   if ((lienzo.id_lienzo === 'brazos_superiores' || lienzo.id_lienzo === 'antebrazos_codo' || lienzo.id_lienzo === 'brazos_articulados') && resolverCapacidadesRigPiro(p).artDelCompleto) estadoRueda.brazo = 'articulado';
-  return { guardadas: guardadas, esperadas: piezasSpec.length, faltantes: faltantes };
+  return { guardadas: guardadas, esperadas: piezasSpec.length, faltantes: faltantes, avisosEmpalme: avisosEmpalme };
 }
 
 window.procesarLienzoManualSubido = function(file) {
@@ -2566,6 +2591,7 @@ window.procesarLienzoManualSubido = function(file) {
       const sig = (p.blueprint_v2.lienzos || []).find(function(x) { return !lienzoEstaListo(p, x); });
       if (sig) lienzoSelId = sig.id_lienzo;
       if (rep.faltantes.length) toast('Recorte parcial: ' + rep.guardadas + '/' + rep.esperadas + ' (vacías: ' + rep.faltantes.slice(0, 3).join(', ') + ')', 'error', 5200);
+      else if (rep.avisosEmpalme && rep.avisosEmpalme.length) toast('Recorte guardado con diferencia de empalme: ' + rep.avisosEmpalme.join(', ') + '. Revisa la escala antes de aprobar.', 'info', 6200);
       else toast('Auditoría OK: ' + rep.guardadas + '/' + rep.esperadas + ' piezas guardadas ($0).', 'exito', 3800);
       if (l.id_lienzo === 'turnaround_360' || l.id_lienzo === 'maestro_cuerpo') { setTimeout(function() { window.abrirCalibradorRig(); }, 450); }
       else if (l.id_lienzo === 'cuerpos_360' || l.id_lienzo === 'cabezas_360') { setTimeout(function() { window.toggleAsistenteCascada(true, 'cuerpo_cab'); }, 350); }
@@ -2597,7 +2623,7 @@ window.ejecutarLienzoBlueprint = async function(idLienzo) {
   if (!p || !p.blueprint_v2 || ocupandoApi) return;
   const lienzo = (p.blueprint_v2.lienzos || []).find(function(l) { return l.id_lienzo === idLienzo; });
   if (!lienzo) return;
-  if (!lote1ClicActivo && lienzo.id_lienzo !== 'turnaround_360' && lienzo.id_lienzo !== 'maestro_cuerpo' && !verificarCalibracionObligatoriaFab(p, true)) return;
+  if (lienzo.id_lienzo !== 'turnaround_360' && lienzo.id_lienzo !== 'maestro_cuerpo' && !verificarCalibracionObligatoriaFab(p, !lote1ClicActivo)) return;
   ocupandoApi = true;
   renderRibbonPasos(idLienzo);
   toast('Generando lienzo: ' + (lienzo.titulo_boton || idLienzo) + ' (1 API)...', 'info');
@@ -2631,6 +2657,7 @@ window.ejecutarLienzoBlueprint = async function(idLienzo) {
 
         const rep = await procesarYRecortarImagenLienzo(p, lienzo, 'data:' + (res.mime || 'image/png') + ';base64,' + res.b64);
     if (rep.faltantes.length) toast('Recorte parcial: ' + rep.guardadas + '/' + rep.esperadas + ' (vacías: ' + rep.faltantes.slice(0, 3).join(', ') + ')', 'error', 5200);
+    else if (rep.avisosEmpalme && rep.avisosEmpalme.length) toast('Guardado con aviso de empalme: ' + rep.avisosEmpalme.join(', ') + '. Revisa diámetro en Ajustar.', 'info', 6200);
     else toast('Auditoría OK: ' + rep.guardadas + '/' + rep.esperadas + ' piezas guardadas offline y en nube.', 'exito');
     if (!lote1ClicActivo && (lienzo.id_lienzo === 'turnaround_360' || lienzo.id_lienzo === 'maestro_cuerpo')) { setTimeout(function() { window.abrirCalibradorRig(); }, 450); }
   } catch (err) {
@@ -4149,10 +4176,22 @@ window.fabricarPersonajeCompleto1Clic = async function() {
       const esTurn = (l.id_lienzo === 'turnaround_360' || l.id_lienzo === 'maestro_cuerpo');
       if (lienzoEstaListo(p, l)) {
         hechos++;
-        if (esTurn && !(parsearMoldes(p).cabeza_base && parsearMoldes(p).cabeza_base.calibrado)) { actualizarBarraLote1Clic(true, pct + 2, 'Paso 1.5 · Verificando calibración Visión IA...'); await autoCalibrarSilenciosoPostTurnaround(p); }
+        let rawL1 = {}; try { if (p.pivotes_json) rawL1 = JSON.parse(p.pivotes_json); } catch (eR1) {}
+        if (esTurn && !evaluarEstadoCalibracionRig(rawL1._moldes || {}, rawL1, p).completo) { actualizarBarraLote1Clic(true, pct + 2, 'Paso 1.5 · Verificando calibración Visión IA...'); await autoCalibrarSilenciosoPostTurnaround(p); }
         continue;
       }
       lienzoSelId = l.id_lienzo;
+      if (!esTurn) {
+        let rawChk = {}; try { if (p.pivotes_json) rawChk = JSON.parse(p.pivotes_json); } catch (eRC) {}
+        const estLote = evaluarEstadoCalibracionRig(rawChk._moldes || {}, rawChk, p);
+        if (!estLote.completo) {
+          lienzoSelId = l.id_lienzo;
+          actualizarBarraLote1Clic(false, pct, '');
+          toast('Lote pausado para proteger tus créditos (' + estLote.resumen + '). Completa la calibración y pulsa Todo 1-Clic para reanudar en ' + (l.titulo_boton || l.id_lienzo) + '.', 'error', 6500);
+          window.abrirCalibradorRig(estLote.primeraFaltante);
+          return;
+        }
+      }
       actualizarBarraLote1Clic(true, pct, 'Lienzo ' + (i + 1) + '/' + ls.length + ' · ' + (l.titulo_boton || l.id_lienzo) + '...');
       await window.ejecutarLienzoBlueprint(l.id_lienzo);
       if (esTurn && !lote1ClicCancelar && lienzoEstaListo(p, l)) { actualizarBarraLote1Clic(true, pct + 3, 'Paso 1.5 · Auto-Calibrando cajas y pivotes con Gemini Visión...'); await autoCalibrarSilenciosoPostTurnaround(p); }
