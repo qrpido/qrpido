@@ -193,8 +193,10 @@
 <div id="app">
   <header class="topbar">
     <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+      <input id="inp-buscar-per-fab" class="sel-top" style="width:88px; max-width:96px; font-weight:700;" placeholder="Buscar..." oninput="window.filtrarPersonajesFab(this.value)">
       <select id="sel-per-fab" class="sel-top" onchange="window.seleccionarPersonajeFab(this.value)"></select>
       <button type="button" class="btn btn-xs btn-blue" onclick="window.nuevoPersonajeFab()">+ Nuevo</button>
+      <button type="button" class="btn btn-xs btn-danger" title="Eliminar personaje actual" onclick="window.abrirConfirmBorrarPerFab()">X</button>
     </div>
     <div class="seg-tabs">
       <button type="button" class="seg-btn activo" id="tab-v-encuesta" onclick="window.setVistaFab('encuesta')">1. Encuesta (60)</button>
@@ -210,7 +212,7 @@
       <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
         <button type="button" class="btn btn-xs btn-primary" id="btn-modo-rap" onclick="window.setModoEncuesta('rapido')">Rápido (12)</button>
         <button type="button" class="btn btn-xs" id="btn-modo-comp" onclick="window.setModoEncuesta('completo')">Completo (60)</button>
-        <button type="button" class="btn btn-xs btn-purple" onclick="window.autollenarFernando()">Autollenar Fernando</button>
+        <button type="button" class="btn btn-xs btn-purple" id="btn-auto-fernando" onclick="window.autollenarFernando()">Autollenar Fernando</button>
         <button type="button" class="btn btn-xs btn-blue" onclick="document.getElementById('inp-foto-ref').click()">Foto Ref</button>
         <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarPlantillaEncuestaJSON()">Plantilla JSON</button>
         <button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalCargarEncuestaJSON()">Cargar JSON</button>
@@ -462,7 +464,19 @@
     <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
       <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarPlantillaEncuestaJSON()">Descargar Plantilla</button>
       <button type="button" class="btn btn-xs btn-purple" onclick="document.getElementById('inp-importar-encuesta').click()">Subir .json</button>
-      <button type="button" class="btn btn-xs btn-green" onclick="window.aplicarEncuestaJsonPegado()">Aplicar a Encuesta</button>
+      <button type="button" class="btn btn-xs btn-primary" onclick="window.crearYAplicarEncuestaJsonPegado()">+ Nuevo con JSON</button>
+      <button type="button" class="btn btn-xs btn-green" onclick="window.aplicarEncuestaJsonPegado()">Aplicar al Actual</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="modal-confirm-borrar-per" onclick="if(event.target.id==='modal-confirm-borrar-per') window.cerrarModalFab('modal-confirm-borrar-per')">
+  <div class="modal-card" style="max-width:360px;">
+    <strong style="font-size:14px; color:#fca5a5;">Eliminar Personaje</strong>
+    <div style="font-size:12px; color:var(--muted);">Se eliminará de este proyecto: <b id="txt-borrar-per-nom" style="color:#fff;"></b>.</div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn btn-xs" onclick="window.cerrarModalFab('modal-confirm-borrar-per')">Cancelar</button>
+      <button type="button" class="btn btn-xs btn-danger" onclick="window.confirmarBorrarPersonajeFab()">Sí, Eliminar</button>
     </div>
   </div>
 </div>
@@ -741,6 +755,54 @@ function obtenerPersonajeActual() {
 }
 
 // PERSISTENCIA BIBLIOTECA (COMPATIBLE CON CONTENIDO Y EDITOR)
+let filtroPerFab = '';
+function generarIdUnicoFab(lista, pref) {
+  const arr = Array.isArray(lista) ? lista : [];
+  let maxN = 0;
+  const usados = {};
+  arr.forEach(function(x) {
+    if (!x || !x.id) return;
+    usados[x.id] = true;
+    const m = String(x.id).match(new RegExp('^' + pref + '(\\d+)$'));
+    if (m) { const n = parseInt(m[1], 10); if (n > maxN) maxN = n; }
+  });
+  let candN = maxN + 1;
+  let cand = pref + String(candN).padStart(3, '0');
+  while (usados[cand]) { candN++; cand = pref + String(candN).padStart(3, '0'); }
+  return cand;
+}
+window.filtrarPersonajesFab = function(txt) { filtroPerFab = String(txt || '').trim().toLowerCase(); renderSelectorPersonajes(); };
+window.abrirConfirmBorrarPerFab = function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const el = document.getElementById('txt-borrar-per-nom');
+  if (el) el.textContent = (p.nombre || p.id) + ' (' + p.id + ')';
+  document.getElementById('modal-confirm-borrar-per').classList.add('open');
+};
+window.confirmarBorrarPersonajeFab = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const borradoNom = p.nombre || p.id;
+  biblioteca.personajes = (biblioteca.personajes || []).filter(function(x) { return x && x.id !== p.id; });
+  try { localStorage.removeItem(claveBorradorEncuesta(p.id)); } catch (e) {}
+  perIdActual = biblioteca.personajes[0] ? biblioteca.personajes[0].id : '';
+  window.cerrarModalFab('modal-confirm-borrar-per');
+  renderSelectorPersonajes();
+  await window.seleccionarPersonajeFab(perIdActual);
+  await guardarBiblioteca(true);
+  toast('Personaje eliminado: ' + borradoNom, 'info');
+};
+window.crearYAplicarEncuestaJsonPegado = async function() {
+  const txt = document.getElementById('txt-json-encuesta') ? document.getElementById('txt-json-encuesta').value : '';
+  if (!String(txt || '').trim()) { toast('Pega o sube un archivo JSON primero.', 'error'); return; }
+  try { extraerJsonSeguro(txt); } catch (eJ) { toast('JSON inválido: ' + eJ.message, 'error', 4200); return; }
+  const nid = generarIdUnicoFab(biblioteca.personajes, 'per_');
+  const nuevo = { id: nid, nombre: 'Personaje ' + nid, raza: '', contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '', voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural', piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null };
+  biblioteca.personajes.push(nuevo);
+  perIdActual = nid;
+  datosEncuesta = {};
+  await window.aplicarEncuestaJsonPegado();
+  renderSelectorPersonajes();
+};
+
 function claveCacheBib() { return proyectoActivo.id === 'pirobonianos' ? 'piro_biblioteca_maestra_v1' : ('piro_bib_' + proyectoActivo.id + '_v1'); }
 let loadSeqFab = 0;
 let hidrSeqFab = 0;
@@ -755,16 +817,16 @@ async function cargarBiblioteca() {
   const targetDocId = normalizarDocBibIdFab(proyectoActivo.docBibId, targetProyId);
   const kLoc = claveCacheBib();
   let bibTmp = { tipo_doc: 'biblioteca', personajes: [], escenarios: [], props: [], guiones: [] };
-  try { const raw = localStorage.getItem(kLoc); if (raw) { const o = JSON.parse(raw); if (o && Array.isArray(o.personajes)) bibTmp = o; } } catch (e) {}
+  try { const idbB = GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.obtenerCacheLocalEDT ? await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(targetDocId) : null; if (idbB && Array.isArray(idbB.personajes)) bibTmp = idbB; else { const raw = localStorage.getItem(kLoc); if (raw) { const o = JSON.parse(raw); if (o && Array.isArray(o.personajes)) bibTmp = o; } } } catch (e) {}
   biblioteca = bibTmp;
   if (GeokatuDB.PirobonianosService && navigator.onLine) {
     try {
-      const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId);
+      const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId, { soloMaestro: true });
       if (seq !== loadSeqFab || proyectoActivo.id !== targetProyId) return;
       if (res && res.success && res.data && Array.isArray(res.data.personajes)) {
         if (!biblioteca.fecha_actualizacion || String(res.data.fecha_actualizacion || '') >= String(biblioteca.fecha_actualizacion)) {
           biblioteca = res.data;
-          try { localStorage.setItem(kLoc, JSON.stringify(biblioteca)); } catch (e) {}
+          try { const sB = JSON.stringify(biblioteca); if (sB.length < 300000) localStorage.setItem(kLoc, sB); else localStorage.removeItem(kLoc); } catch (e) {}
         }
       }
     } catch (e) {}
@@ -814,7 +876,7 @@ async function guardarBiblioteca(notificar) {
     }
   });
   const snapLocal = JSON.parse(JSON.stringify(biblioteca));
-  try { localStorage.setItem(snapKey, JSON.stringify(snapLocal)); } catch (e) {}
+  try { const sLoc = JSON.stringify(snapLocal); if (sLoc.length < 300000) localStorage.setItem(snapKey, sLoc); else localStorage.removeItem(snapKey); } catch (e) {}
   let resFinal = { success: true, offline: true };
   if (GeokatuDB.PirobonianosService && navigator.onLine) {
     try {
@@ -826,7 +888,13 @@ async function guardarBiblioteca(notificar) {
           if (typeof u === 'string' && u.indexOf('data:') === 0) { pe.piezas[sk].url = ''; pe.piezas[sk].soloLocal = true; }
         });
       });
-      const resSave = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, copiaNube);
+      const resSave = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, copiaNube, { seccion: 'fabrica' });
+      if (resSave && resSave.success && resSave.data && proyectoActivo.id === snapProyId) {
+        if (resSave.data._doc_rev) biblioteca._doc_rev = resSave.data._doc_rev;
+        if (resSave.data._storage_rev) biblioteca._storage_rev = resSave.data._storage_rev;
+        if (resSave.data._storage_overflow) biblioteca._storage_overflow = true;
+        if (resSave.data._storage_url) biblioteca._storage_url = resSave.data._storage_url;
+      }
       resFinal = resSave || { success: false, error: 'Sin respuesta' };
       if (!resSave || !resSave.success) toast('Aviso nube: guardado local OK, pero falló sincronización (' + ((resSave && resSave.error) || 'red') + ').', 'error', 4200);
     } catch (e) { resFinal = { success: false, error: e.message || 'red' }; toast('Aviso nube: guardado local OK, pendiente subir.', 'info'); }
@@ -874,7 +942,9 @@ function renderSelectorPersonajes() {
   const arr = biblioteca.personajes || [];
   if (!arr.length) { sel.innerHTML = '<option value="">(Sin personaje)</option>'; return; }
   sel.innerHTML = arr.map(function(p) {
-    return '<option value="' + esc(p.id) + '"' + (p.id === perIdActual ? ' selected' : '') + '>' + esc(p.nombre || p.id) + '</option>';
+    const bFer = document.getElementById('btn-auto-fernando'); if (bFer) bFer.classList.toggle('hidden', proyectoActivo.id !== 'pirobonianos');
+    if (filtroPerFab && p.id !== perIdActual && String(p.nombre || '').toLowerCase().indexOf(filtroPerFab) < 0 && String(p.id || '').toLowerCase().indexOf(filtroPerFab) < 0) return '';
+    return '<option value="' + esc(p.id) + '"' + (p.id === perIdActual ? ' selected' : '') + '>' + (arr.indexOf(p) + 1) + '/' + arr.length + ' · ' + esc(p.nombre || p.id) + '</option>';
   }).join('');
 }
 
@@ -901,7 +971,7 @@ window.seleccionarPersonajeFab = async function(id) {
 window.nuevoPersonajeFab = function() {
   const idx = (biblioteca.personajes || []).length + 1;
   const nuevo = {
-    id: 'per_' + String(idx).padStart(3, '0'),
+    id: generarIdUnicoFab(biblioteca.personajes, 'per_'),
     nombre: 'Personaje ' + idx,
     raza: '', contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '',
     voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural',
@@ -1235,7 +1305,7 @@ function asegurarPersonajeDesdeEncuesta() {
   let p = obtenerPersonajeActual();
   if (!p) {
     const idx = (biblioteca.personajes || []).length + 1;
-    p = { id: 'per_' + String(idx).padStart(3, '0'), nombre: datosEncuesta.nombre_personaje || ('Personaje ' + idx), piezas: {}, variantes: [] };
+    p = { id: generarIdUnicoFab(biblioteca.personajes, 'per_'), nombre: datosEncuesta.nombre_personaje || ('Personaje ' + idx), piezas: {}, variantes: [] };
     biblioteca.personajes.push(p);
     perIdActual = p.id;
   }
@@ -1427,7 +1497,7 @@ function asegurarAmbienteDesdeEncuesta() {
   let e = obtenerAmbienteActual();
   if (!e) {
     const idx = biblioteca.escenarios.length + 1;
-    e = { id: 'esc_' + String(idx).padStart(3, '0'), nombre: datosAmb.nombre_lugar || ('Escenario ' + idx), iluminacion: datosAmb.iluminacion || '', zonas: [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }], encuesta_25d: {}, blueprint_amb: null };
+    e = { id: generarIdUnicoFab(biblioteca.escenarios, 'esc_'), nombre: datosAmb.nombre_lugar || ('Escenario ' + idx), iluminacion: datosAmb.iluminacion || '', zonas: [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }], encuesta_25d: {}, blueprint_amb: null };
     biblioteca.escenarios.push(e); ambIdActual = e.id;
   }
   e.nombre = datosAmb.nombre_lugar || e.nombre || 'Escenario';
@@ -1455,7 +1525,7 @@ window.seleccionarAmbienteFab = function(id) {
 window.nuevoAmbienteFab = function() {
   if (!Array.isArray(biblioteca.escenarios)) biblioteca.escenarios = [];
   const idx = biblioteca.escenarios.length + 1;
-  const n = { id: 'esc_' + String(idx).padStart(3, '0'), nombre: 'Ambiente ' + idx, iluminacion: '', zonas: [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }], encuesta_25d: {}, blueprint_amb: null };
+  const n = { id: generarIdUnicoFab(biblioteca.escenarios, 'esc_'), nombre: 'Ambiente ' + idx, iluminacion: '', zonas: [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }], encuesta_25d: {}, blueprint_amb: null };
   biblioteca.escenarios.push(n); ambIdActual = n.id; datosAmb = { nombre_lugar: n.nombre, estilo_visual: String(proyectoActivo.estilo_visual || '').slice(0, 500) };
   renderSelectorAmbientes(); renderEncuestaAmb(); guardarBiblioteca(true); window.setSubVistaAmb('enc');
   toast('Nuevo ambiente 2.5D creado.', 'exito');
