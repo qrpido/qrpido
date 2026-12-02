@@ -910,7 +910,7 @@ window.nuevoPersonajeFab = function() {
   biblioteca.personajes.push(nuevo);
     if (probarEncOn) window.detenerProbarEncuadreFab();
   perIdActual = nuevo.id;
-  datosEncuesta = { nombre_personaje: nuevo.nombre };
+  datosEncuesta = { nombre_personaje: nuevo.nombre, estilo_artistico: String(proyectoActivo.estilo_visual || '').slice(0, 500) };
   fotoRefDataUrl = '';
   actualizarBadgeFoto();
   guardarBorradorEncuestaLocal();
@@ -949,7 +949,7 @@ function obtenerMaxCampo60(c) {
   if (tipo === 'select') return Math.max(base, 120);
   if (k === 'estatura_cm') return 10;
   if (k === 'nombre_personaje' || k === 'edad_aparente') return Math.max(base * 2, 90);
-  if (base >= 55) return 500;
+  if (base >= 55 || k === 'estilo_artistico') return 500;
   if (base >= 40) return 320;
   return 200;
 }
@@ -1373,7 +1373,7 @@ const BLOQUES_AMB_20 = [
   { tit: '1. Identidad y Estilo (5)', campos: [
     ['nombre_lugar', 'Nombre del escenario', 'text', 40, 'Ej: Almacén de Ropa Urbana'],
     ['tipo_espacio', 'Tipo de espacio', 'select', 25, ['Interior comercial', 'Exterior urbano', 'Interior hogar', 'Oficina / Call Center', 'Naturaleza']],
-    ['estilo_visual', 'Estilo artístico (heredado)', 'text', 55, '2D cartoon BoJack Horseman, clean black outlines'],
+    ['estilo_visual', 'Estilo artístico (heredado)', 'text', 500, 'Estilo maestro del proyecto'],
     ['paleta_lugar', 'Paleta dominante (3 HEX)', 'text', 35, '#1E293B, #F8FAFC, #FF6B00'],
     ['nivel_detalle', 'Densidad visual', 'select', 25, ['Limpio sitcom 2D', 'Rico en props', 'Minimalista']] ]},
   { tit: '2. Atmósfera y Luz (4)', campos: [
@@ -1456,7 +1456,7 @@ window.nuevoAmbienteFab = function() {
   if (!Array.isArray(biblioteca.escenarios)) biblioteca.escenarios = [];
   const idx = biblioteca.escenarios.length + 1;
   const n = { id: 'esc_' + String(idx).padStart(3, '0'), nombre: 'Ambiente ' + idx, iluminacion: '', zonas: [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }], encuesta_25d: {}, blueprint_amb: null };
-  biblioteca.escenarios.push(n); ambIdActual = n.id; datosAmb = { nombre_lugar: n.nombre };
+  biblioteca.escenarios.push(n); ambIdActual = n.id; datosAmb = { nombre_lugar: n.nombre, estilo_visual: String(proyectoActivo.estilo_visual || '').slice(0, 500) };
   renderSelectorAmbientes(); renderEncuestaAmb(); guardarBiblioteca(true); window.setSubVistaAmb('enc');
   toast('Nuevo ambiente 2.5D creado.', 'exito');
 };
@@ -1492,7 +1492,7 @@ function renderEncuestaAmb() {
   }).join('');
 }
 
-window.editCampoAmb = function(k, v, m) { datosAmb[k] = String(v || '').slice(0, m || 80); };
+window.editCampoAmb = function(k, v, m) { datosAmb[k] = String(v || '').slice(0, m || 500); };
 
 function construirInstruccionesAmb25D(ficha) {
   return [
@@ -1741,7 +1741,7 @@ function construirInstruccionesArquitecto(fichaLimpia) {
 '16. id_lienzo:"pantorrillas_rodilla" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A LOWER LEGS + SHOES ONLY (smooth rounded semicircular knee cap at top down to full shoe/sneaker pointing right at bottom, ZERO thighs, ZERO torso) on #00FF00: C1=pierna_del_inf (front shin+shoe), C2=pierna_tras_inf (rear shin+shoe). All tipo_anclaje:"pierna".',
 '17. id_lienzo:"torso_sin_piernas" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO ONLY (shirt/top + clean closed bottom shirt hem so articulated legs swing underneath, ZERO legs/pants/shoes) in exact 5 clockwise angles on #00FF00: C1=torso_frente, C2=torso_base, C3=torso_perfil, C4=torso_espalda_3_4, C5=torso_espalda (all tipo_anclaje:"torso_art").',
     'CRITICAL RULES FOR EVERY prompt_imagen_en: Always mandate pure flat #00FF00 chroma green background, ZERO grid lines, ZERO boxes, ZERO text/numbers, crisp outlines matching estilo_visual_en, generous green margin around each cell, and explicit C1..C5 or R1C1..RnCn cell descriptions.',
-    'CHARACTER SURVEY DATA: ' + JSON.stringify(fichaLimpia)
+    (proyectoActivo && proyectoActivo.estilo_visual ? ('PROJECT MASTER VISUAL STYLE: ' + proyectoActivo.estilo_visual + '\n') : '') + 'CHARACTER SURVEY DATA: ' + JSON.stringify(fichaLimpia)
   ].join('\n');
 }
 
@@ -2365,7 +2365,8 @@ function obtenerEstiloVisualBase(p) {
   const bp = p && p.blueprint_v2;
   if (bp && bp.estilo_visual_en) return String(bp.estilo_visual_en);
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
-  const partes = [enc.estilo_artistico || '2D adult cartoon animation style', enc.tipo_linea || 'crisp uniform #000000 thin black ink outlines', enc.tipo_sombreado || 'flat cel-shading 2D, ZERO gradients, ZERO 3D shading'];
+  const estProy = String((proyectoActivo && proyectoActivo.estilo_visual) || '').trim();
+  const partes = [enc.estilo_artistico || estProy || '2D adult cartoon animation style', enc.tipo_linea || 'crisp uniform #000000 thin black ink outlines', enc.tipo_sombreado || 'flat cel-shading 2D, ZERO gradients, ZERO 3D shading'];
   return partes.filter(Boolean).join(', ');
 }
 
