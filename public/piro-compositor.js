@@ -742,9 +742,16 @@ function dibujarPupilasDinamicasPiro(ctx, piezaObj, mirada, tf, personaje, ajOjo
   ctx.restore();
 }
 
-export function calcularCamara25DPiro(sc, tLocalSeg, esH) {
+export function obtenerDuracionClipIdiomaPiro(sc, idioma) {
+  if (!sc) return 3;
+  const dEn = Number(sc.duracion_en);
+  if (idioma === 'en' && Number.isFinite(dEn) && dEn >= 0.5) return dEn;
+  return Math.max(0.5, Number(sc.duracion) || 3);
+}
+
+export function calcularCamara25DPiro(sc, tLocalSeg, esH, durOverride) {
   const cam = (sc && sc.camara) || 'centro';
-  const dur = Math.max(0.5, Number(sc && sc.duracion) || 3);
+  const dur = Math.max(0.5, Number(durOverride) || Number(sc && sc.duracion) || 3);
   const u = evaluarCurvaPiro('easeInOut', Math.max(0, Math.min(1, (Number(tLocalSeg) || 0) / dur)));
   const spanPan = esH ? 95 : 150;
     const tC = Math.max(0, Number(tLocalSeg) || 0), uLin = Math.max(0, Math.min(1, tC / dur));
@@ -1082,6 +1089,7 @@ export function normalizarActoresEscena(sc) {
         brazo: String(a.brazo || (a.prop ? 'brazo_delantero_prop' : 'brazo_delantero_reposo')),
               brazoTras: String(a.brazoTras || ((a.brazo === 'articulado' || a.brazo === 'auto') ? 'auto' : 'brazo_trasero_reposo')),
         mano: String(a.mano || ''),
+        manoTras: String(a.manoTras || ''),
         rotCuerpo: Number(a.rotCuerpo) || 0,
         offsetX: Number(a.offsetX) || 0,
                 offsetY: Number(a.offsetY) || 0,
@@ -1114,6 +1122,8 @@ export function normalizarActoresEscena(sc) {
     ojos: String(sc.ojos || 'neutro'),
     boca: 'boca_cerrada',
     brazo: esPropMano ? 'brazo_delantero_prop' : 'brazo_delantero_reposo',
+    mano: String(sc.mano || ''),
+    manoTras: String(sc.manoTras || ''),
     rotCab: Number(sc.rotCab) || 0,
     rotBrazo: Number(sc.rotBrazo) || 0,
     prop: esPropMano ? String(sc.prop) : '',
@@ -1160,6 +1170,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const accObj = (accKey && piezas[accKey]) ? piezas[accKey] : null;
   const accZona = resolverZonaAccesorioPiro(accKey, accObj);
   const manoKey = cfg.mano ? (String(cfg.mano).indexOf('mano_') === 0 ? cfg.mano : ('mano_' + cfg.mano)) : '';
+  const manoTrasKey = (cfg.manoTras && cfg.manoTras !== 'ninguno') ? (String(cfg.manoTras).indexOf('mano_') === 0 ? cfg.manoTras : ('mano_' + cfg.manoTras)) : (cfg.manoTras || '');
   const piernaDelKey = cfg.piernaDel || 'pierna_delantera';
   const piernaTrasKey = cfg.piernaTras || 'pierna_trasera';
   const rotCab = Number(cfg.rotCab) || 0;
@@ -1179,7 +1190,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         'pierna_trasera', 'pierna_delantera', piernaTrasKey, piernaDelKey, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf', 'torso_base', 'torso_frente', 'torso_perfil', 'torso_espalda_3_4', 'torso_espalda',
     'cuerpo_base', cuerpoKey, 'maestro_cuerpo', 'maestro_perfil',
     'cabeza_base', cabezaKey, ojosKey, cejasKey, bocaKey, 'cuerpo_frente', 'cuerpo_perfil', 'cuerpo_espalda', 'cuerpo_espalda_3_4',
-            'brazo_delantero_reposo', brazoDelKey, 'brazo_del_sup', 'brazo_del_ant', manoKey, 'mano_relajada', 'mano_trasera', cfg.manoTras || '', personaje.mano_trasera_ref || '', accKey
+            'brazo_delantero_reposo', brazoDelKey, 'brazo_del_sup', 'brazo_del_ant', manoKey, 'mano_relajada', 'mano_trasera', manoTrasKey, personaje.mano_trasera_ref || '', accKey
   ];
   const imgs = {};
   await Promise.all(claves.map(async function(k) {
@@ -1257,18 +1268,18 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         if (imgs.brazo_tras_ant) {
           const ptCT = piv.codo_trasero;
           const ptMT = piv.mano_trasera;
-          ctx.translate(ptCTB.x - ptHTB.x, ptCTB.y - ptHTB.y);
+          ctx.translate(ptCT.x - ptHT.x, ptCT.y - ptHT.y);
           ctx.rotate((rotAntebrazoTras * Math.PI) / 180);
           ctx.save(); aplicarTransformAjuste(ctx, ajBTAnt, 0, 0); ctx.drawImage(imgs.brazo_tras_ant, -ptCTB.x, -ptCTB.y, 1000, 1600); ctx.restore();
           capasDibujadas++;
-          const manoTrasSlot = (cfg.manoTras === 'ninguno') ? '' : ((cfg.manoTras && imgs[cfg.manoTras]) ? cfg.manoTras : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : 'mano_relajada')));
+          const manoTrasSlot = (manoTrasKey === 'ninguno') ? '' : ((manoTrasKey && imgs[manoTrasKey]) ? manoTrasKey : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : 'mano_relajada')));
           const manoTrasImg = imgs[manoTrasSlot] || null;
           if (manoTrasImg) {
             const esManoTrasPropia = manoTrasSlot === 'mano_trasera';
             const pzMT = piezas[manoTrasSlot];
             const rawAjMT = (pzMT && pzMT.ajuste_tras) ? pzMT.ajuste_tras : (esManoTrasPropia ? (pzMT && pzMT.ajuste) : { flipX: true });
             const ajMT = normalizarAjusteObjPiro(rawAjMT);
-            ctx.translate(ptMTB.x - ptCTB.x, ptMTB.y - ptCTB.y);
+            ctx.translate(ptMT.x - ptCT.x, ptMT.y - ptCT.y);
             ctx.save();
             aplicarTransformAjuste(ctx, ajMT, 0, 0);
             if (esManoTrasPropia) ctx.drawImage(manoTrasImg, -ptMTB.x, -ptMTB.y, 1000, 1600);
@@ -1281,7 +1292,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       } else {
         const btKey = imgs[brazoTrasKey] ? brazoTrasKey : 'brazo_trasero_reposo', btImg = imgs[btKey] || null;
         const ajBTTot = combinarAjustesPiro(ajCapas.brazo, parsearAjustePiezaPiro(personaje, btKey));
-        const mtKeyEnt = (cfg.manoTras && cfg.manoTras !== 'ninguno' && imgs[cfg.manoTras]) ? cfg.manoTras : '';
+        const mtKeyEnt = (manoTrasKey && manoTrasKey !== 'ninguno' && imgs[manoTrasKey]) ? manoTrasKey : '';
         const mtImgEnt = (mtKeyEnt && (!btImg || cfg.forzarManoTrasSuelta)) ? imgs[mtKeyEnt] : null;
         if (btImg || mtImgEnt) {
           const ptHTB2 = pivBase.hombro_trasero, ptMTB2 = pivBase.mano_trasera;
@@ -1289,7 +1300,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
           if (btImg) { ctx.drawImage(btImg, -ptHTB2.x, -ptHTB2.y, 1000, 1600); capasDibujadas++; }
           if (mtImgEnt) {
             const pzMT2 = piezas[mtKeyEnt], ajMT2 = normalizarAjusteObjPiro((pzMT2 && pzMT2.ajuste_tras) ? pzMT2.ajuste_tras : (mtKeyEnt === 'mano_trasera' ? (pzMT2 && pzMT2.ajuste) : { flipX: true }));
-            ctx.translate(ptMTB2.x - ptHTB2.x, ptMTB2.y - ptHTB2.y); ctx.save(); aplicarTransformAjuste(ctx, ajMT2, 0, 0);
+            ctx.translate(piv.mano_trasera.x - ptHT.x, piv.mano_trasera.y - ptHT.y); ctx.save(); aplicarTransformAjuste(ctx, ajMT2, 0, 0);
             ctx.drawImage(mtImgEnt, mtKeyEnt === 'mano_trasera' ? -ptMTB2.x : -pivBase.mano_delantera.x, mtKeyEnt === 'mano_trasera' ? -ptMTB2.y : -pivBase.mano_delantera.y, 1000, 1600); ctx.restore(); capasDibujadas++;
           }
           ctx.restore();
@@ -1318,15 +1329,17 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       const ptCadB = esDel ? pivBase.cadera_delantera : pivBase.cadera_trasera, ptRodB = esDel ? pivBase.rodilla_delantera : pivBase.rodilla_trasera;
       if (imSup) { ctx.save(); aplicarTransformAjuste(ctx, ajSup, 0, 0); ctx.drawImage(imSup, -ptCadB.x, -ptCadB.y, 1000, 1600); ctx.restore(); capasDibujadas++; }
       if (imInf) {
-        ctx.translate(ptRodB.x - ptCadB.x, ptRodB.y - ptCadB.y);
+        ctx.translate(ptRod.x - ptCad.x, ptRod.y - ptCad.y);
         ctx.rotate((rRod * Math.PI) / 180);
         ctx.save(); aplicarTransformAjuste(ctx, ajInf, 0, 0); ctx.drawImage(imInf, -ptRodB.x, -ptRodB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
       }
       ctx.restore();
     };
     if (usarPiernasArt) {
-      dibujarCadenaPierna(false);
-      dibujarCadenaPierna(true);
+      if (tienePiernasArtTras) dibujarCadenaPierna(false);
+      else drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
+      if (tienePiernasArtDel) dibujarCadenaPierna(true);
+      else drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
     } else if (piernas && cuerpoKey !== 'cuerpo_sentado') {
       drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
       drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
@@ -1412,11 +1425,11 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       ctx.rotate((rotBrazo * Math.PI) / 180);
       const ptHDB = pivBase.hombro_delantero, ptCDB = pivBase.codo_delantero, ptMDB = pivBase.mano_delantera;
       ctx.save(); aplicarTransformAjuste(ctx, ajBDSup, 0, 0); ctx.drawImage(imgs.brazo_del_sup, -ptHDB.x, -ptHDB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
-      ctx.translate(ptCDB.x - ptHDB.x, ptCDB.y - ptHDB.y);
+      ctx.translate(ptCodo.x - ptHombro.x, ptCodo.y - ptHombro.y);
       ctx.rotate((rotAntebrazo * Math.PI) / 180);
       ctx.save(); aplicarTransformAjuste(ctx, ajBDAnt, 0, 0); ctx.drawImage(imgs.brazo_del_ant, -ptCDB.x, -ptCDB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
       if (manoArtImg || cfg.propImg) {
-        ctx.translate(ptMDB.x - ptCDB.x, ptMDB.y - ptCDB.y);
+        ctx.translate(ptMano.x - ptCodo.x, ptMano.y - ptCodo.y);
         ctx.rotate((rotMano * Math.PI) / 180);
         ctx.save();
         aplicarTransformAjuste(ctx, ajManoArt, 0, 0);
@@ -1445,7 +1458,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         }
         const mostrarManoExtra = Boolean(manoImg && (!brazoImg || cfg.forzarManoSuelta));
         if (mostrarManoExtra || cfg.propImg) {
-          ctx.translate(pivBase.mano_delantera.x - pivBase.hombro_delantero.x, pivBase.mano_delantera.y - pivBase.hombro_delantero.y);
+          ctx.translate(ptMano.x - ptHombro.x, ptMano.y - ptHombro.y);
           ctx.rotate((rotMano * Math.PI) / 180);
           ctx.save();
           aplicarTransformAjuste(ctx, ajManoTot, 0, 0);
@@ -1585,16 +1598,18 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
   if (!escenas.length) return null;
   const t = Math.max(0, Number(tSeg) || 0);
   let acum = 0, clipIdx = escenas.length - 1;
+  const esEnEval = (o.idioma === 'en') || (!o.idioma && g.idioma_activo === 'en');
+  const idmEval = esEnEval ? 'en' : 'es';
   const inicios = new Array(escenas.length);
   for (let i = 0; i < escenas.length; i++) {
     inicios[i] = acum;
-    const d = Math.max(0.5, Number(escenas[i].duracion) || 3);
+    const d = obtenerDuracionClipIdiomaPiro(escenas[i], idmEval);
     if (t < acum + d) { clipIdx = i; break; }
     acum += d;
   }
   const scVis = escenas[clipIdx];
   const tLocVis = Math.max(0, t - inicios[clipIdx]);
-    const esEn = (o.idioma === 'en') || (!o.idioma && g.idioma_activo === 'en');
+    const esEn = esEnEval;
   const getAudU = function(x) { return esEn ? (x.audio_url_en || '') : (x.audio_url || ''); };
   const getTxtU = function(x) { return esEn ? ((x.texto_en && String(x.texto_en).trim()) ? x.texto_en : (x.texto || '')) : (x.texto || ''); };
   let audIdx = clipIdx;
@@ -1607,9 +1622,9 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
   }
   const scAud = escenas[audIdx] || scVis;
   const tLocAud = Math.max(0, t - inicios[audIdx]);
-  let durSpanAud = Math.max(0.5, Number(scAud.duracion) || 3);
+  let durSpanAud = obtenerDuracionClipIdiomaPiro(scAud, idmEval);
   for (let k = audIdx + 1; k < escenas.length; k++) {
-    if (escenas[k].continuar_audio && !getAudU(escenas[k])) durSpanAud += Math.max(0.5, Number(escenas[k].duracion) || 3);
+    if (escenas[k].continuar_audio && !getAudU(escenas[k])) durSpanAud += obtenerDuracionClipIdiomaPiro(escenas[k], idmEval);
     else break;
   }
   const habId = scAud.hablante !== undefined ? scAud.hablante : scAud.actor;
@@ -1618,7 +1633,7 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
   const aHab = actsVis.find(function(a) { return a.id === habId; }) || actsVis[0] || null;
   const env = (o.envolventesPorIdx && o.envolventesPorIdx[audIdx]) || o.envolventeActiva || null;
   const modoLS = o.modoLipSync || (g.modo_lipsync === 'volumen' ? 'volumen' : 'visemas');
-  const durAudRef = (env && env.duracion > 0.2) ? env.duracion : Math.min(durSpanAud, Math.max(0.5, Number(scAud.duracion) || 3));
+  const durAudRef = (env && env.duracion > 0.2) ? env.duracion : Math.min(durSpanAud, obtenerDuracionClipIdiomaPiro(scAud, idmEval));
   let boca = 'boca_cerrada';
   if (habId && habId !== 'ninguno' && tLocAud <= durSpanAud + 0.05) {
     boca = obtenerBocaLipSyncPiro({ modo: modoLS, tiempoLocal: tLocAud, envolvente: env, marcas: esEn ? scAud.marcas_voz_en : scAud.marcas_voz, visemas: esEn ? scAud.visemas_en : scAud.visemas, texto: getTxtU(scAud), duracion: durAudRef, personaje: perHab, cabezaKey: aHab ? aHab.cabeza : 'cabeza_base' });
@@ -1675,6 +1690,8 @@ export async function precargarRecursosEpisodioPiro(episodio, biblioteca, opts) 
         if (modBr.brazoTras === 'articulado') { addPz('brazo_tras_sup', true); addPz('brazo_tras_ant', true); addPz('mano_trasera', false); if (per.mano_trasera_ref) addPz(per.mano_trasera_ref, false); }
         else if (modBr.brazoTras !== 'ninguno') { addPz(modBr.brazoTras, false); }
         if (a.mano) addPz(String(a.mano).indexOf('mano_') === 0 ? a.mano : ('mano_' + a.mano), false);
+        if (a.manoTras && a.manoTras !== 'ninguno') addPz(String(a.manoTras).indexOf('mano_') === 0 ? a.manoTras : ('mano_' + a.manoTras), false);
+        addPz('pierna_delantera', false); addPz('pierna_trasera', false);
         if (a.acc) addPz(a.acc, true);
         const rO = resolverPiezaPerspectiva(per, 'ojos', a.ojos, cabK, { soloPerspectiva: false }); if (rO && rO.url) addReq(rO.url, per.nombre + ':' + rO.key);
         const rOC = resolverPiezaPerspectiva(per, 'ojos', 'ojos_cerrados', cabK, { soloPerspectiva: true, sinFallbackDefault: true }); if (rOC && rOC.url) addOpt(rOC.url, per.nombre + ':' + rOC.key);
@@ -1743,7 +1760,9 @@ export async function componerEscenaPiro(ctx, params) {
     return;
   }
 
-    const tEscTop = Number(params.tiempoLocal) || 0, cam25Top = calcularCamara25DPiro(sc, tEscTop, esH);
+    const idmComp = (params.idioma === 'en' || (!params.idioma && g.idioma_activo === 'en')) ? 'en' : 'es';
+  const durEscAct = obtenerDuracionClipIdiomaPiro(sc, idmComp);
+  const tEscTop = Number(params.tiempoLocal) || 0, cam25Top = calcularCamara25DPiro(sc, tEscTop, esH, durEscAct);
   if (sc.modo === 'plano' && sc.plano_url) {
     const imPlano = await cargarImagenPiro(sc.plano_url, { strictCors: Boolean(params.modoExportacion) });
     if (imPlano) {
@@ -1762,7 +1781,7 @@ export async function componerEscenaPiro(ctx, params) {
     const imFrente = zObj && ((zObj.z4_frente && zObj.z4_frente.url) ? zObj.z4_frente : zObj.frente) ? await cargarImagenPiro((zObj.z4_frente && zObj.z4_frente.url) ? zObj.z4_frente.url : zObj.frente.url, corsOpt) : null;
     const vivosZ = (zObj && Array.isArray(zObj.elementos_vivos)) ? zObj.elementos_vivos : [];
     const tEsc = Number(params.tiempoLocal) || 0;
-    const cam25 = calcularCamara25DPiro(sc, tEsc, esH);
+    const cam25 = calcularCamara25DPiro(sc, tEsc, esH, durEscAct);
 
     const zoom = cam25.zoom, panX = cam25.panX, panY = cam25.panY || 0, rotCam = cam25.rotCam || 0, bgSize = 960 * zoom;
     ctx.save();
@@ -1793,7 +1812,7 @@ export async function componerEscenaPiro(ctx, params) {
         : (a.posicion === 'izq' ? 155 : (a.posicion === 'der' ? 385 : 270));
       const yBase = esH ? 315 : 530;
       const flip = a.posicion === 'der';
-      const inter = poseCustomObj ? evaluarPoseCustomPiro(poseCustomObj, i, tEsc, sc.duracion, esH) : (interStdId !== 'ninguna' ? evaluarInteraccionParejaPiro(interStdId, i, tEsc, sc.duracion, esH) : null);
+      const inter = poseCustomObj ? evaluarPoseCustomPiro(poseCustomObj, i, tEsc, durEscAct, esH) : (interStdId !== 'ninguna' ? evaluarInteraccionParejaPiro(interStdId, i, tEsc, durEscAct, esH) : null);
       const scPer = (esH ? 0.31 : 0.44) * zoom * (inter ? (inter.zoomExtra || 1) : 1) * (a.escala || 1);
 
       let propImg = null;
@@ -1832,7 +1851,9 @@ export async function componerEscenaPiro(ctx, params) {
         brazoDel: modBr.brazoDel,
         brazoTras: modBr.brazoTras,
         mano: manoFinal,
+        manoTras: a.manoTras || '',
         forzarManoSuelta: Boolean(a.mano),
+        forzarManoTrasSuelta: Boolean(a.manoTras && a.manoTras !== 'ninguno'),
         acc: a.acc || '',
                 modoPiernas: a.modoPiernas || 'auto',
         rotCuerpo: (Number(a.rotCuerpo) || 0) + (anim.rotCuerpo || 0) + (inter ? (inter.rotCuerpo || 0) : 0),
