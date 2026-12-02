@@ -364,6 +364,7 @@
             <div style="display:flex; align-items:center; gap:8px; margin-top:5px; flex-wrap:wrap;">
               <select id="shell-select-proyecto" onchange="window.PiroShell.cambiarProyecto(this.value)" style="padding:8px 10px; border-radius:10px; border:1px solid rgba(255,107,0,0.45); background:rgba(8,10,16,0.9); color:#fff; font-weight:800; font-size:13px; min-width:200px; outline:none;"></select>
               <button type="button" onclick="window.PiroShell.abrirModalProyecto()" style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; padding:8px 12px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">+ Nuevo Proyecto</button>
+                <button type="button" onclick="window.PiroShell.abrirModalProyecto(true)" style="background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#e2e8f0; padding:8px 10px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">Editar</button>
             </div>
             <div id="shell-desc-proyecto" style="font-size:11.5px; color:var(--muted); margin-top:5px;">Cambia de proyecto para aislar personajes, escenarios, guiones y Timeline.</div>
           </div>
@@ -507,7 +508,7 @@
 <div id="modal-nuevo-proyecto-shell" onclick="if(event.target.id==='modal-nuevo-proyecto-shell') window.PiroShell.cerrarModalProyecto()" style="position:fixed; inset:0; z-index:86000; background:rgba(4,6,10,0.82); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; padding:16px;">
   <div style="width:100%; max-width:440px; background:linear-gradient(150deg, rgba(22,27,38,0.99), rgba(11,14,20,0.99)); border:1px solid rgba(255,255,255,0.2); border-radius:18px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <strong style="font-size:14px;">Crear Nuevo Proyecto / Serie</strong>
+      <strong id="np-modal-tit" style="font-size:14px;">Crear Nuevo Proyecto / Serie</strong>
       <button type="button" onclick="window.PiroShell.cerrarModalProyecto()" style="background:none; border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:4px 9px; font-size:11px; cursor:pointer;">Cerrar</button>
     </div>
     <form onsubmit="event.preventDefault(); window.PiroShell.guardarNuevoProyecto();">
@@ -516,14 +517,16 @@
       <label style="display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:4px;">Plantilla Base</label>
       <select id="np-plantilla" class="bunker-input" onchange="window.PiroShell.actualizarEstiloPlantilla(this.value)">
         <option value="piro_rig">Comedia 2D / Marionetas Piro-Rig</option>
+        <option value="scifi_pantheon">Thriller Hard Sci-Fi 2D (Pantheon / Mars Express · Bilingüe)</option>
         <option value="scifi_hibrido">Novela / Serie Sci-Fi Híbrida (Bilingüe + Veo)</option>
+        <option value="personalizado">Personalizado (Estilo libre)</option>
       </select>
       <label style="display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:4px;">Estilo Visual Maestro (para prompts IA)</label>
       <textarea id="np-estilo" class="bunker-input" style="min-height:72px; resize:vertical;">A 2D cartoon animation character, BoJack Horseman style, clean black ink outlines, flat vibrant colors.</textarea>
       <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin-bottom:12px; cursor:pointer;">
         <input type="checkbox" id="np-bilingue" style="accent-color:var(--naranja);"> Habilitar guiones bilingües (ES + EN) y modo Veo
       </label>
-      <button type="submit" class="btn-bunker-submit">Crear y Activar Proyecto</button>
+      <button type="submit" id="np-btn-submit" class="btn-bunker-submit">Crear y Activar Proyecto</button>
     </form>
   </div>
 </div>
@@ -717,11 +720,12 @@ const PROYECTOS_BASE = [
     plantilla: 'scifi_hibrido',
     bilingue: true,
     tipo_personaje: 'Human / Hard Sci-Fi character',
-    estilo_visual: '2D adult animation style blending Rick and Morty season 1 expressive linework with BoJack Horseman atmospheric shading and gritty hard sci-fi cyberpunk lighting, vertical 9:16 aspect ratio, cinematic composition, deep shadows, neon telemetry glow, no text.'
+    estilo_visual: '2D adult hard sci-fi animation style in the visual language of Pantheon and Mars Express, realistic adult character anatomy, restrained clean linework with minimalist two-tone cel shading, detailed atmospheric lineless backgrounds, realistic near-future espionage thriller lighting, muted cold fluorescent and natural tungsten contrast, subtle glowing screen reflections, cinematic off-center composition, deep shadows, vertical 9:16 aspect ratio, no text.'
   }
 ];
 let listaProyectosStudio = PROYECTOS_BASE.slice();
 let proyectoActivo = PROYECTOS_BASE[0];
+let editandoProyId = '';
 
 function sincronizarProyectosLocal() {
   try {
@@ -895,10 +899,24 @@ window.PiroShell = {
     if (cargados.estudio) enviarAFrame('estudio', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     mostrarToastShell('Proyecto activo: ' + p.nombre, 'exito');
   },
-  abrirModalProyecto: function() {
+  abrirModalProyecto: function(editarActual) {
+    editandoProyId = editarActual && proyectoActivo ? proyectoActivo.id : '';
     document.getElementById('np-nombre').value = '';
     document.getElementById('np-plantilla').value = 'piro_rig';
-    this.actualizarEstiloPlantilla('piro_rig');
+    const titM = document.getElementById('np-modal-tit'), btnM = document.getElementById('np-btn-submit');
+    if (editandoProyId && proyectoActivo) {
+      if (titM) titM.textContent = 'Editar Proyecto / Estilo Visual';
+      if (btnM) btnM.textContent = 'Guardar Cambios del Proyecto';
+      document.getElementById('np-nombre').value = proyectoActivo.nombre || '';
+      document.getElementById('np-plantilla').value = proyectoActivo.plantilla || 'scifi_pantheon';
+      document.getElementById('np-estilo').value = proyectoActivo.estilo_visual || '';
+      document.getElementById('np-bilingue').checked = Boolean(proyectoActivo.bilingue);
+    } else {
+      if (titM) titM.textContent = 'Crear Nuevo Proyecto / Serie';
+      if (btnM) btnM.textContent = 'Crear y Activar Proyecto';
+      document.getElementById('np-plantilla').value = 'scifi_pantheon';
+      this.actualizarEstiloPlantilla('scifi_pantheon');
+    }
     document.getElementById('modal-nuevo-proyecto-shell').style.display = 'flex';
   },
   cerrarModalProyecto: function() {
@@ -906,8 +924,10 @@ window.PiroShell = {
   },
   actualizarEstiloPlantilla: function(pl) {
     const esSciFi = pl === 'scifi_hibrido';
-    document.getElementById('np-estilo').value = esSciFi ? PROYECTOS_BASE[1].estilo_visual : PROYECTOS_BASE[0].estilo_visual;
-    document.getElementById('np-bilingue').checked = esSciFi;
+    if (pl === 'scifi_pantheon') { document.getElementById('np-estilo').value = '2D adult hard sci-fi animation style in the visual language of Pantheon and Mars Express, realistic adult character anatomy, restrained clean linework with minimalist two-tone cel shading, detailed atmospheric lineless backgrounds, realistic near-future espionage thriller lighting, muted cold fluorescent and natural tungsten contrast, subtle glowing screen reflections, cinematic off-center composition, deep shadows, vertical 9:16 aspect ratio, no text.'; }
+    else if (pl === 'personalizado') { document.getElementById('np-estilo').value = ''; document.getElementById('np-estilo').placeholder = 'Pega aquí tu Estilo Visual Maestro personalizado...'; }
+    else { document.getElementById('np-estilo').value = esSciFi ? PROYECTOS_BASE[1].estilo_visual : PROYECTOS_BASE[0].estilo_visual; }
+    if (pl !== 'personalizado') document.getElementById('np-bilingue').checked = (esSciFi || pl === 'scifi_pantheon');
   },
   guardarNuevoProyecto: function() {
     const nom = document.getElementById('np-nombre').value.trim();
@@ -915,6 +935,18 @@ window.PiroShell = {
     const pl = document.getElementById('np-plantilla').value;
     const est = document.getElementById('np-estilo').value.trim();
     const bil = document.getElementById('np-bilingue').checked;
+    if (editandoProyId) {
+      const ex = listaProyectosStudio.find(function(x) { return x.id === editandoProyId; });
+      if (ex) {
+        ex.nombre = nom; ex.plantilla = pl; ex.bilingue = bil;
+        ex.tipo_personaje = (pl === 'scifi_pantheon' || pl === 'scifi_hibrido') ? 'Human / Hard Sci-Fi character' : (pl === 'personalizado' ? (ex.tipo_personaje || 'Custom 2D character') : 'Anthropomorphic dog');
+        if (est) ex.estilo_visual = est;
+        editandoProyId = '';
+        this.cerrarModalProyecto();
+        this.cambiarProyecto(ex.id);
+        return;
+      }
+    }
     const slug = nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || ('proy_' + Date.now());
     const idUnico = listaProyectosStudio.some(function(x) { return x.id === slug; }) ? (slug + '_' + String(Date.now()).slice(-4)) : slug;
     const nuevo = {
@@ -924,7 +956,7 @@ window.PiroShell = {
       storageDir: 'bib_' + idUnico,
       plantilla: pl,
       bilingue: bil,
-      tipo_personaje: pl === 'scifi_hibrido' ? 'Human / Hard Sci-Fi character' : 'Anthropomorphic dog',
+      tipo_personaje: (pl === 'scifi_pantheon' || pl === 'scifi_hibrido') ? 'Human / Hard Sci-Fi character' : (pl === 'personalizado' ? 'Custom 2D character' : 'Anthropomorphic dog'),
       estilo_visual: est || PROYECTOS_BASE[0].estilo_visual
     };
     listaProyectosStudio.push(nuevo);
