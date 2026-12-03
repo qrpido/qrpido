@@ -230,7 +230,7 @@
           <input type="checkbox" id="chk-saltar" checked style="accent-color:var(--naranja);" onchange="window.renderizarRiel()"> Libre
         </label>
       </div>
-      <div style="display:flex; align-items:center; gap:5px;"><span id="badge-prog-mision" class="pill">0/0</span><button type="button" class="btn btn-xs btn-blue" onclick="window.irAlSiguientePendiente()">Siguiente</button></div>
+      <div style="display:flex; align-items:center; gap:4px; min-width:0;"><input id="inp-buscar-tk" class="sel-compact" style="padding:3px 6px; font-size:10.5px; width:76px; max-width:92px;" placeholder="Buscar..." oninput="window.filtrarTicketsRiel(this.value)"><span id="badge-prog-mision" class="pill">0/0</span><button type="button" class="btn btn-xs btn-blue" onclick="window.irAlSiguientePendiente()">Sig.</button><button type="button" class="btn btn-xs btn-danger" title="Borrar todos los tickets del tablero" onclick="window.pedirConfirmacionVaciarTickets()">Vaciar</button></div>
     </div>
     <div class="rail-track" id="rail-tickets"></div>
   </section>
@@ -333,7 +333,8 @@
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
       <button type="button" class="btn btn-blue" onclick="window.exportarRespaldoJSON()">Exportar JSON</button>
       <button type="button" class="btn" onclick="document.getElementById('inp-import-json').click()">Importar JSON</button>
-      <button type="button" class="btn btn-danger" onclick="window.pedirConfirmacionEliminarTablero()">Eliminar Tablero</button>
+      <button type="button" class="btn btn-danger" onclick="window.pedirConfirmacionVaciarTickets()">Borrar Todos los Tickets</button>
+        <button type="button" class="btn btn-danger" onclick="window.pedirConfirmacionEliminarTablero()">Eliminar Tablero</button>
     </div>
   </div>
 </div>
@@ -400,6 +401,46 @@ function leerEstadoUIEdt() {
   } catch (e) { return null; }
 }
 
+const CLAVE_PROY_ACTIVO_EDT = 'piro_proyecto_activo_v1';
+let proyectoActivoEdt = { id: 'pirobonianos', nombre: 'Pirobonianos' };
+try { const rpE = localStorage.getItem(CLAVE_PROY_ACTIVO_EDT); if (rpE) { const oP = JSON.parse(rpE); if (oP && oP.id) proyectoActivoEdt = oP; } } catch (eP) {}
+let filtroBusquedaTk = '';
+function obtenerProyIdTablero(t) { return (t && t.proyecto_id) ? String(t.proyecto_id) : 'pirobonianos'; }
+function obtenerTablerosProyectoActivo() {
+  const pid = (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
+  return (listaProyectos || []).filter(function(p) { return p && obtenerProyIdTablero(p) === pid; });
+}
+function asegurarTableroParaProyecto(pidOpt, nomOpt) {
+  const pid = String(pidOpt || (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos');
+  const nom = String(nomOpt || (proyectoActivoEdt && proyectoActivoEdt.nombre) || pid);
+  let hit = (listaProyectos || []).find(function(p) { return p && obtenerProyIdTablero(p) === pid; });
+  if (!hit) {
+    hit = crearTableroVacio('EDT · ' + nom, pid);
+    listaProyectos.unshift(hit);
+    guardarLocalTableros();
+  }
+  return hit;
+}
+window.filtrarTicketsRiel = function(val) {
+  filtroBusquedaTk = String(val || '').trim().toLowerCase();
+  window.renderizarRiel();
+};
+window.pedirConfirmacionVaciarTickets = function() {
+  if (!proyectoActual) return;
+  const tks = Array.isArray(proyectoActual.tickets) ? proyectoActual.tickets : [];
+  if (!tks.length) { toast('Este tablero ya está vacío.', 'info'); return; }
+  const nAdj = tks.reduce(function(acc, t) { return acc + ((t.adjuntos || []).length); }, 0);
+  pedirConfirm('Borrar Todos los Tickets (' + tks.length + ')', 'Se borrarán los ' + tks.length + ' tickets' + (nAdj > 0 ? (' y ' + nAdj + ' enlace(s) de adjuntos') : '') + ' del tablero "' + (proyectoActual.nombre || 'EDT') + '". Esta acción no se puede deshacer.', function() {
+    detenerTimer();
+    proyectoActual.tickets = [];
+    ticketActivoId = null;
+    window.cerrarModal('modal-opciones');
+    programarGuardadoProyecto(true);
+    actualizarUIProyecto();
+    toast('Todos los tickets fueron borrados (' + tks.length + ').', 'info');
+  });
+};
+
 let listaProyectos = [];
 let proyectoActual = null;
 let ticketActivoId = null;
@@ -454,10 +495,11 @@ window.ejecutarConfirmacion = function() {
 // =========================================================================
 // 1. CARGA Y PERSISTENCIA EN FIRESTORE + LOCALSTORAGE
 // =========================================================================
-function crearTableroVacio(nombre) {
+function crearTableroVacio(nombre, proyIdOpt) {
   return {
     id: 'edt_' + Date.now(),
     tipo_doc: 'edt',
+    proyecto_id: String(proyIdOpt || (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos'),
     nombre: nombre || 'EDT Maestro - Pirobonianos',
     tickets: [],
     fecha_actualizacion: new Date().toISOString()
@@ -480,6 +522,7 @@ async function vaciarGuardadoPendienteEdt() {
 function programarGuardadoProyecto(inmediato) {
   if (!proyectoActual) return Promise.resolve({ success: false, error: 'Sin tablero' });
   proyectoActual.tipo_doc = 'edt';
+  if (!proyectoActual.proyecto_id) proyectoActual.proyecto_id = (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
   proyectoActual.fecha_actualizacion = new Date().toISOString();
   const snapId = proyectoActual.id;
   const snapDoc = JSON.parse(JSON.stringify(proyectoActual));
@@ -531,7 +574,9 @@ async function cargarTableros() {
     setSync('Offline', 'warn');
   }
 
-  if (listaProyectos.length === 0) {
+  const tabsProyInit = obtenerTablerosProyectoActivo();
+  if (tabsProyInit.length === 0) asegurarTableroParaProyecto();
+  if (false && listaProyectos.length === 0) {
     listaProyectos.push(crearTableroVacio('EDT Maestro - Pirobonianos'));
   }
   const uiSaved = leerEstadoUIEdt();
@@ -541,8 +586,9 @@ async function cargarTableros() {
     if (typeof uiSaved.editarPng === 'boolean') document.getElementById('chk-editar-png').checked = uiSaved.editarPng;
   }
   const targetTabId = (proyectoActual && proyectoActual.id) || (uiSaved && uiSaved.tableroId);
-  const foundTab = targetTabId ? listaProyectos.find(function(p) { return p.id === targetTabId; }) : null;
-  proyectoActual = foundTab || listaProyectos[0];
+  const tabsDelProy = obtenerTablerosProyectoActivo();
+  const foundTab = targetTabId ? tabsDelProy.find(function(p) { return p.id === targetTabId; }) : null;
+  proyectoActual = foundTab || tabsDelProy[0] || asegurarTableroParaProyecto();
 
   if (!ticketActivoId && uiSaved && uiSaved.ticketActivoId && (proyectoActual.tickets || []).some(function(t) { return t.id === uiSaved.ticketActivoId; })) {
     ticketActivoId = uiSaved.ticketActivoId;
@@ -594,8 +640,8 @@ window.pedirConfirmacionEliminarTablero = function() {
     if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.eliminarProyectoEDT) {
       await GeokatuDB.PirobonianosService.eliminarProyectoEDT(idBorrar);
     }
-    if (listaProyectos.length === 0) listaProyectos.push(crearTableroVacio('EDT Maestro - Pirobonianos'));
-    proyectoActual = listaProyectos[0];
+    const tabsRest = obtenerTablerosProyectoActivo();
+    proyectoActual = tabsRest[0] || asegurarTableroParaProyecto();
     ticketActivoId = null;
     guardarLocalTableros();
     window.cerrarModal('modal-opciones');
@@ -653,6 +699,18 @@ window.procesarIngestaEDT = function(reemplazar) {
   const nuevos = parsearBloqueEDT(txt);
   if (nuevos.length === 0) { toast('No se detectaron tickets (ej. 0.1 Título).', 'error'); return; }
   if (!proyectoActual) proyectoActual = crearTableroVacio('EDT Maestro');
+  if (reemplazar && Array.isArray(proyectoActual.tickets) && proyectoActual.tickets.length > 0) {
+    pedirConfirm('Reemplazar Tickets', 'Se borrarán los ' + proyectoActual.tickets.length + ' tickets actuales y se reemplazarán por ' + nuevos.length + ' nuevos. ¿Continuar?', function() {
+      proyectoActual.tickets = nuevos;
+      ticketActivoId = proyectoActual.tickets[0] ? proyectoActual.tickets[0].id : null;
+      document.getElementById('txt-ingesta-edt').value = '';
+      window.cerrarModal('modal-ingesta');
+      programarGuardadoProyecto(true);
+      actualizarUIProyecto();
+      toast(nuevos.length + ' tickets cargados (tablero reemplazado).', 'exito');
+    });
+    return;
+  }
   if (reemplazar) proyectoActual.tickets = nuevos;
   else {
     const base = (proyectoActual.tickets || []).length;
@@ -725,7 +783,8 @@ function actualizarUIProyecto() {
   const pct = tks.length > 0 ? Math.round((hechos / tks.length) * 100) : 0;
 
   const selT = document.getElementById('sel-tablero');
-  selT.innerHTML = listaProyectos.map(function(p) {
+  const tabsVis = obtenerTablerosProyectoActivo();
+  selT.innerHTML = (tabsVis.length ? tabsVis : listaProyectos).map(function(p) {
     const n = (p.tickets || []).length;
     const h = (p.tickets || []).filter(function(t) { return t.completado; }).length;
     return '<option value="' + esc(p.id) + '"' + (p.id === proyectoActual.id ? ' selected' : '') + '>' + esc(p.nombre) + ' (' + h + '/' + n + ')</option>';
@@ -757,7 +816,12 @@ window.renderizarRiel = function() {
   const filtroM = document.getElementById('sel-mision').value;
   const libre = document.getElementById('chk-saltar').checked;
   const primerPend = obtenerPrimerPendiente();
-    const tks = (proyectoActual.tickets || []).filter(function(t) { return !filtroM || t.mision === filtroM; });
+    const tks = (proyectoActual.tickets || []).filter(function(t) {
+    if (filtroM && t.mision !== filtroM) return false;
+    if (!filtroBusquedaTk) return true;
+    const hay = (String(t.codigo || '') + ' ' + String(t.titulo || '') + ' ' + String(t.mision || '') + ' ' + String(t.notas || '')).toLowerCase();
+    return hay.indexOf(filtroBusquedaTk) >= 0;
+  });
   const bMis = document.getElementById('badge-prog-mision');
   if (bMis) { const hm = tks.filter(function(x){ return x.completado; }).length; const pm = tks.length ? Math.round((hm / tks.length) * 100) : 0; bMis.textContent = hm + '/' + tks.length + ' (' + pm + '%)'; bMis.className = 'pill ' + (pm === 100 && tks.length ? 'ok' : (hm > 0 ? 'warn' : '')); }
 
@@ -1022,7 +1086,7 @@ async function subirArchivoFinalATicket(t, fileObj, nombreSugerido, pivotesRecib
       return false;
     }
     if (t.slotMeta && ES_EMBEBIDO) {
-      window.parent.postMessage({ tipo: 'PIRO_TICKET_SUBIO_ASSET', proyectoId: proyectoIdMsg || null, slotMeta: t.slotMeta, registro: regNuevo, pivotes: pivotesRecibidos || null }, '*');
+      window.parent.postMessage({ tipo: 'PIRO_TICKET_SUBIO_ASSET', proyectoId: proyectoIdMsg || obtenerProyIdTablero(proyectoActual) || proyectoActivoEdt.id, slotMeta: t.slotMeta, registro: regNuevo, pivotes: pivotesRecibidos || null }, '*');
     }
     if (desdeEstudio && ES_EMBEBIDO) window.parent.postMessage({ tipo: 'PIRO_PNG_GUARDADO_OK', operationId: opId, proyectoId: proyectoIdMsg || '', confirmadoNube: !gRes.offline }, '*');
     toast(gRes.offline ? 'Archivo guardado localmente (pendiente sincronizar nube).' : 'Archivo guardado y confirmado en la nube.', 'exito');
@@ -1109,7 +1173,12 @@ window.addEventListener('message', async function(e) {
   if (!e.data || !e.data.tipo) return;
   const d = e.data;
 
-  if (d.tipo === 'PIRO_SHELL_AUTH') {
+  if (d.tipo === 'PIRO_SHELL_AUTH' || d.tipo === 'PIRO_SHELL_CAMBIAR_PROYECTO') {
+    if (d.proyecto && d.proyecto.id) {
+      const cambioP = d.proyecto.id !== proyectoActivoEdt.id;
+      proyectoActivoEdt = Object.assign({}, proyectoActivoEdt, d.proyecto);
+      if (cambioP) { detenerTimer(); await vaciarGuardadoPendienteEdt(); proyectoActual = null; ticketActivoId = null; filtroBusquedaTk = ''; const ib = document.getElementById('inp-buscar-tk'); if (ib) ib.value = ''; }
+    }
     cargarTableros();
   } else if (d.tipo === 'PIRO_SHELL_ABRIR_INGESTA') {
     window.abrirModal('modal-ingesta');
@@ -1133,6 +1202,8 @@ window.addEventListener('message', async function(e) {
     if (!proyectoActual) await cargarTableros();
     if (!proyectoActual) return;
     const t = d.ticket;
+    const pidDest = d.proyectoId || (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
+    if (obtenerProyIdTablero(proyectoActual) !== pidDest) { proyectoActual = asegurarTableroParaProyecto(pidDest); ticketActivoId = null; }
     const mismaMeta = function(a, b) {
       return Boolean(a && b && a.tipo === b.tipo && a.entidadId === b.entidadId && (a.slotKey || '') === (b.slotKey || '') && (a.zonaId || '') === (b.zonaId || '') && (a.campoZona || '') === (b.campoZona || ''));
     };
@@ -1160,6 +1231,9 @@ window.addEventListener('message', async function(e) {
     if (!proyectoActual) await cargarTableros();
     if (!proyectoActual) return;
     const sm = d.slotMeta;
+    const pidAuto = d.proyectoId || (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
+    const tabAuto = obtenerProyIdTablero(proyectoActual) === pidAuto ? proyectoActual : (listaProyectos.find(function(x) { return x && obtenerProyIdTablero(x) === pidAuto; }) || proyectoActual);
+    if (tabAuto && tabAuto !== proyectoActual) proyectoActual = tabAuto;
     let cambio = false;
     (proyectoActual.tickets || []).forEach(function(tk) {
       if (!tk.completado && tk.slotMeta && tk.slotMeta.tipo === sm.tipo && tk.slotMeta.entidadId === sm.entidadId && (tk.slotMeta.slotKey || '') === (sm.slotKey || '') && (tk.slotMeta.zonaId || '') === (sm.zonaId || '') && (tk.slotMeta.campoZona || '') === (sm.campoZona || '')) {
