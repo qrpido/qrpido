@@ -832,7 +832,34 @@ async function limpiarBorradorEnDisco() {
   } catch (e) {}
 }
 
+function confirmarEstudioSeguro(titulo, mensaje, textoSi) {
+  return new Promise(function(resolve) {
+    const prev = document.getElementById('st-guard-modal-ov'); if (prev) prev.remove();
+    const ov = document.createElement('div');
+    ov.id = 'st-guard-modal-ov';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,6,11,0.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:14px;';
+    const escM = function(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    ov.innerHTML =
+      '<div style="width:100%;max-width:360px;background:linear-gradient(155deg,#161d2e,#0a0e17);border:1.5px solid rgba(239,68,68,0.65);border-radius:16px;padding:15px;color:#f1f5f9;box-shadow:0 24px 60px rgba(0,0,0,0.85);">' +
+      '<div style="font-size:13.5px;font-weight:900;color:#fca5a5;margin-bottom:6px;">' + escM(titulo) + '</div>' +
+      '<div style="font-size:12px;color:#cbd5e1;line-height:1.45;margin-bottom:14px;">' + escM(mensaje) + '</div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+      '<button type="button" id="st-gd-no" class="btn btn-xs">Cancelar</button>' +
+      '<button type="button" id="st-gd-si" class="btn btn-xs btn-danger" style="background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;border-color:#ef4444;">' + escM(textoSi || 'Sí, borrar') + '</button>' +
+      '</div></div>';
+    const fin = function(v) { document.removeEventListener('keydown', onK); ov.remove(); resolve(v); };
+    const onK = function(ev) { if (ev.key === 'Escape') fin(false); };
+    document.addEventListener('keydown', onK);
+    ov.addEventListener('click', function(ev) { if (ev.target === ov) fin(false); });
+    document.body.appendChild(ov);
+    const bNo = ov.querySelector('#st-gd-no'), bSi = ov.querySelector('#st-gd-si');
+    if (bNo) bNo.onclick = function() { fin(false); };
+    if (bSi) bSi.onclick = function() { fin(true); };
+  });
+}
+
 window.descartarBorradorActual = async function() {
+  if (!(await confirmarEstudioSeguro('Limpiar Lienzo y Borrador', 'Se borrará la imagen en edición y su borrador guardado en disco. ¿Deseas continuar?', 'Sí, limpiar'))) return;
   await limpiarBorradorEnDisco();
   imgOriginalDataUrl = null;
   spriteImg = null;
@@ -1494,7 +1521,9 @@ window.aplicarMascaraVerde = function(conservarPintado) {
   toast(conservarPintado ? 'Pieza extraída 1:1. Pulsa Encuadrar → y Guardar PNG.' : 'Zona pintada borrada (1:1 intacto).', 'exito');
 };
 
-window.restaurarOriginal = function() {
+window.restaurarOriginal = async function() {
+  if (!imgOriginalDataUrl) return;
+  if (!(await confirmarEstudioSeguro('Restaurar Imagen Original', 'Se perderán todos los recortes, pinceladas y limpiezas hechas en este lienzo.', 'Sí, restaurar'))) return;
   if (imgOriginalDataUrl) cargarDataUrlEnClean(imgOriginalDataUrl, false);
 };
 
@@ -2033,7 +2062,7 @@ window.cargarArchivoCalco = function(file) {
   r.readAsDataURL(file);
 };
 
-window.quitarCalco = function() { imgCalco = null; renderizarStage(); };
+window.quitarCalco = async function() { if (!imgCalco) return; if (!(await confirmarEstudioSeguro('Quitar Calco de Referencia', 'Se quitará la imagen guía (Onion Skin) del lienzo actual.', 'Sí, quitar'))) return; imgCalco = null; renderizarStage(); };
 window.setOpacidadCalco = function(v) {
   opacidadCalco = v / 100;
   document.getElementById('val-calco').textContent = v + '%';
@@ -2231,7 +2260,9 @@ window.quitarUltimaXCalib = function() {
   const mk = inferirClaveMoldeActual() || 'cabeza_base', paso = calibPasos[calibIdx]; if (!paso || paso.tipo !== 'zona') return;
   const z = asegurarZonaMolde(mk, paso.key); if (z.puntos.length) { z.puntos.pop(); guardarMoldesEnLocal(); renderUICalibrar(); renderizarStage(); }
 };
-window.limpiarZonaCalib = function() {
+window.limpiarZonaCalib = async function() {
+  const mkChk = inferirClaveMoldeActual() || 'cabeza_base', pChk = calibPasos[calibIdx]; if (!pChk) return;
+  if (!(await confirmarEstudioSeguro('Limpiar Zona de Calibración', 'Se borrarán las marcas X y el marco de "' + pChk.titulo + '" en ' + mkChk + '.', 'Sí, limpiar'))) return;
   const mk = inferirClaveMoldeActual() || 'cabeza_base', paso = calibPasos[calibIdx]; if (!paso) return;
   const m = asegurarMoldeObj(mk); if (paso.tipo === 'pivote') m.cuello = null; else m.zonas[paso.key] = { caja: null, puntos: [] };
   guardarMoldesEnLocal(); renderUICalibrar(); renderizarStage();
@@ -2293,7 +2324,9 @@ window.selZonaCaja = function(k) {
   renderizarStage();
 };
 
-window.borrarCajaActiva = function() {
+window.borrarCajaActiva = async function() {
+  if (!cajasGuia[zonaCajaActiva]) return;
+  if (!(await confirmarEstudioSeguro('Borrar Caja Guía', 'Se eliminará la caja guía de "' + nombreZonaCaja(zonaCajaActiva) + '".', 'Sí, borrar'))) return;
   delete cajasGuia[zonaCajaActiva];
   guardarCajasEnLocal();
   renderBotonesCajas();
