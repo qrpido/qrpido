@@ -4,8 +4,11 @@
  * múltiples actores simultáneos en plano, L-cuts y lip-sync por envolvente real.
  */
 
-const MAX_IMG_CACHE = 140;
-const MAX_ENV_CACHE = 40;
+const MAX_IMG_CACHE = 90;
+const MAX_ENV_CACHE = 24;
+const MAX_WELD_CACHE = 24;
+const MAX_BAKE_CACHE = 20;
+const MAX_GL_TEX_CACHE = 28;
 const _imgCache = new Map();
 const _envCache = new Map();
 const _corsBloqueadas = new Set();
@@ -22,9 +25,12 @@ function lruGet(map, k) {
 function lruSet(map, k, v, maxSize) {
   if (map.has(k)) map.delete(k);
   map.set(k, v);
-  while (map.size > maxSize) {
+  const limReal = (map === _weldCache) ? Math.min(maxSize, MAX_WELD_CACHE) : ((map === _limbBakeCache) ? Math.min(maxSize, MAX_BAKE_CACHE) : maxSize);
+  while (map.size > limReal) {
     const oldest = map.keys().next().value;
+    const oldVal = map.get(oldest);
     map.delete(oldest);
+    if (oldVal && typeof HTMLCanvasElement !== 'undefined' && oldVal instanceof HTMLCanvasElement) { oldVal.width = 1; oldVal.height = 1; }
   }
 }
 
@@ -48,7 +54,25 @@ export function obtenerBloqueosCorsPiro() {
 export function obtenerEstadisticasCachePiro() {
   let sinCors = 0;
   _imgCache.forEach(function(im) { if (im && im._corsOk === false) sinCors++; });
-  return { imagenes: _imgCache.size, envolventes: _envCache.size, sinCorsCache: sinCors, bloqueadasExport: _corsBloqueadas.size };
+  return { imagenes: _imgCache.size, envolventes: _envCache.size, weld: _weldCache.size, limbBake: _limbBakeCache.size, texturasGl: _meshGlTexMap.size, sinCorsCache: sinCors, bloqueadasExport: _corsBloqueadas.size };
+}
+
+export function obtenerEstadoMotorPiro() {
+  const glOk = Boolean(_meshGl && !_meshGl.isContextLost());
+  const motor = glOk ? 'webgl' : (_meshGlPerdido ? 'context_lost' : (_meshGlFallido ? 'canvas2d' : _meshGlModo));
+  return { motor: motor, webglActivo: glOk, contextoPerdido: _meshGlPerdido, fallbacks2D: _meshGlFallbackAvisos, caches: obtenerEstadisticasCachePiro() };
+}
+
+export function hibernarCompositorPiro() {
+  _imgCache.clear();
+  _envCache.clear();
+  _weldCache.forEach(function(cv) { if (cv && typeof HTMLCanvasElement !== 'undefined' && cv instanceof HTMLCanvasElement) { cv.width = 1; cv.height = 1; } });
+  _weldCache.clear();
+  _limpiarRecursosMallaPiro(true);
+  _limpiarRecursosCinePiro(true);
+  if (_headTmpCv) { _headTmpCv.width = 1; _headTmpCv.height = 1; _headTmpCv = null; }
+  if (_jawTmpCv) { _jawTmpCv.width = 1; _jawTmpCv.height = 1; _jawTmpCv = null; }
+  _corsBloqueadas.clear();
 }
 
 const _weldCache = new Map();
@@ -297,25 +321,41 @@ function obtenerPiezaSoldadaPiroV2(im, ptPivot, codoWHint) {
 // =========================================================================
 const _limbBakeCache = new Map();
 let _meshGlCv = null, _meshGl = null, _meshProg = null, _meshPosBuf = null, _meshUvBuf = null, _meshIdxBuf = null;
-let _meshLocPos = -1, _meshLocUv = -1, _meshLocTex = null, _meshGlFallido = false;
+let _meshLocPos = -1, _meshLocUv = -1, _meshLocTex = null, _meshGlFallido = false, _meshGlPerdido = false, _meshGlModo = 'pendiente', _meshGlFallbackAvisos = 0;
 const _meshGlTexMap = new Map();
 
-function _limpiarRecursosMallaPiro() {
+function _limpiarRecursosMallaPiro(liberarContexto) {
+  _limbBakeCache.forEach(function(cv) { if (cv && typeof cv.width === 'number') { cv.width = 1; cv.height = 1; } });
   _limbBakeCache.clear();
   if (_meshGl) {
     _meshGlTexMap.forEach(function(tex) { try { _meshGl.deleteTexture(tex); } catch (e) {} });
+    if (liberarContexto) {
+      try {
+        if (_meshPosBuf) _meshGl.deleteBuffer(_meshPosBuf);
+        if (_meshUvBuf) _meshGl.deleteBuffer(_meshUvBuf);
+        if (_meshIdxBuf) _meshGl.deleteBuffer(_meshIdxBuf);
+        if (_meshProg) _meshGl.deleteProgram(_meshProg);
+        const extL = _meshGl.getExtension('WEBGL_lose_context');
+        if (extL) extL.loseContext();
+      } catch (eCtx) {}
+      _meshGl = null; _meshProg = null; _meshPosBuf = null; _meshUvBuf = null; _meshIdxBuf = null;
+      _meshGlPerdido = false; _meshGlModo = 'pendiente';
+      if (_meshGlCv) { _meshGlCv.width = 1; _meshGlCv.height = 1; _meshGlCv = null; }
+    }
   }
   _meshGlTexMap.clear();
 }
 
 function _initWebGLMallaPiro() {
-  if (_meshGlFallido || typeof document === 'undefined') return null;
+  if (_meshGlFallido || _meshGlPerdido || typeof document === 'undefined') return null;
   if (_meshGl && !_meshGl.isContextLost()) return _meshGl;
   try {
     _meshGlCv = document.createElement('canvas');
     _meshGlCv.width = 1000; _meshGlCv.height = 1600;
     const gl = _meshGlCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
-    if (!gl) { _meshGlFallido = true; return null; }
+    if (!gl) { _meshGlFallido = true; _meshGlModo = 'canvas2d'; return null; }
+    _meshGlCv.addEventListener('webglcontextlost', function(ev) { if (ev && ev.preventDefault) ev.preventDefault(); _meshGlPerdido = true; _meshGlModo = 'context_lost'; _meshGlTexMap.clear(); _meshGl = null; if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') { try { window.dispatchEvent(new CustomEvent('piro:webgl-status', { detail: { motor: 'context_lost', webglActivo: false } })); } catch (eEv) {} } }, false);
+    _meshGlCv.addEventListener('webglcontextrestored', function() { _meshGlPerdido = false; _meshGlFallido = false; _meshGlModo = 'pendiente'; _meshGl = null; if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') { try { window.dispatchEvent(new CustomEvent('piro:webgl-status', { detail: { motor: 'webgl_restored', webglActivo: true } })); } catch (eEv) {} } }, false);
     const vsSrc = 'attribute vec2 a_pos; attribute vec2 a_uv; varying vec2 v_uv; void main(){ vec2 clip = vec2((a_pos.x / 500.0) - 1.0, 1.0 - (a_pos.y / 800.0)); gl_Position = vec4(clip, 0.0, 1.0); v_uv = a_uv; }';
     const fsSrc = 'precision mediump float; uniform sampler2D u_tex; varying vec2 v_uv; void main(){ if(v_uv.x < 0.0 || v_uv.x > 1.0 || v_uv.y < 0.0 || v_uv.y > 1.0) discard; gl_FragColor = texture2D(u_tex, v_uv); }';
     const compSh = function(tipo, src) {
@@ -341,6 +381,8 @@ function _initWebGLMallaPiro() {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     _meshGl = gl;
+    _meshGlPerdido = false;
+    _meshGlModo = 'webgl';
     _meshGlTexMap.clear();
     return gl;
   } catch (eGl) {
@@ -360,7 +402,7 @@ function _obtenerTexturaGlPiro(gl, imgSrc, texKey) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgSrc);
-  while (_meshGlTexMap.size >= 64) {
+  while (_meshGlTexMap.size >= MAX_GL_TEX_CACHE) {
     const oldK = _meshGlTexMap.keys().next().value;
     const oldT = _meshGlTexMap.get(oldK);
     _meshGlTexMap.delete(oldK);
@@ -531,6 +573,7 @@ export function dibujarMalla2HuesosPiro(ctx, imgSrc, texKey, p0, p1, p2, t0, ang
       return true;
     } catch (eR) {}
   }
+  _meshGlFallbackAvisos++; if (!_meshGlPerdido && !gl && imgSrc._corsOk !== false) { _meshGlModo = 'canvas2d'; if (_meshGlFallbackAvisos === 1 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') { try { window.dispatchEvent(new CustomEvent('piro:webgl-status', { detail: { motor: 'canvas2d', webglActivo: false } })); } catch (eEv2) {} } }
   try { _dibujarMallaCanvas2DFallbackPiro(ctx, imgSrc, malla); return true; } catch (eF) { return false; }
 }
 
@@ -557,7 +600,7 @@ function _obtenerLimbUnificadoPiro(imSup, imInf, ptRootB, ptMidB, codoW, ajSup, 
 const _luzEscCache = new Map();
 let _actorFxCv = null, _rimTmpCv = null, _granoTileCv = null;
 
-let _bloomCv = null, _bloomBlurCv = null;
+let _bloomCv = null, _bloomBlurCv = null, _piroFullFxActivo = true;
 
 function _ruidoOrganicoPiro(t, seed) {
   const s = Number(seed) || 1.7;
@@ -657,7 +700,14 @@ function _aplicarBloomHalationPiro(ctx, W, H, fuerza) {
   } catch (eBl) {}
 }
 
-function _limpiarRecursosCinePiro() {
+function _limpiarRecursosCinePiro(liberarCanvases) {
+  if (liberarCanvases) {
+    if (_actorFxCv) { _actorFxCv.width = 1; _actorFxCv.height = 1; _actorFxCv = null; }
+    if (_rimTmpCv) { _rimTmpCv.width = 1; _rimTmpCv.height = 1; _rimTmpCv = null; }
+    if (_bloomCv) { _bloomCv.width = 1; _bloomCv.height = 1; _bloomCv = null; }
+    if (_bloomBlurCv) { _bloomBlurCv.width = 1; _bloomBlurCv.height = 1; _bloomBlurCv = null; }
+    if (_granoTileCv) { _granoTileCv.width = 1; _granoTileCv.height = 1; _granoTileCv = null; }
+  }
   _luzEscCache.clear();
 }
 
@@ -803,7 +853,7 @@ async function _dibujarActorCinematograficoPiro(ctx, per, cfg, W, H, luz, cineOn
   const blurAct = Math.max(0, Number(cfg.blurActorPx) || 0);
   const dimAct = Math.max(0, Math.min(0.65, Number(cfg.oscurecerActor) || 0));
   if (dimAct > 0.02) { ac.save(); ac.globalCompositeOperation = 'source-atop'; ac.fillStyle = 'rgba(4,7,14,' + dimAct.toFixed(2) + ')'; ac.fillRect(0, 0, W, H); ac.restore(); }
-  if (blurAct >= 0.35 && typeof ctx.filter === 'string') { ctx.save(); ctx.filter = 'blur(' + blurAct.toFixed(1) + 'px)'; ctx.drawImage(_actorFxCv, 0, 0); ctx.restore(); }
+  if (blurAct >= 0.35 && cfg.fullFxBlur !== false && typeof ctx.filter === 'string') { ctx.save(); ctx.filter = 'blur(' + blurAct.toFixed(1) + 'px)'; ctx.drawImage(_actorFxCv, 0, 0); ctx.restore(); }
   else ctx.drawImage(_actorFxCv, 0, 0);
   return capas;
 }
@@ -882,22 +932,22 @@ async function _dibujarMultitudPng25DPiro(ctx, presetId, W, H, panX, zoom, tSeg,
   const t = Math.max(0, Number(tSeg) || 0);
   const cfgs = {
     conferencia_40: [
-      { n: 16, yBase: 0.65, sc: 0.42, blur: 2.0, haze: 0.52, par: 0.34 },
-      { n: 14, yBase: 0.74, sc: 0.56, blur: 1.2, haze: 0.34, par: 0.48 },
-      { n: 12, yBase: 0.85, sc: 0.74, blur: 0.4, haze: 0.18, par: 0.64 }
+      { n: 16, yBase: 0.65, sc: 0.42, blur: _piroFullFxActivo ? 2.0 : 0, haze: 0.52, par: 0.34 },
+      { n: 14, yBase: 0.74, sc: 0.56, blur: _piroFullFxActivo ? 1.2 : 0, haze: 0.34, par: 0.48 },
+      { n: 12, yBase: 0.85, sc: 0.74, blur: _piroFullFxActivo ? 0.4 : 0, haze: 0.18, par: 0.64 }
     ],
     auditorio: [
-      { n: 14, yBase: 0.62, sc: 0.38, blur: 2.2, haze: 0.60, par: 0.30 },
-      { n: 12, yBase: 0.72, sc: 0.52, blur: 1.3, haze: 0.42, par: 0.46 },
-      { n: 10, yBase: 0.84, sc: 0.70, blur: 0.5, haze: 0.22, par: 0.62 }
+      { n: 14, yBase: 0.62, sc: 0.38, blur: _piroFullFxActivo ? 2.2 : 0, haze: 0.60, par: 0.30 },
+      { n: 12, yBase: 0.72, sc: 0.52, blur: _piroFullFxActivo ? 1.3 : 0, haze: 0.42, par: 0.46 },
+      { n: 10, yBase: 0.84, sc: 0.70, blur: _piroFullFxActivo ? 0.5 : 0, haze: 0.22, par: 0.62 }
     ],
     oficina_redaccion: [
-      { n: 8, yBase: 0.68, sc: 0.48, blur: 1.5, haze: 0.36, par: 0.36 },
-      { n: 6, yBase: 0.79, sc: 0.62, blur: 0.7, haze: 0.20, par: 0.50 }
+      { n: 8, yBase: 0.68, sc: 0.48, blur: _piroFullFxActivo ? 1.5 : 0, haze: 0.36, par: 0.36 },
+      { n: 6, yBase: 0.79, sc: 0.62, blur: _piroFullFxActivo ? 0.7 : 0, haze: 0.20, par: 0.50 }
     ],
     calle_nocturna: [
-      { n: 10, yBase: 0.70, sc: 0.46, blur: 1.8, haze: 0.48, par: 0.35 },
-      { n: 8, yBase: 0.81, sc: 0.62, blur: 0.9, haze: 0.26, par: 0.52 }
+      { n: 10, yBase: 0.70, sc: 0.46, blur: _piroFullFxActivo ? 1.8 : 0, haze: 0.48, par: 0.35 },
+      { n: 8, yBase: 0.81, sc: 0.62, blur: _piroFullFxActivo ? 0.9 : 0, haze: 0.26, par: 0.52 }
     ]
   };
   const filas = cfgs[id] || cfgs.conferencia_40;
@@ -963,6 +1013,7 @@ function _dibujarMultitudViva25DPiro(ctx, presetId, W, H, panX, zoom, tSeg, luz)
     ]
   };
   const filas = cfgs[id] || cfgs.conferencia_40;
+  if (!_piroFullFxActivo) filas.forEach(function(f) { f.blur = 0; });
   const trajes = ['#1b2434', '#273042', '#202633', '#312b38', '#1d2d35', '#2a333e', '#362d2b'];
   const pieles = ['#c69478', '#a9795e', '#d8b094', '#8b5f47', '#dfb99d', '#b8886c'];
   const cabellos = ['#12151d', '#2b201b', '#3f342d', '#4f4f58', '#1c1816', '#61564a'];
@@ -1044,7 +1095,7 @@ async function _dibujarSplitScreenPiro(ctx, sc, g, bib, W, H, esH, tEsc, durEscA
     ctx.fillRect(0, 0, W, H);
     if (imFondo) {
       ctx.save();
-      if (typeof ctx.filter === 'string') ctx.filter = 'blur(2px)';
+      if (_piroFullFxActivo && typeof ctx.filter === 'string') ctx.filter = 'blur(2px)';
       const bgS = Math.max(W, H) * 1.12;
       ctx.drawImage((pIdx === 1 && imFondo2) ? imFondo2 : imFondo, (pIdx === 0 ? -W * 0.15 : -W * 0.35), (H - bgS) / 2, bgS, bgS);
       ctx.restore();
@@ -3082,8 +3133,10 @@ export async function componerEscenaPiro(ctx, params) {
     ctx.save();
     if (rotCam) { ctx.translate(W / 2, H / 2); ctx.rotate((rotCam * Math.PI) / 180); ctx.translate(-W / 2, -H / 2); }
     const cineOn = (g.cine_fx !== false && sc.cine_fx !== false);
+    const fullFx = Boolean(params.modoExportacion || params.calidadPreview === 'full' || g.preview_full_fx === true);
+    _piroFullFxActivo = fullFx;
     const luzEsc = cineOn ? analizarLuzEscenarioPiro(imFondo || imZ1, escObj, sc) : null;
-    const dofZ1 = cineOn ? Math.min(3.4, 1.0 + Math.max(0, zoom - 1) * 5.2) : 0;
+    const dofZ1 = (cineOn && fullFx) ? Math.min(3.4, 1.0 + Math.max(0, zoom - 1) * 5.2) : 0;
     if (imZ1) {
       const bgZ1 = bgSize * 1.06;
       ctx.save();
@@ -3094,7 +3147,7 @@ export async function componerEscenaPiro(ctx, params) {
     await dibujarElementosVivosPiro(ctx, vivosZ, 'z1', W, H, panX, zoom, tEsc, corsOpt);
     if (cineOn && luzEsc && imZ1) { ctx.fillStyle = luzEsc.hazeCss; ctx.fillRect(0, 0, W, H); }
     if (imFondo) {
-      const dofZ2 = (cineOn && zoom >= 1.12) ? Math.min(2.6, (zoom - 1.08) * 6.5) : 0;
+      const dofZ2 = (cineOn && fullFx && zoom >= 1.12) ? Math.min(2.6, (zoom - 1.08) * 6.5) : 0;
       ctx.save();
       if (dofZ2 >= 0.4 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + dofZ2.toFixed(1) + 'px)';
       ctx.drawImage(imFondo, (W - bgSize) / 2 + panX * 0.55, (H - bgSize) / 2 + panY * 0.55, bgSize, bgSize);
@@ -3175,6 +3228,7 @@ export async function componerEscenaPiro(ctx, params) {
         tEscGobo: tEsc,
         blurActorPx: esActorHombro ? 3.2 : ((cineOn && actores.length >= 2 && (camIdEsc === 'rack_focus' || sc.rack_focus === true) && hablanteId && hablanteId !== 'ninguno' && !estaHablando) ? (2.4 * Math.min(1, tEsc / 0.35)) : 0),
         oscurecerActor: esActorHombro ? 0.32 : 0,
+        fullFxBlur: fullFx,
         _otsOrden: esActorHombro ? 2 : 1,
         boca: bocaFinal,
         ampHabla: ampHablaAct,
@@ -3221,7 +3275,7 @@ export async function componerEscenaPiro(ctx, params) {
     }
 
     if (imFrente) {
-      const dofZ4 = cineOn ? Math.min(3.8, 1.4 + Math.max(0, zoom - 1) * 5.8) : 0;
+      const dofZ4 = (cineOn && fullFx) ? Math.min(3.8, 1.4 + Math.max(0, zoom - 1) * 5.8) : 0;
       ctx.save();
       if (dofZ4 >= 0.5 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + dofZ4.toFixed(1) + 'px)';
       ctx.drawImage(imFrente, (W - bgSize) / 2 + panX * 1.32, (H - bgSize) / 2 + panY * 0.85, bgSize, bgSize);
@@ -3243,7 +3297,8 @@ export async function componerEscenaPiro(ctx, params) {
   const cinePostOn = (g.cine_fx !== false && sc.cine_fx !== false);
   const goboPost = sc.gobo || g.gobo || '';
   if (goboPost && goboPost !== 'ninguno') _dibujarGoboAnimadoPiro(ctx, goboPost, W, H, tEscTop, false);
-  if (cinePostOn && g.bloom_fx !== false && sc.bloom_fx !== false) _aplicarBloomHalationPiro(ctx, W, H, 0.24);
+  const fullFxPost = Boolean(params.modoExportacion || params.calidadPreview === 'full' || g.preview_full_fx === true);
+  if (cinePostOn && fullFxPost && g.bloom_fx !== false && sc.bloom_fx !== false) _aplicarBloomHalationPiro(ctx, W, H, 0.24);
   if (cinePostOn) _dibujarGranoFilmicoPiro(ctx, W, H, tEscTop, 0.042);
   const vigFinal = Math.max(cam25Top.vignette || 0, cinePostOn ? 0.14 : 0);
   if (vigFinal > 0.01) {
