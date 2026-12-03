@@ -557,6 +557,106 @@ function _obtenerLimbUnificadoPiro(imSup, imInf, ptRootB, ptMidB, codoW, ajSup, 
 const _luzEscCache = new Map();
 let _actorFxCv = null, _rimTmpCv = null, _granoTileCv = null;
 
+let _bloomCv = null, _bloomBlurCv = null;
+
+function _ruidoOrganicoPiro(t, seed) {
+  const s = Number(seed) || 1.7;
+  return Math.sin(t * 1.13 + s) * 0.50 + Math.sin(t * 2.41 + s * 1.9) * 0.32 + Math.sin(t * 4.37 + s * 0.6) * 0.18;
+}
+
+function _aplicarSombraVolumetricaActorPiro(ac, cfg, W, H, luz) {
+  if (!luz) return;
+  const sc = Number(cfg.scale) || 0.44;
+  const cx = Number(cfg.x) || (W / 2), cy = Number(cfg.y) || (H * 0.55);
+  const span = Math.max(90, 320 * sc);
+  const dir = luz.rimDirX || 1;
+  ac.save();
+  ac.globalCompositeOperation = 'source-atop';
+  const gDir = ac.createLinearGradient(cx + dir * span, cy - span * 0.35, cx - dir * span, cy + span * 0.55);
+  const fOsc = luz.esOscura ? 0.36 : 0.20;
+  gDir.addColorStop(0, 'rgba(0,0,0,0)');
+  gDir.addColorStop(0.55, 'rgba(8,14,28,' + (fOsc * 0.35).toFixed(3) + ')');
+  gDir.addColorStop(1, 'rgba(4,8,18,' + fOsc.toFixed(3) + ')');
+  ac.fillStyle = gDir;
+  ac.fillRect(0, 0, W, H);
+  ac.restore();
+}
+
+function _dibujarGoboAnimadoPiro(ctx, goboId, W, H, tSeg, soloSobreActor) {
+  const id = String(goboId || '').trim().toLowerCase();
+  if (!id || id === 'ninguno') return;
+  const t = Math.max(0, Number(tSeg) || 0);
+  ctx.save();
+  if (soloSobreActor) ctx.globalCompositeOperation = 'source-atop';
+  if (id === 'pantalla') {
+    const flk = 0.55 + 0.45 * (Math.sin(t * 17.3) * 0.4 + Math.sin(t * 7.1) * 0.6);
+    const gP = ctx.createRadialGradient(W * 0.5, H * 0.46, 12, W * 0.5, H * 0.48, Math.max(W, H) * 0.68);
+    gP.addColorStop(0, 'rgba(80,210,255,' + (0.20 * flk).toFixed(3) + ')');
+    gP.addColorStop(1, 'rgba(10,30,60,0)');
+    if (!soloSobreActor) ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = gP; ctx.fillRect(0, 0, W, H);
+  } else if (id === 'persianas') {
+    if (!soloSobreActor) ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgba(6,10,22,0.34)';
+    const paso = Math.max(24, Math.round(H / 16));
+    ctx.translate(W / 2, H / 2); ctx.rotate(-0.18); ctx.translate(-W / 2, -H / 2);
+    for (let y = -H * 0.3; y < H * 1.3; y += paso) ctx.fillRect(-W * 0.3, y, W * 1.6, Math.round(paso * 0.44));
+  } else if (id === 'lluvia_vidrio') {
+    ctx.strokeStyle = 'rgba(175,220,255,0.22)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 28; i++) {
+      const sx = ((i * 97 + t * 55) % (W + 120)) - 60;
+      const sy = ((i * 151 + t * (280 + (i % 5) * 45)) % (H + 140)) - 70;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 10, sy + 42); ctx.stroke();
+    }
+  } else if (id === 'patrulla') {
+    const fase = Math.sin(t * 9.5);
+    const esRojo = fase >= 0;
+    const intens = Math.pow(Math.abs(fase), 1.4) * 0.24;
+    if (!soloSobreActor) ctx.globalCompositeOperation = 'screen';
+    const gx = esRojo ? W * 0.18 : W * 0.82;
+    const gPol = ctx.createRadialGradient(gx, H * 0.35, 10, gx, H * 0.45, Math.max(W, H) * 0.85);
+    gPol.addColorStop(0, esRojo ? ('rgba(255,48,68,' + intens.toFixed(3) + ')') : ('rgba(48,135,255,' + intens.toFixed(3) + ')'));
+    gPol.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gPol; ctx.fillRect(0, 0, W, H);
+  } else if (id === 'emergencia') {
+    const pul = 0.5 + 0.5 * Math.sin(t * 4.4);
+    if (!soloSobreActor) ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = 'rgba(239,35,50,' + (0.06 + pul * 0.16).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
+function _aplicarBloomHalationPiro(ctx, W, H, fuerza) {
+  if (typeof document === 'undefined' || !fuerza || fuerza <= 0.01) return;
+  try {
+    const bw = Math.max(64, Math.round(W / 4)), bh = Math.max(64, Math.round(H / 4));
+    _bloomCv = _asegurarCanvasCinePiro(_bloomCv, bw, bh);
+    _bloomBlurCv = _asegurarCanvasCinePiro(_bloomBlurCv, bw, bh);
+    const bc = _bloomCv.getContext('2d', { willReadFrequently: true });
+    bc.clearRect(0, 0, bw, bh);
+    bc.drawImage(ctx.canvas, 0, 0, ctx.canvas.width, ctx.canvas.height, 0, 0, bw, bh);
+    const id = bc.getImageData(0, 0, bw, bh), d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+      if (lum < 178) { d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0; }
+      else { const k = (lum - 178) / 77; d[i] = Math.round(d[i] * k); d[i + 1] = Math.round(d[i + 1] * k); d[i + 2] = Math.round(d[i + 2] * k); d[i + 3] = 255; }
+    }
+    bc.putImageData(id, 0, 0);
+    const b2 = _bloomBlurCv.getContext('2d');
+    b2.clearRect(0, 0, bw, bh);
+    b2.save();
+    if (typeof b2.filter === 'string') b2.filter = 'blur(5px)';
+    b2.drawImage(_bloomCv, 0, 0);
+    b2.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(0.42, fuerza);
+    ctx.drawImage(_bloomBlurCv, 0, 0, W, H);
+    ctx.restore();
+  } catch (eBl) {}
+}
+
 function _limpiarRecursosCinePiro() {
   _luzEscCache.clear();
 }
@@ -671,7 +771,9 @@ async function _dibujarActorCinematograficoPiro(ctx, per, cfg, W, H, luz, cineOn
     ac.fillRect(0, 0, W, H);
     ac.restore();
   }
-  if (luz && luz.rimAlpha > 0.04) {
+  if (luz && cfg.soloCapa !== 'brazo_frente') _aplicarSombraVolumetricaActorPiro(ac, cfg, W, H, luz);
+  if (cfg.goboActor) _dibujarGoboAnimadoPiro(ac, cfg.goboActor, W, H, Number(cfg.tEscGobo) || 0, true);
+  if (luz && luz.rimAlpha > 0.04 && cfg.soloCapa !== 'brazo_frente') {
     const rc = _rimTmpCv.getContext('2d');
     const rimPx = Math.max(2, Math.min(4.5, (Number(cfg.scale) || 0.44) * 7.5));
     rc.clearRect(0, 0, W, H);
@@ -698,7 +800,11 @@ async function _dibujarActorCinematograficoPiro(ctx, per, cfg, W, H, luz, cineOn
     ctx.drawImage(_actorFxCv, -dirS * 18 * smearAmt, 0);
     ctx.restore();
   }
-  ctx.drawImage(_actorFxCv, 0, 0);
+  const blurAct = Math.max(0, Number(cfg.blurActorPx) || 0);
+  const dimAct = Math.max(0, Math.min(0.65, Number(cfg.oscurecerActor) || 0));
+  if (dimAct > 0.02) { ac.save(); ac.globalCompositeOperation = 'source-atop'; ac.fillStyle = 'rgba(4,7,14,' + dimAct.toFixed(2) + ')'; ac.fillRect(0, 0, W, H); ac.restore(); }
+  if (blurAct >= 0.35 && typeof ctx.filter === 'string') { ctx.save(); ctx.filter = 'blur(' + blurAct.toFixed(1) + 'px)'; ctx.drawImage(_actorFxCv, 0, 0); ctx.restore(); }
+  else ctx.drawImage(_actorFxCv, 0, 0);
   return capas;
 }
 
@@ -1361,7 +1467,8 @@ export function evaluarMiradaActorPiro(actorObj, sc, tLocalSeg, vecInterlocutor,
   for (let i = 0; i < evs.length; i++) {
     const ev = evs[i];
     if (!ev || typeof ev.t !== 'number' || !ev.mirada || (ev.actorId && ev.actorId !== a.id)) continue;
-    if (t >= ev.t) { prevId = curId; curId = ev.mirada; tCambio = ev.t; }
+    const tLead = ev.t - 0.16;
+    if (t >= tLead) { prevId = curId; curId = ev.mirada; tCambio = tLead; }
   }
   const vPrev = resolverVectorMirada(prevId, vecInterlocutor);
   const vCur = resolverVectorMirada(curId, vecInterlocutor);
@@ -1463,6 +1570,12 @@ export function calcularCamara25DPiro(sc, tLocalSeg, esH, durOverride) {
   else if (cam === 'tilt_dramatico') { zoom = 1.08 + 0.12 * u; rotCam = -2.2 + 4.4 * u; panY = (esH ? 18 : 32) * u; vignette = 0.28; }
   else if (cam === 'pan_sigiloso') { zoom = 1.08; panX = spanPan * 0.65 * (1 - 2 * uLin); vignette = 0.18; }
   else if (cam === 'pulso_latido') { const lat = Math.pow(Math.max(0, Math.sin(tC * 3.8)), 4); zoom = 1.12 + 0.03 * lat + 0.06 * uLin; panY = (esH ? 24 : 44); vignette = 0.30 + 0.12 * lat; }
+  else if (cam === 'handheld') { zoom = 1.07 + 0.03 * uLin; panX += _ruidoOrganicoPiro(tC, 1.3) * (esH ? 14 : 18); panY += _ruidoOrganicoPiro(tC * 0.9, 4.7) * (esH ? 9 : 13); rotCam += _ruidoOrganicoPiro(tC * 0.85, 8.2) * 0.95; vignette = 0.18; }
+  else if (cam === 'impact_shake') { const dec = Math.exp(-tC * 8.5); zoom = 1.14 + 0.06 * dec; panX += Math.sin(tC * 58) * 18 * dec; panY += Math.cos(tC * 47) * 14 * dec; rotCam += Math.sin(tC * 52) * 2.4 * dec; vignette = 0.28 + 0.12 * dec; }
+  else if (cam === 'ots_izq' || cam === 'ots_der') { zoom = 1.16 + 0.04 * uLin; panX = (cam === 'ots_izq' ? -1 : 1) * (esH ? 42 : 34); panY = esH ? 22 : 36; vignette = 0.24; }
+  else if (cam === 'rack_focus') { zoom = 1.10 + 0.06 * uLin; panY = esH ? 14 : 24; vignette = 0.20; }
+  if (sc && sc.handheld && cam !== 'handheld') { panX += _ruidoOrganicoPiro(tC, 2.1) * (esH ? 9 : 12); panY += _ruidoOrganicoPiro(tC * 0.9, 6.4) * (esH ? 6 : 9); rotCam += _ruidoOrganicoPiro(tC * 0.8, 9.1) * 0.55; }
+  if (sc && typeof sc.impact_t === 'number' && tC >= sc.impact_t && (tC - sc.impact_t) < 0.32) { const dtI = tC - sc.impact_t, decI = Math.exp(-dtI * 11); panX += Math.sin(dtI * 62) * 16 * decI; panY += Math.cos(dtI * 51) * 12 * decI; rotCam += Math.sin(dtI * 55) * 2.1 * decI; }
   return { zoom: zoom, panX: panX, panY: panY, rotCam: rotCam, vignette: vignette };
 }
 
@@ -1806,7 +1919,13 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
       if (rCerr && rCerr.url) out.ojos = 'ojos_cerrados';
     }
   }
-  if (tGiroCambio >= 0 && tRaw >= tGiroCambio && (tRaw - tGiroCambio) < 0.092) out.smearAmt = 1 - ((tRaw - tGiroCambio) / 0.092);
+  if (tGiroCambio >= 0 && tRaw >= tGiroCambio && (tRaw - tGiroCambio) < 0.115) {
+    out.smearAmt = Math.max(0, 1 - ((tRaw - tGiroCambio) / 0.092));
+    if (out.ojos !== 'ojos_cerrados') {
+      const rCerrG = resolverPiezaPerspectiva(personaje, 'ojos', 'ojos_cerrados', out.cabeza, { soloPerspectiva: true, sinFallbackDefault: true });
+      if (rCerrG && rCerrG.url) out.ojos = 'ojos_cerrados';
+    }
+  }
   const actDef = ACTUACIONES_PIRO[out.actuacionActiva];
   if (actDef && actDef.frames && actDef.frames.length > 0) {
     const tActRel = Math.max(0, t - tActInicio);
@@ -2472,8 +2591,18 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
       j--;
     }
   }
+  for (let jOff = 0; jOff < escenas.length; jOff++) {
+    const scO = escenas[jOff], offS = Number(scO && scO.audio_offset) || 0;
+    if (!offS || !getAudU(scO)) continue;
+    const iniO = Math.max(0, inicios[jOff] + offS);
+    const envO = o.envolventesPorIdx && o.envolventesPorIdx[jOff];
+    const durO = (envO && envO.duracion > 0.2) ? envO.duracion : obtenerDuracionClipIdiomaPiro(scO, idmEval);
+    if (t >= iniO && t <= iniO + durO + 0.04) { audIdx = jOff; break; }
+  }
   const scAud = escenas[audIdx] || scVis;
-  const tLocAud = Math.max(0, t - inicios[audIdx]);
+  const audOffAct = Number(scAud && scAud.audio_offset) || 0;
+  const tLocAudRaw = t - Math.max(0, inicios[audIdx] + audOffAct);
+  const tLocAud = Math.max(0, tLocAudRaw);
   let durSpanAud = obtenerDuracionClipIdiomaPiro(scAud, idmEval);
   for (let k = audIdx + 1; k < escenas.length; k++) {
     if (escenas[k].continuar_audio && !getAudU(escenas[k])) durSpanAud += obtenerDuracionClipIdiomaPiro(escenas[k], idmEval);
@@ -2487,11 +2616,11 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
   const modoLS = o.modoLipSync || (g.modo_lipsync === 'volumen' ? 'volumen' : 'visemas');
   const durAudRef = (env && env.duracion > 0.2) ? env.duracion : Math.min(durSpanAud, obtenerDuracionClipIdiomaPiro(scAud, idmEval));
   let boca = 'boca_cerrada';
-  if (habId && habId !== 'ninguno' && tLocAud <= durSpanAud + 0.05) {
+  if (habId && habId !== 'ninguno' && tLocAudRaw >= 0 && tLocAud <= durSpanAud + 0.05) {
     boca = obtenerBocaLipSyncPiro({ modo: modoLS, tiempoLocal: tLocAud, envolvente: env, marcas: esEn ? scAud.marcas_voz_en : scAud.marcas_voz, visemas: esEn ? scAud.visemas_en : scAud.visemas, texto: getTxtU(scAud), duracion: durAudRef, personaje: perHab, cabezaKey: aHab ? aHab.cabeza : 'cabeza_base' });
   }
   const subTxt = getTxtU(scVis).trim() ? getTxtU(scVis) : getTxtU(scAud);
-  const ampHablaEval = (habId && habId !== 'ninguno' && tLocAud <= durSpanAud + 0.05) ? obtenerAmpSuavizadaEnvPiro(env, tLocAud) : 0;
+  const ampHablaEval = (habId && habId !== 'ninguno' && tLocAudRaw >= 0 && tLocAud <= durSpanAud + 0.05) ? obtenerAmpSuavizadaEnvPiro(env, tLocAud) : 0;
   return { clipIdx: clipIdx, clipVisual: scVis, tLocalVisual: tLocVis, clipAudioIdx: audIdx, clipAudio: scAud, audioInicioSeg: inicios[audIdx], durSpanAudio: durSpanAud, tLocalAudio: tLocAud, hablanteId: habId, bocaHablante: boca, ampHabla: ampHablaEval, hablandoAhora: Boolean(habId && habId !== 'ninguno' && boca !== 'boca_cerrada'), subtitulo: subTxt };
 }
 
@@ -2683,7 +2812,14 @@ export async function componerEscenaPiro(ctx, params) {
       const flip = a.posicion === 'der';
       const tPoseEsc = (sc.on2s === false || g.on2s === false) ? tEsc : cuantizarTiempoOn2sPiro(tEsc, 12);
       const inter = poseCustomObj ? evaluarPoseCustomPiro(poseCustomObj, i, tPoseEsc, durEscAct, esH) : (interStdId !== 'ninguna' ? evaluarInteraccionParejaPiro(interStdId, i, tPoseEsc, durEscAct, esH) : null);
-      const scPer = (esH ? 0.31 : 0.44) * zoom * (inter ? (inter.zoomExtra || 1) : 1) * (a.escala || 1);
+      const camIdEsc = (sc && sc.camara) || 'centro';
+      const esOtsIzq = camIdEsc === 'ots_izq' && actores.length >= 2;
+      const esOtsDer = camIdEsc === 'ots_der' && actores.length >= 2;
+      const esActorHombro = (esOtsIzq && i === 0) || (esOtsDer && i === actores.length - 1);
+      const scOtsMult = esActorHombro ? 1.56 : ((esOtsIzq || esOtsDer) ? 1.12 : 1);
+      const xOtsShift = esActorHombro ? (esOtsIzq ? (esH ? -175 : -118) : (esH ? 175 : 118)) : ((esOtsIzq || esOtsDer) ? (esOtsIzq ? (esH ? -55 : -35) : (esH ? 55 : 35)) : 0);
+      const yOtsShift = esActorHombro ? (esH ? 96 : 152) : 0;
+      const scPer = (esH ? 0.31 : 0.44) * zoom * scOtsMult * (inter ? (inter.zoomExtra || 1) : 1) * (a.escala || 1);
 
       let propImg = null;
       if (a.prop) {
@@ -2720,6 +2856,11 @@ export async function componerEscenaPiro(ctx, params) {
         cejasOffsetY: anim.cejasOffsetY || 0,
         lagAccCab: anim.lagAccCab || 0,
         smearAmt: anim.smearAmt || 0,
+        goboActor: (sc.gobo || g.gobo || ''),
+        tEscGobo: tEsc,
+        blurActorPx: esActorHombro ? 3.2 : ((cineOn && actores.length >= 2 && (camIdEsc === 'rack_focus' || sc.rack_focus === true) && hablanteId && hablanteId !== 'ninguno' && !estaHablando) ? (2.4 * Math.min(1, tEsc / 0.35)) : 0),
+        oscurecerActor: esActorHombro ? 0.32 : 0,
+        _otsOrden: esActorHombro ? 2 : 1,
         boca: bocaFinal,
         ampHabla: ampHablaAct,
         brazoDel: modBr.brazoDel,
@@ -2745,13 +2886,14 @@ export async function componerEscenaPiro(ctx, params) {
         scaleY: (anim.scaleY || 1) * (inter ? (inter.scaleY || 1) : 1),
                 offsetY: (anim.offsetY || 0) + (Number(a.offsetY) || 0) + (inter ? (inter.offsetY || 0) : 0),
         propImg: propImg,
-                x: xBase + (Number(a.offsetX) || 0) + (inter ? (inter.offsetX || 0) : 0) + panX * 0.45,
-        y: yBase + panY,
+                x: xBase + xOtsShift + (Number(a.offsetX) || 0) + (inter ? (inter.offsetX || 0) : 0) + panX * (esActorHombro ? 0.92 : 0.45),
+        y: yBase + yOtsShift + panY,
         scale: scPer,
         flipX: (function() { const ag = resolverAngulo360Piro(anim.angulo || a.angulo || sc.angulo); return ag ? Boolean(ag.flipAuto) : flip; })(),
         modoExportacion: Boolean(params.modoExportacion)
       }});
     }
+    renderList.sort(function(ra, rb) { return (ra.cfg._otsOrden || 1) - (rb.cfg._otsOrden || 1); });
     if (intercalarBrazos && renderList.length >= 2) {
       if (cineOn) { for (let i = 0; i < renderList.length; i++) _dibujarSombraPisoActorPiro(ctx, renderList[i].cfg, luzEsc); }
       for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'base' }), W, H, luzEsc, cineOn);
@@ -2782,6 +2924,9 @@ export async function componerEscenaPiro(ctx, params) {
 
     if (sc.modo !== 'plano' || !sc.plano_url) ctx.restore();
   const cinePostOn = (g.cine_fx !== false && sc.cine_fx !== false);
+  const goboPost = sc.gobo || g.gobo || '';
+  if (goboPost && goboPost !== 'ninguno') _dibujarGoboAnimadoPiro(ctx, goboPost, W, H, tEscTop, false);
+  if (cinePostOn && g.bloom_fx !== false && sc.bloom_fx !== false) _aplicarBloomHalationPiro(ctx, W, H, 0.24);
   if (cinePostOn) _dibujarGranoFilmicoPiro(ctx, W, H, tEscTop, 0.042);
   const vigFinal = Math.max(cam25Top.vignette || 0, cinePostOn ? 0.14 : 0);
   if (vigFinal > 0.01) {
