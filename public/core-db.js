@@ -5960,6 +5960,128 @@ Object.assign(GeokatuDB.PirobonianosService, {
     }
 });
 
+// =========================================================================
+// ESCUDO GLOBAL DE VALIDACION (BORRADO Y LLAMADAS API · ZERO DIALOGS NATIVOS)
+// =========================================================================
+const _CLAVE_LOTE_IA_OK = 'piro_ia_lote_ok_hasta_v1';
+let _colaConfirmPiro = Promise.resolve();
+
+function _escHtmlPiroGuard(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function _leerLoteIaVigente() {
+  try { const hasta = Number(sessionStorage.getItem(_CLAVE_LOTE_IA_OK) || 0); return hasta > Date.now() ? hasta : 0; } catch (e) { return 0; }
+}
+function _fijarLoteIaMinutos(mins) {
+  try {
+    if (!mins || mins <= 0) sessionStorage.removeItem(_CLAVE_LOTE_IA_OK);
+    else sessionStorage.setItem(_CLAVE_LOTE_IA_OK, String(Date.now() + mins * 60000));
+  } catch (e) {}
+}
+function _mostrarModalConfirmacionPiro(opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  if (typeof document === 'undefined' || !document.body) return Promise.resolve('si');
+  const p = _colaConfirmPiro.then(function() {
+    return new Promise(function(resolve) {
+      const prev = document.getElementById('piro-guard-modal-ov');
+      if (prev) prev.remove();
+      const esApi = Boolean(o.esApi);
+      const esGratis = Boolean(o.esGratis);
+      const peligro = Boolean(o.peligro);
+      const colBorde = peligro ? 'rgba(239,68,68,0.65)' : (esApi ? (esGratis ? 'rgba(34,197,94,0.55)' : 'rgba(255,107,0,0.68)') : 'rgba(56,189,248,0.55)');
+      const colTit = peligro ? '#fca5a5' : (esApi ? (esGratis ? '#86efac' : '#fdba74') : '#7dd3fc');
+      const ov = document.createElement('div');
+      ov.id = 'piro-guard-modal-ov';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(4,6,11,0.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+      const badgeHtml = o.badge ? ('<span style="display:inline-block;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:900;letter-spacing:0.3px;margin-bottom:8px;background:' + (esGratis ? 'rgba(34,197,94,0.16);color:#86efac;border:1px solid rgba(34,197,94,0.5)' : (peligro ? 'rgba(239,68,68,0.16);color:#fca5a5;border:1px solid rgba(239,68,68,0.5)' : 'rgba(255,107,0,0.18);color:#fdba74;border:1px solid rgba(255,107,0,0.55)')) + ';">' + _escHtmlPiroGuard(o.badge) + '</span>') : '';
+      const detHtml = o.detalle ? ('<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(4,7,14,0.85);border:1px solid rgba(255,255,255,0.1);font-size:11px;color:#cbd5e1;line-height:1.4;max-height:115px;overflow-y:auto;word-break:break-word;">' + _escHtmlPiroGuard(o.detalle) + '</div>') : '';
+      const btnLoteHtml = o.permitirLote ? '<button type="button" id="piro-gd-lote" style="padding:8px 10px;border-radius:9px;border:1px solid rgba(56,189,248,0.55);background:rgba(56,189,248,0.16);color:#7dd3fc;font-size:11.5px;font-weight:800;cursor:pointer;">Autorizar lote (3 min)</button>' : '';
+      const bgOk = peligro ? 'linear-gradient(135deg,#ef4444,#b91c1c);border-color:#ef4444;color:#fff' : (esGratis ? 'linear-gradient(135deg,#22c55e,#16a34a);border-color:#22c55e;color:#052e16' : 'linear-gradient(135deg,#ff8c00,#ff6b00);border-color:#ff6b00;color:#fff');
+      const icoSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      ov.innerHTML =
+        '<div style="width:100%;max-width:400px;background:linear-gradient(155deg,#161d2e,#0a0e17);border:1.5px solid ' + colBorde + ';border-radius:18px;padding:16px;color:#f1f5f9;box-shadow:0 24px 60px rgba(0,0,0,0.85);">' +
+        '<div style="display:flex;align-items:center;gap:8px;color:' + colTit + ';margin-bottom:6px;">' + icoSvg + '<strong style="font-size:14px;font-weight:900;">' + _escHtmlPiroGuard(o.titulo || 'Confirmar acción') + '</strong></div>' +
+        badgeHtml +
+        '<div style="font-size:12.5px;color:#cbd5e1;line-height:1.45;">' + _escHtmlPiroGuard(o.mensaje || '¿Deseas continuar?') + '</div>' +
+        detHtml +
+        '<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;">' +
+        '<button type="button" id="piro-gd-no" style="padding:8px 12px;border-radius:9px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:12px;font-weight:800;cursor:pointer;">Cancelar</button>' +
+        btnLoteHtml +
+        '<button type="button" id="piro-gd-si" style="padding:8px 13px;border-radius:9px;border:1px solid;background:' + bgOk + ';font-size:12px;font-weight:900;cursor:pointer;">' + _escHtmlPiroGuard(o.textoConfirmar || 'Sí, continuar') + '</button>' +
+        '</div></div>';
+      const cerrar = function(val) {
+        document.removeEventListener('keydown', onKey);
+        ov.remove();
+        resolve(val);
+      };
+      const onKey = function(ev) { if (ev.key === 'Escape') cerrar(false); };
+      document.addEventListener('keydown', onKey);
+      ov.addEventListener('click', function(ev) { if (ev.target === ov) cerrar(false); });
+      document.body.appendChild(ov);
+      const bNo = ov.querySelector('#piro-gd-no'), bSi = ov.querySelector('#piro-gd-si'), bLt = ov.querySelector('#piro-gd-lote');
+      if (bNo) bNo.onclick = function() { cerrar(false); };
+      if (bSi) bSi.onclick = function() { cerrar('si'); };
+      if (bLt) bLt.onclick = function() { cerrar('lote'); };
+    });
+  });
+  _colaConfirmPiro = p.catch(function() {});
+  return p;
+}
+function _resumirLlamadaApiPiro(payload) {
+  const p = (payload && typeof payload === 'object') ? payload : {};
+  const prov = String(p.proveedorId || 'ia').toLowerCase();
+  const acc = String(p.accion || 'consulta').toLowerCase();
+  const mod = String(p.modelo || '').trim();
+  const cobro = String(p.tipoCobro || acc);
+  const esGratis = prov === 'edge_tts' || prov === 'polly_free' || prov === 'google_tts_free' || prov === 'openverse_audio';
+  let txtPrev = '';
+  const sub = p.payload || {};
+  if (typeof sub.text === 'string') txtPrev = sub.text;
+  else if (typeof sub.prompt === 'string') txtPrev = sub.prompt;
+  else if (typeof sub.q === 'string') txtPrev = 'Buscar: ' + sub.q;
+  else if (Array.isArray(sub.parts)) {
+    const tp = sub.parts.find(function(x) { return x && typeof x.text === 'string'; });
+    if (tp) txtPrev = tp.text;
+  }
+  txtPrev = String(txtPrev || '').replace(/\s+/g, ' ').trim();
+  if (txtPrev.length > 150) txtPrev = txtPrev.slice(0, 147) + '...';
+  return {
+    prov: prov.toUpperCase(),
+    acc: acc,
+    mod: mod,
+    cobro: cobro,
+    esGratis: esGratis,
+    detalle: 'Proveedor: ' + prov.toUpperCase() + (mod ? (' · Modelo: ' + mod) : '') + ' · Acción: ' + cobro + (txtPrev ? ('\nContenido: ' + txtPrev) : '')
+  };
+}
+const _origLlamarProxyIA = GeokatuDB.PirobonianosService.llamarProxyIA;
+Object.assign(GeokatuDB.PirobonianosService, {
+  confirmarAccionSegura: async (opciones) => {
+    const r = await _mostrarModalConfirmacionPiro(opciones || {});
+    return Boolean(r);
+  },
+  revocarAutorizacionLoteIA: () => { _fijarLoteIaMinutos(0); },
+  llamarProxyIA: async (payload) => {
+    const p = (payload && typeof payload === 'object') ? payload : {};
+    if (!p._saltarConfirmacion && !_leerLoteIaVigente()) {
+      const info = _resumirLlamadaApiPiro(p);
+      const r = await _mostrarModalConfirmacionPiro({
+        titulo: 'Validar llamada a la API (' + info.prov + ')',
+        badge: info.esGratis ? 'SERVICIO GRATUITO ($0)' : 'CONSUMO DE API / CREDITOS',
+        mensaje: info.esGratis ? ('Se enviará una solicitud a ' + info.prov + ' sin costo de API. ¿Confirmas ejecutarla?') : ('Estás a punto de ejecutar una llamada real a la API de ' + info.prov + ' (' + info.cobro + '). ¿Confirmas que deseas gastar esta llamada?'),
+        detalle: info.detalle,
+        textoConfirmar: 'Sí, llamar API',
+        esApi: true,
+        esGratis: info.esGratis,
+        permitirLote: true
+      });
+      if (!r) return { success: false, cancelado: true, error: 'Llamada a la API cancelada por el usuario.' };
+      if (r === 'lote') _fijarLoteIaMinutos(3);
+    }
+    return await _origLlamarProxyIA(payload);
+  }
+});
+
 GeokatuDB.emitirCambioLocal = (clave, valor) => {
  if (!clave) return;
  const valorStr = (valor === undefined || valor === null) ? null : String(valor);
