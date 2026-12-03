@@ -2375,7 +2375,7 @@ window.enviarFaltantesATickets = async function() {
 };
 
 function enviarTicketAShell(ticket) {
-  if (window.self !== window.top) window.parent.postMessage({ tipo: 'PIRO_CREAR_TICKET_EN_COLA', ticket: ticket }, '*');
+  if (window.self !== window.top) window.parent.postMessage({ tipo: 'PIRO_CREAR_TICKET_EN_COLA', proyectoId: proyectoActivo.id, ticket: ticket }, '*');
   else toast('Ticket preparado (abre piro-shell.html).', 'info');
 }
 
@@ -2638,7 +2638,7 @@ window.agregarEscenaGuion = function() {
 };
 window.editarEscenaGuion = function(idx, c, v) { const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }); if (!g || !g.escenas || !g.escenas[idx]) return; g.escenas[idx][c] = v; guardarBiblioteca(false); };
 window.moverEscenaGuion = function(idx, d) { const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }); if (!g || !g.escenas) return; const t = idx + d; if (t < 0 || t >= g.escenas.length) return; const tmp = g.escenas[idx]; g.escenas[idx] = g.escenas[t]; g.escenas[t] = tmp; guardarBiblioteca(true); renderizarTodo(); };
-window.eliminarEscenaGuion = function(idx) { const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }); if (!g || !g.escenas) return; g.escenas.splice(idx, 1); guardarBiblioteca(true); renderizarTodo(); };
+window.eliminarEscenaGuion = async function(idx) { const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }); if (!g || !g.escenas || !g.escenas[idx]) return; if (!(await confirmar('Eliminar Línea #' + (idx + 1), 'Se eliminará esta línea de escena del guion "' + (g.titulo || g.id) + '".'))) return; g.escenas.splice(idx, 1); guardarBiblioteca(true); renderizarTodo(); };
 window.copiarPromptDirectorEscenas = function() {
   const g = biblioteca.guiones.find(function(x) { return x.id === selId.guiones; }); if (!g) return;
   const act = biblioteca.personajes.map(function(p) { return p.id + ' (' + p.nombre + ')'; }).join(', ');
