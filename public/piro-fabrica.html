@@ -320,6 +320,7 @@
         <button type="button" class="btn btn-xs" id="btn-bg-fab" onclick="window.rotarFondoFab()">Fondo: Grid</button>
         <button type="button" class="btn btn-xs btn-purple" onclick="window.abrirModalJsonPlano()">JSON</button>
         <button type="button" class="btn btn-xs btn-green" id="btn-vaciar-pup" onclick="window.toggleVaciarPupilaFab()">Sin Pupila: ON</button>
+        <button type="button" class="btn btn-xs btn-green" id="btn-modo-boca-fab" onclick="window.toggleModoBocaHocicoFab()">Boca: Hocico</button>
         <button type="button" class="btn btn-xs btn-blue" onclick="window.convertirOjosActualesAPupilaDinamica()">Convertir Ojos</button>
         <button type="button" class="btn btn-xs btn-green" id="btn-cascada-fab" onclick="window.toggleAsistenteCascada()">Paso a Paso</button>
         <button type="button" class="btn btn-xs btn-primary" onclick="window.abrirCalibradorRig()">Calibrar Rig</button>
@@ -547,7 +548,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -1339,6 +1340,23 @@ let miradaPreviewId = 'frente';
 const REGLA_OJOS_SIN_PUPILA_EN = ' DYNAMIC PUPIL & SEPARATE EYEBROWS RULE: Draw ONLY isolated eyes/eyelids with ZERO eyebrows (eyebrows go on their own sheet), ZERO fur, ZERO skin, ZERO nose, ZERO head. Every open eye MUST have a 100% CLOSED #000000 black outline around EMPTY PURE WHITE SCLERA (#FFFFFF) with ZERO pupils, ZERO iris, ZERO black dots inside (only closed eyes are simple black lines). Maintain IDENTICAL pair width and eye spacing across all cells.';
 const REGLA_CEJAS_LIMPIAS_EN = ' STRICT EYEBROW RIG RULE: Draw ONLY 2 solid flat eyebrow shapes per cell in the exact eyebrow color. ZERO eyes, ZERO eyelids, ZERO wrinkles, ZERO fur, ZERO skin. Maintain IDENTICAL horizontal pair spacing and stroke weight across all cells.';
 const REGLA_BOCAS_LIMPIAS_EN = ' CRITICAL MOUTH RIG STYLE: Simple flat 2D #000000 black-ink cartoon mouth lines and flat openings designed to paste directly onto a character face/muzzle. ZERO fleshy lips, ZERO colored or skin-toned lip borders, ZERO snout, ZERO muzzle, ZERO fur, ZERO beard, ZERO sharp fangs. Teeth MUST be simple flat white rounded cartoon tooth bars (NEVER individual realistic or jagged teeth), dark flat interior, flat pink tongue. Keep consistent horizontal scale across all cells.';
+const REGLA_BOCAS_HOCICO_EN = ' BOJACK HORSEMAN MUZZLE-SWAP RIG RULE (CANINE/ANIMAL MOVING JAW): Draw ONLY the LOWER MUZZLE & MOVING LOWER JAW SWAP matching the EXACT fur color, spots, beard/chin hair, and thin #000000 ink line weight of the attached character head reference. Every cell MUST include BOTH the mouth expression (upper lip line, dark flat interior, flat white rounded cartoon tooth bars, flat pink tongue) AND the full sculpted LOWER JAW + CHIN + BEARD underneath so the real jaw drops and changes silhouette as the character speaks (tight closed jaw for boca_mbp/boca_cerrada, wide dropped lower jaw/chin for boca_aa/boca_grito, rounded open jaw for boca_oh/boca_oo). ZERO eyes, ZERO eyebrows, ZERO ears, ZERO forehead, ZERO upper nose bridge, ZERO neck/collar. Leave top attachment edge clean to weld under the upper snout. Pure flat #00FF00 chroma green background, consistent scale across all cells.';
+const REGLA_PANTORRILLAS_SIN_BORDE_EN = ' STRICT LOWER-LEG-AND-SHOE RIG SHEET (2x1 side-by-side invisible grid on 1:1 canvas, each vertical half holds 1 vertical lower leg + shoe filling 75-82% of canvas height): Draw ONLY the 2 LOWER LEGS / SHINS WITH FOOTWEAR (knee down to shoe) matching pants lower leg and sneakers/shoes. ZERO torso, ZERO thighs, ZERO hands, ZERO head. TOON BOOM SEAMLESS KNEE RULE: Top of each lower leg MUST start with a smooth semicircular rounded knee dome left OPEN / BORDERLESS across the top arc (flat pants fill color ONLY with NO black ink outline across the top dome so it welds seamlessly onto the thigh without a plastic joint seam; keep crisp thin #000000 black outlines ONLY along the left and right sides down into the pant cuff and full shoe/sneaker pointing right in 3/4 view with flat bottom sole). LEFT HALF (C1 = pierna_del_inf, Front Lower Leg + Shoe). RIGHT HALF (C2 = pierna_tras_inf, Rear Lower Leg + Shoe, matching length and knee width). Wide #00FF00 margin around both pieces.';
+window.toggleModoBocaHocicoFab = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const cur = esModoBocaHocicoPiro(p);
+  p.modo_boca = cur ? 'calcomania' : 'hocico';
+  actualizarBtnModoBocaFab(p);
+  await guardarBiblioteca(true);
+  dibujarPersonajeOffline();
+  toast('Modo Boca: ' + (p.modo_boca === 'hocico' ? 'HOCICO / MANDÍBULA MÓVIL (BoJack)' : 'PLANA / HUMANA'), 'info', 3400);
+};
+function actualizarBtnModoBocaFab(p) {
+  const b = document.getElementById('btn-modo-boca-fab'); if (!b) return;
+  const on = esModoBocaHocicoPiro(p);
+  b.textContent = on ? 'Boca: Hocico' : 'Boca: Plana';
+  b.className = 'btn btn-xs ' + (on ? 'btn-green' : '');
+}
 const REGLA_MANOS_LIMPIAS_EN = ' STRICT HAND RIG RULE: Isolated hands cut cleanly at the wrist with closed outline, ZERO forearm, ZERO sleeve, ZERO props. UNIFORM ORIENTATION across all cells: wrist cut ALWAYS at top/top-left and fingers pointing down/right, IDENTICAL hand scale in every cell.';
 const REGLA_ACC_LIMPIOS_EN = ' STRICT ACCESSORY RIG RULE: Isolated flat 2D wearable items/props ONLY. ZERO mannequin, ZERO head, ZERO body, ZERO hands wearing or holding the item. Generous pure #00FF00 margin around every cell.';
 const REGLA_BRAZOS_BASE_EN = ' STRICT 2D ANATOMICAL FULL-ARMS RIG SHEET (2x1 side-by-side invisible grid on 1:1 square canvas, hand-drawn 2D cartoon matching the EXACT thin #000000 ink line weight and sleeve/fur of the attached character reference — each arm fills 72-82% of canvas height at IDENTICAL scale): Draw ONLY 2 relaxed straight vertical FULL ARMS hanging down from rounded shoulder sleeve cap to wrist/hand. ZERO crossed arms, ZERO hands-on-hips, ZERO bent L-arms, ZERO torso, ZERO head. LEFT HALF (C1 = brazo_delantero_reposo, Front/Right Arm): Full straight arm hanging vertically down with rounded shoulder sleeve cap at top. RIGHT HALF (C2 = brazo_trasero_reposo, Rear/Left Arm): Matching full straight rear arm hanging vertically down at IDENTICAL height and width with rounded shoulder sleeve cap at top. Wide #00FF00 margin around both arms.';
@@ -2042,7 +2060,8 @@ function obtenerCajaDestino(p, tipoAnc, slotKey, etiquetaUi, zonaExplicit) {
     return { x: Math.round(baseO.x - 4), y: Math.round(baseO.y - 30), w: Math.round(baseO.w + 8), h: 42 };
   }
   if (tipoAnc === 'boca' || skStr.indexOf('boca_') === 0) {
-    const zB = getC('boca'); if (zB) return zB;
+    const zB = getC('boca');
+    if (zB) return esModoBocaHocicoPiro(p) ? { x: Math.round(zB.x - zB.w * 0.14), y: Math.round(zB.y - zB.h * 0.08), w: Math.round(zB.w * 1.28), h: Math.round(zB.h * 1.48), topAlign: true } : zB;
     return { x: 455, y: 400, w: 96, h: 62 };
   }
   if (tipoAnc === 'mano' || skStr.indexOf('mano_') === 0) {
@@ -2218,6 +2237,63 @@ function soldarArticulacionSinBorde(cvCanon, ptCodo, radCodo) {
   ctx.putImageData(imgData, 0, 0);
 }
 
+function soldarArticulacionSinBordeV2(cvCanon, ptCodo, radCodo) {
+  if (!cvCanon || !ptCodo || !radCodo || radCodo < 6) return;
+  const w = cvCanon.width, h = cvCanon.height;
+  const ctx = cvCanon.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, w, h), d = imgData.data;
+  const pcx = Math.max(0, Math.min(w - 1, Math.round(ptCodo.x)));
+  const pcy = Math.max(0, Math.min(h - 1, Math.round(ptCodo.y)));
+  const rPx = Math.max(8, Math.round(radCodo));
+  let inkThick = 0, started = false;
+  for (let y = Math.max(0, pcy - rPx - 24); y <= pcy; y++) {
+    const i4 = (y * w + pcx) * 4;
+    if (d[i4 + 3] > 60) {
+      const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
+      if (lum < 94) { started = true; inkThick++; }
+      else break;
+    }
+  }
+  if (inkThick === 0) return;
+  const er = Math.max(3, Math.min(11, inkThick + 2));
+  const x0 = Math.max(0, pcx - rPx - 20), x1 = Math.min(w - 1, pcx + rPx + 20);
+  const y0 = Math.max(0, pcy - rPx - 20), y1 = Math.min(h - 1, pcy + 4);
+  const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+  const alphaOrig = new Uint8Array(rw * rh);
+  for (let ly = 0; ly < rh; ly++) {
+    for (let lx = 0; lx < rw; lx++) {
+      alphaOrig[ly * rw + lx] = d[((y0 + ly) * w + (x0 + lx)) * 4 + 3] > 40 ? 1 : 0;
+    }
+  }
+  for (let ly = 0; ly < rh; ly++) {
+    const y = y0 + ly;
+    if (y > pcy + 1) continue;
+    for (let lx = 0; lx < rw; lx++) {
+      if (!alphaOrig[ly * rw + lx]) continue;
+      const x = x0 + lx, i4 = (y * w + x) * 4;
+      const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
+      if (lum >= 98) continue;
+      let strip = false;
+      for (let st = 1; st <= er; st++) {
+        const nly = ly - st;
+        if (nly < 0 || !alphaOrig[nly * rw + lx]) { strip = true; break; }
+      }
+      if (!strip && Math.abs(x - pcx) > rPx * 0.35) {
+        const ddx = x - pcx, ddy = y - pcy, dist = Math.hypot(ddx, ddy);
+        if (dist > 2 && (ddy / dist) < -0.22) {
+          const ux = ddx / dist, uy = ddy / dist;
+          for (let st = 1; st <= er; st++) {
+            const nlx = Math.round(lx + ux * st), nly = Math.round(ly + uy * st);
+            if (nly < 0 || nly >= rh || nlx < 0 || nlx >= rw || !alphaOrig[nly * rw + nlx]) { strip = true; break; }
+          }
+        }
+      }
+      if (strip) d[i4 + 3] = 0;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
   const out = document.createElement('canvas'); out.width = 1000; out.height = 1600;
   const ctx = out.getContext('2d');
@@ -2243,7 +2319,7 @@ function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
   }
     ctx.drawImage(cvCell, bbox.x, bbox.y, bbox.w, bbox.h, dx, dy, dw, dh);
   if (cajaDst.codoExtremo === 'top' && cajaDst.ptCodo && out._codoW) {
-    soldarArticulacionSinBorde(out, cajaDst.ptCodo, out._codoW / 2);
+    soldarArticulacionSinBordeV2(out, cajaDst.ptCodo, out._codoW / 2);
   }
   if (metaRecorteOjoTmp && metaRecorteOjoTmp.esOjoAb) {
     const escl = detectarYVaciarPupilasOjo(out, vaciarPupilaAuto);
@@ -2432,12 +2508,13 @@ window.ejecutarLienzoSeleccionadoAPI = function() {
   window.ejecutarLienzoBlueprint(l.id_lienzo);
 };
 
-function inferirModoRefLienzo(lienzo) {
+function inferirModoRefLienzo(lienzo, pOpt) {
   if (lienzo && lienzo.ref_mode) return String(lienzo.ref_mode);
   const id = String((lienzo && lienzo.id_lienzo) || '').toLowerCase();
   const cat = String((lienzo && lienzo.categoria_rueda) || '').toLowerCase();
   if (id === 'turnaround_360' || id === 'maestro_cuerpo') return 'foto';
   if (id === 'cabezas_360') return 'recorte_cabeza';
+  if ((id.indexOf('boca') >= 0 || cat === 'bocas') && esModoBocaHocicoPiro(pOpt || obtenerPersonajeActual())) return 'recorte_cabeza';
   if (id === 'antebrazos_codo') return 'cuerpo';
   if (id === 'cuerpos_360' || id === 'brazos_base' || id === 'brazos_superiores' || id === 'brazos_articulados' || id === 'muslos_cadera' || id === 'pantorrillas_rodilla' || id === 'torso_sin_piernas' || cat === 'ropa' || cat === 'brazos' || cat === 'piernas') return 'cuerpo';
   return 'ninguna';
@@ -2508,8 +2585,12 @@ function armarPromptFinalLienzo(p, lienzo) {
     extra = REGLA_CEJAS_LIMPIAS_EN;
   } else if (esBocaL) {
     pref = 'STYLE BIBLE: ' + estilo + '. ';
-    cuerpoPrompt = sanitizarPromptBoca(cuerpoPrompt);
-    extra = REGLA_BOCAS_LIMPIAS_EN;
+    const esHocicoL = esModoBocaHocicoPiro(p);
+    if (esHocicoL) {
+      pref = 'STYLE BIBLE: ' + estilo + '. MUZZLE / CHIN / BEARD TRAITS: ' + [enc.tono_piel_pelaje, enc.patron_manchas, enc.forma_rostro, enc.barba_bigote, enc.color_barba].filter(Boolean).join(', ') + '. ';
+      extra = REGLA_BOCAS_HOCICO_EN;
+    } else { cuerpoPrompt = sanitizarPromptBoca(cuerpoPrompt); }
+    if (!esHocicoL) extra = REGLA_BOCAS_LIMPIAS_EN;
   } else if (esManoL) {
     pref = 'STYLE BIBLE: ' + estilo + '. HAND FUR/SKIN: ' + (enc.guantes_manos || rasgos || 'clean cartoon hands') + '. ';
     extra = REGLA_MANOS_LIMPIAS_EN;
@@ -2543,7 +2624,7 @@ function armarPromptFinalLienzo(p, lienzo) {
   } else if (esPantL) {
     pref = 'STYLE BIBLE: ' + estilo + '. LOWER PANTS & FOOTWEAR: ' + [enc.prenda_inferior, enc.calzado].filter(Boolean).join(', ') + '. ';
     cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical LOWER LEGS WITH SHOES ONLY matching the pants and footwear above.' + detallesExtra;
-    extra = REGLA_PANTORRILLAS_EN;
+    extra = REGLA_PANTORRILLAS_SIN_BORDE_EN;
   } else if (esTorsoArtL) {
     const topT = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
     pref = 'STYLE BIBLE: ' + estilo + '. UPPER TORSO SHIRT (SLEEVELESS & LEGLESS): ' + (topT || 'base sleeveless top') + '. ';
@@ -2648,6 +2729,8 @@ async function procesarYRecortarImagenLienzo(p, lienzo, imgSrc) {
     const prevPz = (p.piezas[sk] && typeof p.piezas[sk] === 'object') ? p.piezas[sk] : {};
     const nuevaPz = Object.assign({}, prevPz, { url: urlNube, etiqueta: sp.etiqueta_ui || prevPz.etiqueta || sk, updatedAt: revNow, assetRevision: revNow, soloLocal: urlNube.indexOf('data:') === 0 });
     if (sp.zona_anclaje) nuevaPz.zona_anclaje = sp.zona_anclaje;
+    if ((sp.tipo_anclaje === 'boca' || sk.indexOf('boca_') === 0) && esModoBocaHocicoPiro(p)) nuevaPz.es_hocico = true;
+    else if (sp.tipo_anclaje === 'boca' || sk.indexOf('boca_') === 0) delete nuevaPz.es_hocico;
     if (cvCanon._codoW) nuevaPz.codo_w_px = cvCanon._codoW;
     if (cvCanon._codoDiff && cvCanon._codoDiff.diff >= 5) {
       nuevaPz.empalme_aviso = cvCanon._codoDiff;
@@ -2976,6 +3059,7 @@ async function ejecutarDibujoOfflineSerial(r) {
 }
 
 function renderConsolaRueda() {
+  actualizarBtnModoBocaFab(obtenerPersonajeActual());
   renderRibbonPasos(null);
   renderRuedas2D();
   dibujarPersonajeOffline();
