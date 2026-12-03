@@ -32,6 +32,7 @@ export function limpiarCacheCompositor() {
   _imgCache.clear();
   _envCache.clear();
   _weldCache.clear();
+  _limpiarRecursosMallaPiro();
   _corsBloqueadas.clear();
 }
 
@@ -288,6 +289,265 @@ function obtenerPiezaSoldadaPiroV2(im, ptPivot, codoWHint) {
     lruSet(_weldCache, srcKey, cv, 80);
     return cv;
   } catch (eW) { return im; }
+}
+
+// =========================================================================
+// FASE 1 PIRO v2: MOTOR WEBGL DE MALLA DEFORMABLE 2D (CURVA BEZIER / SPINE)
+// =========================================================================
+const _limbBakeCache = new Map();
+let _meshGlCv = null, _meshGl = null, _meshProg = null, _meshPosBuf = null, _meshUvBuf = null, _meshIdxBuf = null;
+let _meshLocPos = -1, _meshLocUv = -1, _meshLocTex = null, _meshGlFallido = false;
+const _meshGlTexMap = new Map();
+
+function _limpiarRecursosMallaPiro() {
+  _limbBakeCache.clear();
+  if (_meshGl) {
+    _meshGlTexMap.forEach(function(tex) { try { _meshGl.deleteTexture(tex); } catch (e) {} });
+  }
+  _meshGlTexMap.clear();
+}
+
+function _initWebGLMallaPiro() {
+  if (_meshGlFallido || typeof document === 'undefined') return null;
+  if (_meshGl && !_meshGl.isContextLost()) return _meshGl;
+  try {
+    _meshGlCv = document.createElement('canvas');
+    _meshGlCv.width = 1000; _meshGlCv.height = 1600;
+    const gl = _meshGlCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
+    if (!gl) { _meshGlFallido = true; return null; }
+    const vsSrc = 'attribute vec2 a_pos; attribute vec2 a_uv; varying vec2 v_uv; void main(){ vec2 clip = vec2((a_pos.x / 500.0) - 1.0, 1.0 - (a_pos.y / 800.0)); gl_Position = vec4(clip, 0.0, 1.0); v_uv = a_uv; }';
+    const fsSrc = 'precision mediump float; uniform sampler2D u_tex; varying vec2 v_uv; void main(){ if(v_uv.x < 0.0 || v_uv.x > 1.0 || v_uv.y < 0.0 || v_uv.y > 1.0) discard; gl_FragColor = texture2D(u_tex, v_uv); }';
+    const compSh = function(tipo, src) {
+      const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { gl.deleteShader(s); return null; }
+      return s;
+    };
+    const vs = compSh(gl.VERTEX_SHADER, vsSrc), fs = compSh(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) { _meshGlFallido = true; return null; }
+    const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { _meshGlFallido = true; return null; }
+    gl.useProgram(prog);
+    _meshProg = prog;
+    _meshLocPos = gl.getAttribLocation(prog, 'a_pos');
+    _meshLocUv = gl.getAttribLocation(prog, 'a_uv');
+    _meshLocTex = gl.getUniformLocation(prog, 'u_tex');
+    _meshPosBuf = gl.createBuffer();
+    _meshUvBuf = gl.createBuffer();
+    _meshIdxBuf = gl.createBuffer();
+    gl.viewport(0, 0, 1000, 1600);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    _meshGl = gl;
+    _meshGlTexMap.clear();
+    return gl;
+  } catch (eGl) {
+    _meshGlFallido = true;
+    return null;
+  }
+}
+
+function _obtenerTexturaGlPiro(gl, imgSrc, texKey) {
+  const hit = lruGet(_meshGlTexMap, texKey);
+  if (hit) return hit;
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgSrc);
+  while (_meshGlTexMap.size >= 64) {
+    const oldK = _meshGlTexMap.keys().next().value;
+    const oldT = _meshGlTexMap.get(oldK);
+    _meshGlTexMap.delete(oldK);
+    if (oldT) { try { gl.deleteTexture(oldT); } catch (e) {} }
+  }
+  _meshGlTexMap.set(texKey, tex);
+  return tex;
+}
+
+export function deformarPuntoCurva2HuesosPiro(qx, qy, p0, p1, p2, t0, ang0Deg, ang1Deg, jointRad) {
+  const v0x = p1.x - p0.x, v0y = p1.y - p0.y;
+  const L0 = Math.max(1, Math.hypot(v0x, v0y));
+  const u0x = v0x / L0, u0y = v0y / L0, n0x = -u0y, n0y = u0x;
+  const v1x = p2.x - p1.x, v1y = p2.y - p1.y;
+  const L1 = Math.max(1, Math.hypot(v1x, v1y));
+  const u1x = v1x / L1, u1y = v1y / L1, n1x = -u1y, n1y = u1x;
+  const J = Math.max(10, Math.min(Number(jointRad) || 36, L0 * 0.44, L1 * 0.44));
+  const rx0 = qx - p0.x, ry0 = qy - p0.y;
+  const s0 = rx0 * u0x + ry0 * u0y, d0 = rx0 * n0x + ry0 * n0y;
+  const rx1 = qx - p1.x, ry1 = qy - p1.y;
+  const s1 = rx1 * u1x + ry1 * u1y, d1 = rx1 * n1x + ry1 * n1y;
+  const a0 = ((Number(ang0Deg) || 0) * Math.PI) / 180;
+  const c0 = Math.cos(a0), sn0 = Math.sin(a0);
+  const a1 = (((Number(ang0Deg) || 0) + (Number(ang1Deg) || 0)) * Math.PI) / 180;
+  const c1 = Math.cos(a1), sn1 = Math.sin(a1);
+  const p0dx = t0.x, p0dy = t0.y;
+  const p1dx = p0dx + (v0x * c0 - v0y * sn0), p1dy = p0dy + (v0x * sn0 + v0y * c0);
+  if (s0 <= L0 - J) {
+    return { x: p0dx + (rx0 * c0 - ry0 * sn0), y: p0dy + (rx0 * sn0 + ry0 * c0) };
+  }
+  if (s1 >= J) {
+    return { x: p1dx + (rx1 * c1 - ry1 * sn1), y: p1dy + (rx1 * sn1 + ry1 * c1) };
+  }
+  const sBlend = 0.5 * ((s0 - (L0 - J)) + (s1 + J));
+  const u = Math.max(0, Math.min(1, sBlend / (2 * J)));
+  let d = d0 * (1 - u) + d1 * u;
+  const ru0x = u0x * c0 - u0y * sn0, ru0y = u0x * sn0 + u0y * c0;
+  const ru1x = u1x * c1 - u1y * sn1, ru1y = u1x * sn1 + u1y * c1;
+  const c0x = p1dx - ru0x * J, c0y = p1dy - ru0y * J;
+  const c2x = p1dx + ru1x * J, c2y = p1dy + ru1y * J;
+  const om = 1 - u;
+  const bx = om * om * c0x + 2 * om * u * p1dx + u * u * c2x;
+  const by = om * om * c0y + 2 * om * u * p1dy + u * u * c2y;
+  let tx = 2 * om * (p1dx - c0x) + 2 * u * (c2x - p1dx);
+  let ty = 2 * om * (p1dy - c0y) + 2 * u * (c2y - p1dy);
+  const tLen = Math.max(0.0001, Math.hypot(tx, ty));
+  tx /= tLen; ty /= tLen;
+  const nx = -ty, ny = tx;
+  const angRad = ((Number(ang1Deg) || 0) * Math.PI) / 180;
+  const cross = ru0x * ru1y - ru0y * ru1x;
+  const innerSign = cross >= 0 ? 1 : -1;
+  if (d * innerSign > 0 && Math.abs(angRad) > 0.35) {
+    const bell = Math.sin(u * Math.PI);
+    const maxIn = Math.max(8, J / Math.max(0.3, Math.tan(Math.min(1.42, Math.abs(angRad) * 0.5))));
+    if (Math.abs(d) > maxIn * 0.85) {
+      const dClamp = innerSign * (maxIn * 0.85 + (Math.abs(d) - maxIn * 0.85) * 0.25);
+      d = d * (1 - bell) + dClamp * bell;
+    }
+  }
+  return { x: bx + d * nx, y: by + d * ny };
+}
+
+function _construirMalla2HuesosPiro(p0, p1, p2, t0, ang0Deg, ang1Deg, opts) {
+  const o = opts || {};
+  const v0x = p1.x - p0.x, v0y = p1.y - p0.y, L0 = Math.max(1, Math.hypot(v0x, v0y));
+  const u0x = v0x / L0, u0y = v0y / L0, n0x = -u0y, n0y = u0x;
+  const v1x = p2.x - p1.x, v1y = p2.y - p1.y, L1 = Math.max(1, Math.hypot(v1x, v1y));
+  const u1x = v1x / L1, u1y = v1y / L1, n1x = -u1y, n1y = u1x;
+  const J = Math.max(10, Math.min(Number(o.jointRad) || 38, L0 * 0.44, L1 * 0.44));
+  const halfW = Number(o.halfW) || 145;
+  const padTop = Number(o.padTop) || 110;
+  const padBot = Number(o.padBot) || 170;
+  const cols = Number(o.cols) || 8;
+  const sList = [];
+  const addSpan = function(a, b, steps, skipFirst) {
+    for (let i = skipFirst ? 1 : 0; i <= steps; i++) sList.push(a + ((b - a) * i) / steps);
+  };
+  addSpan(-padTop, L0 - J, 5, false);
+  addSpan(L0 - J, L0 + J, 12, true);
+  addSpan(L0 + J, L0 + L1 + padBot, 5, true);
+  const rows = sList.length;
+  const posArr = new Float32Array(rows * (cols + 1) * 2);
+  const uvArr = new Float32Array(rows * (cols + 1) * 2);
+  let ptr = 0;
+  for (let r = 0; r < rows; r++) {
+    const s = sList[r];
+    let cx, cy, nx, ny;
+    if (s <= L0) {
+      cx = p0.x + u0x * s; cy = p0.y + u0y * s; nx = n0x; ny = n0y;
+    } else {
+      const s2 = s - L0;
+      cx = p1.x + u1x * s2; cy = p1.y + u1y * s2; nx = n1x; ny = n1y;
+    }
+    if (s > L0 - J && s < L0 + J) {
+      const fN = (s - (L0 - J)) / (2 * J);
+      const bxN = n0x * (1 - fN) + n1x * fN, byN = n0y * (1 - fN) + n1y * fN;
+      const bLen = Math.max(0.0001, Math.hypot(bxN, byN));
+      nx = bxN / bLen; ny = byN / bLen;
+    }
+    for (let c = 0; c <= cols; c++) {
+      const dOff = -halfW + (2 * halfW * c) / cols;
+      const qx = cx + nx * dOff, qy = cy + ny * dOff;
+      const defPt = deformarPuntoCurva2HuesosPiro(qx, qy, p0, p1, p2, t0, ang0Deg, ang1Deg, J);
+      posArr[ptr] = defPt.x; posArr[ptr + 1] = defPt.y;
+      uvArr[ptr] = qx / 1000; uvArr[ptr + 1] = qy / 1600;
+      ptr += 2;
+    }
+  }
+  const idxArr = new Uint16Array((rows - 1) * cols * 6);
+  let ip = 0, stride = cols + 1;
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i0 = r * stride + c, i1 = i0 + 1, i2 = i0 + stride, i3 = i2 + 1;
+      idxArr[ip++] = i0; idxArr[ip++] = i1; idxArr[ip++] = i2;
+      idxArr[ip++] = i1; idxArr[ip++] = i3; idxArr[ip++] = i2;
+    }
+  }
+  return { pos: posArr, uv: uvArr, idx: idxArr };
+}
+
+function _dibujarMallaCanvas2DFallbackPiro(ctx, imgSrc, malla) {
+  const pos = malla.pos, uv = malla.uv, idx = malla.idx;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 2, b = idx[i + 1] * 2, c = idx[i + 2] * 2;
+    const x0 = pos[a], y0 = pos[a + 1], x1 = pos[b], y1 = pos[b + 1], x2 = pos[c], y2 = pos[c + 1];
+    const u0 = uv[a] * 1000, v0 = uv[a + 1] * 1600, u1 = uv[b] * 1000, v1 = uv[b + 1] * 1600, u2 = uv[c] * 1000, v2 = uv[c + 1] * 1600;
+    const denom = (u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1));
+    if (Math.abs(denom) < 0.001) continue;
+    const m11 = (x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / denom;
+    const m12 = (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / denom;
+    const m21 = (x0 * (u2 - u1) + x1 * (u0 - u2) + x2 * (u1 - u0)) / denom;
+    const m22 = (y0 * (u2 - u1) + y1 * (u0 - u2) + y2 * (u1 - u0)) / denom;
+    const dx = (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / denom;
+    const dy = (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / denom;
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath(); ctx.clip();
+    ctx.transform(m11, m12, m21, m22, dx, dy);
+    ctx.drawImage(imgSrc, 0, 0, 1000, 1600);
+    ctx.restore();
+  }
+}
+
+export function dibujarMalla2HuesosPiro(ctx, imgSrc, texKey, p0, p1, p2, t0, ang0Deg, ang1Deg, opts) {
+  if (!ctx || !imgSrc) return false;
+  const malla = _construirMalla2HuesosPiro(p0, p1, p2, t0, ang0Deg, ang1Deg, opts);
+  const gl = (imgSrc._corsOk !== false) ? _initWebGLMallaPiro() : null;
+  if (gl) {
+    try {
+      const tex = _obtenerTexturaGlPiro(gl, imgSrc, texKey || imgSrc.src || 'tex_tmp');
+      gl.useProgram(_meshProg);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(_meshLocTex, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, _meshPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, malla.pos, gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(_meshLocPos);
+      gl.vertexAttribPointer(_meshLocPos, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, _meshUvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, malla.uv, gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(_meshLocUv);
+      gl.vertexAttribPointer(_meshLocUv, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, _meshIdxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, malla.idx, gl.STREAM_DRAW);
+      gl.drawElements(gl.TRIANGLES, malla.idx.length, gl.UNSIGNED_SHORT, 0);
+      ctx.drawImage(_meshGlCv, 0, 0, 1000, 1600);
+      return true;
+    } catch (eR) {}
+  }
+  try { _dibujarMallaCanvas2DFallbackPiro(ctx, imgSrc, malla); return true; } catch (eF) { return false; }
+}
+
+function _obtenerLimbUnificadoPiro(imSup, imInf, ptRootB, ptMidB, codoW, ajSup, ajInf, soldarOn) {
+  if (!imSup || !imInf || typeof document === 'undefined') return null;
+  const kAj = JSON.stringify([ajSup || null, ajInf || null]);
+  const bakeKey = 'bake|' + (imSup.src || 's') + '|' + (imInf.src || 'i') + '|' + Math.round(ptRootB.x) + ',' + Math.round(ptRootB.y) + '|' + Math.round(ptMidB.x) + ',' + Math.round(ptMidB.y) + '|' + Math.round(Number(codoW) || 0) + '|' + (soldarOn ? '1' : '0') + '|' + kAj;
+  const hit = lruGet(_limbBakeCache, bakeKey);
+  if (hit) return hit;
+  const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
+  const c = cv.getContext('2d');
+  c.save(); aplicarTransformAjuste(c, ajSup, ptRootB.x, ptRootB.y); c.drawImage(imSup, 0, 0, 1000, 1600); c.restore();
+  const imInfW = soldarOn ? obtenerPiezaSoldadaPiroV2(imInf, ptMidB, codoW) : imInf;
+  c.save(); aplicarTransformAjuste(c, ajInf, ptMidB.x, ptMidB.y); c.drawImage(imInfW, 0, 0, 1000, 1600); c.restore();
+  cv._corsOk = (imSup._corsOk !== false && imInf._corsOk !== false);
+  cv._bakeKey = bakeKey;
+  lruSet(_limbBakeCache, bakeKey, cv, 48);
+  return cv;
 }
 
 export const PIVOTES_DEFAULT = {
@@ -1333,7 +1593,7 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
     const pose = interpolarActuacion(actDef, Math.max(0, t - tActInicio));
         const modRigA = resolverModoBrazosPiro(personaje, a.brazo || '', a.brazoTras || '', Boolean(a.prop));
     const usaArtDel = modRigA.brazoDel === 'articulado' && modRigA.caps.artDelCompleto;
-    if (pose) { const kBr = usaArtDel ? 1 : 0.35; out.rotCuerpo += (pose.rotCuerpo || 0); out.rotCab += pose.rotCab; out.rotBrazo += pose.rotBrazo * kBr; out.rotAntebrazo += pose.rotAntebrazo * kBr; out.rotMano += pose.rotMano * kBr; out.rotBrazoTras += (pose.rotBrazo || 0) * -0.18 * kBr; out.rotAntebrazoTras += (pose.rotAntebrazo || 0) * 0.22 * kBr; out.rotMusloDel += (pose.rotMusloDel || 0); out.rotRodillaDel += (pose.rotRodillaDel || 0); out.rotMusloTras += (pose.rotMusloTras || 0); out.rotRodillaTras += (pose.rotRodillaTras || 0); out.scaleX *= pose.scaleX; out.scaleY *= pose.scaleY; out.offsetY += pose.offsetY; }
+    if (pose) { const kBr = usaArtDel ? 1 : ((personaje && personaje.malla_deformable !== false) ? 0.65 : 0.35); out.rotCuerpo += (pose.rotCuerpo || 0); out.rotCab += pose.rotCab; out.rotBrazo += pose.rotBrazo * kBr; out.rotAntebrazo += pose.rotAntebrazo * kBr; out.rotMano += pose.rotMano * kBr; out.rotBrazoTras += (pose.rotBrazo || 0) * -0.18 * kBr; out.rotAntebrazoTras += (pose.rotAntebrazo || 0) * 0.22 * kBr; out.rotMusloDel += (pose.rotMusloDel || 0); out.rotRodillaDel += (pose.rotRodillaDel || 0); out.rotMusloTras += (pose.rotMusloTras || 0); out.rotRodillaTras += (pose.rotRodillaTras || 0); out.scaleX *= pose.scaleX; out.scaleY *= pose.scaleY; out.offsetY += pose.offsetY; }
     if (actDef.ojos && out.ojos !== 'ojos_cerrados') out.ojos = actDef.ojos;
     if (actDef.bocaDef) out.bocaDef = actDef.bocaDef;
     if (actDef.mano && !out.mano && usaArtDel) out.mano = actDef.mano;
@@ -1494,9 +1754,19 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.scale(sxAnim, syAnim);
     ctx.translate(-500, -1480);
   }
-  if (rotCue !== 0) {
+  const usaMallaV2 = Boolean(personaje && personaje.malla_deformable !== false);
+  const rotTorsoSpine = (usaMallaV2 && Math.abs(rotCue) > 0.2 && Math.abs(rotCue) <= 24) ? rotCue : 0;
+  const rotCueRigido = rotTorsoSpine !== 0 ? 0 : rotCue;
+  const spP0 = { x: (pivBase.cadera_delantera.x + pivBase.cadera_trasera.x) / 2, y: (pivBase.cadera_delantera.y + pivBase.cadera_trasera.y) / 2 };
+  const spP2 = { x: pivBase.cuello.x, y: pivBase.cuello.y };
+  const spP1 = { x: (spP0.x + spP2.x) / 2, y: spP0.y * 0.62 + spP2.y * 0.38 };
+  const moverPorSpine = function(pt) {
+    if (!rotTorsoSpine || !pt) return pt;
+    return deformarPuntoCurva2HuesosPiro(pt.x, pt.y, spP0, spP1, spP2, spP0, 0, rotTorsoSpine, 88);
+  };
+  if (rotCueRigido !== 0) {
     ctx.translate(500, 880);
-    ctx.rotate((rotCue * Math.PI) / 180);
+    ctx.rotate((rotCueRigido * Math.PI) / 180);
     ctx.translate(-500, -880);
   }
 
@@ -1521,8 +1791,36 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     const esOverlayDoble = (brazoDelKey === 'brazos_cruzados' || brazoDelKey === 'manos_cintura');
     if (dibBase) {
     if (brazoTrasKey !== 'ninguno' && !esOverlayDoble) {
-      const ptHT = piv.hombro_trasero;
-            if (brazoTrasKey === 'articulado' && tieneArtTras) {
+      const ptHT = moverPorSpine(piv.hombro_trasero);
+            if (brazoTrasKey === 'articulado' && tieneArtTras && usaMallaV2) {
+          const ajBTSupM = parsearAjustePiezaPiro(personaje, 'brazo_tras_sup');
+          const ajBTAntM = parsearAjustePiezaPiro(personaje, 'brazo_tras_ant');
+          const ptHTBM = pivBase.hombro_trasero, ptCTBM = pivBase.codo_trasero, ptMTBM = pivBase.mano_trasera;
+          const codoWTM = (piezas.brazo_tras_ant && piezas.brazo_tras_ant.codo_w_px) || (piezas.brazo_tras_sup && piezas.brazo_tras_sup.codo_w_px) || 0;
+          const bakeBT = _obtenerLimbUnificadoPiro(imgs.brazo_tras_sup, imgs.brazo_tras_ant, ptHTBM, ptCTBM, codoWTM, ajBTSupM, ajBTAntM, personaje.soldar_codos !== false);
+          ctx.save();
+          aplicarTransformAjuste(ctx, ajCapas.brazo, ptHT.x, ptHT.y);
+          if (bakeBT && dibujarMalla2HuesosPiro(ctx, bakeBT, bakeBT._bakeKey, ptHTBM, ptCTBM, ptMTBM, ptHT, rotBrazoTras + rotTorsoSpine, rotAntebrazoTras, { jointRad: Math.max(24, (codoWTM || 52) * 0.68), halfW: 145, padTop: 95, padBot: 130 })) {
+            capasDibujadas += 2;
+            const manoTrasSlotM = (manoTrasKey === 'ninguno') ? '' : ((manoTrasKey && imgs[manoTrasKey]) ? manoTrasKey : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : 'mano_relajada')));
+            const manoTrasImgM = imgs[manoTrasSlotM] || null;
+            if (manoTrasImgM) {
+              const esMTPropM = manoTrasSlotM === 'mano_trasera';
+              const pzMTM = piezas[manoTrasSlotM];
+              const ajMTM = normalizarAjusteObjPiro((pzMTM && pzMTM.ajuste_tras) ? pzMTM.ajuste_tras : (esMTPropM ? (pzMTM && pzMTM.ajuste) : { flipX: true }));
+              const ptWrTM = deformarPuntoCurva2HuesosPiro(ptMTBM.x, ptMTBM.y, ptHTBM, ptCTBM, ptMTBM, ptHT, rotBrazoTras + rotTorsoSpine, rotAntebrazoTras, Math.max(24, (codoWTM || 52) * 0.68));
+              ctx.save();
+              ctx.translate(ptWrTM.x, ptWrTM.y);
+              ctx.rotate(((rotBrazoTras + rotTorsoSpine + rotAntebrazoTras) * Math.PI) / 180);
+              aplicarTransformAjuste(ctx, ajMTM, 0, 0);
+              if (esMTPropM) ctx.drawImage(manoTrasImgM, -ptMTBM.x, -ptMTBM.y, 1000, 1600);
+              else ctx.drawImage(manoTrasImgM, -pivBase.mano_delantera.x, -pivBase.mano_delantera.y, 1000, 1600);
+              ctx.restore();
+              capasDibujadas++;
+            }
+          }
+          ctx.restore();
+        } else if (brazoTrasKey === 'articulado' && tieneArtTras) {
         const ajBTSup = parsearAjustePiezaPiro(personaje, 'brazo_tras_sup');
         const ajBTAnt = parsearAjustePiezaPiro(personaje, 'brazo_tras_ant');
         ctx.save();
@@ -1564,7 +1862,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         if (btImg || mtImgEnt) {
           const ptHTB2 = pivBase.hombro_trasero, ptMTB2 = pivBase.mano_trasera;
           ctx.save(); aplicarTransformAjuste(ctx, ajBTTot, ptHT.x, ptHT.y); ctx.translate(ptHT.x, ptHT.y); ctx.rotate((rotBrazoTras * Math.PI) / 180);
-          if (btImg) { ctx.drawImage(btImg, -ptHTB2.x, -ptHTB2.y, 1000, 1600); capasDibujadas++; }
+          if (btImg) { if (usaMallaV2 && (Math.abs(rotAntebrazoTras) >= 0.4 || Math.abs(rotTorsoSpine) >= 0.4)) { ctx.save(); ctx.rotate((-rotBrazoTras * Math.PI) / 180); ctx.translate(-ptHT.x, -ptHT.y); dibujarMalla2HuesosPiro(ctx, btImg, btImg.src || btKey, ptHTB2, pivBase.codo_trasero, ptMTB2, ptHT, rotBrazoTras + rotTorsoSpine, rotAntebrazoTras, { jointRad: 34, halfW: 145, padTop: 95, padBot: 165 }); ctx.restore(); } else { ctx.drawImage(btImg, -ptHTB2.x, -ptHTB2.y, 1000, 1600); } capasDibujadas++; }
           if (mtImgEnt) {
             const pzMT2 = piezas[mtKeyEnt], ajMT2 = normalizarAjusteObjPiro((pzMT2 && pzMT2.ajuste_tras) ? pzMT2.ajuste_tras : (mtKeyEnt === 'mano_trasera' ? (pzMT2 && pzMT2.ajuste) : { flipX: true }));
             ctx.translate(ptMTB2.x - ptHTB2.x, ptMTB2.y - ptHTB2.y); ctx.save(); aplicarTransformAjuste(ctx, ajMT2, 0, 0);
@@ -1594,6 +1892,16 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       ctx.translate(ptCad.x, ptCad.y);
       ctx.rotate((rMus * Math.PI) / 180);
       const ptCadB = esDel ? pivBase.cadera_delantera : pivBase.cadera_trasera, ptRodB = esDel ? pivBase.rodilla_delantera : pivBase.rodilla_trasera;
+      const ptPieB = esDel ? pivBase.pie_delantero : pivBase.pie_trasero;
+      const codoWL = (piezas[infK] && piezas[infK].codo_w_px) || (piezas[supK] && piezas[supK].codo_w_px) || 0;
+      if (usaMallaV2 && imSup && imInf) {
+        const bakeLeg = _obtenerLimbUnificadoPiro(imSup, imInf, ptCadB, ptRodB, codoWL, ajSup, ajInf, personaje.soldar_codos !== false);
+        if (bakeLeg) {
+          ctx.rotate((-rMus * Math.PI) / 180); ctx.translate(-ptCad.x, -ptCad.y);
+          dibujarMalla2HuesosPiro(ctx, bakeLeg, bakeLeg._bakeKey, ptCadB, ptRodB, ptPieB, ptCad, rMus, rRod, { jointRad: Math.max(28, (codoWL || 60) * 0.65), halfW: 165, padTop: 110, padBot: 165 });
+          capasDibujadas += 2; ctx.restore(); return;
+        }
+      }
       if (imSup) { ctx.save(); aplicarTransformAjuste(ctx, ajSup, 0, 0); ctx.drawImage(imSup, -ptCadB.x, -ptCadB.y, 1000, 1600); ctx.restore(); capasDibujadas++; }
       if (imInf) {
         ctx.translate(ptRodB.x - ptCadB.x, ptRodB.y - ptCadB.y);
@@ -1617,12 +1925,13 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     const ajCuerpoTot = combinarAjustesPiro(ajCapas.cuerpo, parsearAjustePiezaPiro(personaje, torsoImg ? torsoKey : cuerpoKey));
     const ajAccTot = combinarAjustesPiro(ajCapas.acc, parsearAjustePiezaPiro(personaje, accKey));
     if (torsoImg) {
-      ctx.save(); aplicarTransformAjuste(ctx, ajCuerpoTot, 500, piv.cadera_delantera.y); drawP(torsoImg); ctx.restore();
+      ctx.save(); aplicarTransformAjuste(ctx, ajCuerpoTot, 500, piv.cadera_delantera.y); if (rotTorsoSpine !== 0 && dibujarMalla2HuesosPiro(ctx, torsoImg, torsoImg.src || torsoKey, spP0, spP1, spP2, spP0, 0, rotTorsoSpine, { jointRad: 88, halfW: 340, padTop: 220, padBot: 160, cols: 10 })) { capasDibujadas++; } else { drawP(torsoImg); } ctx.restore();
     } else if (cuerpoImg) {
       ctx.save();
       aplicarTransformAjuste(ctx, ajCuerpoTot, 500, 1480);
       if (usarPiernasArt) { ctx.beginPath(); ctx.rect(0, 0, 1000, Math.max(760, Math.min(1150, piv.cadera_delantera.y + 42))); ctx.clip(); }
-      drawP(cuerpoImg);
+        if (rotTorsoSpine !== 0 && dibujarMalla2HuesosPiro(ctx, cuerpoImg, cuerpoImg.src || cuerpoKey, spP0, spP1, spP2, spP0, 0, rotTorsoSpine, { jointRad: 88, halfW: 360, padTop: 640, padBot: 160, cols: 10 })) { capasDibujadas++; } else {
+      drawP(cuerpoImg); }
       ctx.restore();
     } else if (imgs.maestro_cuerpo && cfg.modoLienzoCompleto) {
       ctx.save(); ctx.globalAlpha = 0.42; drawP(imgs.maestro_cuerpo); ctx.restore();
@@ -1632,7 +1941,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     }
 
         const moldeCab = moldes[cabezaKey] || null;
-    const ptCuello = (moldeCab && moldeCab.cuello && typeof moldeCab.cuello.x === 'number') ? moldeCab.cuello : piv.cuello;
+    const ptCuelloBase = (moldeCab && moldeCab.cuello && typeof moldeCab.cuello.x === 'number') ? moldeCab.cuello : piv.cuello;
+      const ptCuello = moverPorSpine(ptCuelloBase);
     const zOjosC = moldeCab && moldeCab.zonas && moldeCab.zonas.ojos && moldeCab.zonas.ojos.caja;
     const zBocaC = moldeCab && moldeCab.zonas && moldeCab.zonas.boca && moldeCab.zonas.boca.caja;
     const ptOjos = zOjosC ? { x: zOjosC.x + zOjosC.w / 2, y: zOjosC.y + zOjosC.h / 2 } : { x: 500, y: 350 };
@@ -1654,8 +1964,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.save();
     aplicarTransformAjuste(ctx, ajCabTot, ptCuello.x, ptCuello.y);
     ctx.translate(ptCuello.x, ptCuello.y);
-    ctx.rotate((rotCab * Math.PI) / 180);
-    ctx.translate(-ptCuello.x, -ptCuello.y);
+    ctx.rotate(((rotCab + rotTorsoSpine) * Math.PI) / 180);
+    ctx.translate(-ptCuelloBase.x, -ptCuelloBase.y);
     const pzBocaObj = (resBoca && resBoca.key && piezas[resBoca.key]) ? piezas[resBoca.key] : null;
         const usarHocicoCab = (!ocultarCara360 && Boolean(bocaImg) && esModoBocaHocicoPiro(personaje, pzBocaObj));
         const baseDropJ = (usarHocicoCab && !(pzBocaObj && pzBocaObj.es_hocico)) ? calcularDropMandibulaVisema(resBoca.key) : 0;
@@ -1679,7 +1989,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.restore();
 
     }
-    const ptHombro = piv.hombro_delantero;
+    const ptHombro = moverPorSpine(piv.hombro_delantero);
     if (dibFrenteBr) {
     const ptCodo = piv.codo_delantero;
     const ptMano = piv.mano_delantera;
@@ -1687,7 +1997,33 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         if (esOverlayDoble && imgs[brazoDelKey]) {
       const ajBrDoble = combinarAjustesPiro(ajCapas.brazo, parsearAjustePiezaPiro(personaje, brazoDelKey));
       ctx.save(); aplicarTransformAjuste(ctx, ajBrDoble, 500, 640); drawP(imgs[brazoDelKey]); ctx.restore();
-    } else if (brazoDelKey === 'articulado' && tieneArtDel) {
+    } else if (brazoDelKey === 'articulado' && tieneArtDel && usaMallaV2) {
+        const manoArtKeyM = manoImg ? manoKey : 'mano_relajada';
+        const manoArtImgM = manoImg || imgs.mano_relajada;
+        const ajBDSupM = parsearAjustePiezaPiro(personaje, 'brazo_del_sup');
+        const ajBDAntM = parsearAjustePiezaPiro(personaje, 'brazo_del_ant');
+        const ajManoArtM = combinarAjustesPiro(ajCapas.mano, parsearAjustePiezaPiro(personaje, manoArtKeyM));
+        const ptHDBM = pivBase.hombro_delantero, ptCDBM = pivBase.codo_delantero, ptMDBM = pivBase.mano_delantera;
+        const codoWDM = (piezas.brazo_del_ant && piezas.brazo_del_ant.codo_w_px) || (piezas.brazo_del_sup && piezas.brazo_del_sup.codo_w_px) || 0;
+        const bakeBD = _obtenerLimbUnificadoPiro(imgs.brazo_del_sup, imgs.brazo_del_ant, ptHDBM, ptCDBM, codoWDM, ajBDSupM, ajBDAntM, personaje.soldar_codos !== false);
+        ctx.save();
+        aplicarTransformAjuste(ctx, ajCapas.brazo, ptHombro.x, ptHombro.y);
+        const jRadDM = Math.max(24, (codoWDM || 52) * 0.68);
+        if (bakeBD && dibujarMalla2HuesosPiro(ctx, bakeBD, bakeBD._bakeKey, ptHDBM, ptCDBM, ptMDBM, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, { jointRad: jRadDM, halfW: 145, padTop: 95, padBot: 130 })) {
+          capasDibujadas += 2;
+          if (manoArtImgM || cfg.propImg) {
+            const ptWrDM = deformarPuntoCurva2HuesosPiro(ptMDBM.x, ptMDBM.y, ptHDBM, ptCDBM, ptMDBM, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, jRadDM);
+            ctx.save();
+            ctx.translate(ptWrDM.x, ptWrDM.y);
+            ctx.rotate(((rotBrazo + rotTorsoSpine + rotAntebrazo + rotMano) * Math.PI) / 180);
+            aplicarTransformAjuste(ctx, ajManoArtM, 0, 0);
+            if (manoArtImgM) { ctx.drawImage(manoArtImgM, -ptMDBM.x, -ptMDBM.y, 1000, 1600); capasDibujadas++; }
+            if (cfg.propImg) { const propSizeM = Number(cfg.propSize) || 230; ctx.drawImage(cfg.propImg, -propSizeM / 2, -propSizeM / 2, propSizeM, propSizeM); capasDibujadas++; }
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      } else if (brazoDelKey === 'articulado' && tieneArtDel) {
       const manoArtKey = manoImg ? manoKey : 'mano_relajada';
       const manoArtImg = manoImg || imgs.mano_relajada;
       const ajBDSup = parsearAjustePiezaPiro(personaje, 'brazo_del_sup');
@@ -1728,12 +2064,12 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         ctx.translate(ptHombro.x, ptHombro.y);
         ctx.rotate((rotBrazo * Math.PI) / 180);
         if (brazoImg) {
-          ctx.drawImage(brazoImg, -pivBase.hombro_delantero.x, -pivBase.hombro_delantero.y, 1000, 1600);
+          if (usaMallaV2 && (Math.abs(rotAntebrazo) >= 0.4 || Math.abs(rotTorsoSpine) >= 0.4)) { ctx.save(); ctx.rotate((-rotBrazo * Math.PI) / 180); ctx.translate(-ptHombro.x, -ptHombro.y); dibujarMalla2HuesosPiro(ctx, brazoImg, brazoImg.src || brazoUseKey, pivBase.hombro_delantero, pivBase.codo_delantero, pivBase.mano_delantera, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, { jointRad: 36, halfW: 145, padTop: 95, padBot: 170 }); ctx.restore(); } else { ctx.drawImage(brazoImg, -pivBase.hombro_delantero.x, -pivBase.hombro_delantero.y, 1000, 1600); }
           capasDibujadas++;
         }
         const mostrarManoExtra = Boolean(manoImg && (!brazoImg || cfg.forzarManoSuelta));
         if (mostrarManoExtra || cfg.propImg) {
-          ctx.translate(pivBase.mano_delantera.x - pivBase.hombro_delantero.x, pivBase.mano_delantera.y - pivBase.hombro_delantero.y);
+          if (usaMallaV2 && (Math.abs(rotAntebrazo) >= 0.4 || Math.abs(rotTorsoSpine) >= 0.4)) { const ptWrS = deformarPuntoCurva2HuesosPiro(pivBase.mano_delantera.x, pivBase.mano_delantera.y, pivBase.hombro_delantero, pivBase.codo_delantero, pivBase.mano_delantera, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, 36); ctx.rotate((-rotBrazo * Math.PI) / 180); ctx.translate(ptWrS.x - ptHombro.x, ptWrS.y - ptHombro.y); ctx.rotate(((rotBrazo + rotTorsoSpine + rotAntebrazo) * Math.PI) / 180); } else { ctx.translate(pivBase.mano_delantera.x - pivBase.hombro_delantero.x, pivBase.mano_delantera.y - pivBase.hombro_delantero.y); }
           ctx.rotate((rotMano * Math.PI) / 180);
           ctx.save();
           aplicarTransformAjuste(ctx, ajManoTot, 0, 0);
