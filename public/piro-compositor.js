@@ -31,6 +31,7 @@ function lruSet(map, k, v, maxSize) {
 export function limpiarCacheCompositor() {
   _imgCache.clear();
   _envCache.clear();
+  _weldCache.clear();
   _corsBloqueadas.clear();
 }
 
@@ -46,6 +47,165 @@ export function obtenerEstadisticasCachePiro() {
   let sinCors = 0;
   _imgCache.forEach(function(im) { if (im && im._corsOk === false) sinCors++; });
   return { imagenes: _imgCache.size, envolventes: _envCache.size, sinCorsCache: sinCors, bloqueadasExport: _corsBloqueadas.size };
+}
+
+const _weldCache = new Map();
+let _headTmpCv = null;
+let _jawTmpCv = null;
+
+export function esModoBocaHocicoPiro(personaje, bocaPzObj) {
+  if (!personaje) return false;
+  if (personaje.modo_boca === 'calcomania') return false;
+  if (personaje.modo_boca === 'hocico') return true;
+  if (bocaPzObj && bocaPzObj.es_hocico) return true;
+  const enc = (personaje.encuesta_v2 && typeof personaje.encuesta_v2 === 'object') ? personaje.encuesta_v2 : {};
+  const txt = [enc.especie, enc.subespecie_raza, enc.forma_rostro, personaje.raza, personaje.pelaje].filter(Boolean).join(' ').toLowerCase();
+  return /(perro|canin|dalmat|collie|lobo|zorro|gato|animal|caballo|hocico|antropomorf|dog|wolf|fox|cat|muzzle|snout)/.test(txt);
+}
+
+function calcularDropMandibulaVisema(bocaKey) {
+  const k = String(bocaKey || 'boca_cerrada').toLowerCase().replace(/^boca_(frente_|perfil_)?/, '');
+  if (!k || k === 'cerrada' || k === 'mbp' || k === 'sonrisa' || k === 'molesta' || k === 'triste' || k === 'puchero' || k === 'sarcasmo' || k === 'ninguno') return 0;
+  if (k === 's' || k === 'fv' || k === 'f_v' || k === 'dtn' || k === 'dientes') return 6;
+  if (k === 'ee' || k === 'media' || k === 'r' || k === 'sh' || k === 'oo' || k === 'o_u') return 12;
+  if (k === 'oh' || k === 'kg' || k === 'lth' || k === 'asco') return 17;
+  if (k === 'aa' || k === 'abierta' || k === 'grito' || k === 'carcajada') return 23;
+  return 10;
+}
+
+function obtenerPiezaSoldadaPiro(im, ptPivot, codoWHint) {
+  if (!im || !ptPivot || im._corsOk === false || typeof document === 'undefined') return im;
+  const srcKey = (im.src || '') + '|' + Math.round(ptPivot.x) + '|' + Math.round(ptPivot.y) + '|' + Math.round(Number(codoWHint) || 0);
+  const hit = lruGet(_weldCache, srcKey);
+  if (hit) return hit;
+  try {
+    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
+    const c = cv.getContext('2d', { willReadFrequently: true });
+    c.drawImage(im, 0, 0, 1000, 1600);
+    const pcx = Math.max(0, Math.min(999, Math.round(ptPivot.x)));
+    const pcy = Math.max(0, Math.min(1599, Math.round(ptPivot.y)));
+    let rad = Number(codoWHint) > 12 ? Math.round(Number(codoWHint) / 2) : 0;
+    const imgData = c.getImageData(0, 0, 1000, 1600), d = imgData.data;
+    if (!rad) {
+      let lx = pcx, rx = pcx;
+      while (lx > Math.max(0, pcx - 90) && d[(pcy * 1000 + lx) * 4 + 3] > 40) lx--;
+      while (rx < Math.min(999, pcx + 90) && d[(pcy * 1000 + rx) * 4 + 3] > 40) rx++;
+      rad = Math.max(12, Math.min(85, Math.round((rx - lx) / 2)));
+    }
+    let inkT = 0, started = false;
+    for (let y = Math.max(0, pcy - rad - 24); y <= pcy; y++) {
+      const i4 = (y * 1000 + pcx) * 4;
+      if (d[i4 + 3] > 60) {
+        const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
+        if (lum < 94) { started = true; inkT++; }
+        else break;
+      }
+    }
+    if (inkT === 0) { lruSet(_weldCache, srcKey, im, 80); return im; }
+    const er = Math.max(3, Math.min(11, inkT + 2));
+    const x0 = Math.max(0, pcx - rad - 20), x1 = Math.min(999, pcx + rad + 20);
+    const y0 = Math.max(0, pcy - rad - 20), y1 = Math.min(1599, pcy + 4);
+    const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+    const aMask = new Uint8Array(rw * rh);
+    for (let ly = 0; ly < rh; ly++) {
+      const rowOff = (y0 + ly) * 1000;
+      for (let lx = 0; lx < rw; lx++) {
+        aMask[ly * rw + lx] = d[(rowOff + x0 + lx) * 4 + 3] > 40 ? 1 : 0;
+      }
+    }
+    for (let ly = 0; ly < rh; ly++) {
+      const gy = y0 + ly;
+      if (gy > pcy + 1) continue;
+      for (let lx = 0; lx < rw; lx++) {
+        if (!aMask[ly * rw + lx]) continue;
+        const gx = x0 + lx, i4 = (gy * 1000 + gx) * 4;
+        const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
+        if (lum >= 98) continue;
+        let strip = false;
+        for (let st = 1; st <= er; st++) {
+          const nly = ly - st;
+          if (nly < 0 || !aMask[nly * rw + lx]) { strip = true; break; }
+        }
+        if (!strip && Math.abs(gx - pcx) > rad * 0.35) {
+          const ddx = gx - pcx, ddy = gy - pcy, dist = Math.hypot(ddx, ddy);
+          if (dist > 2 && (ddy / dist) < -0.22) {
+            const ux = ddx / dist, uy = ddy / dist;
+            for (let st = 1; st <= er; st++) {
+              const nlx = Math.round(lx + ux * st), nly = Math.round(ly + uy * st);
+              if (nly < 0 || nly >= rh || nlx < 0 || nlx >= rw || !aMask[nly * rw + nlx]) { strip = true; break; }
+            }
+          }
+        }
+        if (strip) d[i4 + 3] = 0;
+      }
+    }
+    c.putImageData(imgData, 0, 0);
+    lruSet(_weldCache, srcKey, cv, 80);
+    return cv;
+  } catch (eW) { return im; }
+}
+
+function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaKey, zBocaC, cabezaKey, resBocaTf, ajBocaTot, ptBoca, drawFacialFn, usarHocico) {
+  if (!cabezaImg) { drawFacialFn(bocaImg, resBocaTf, ajBocaTot, ptBoca); return 0; }
+  if (!usarHocico || !bocaImg || typeof document === 'undefined') {
+    ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    return 1;
+  }
+  const zb = zBocaC || { x: 455, y: 400, w: 96, h: 62 };
+  const esFrente = cabezaKey === 'cabeza_frente';
+  const esSwapCompleto = Boolean(bocaPzObj && bocaPzObj.es_hocico);
+  const drop = esSwapCompleto ? 0 : calcularDropMandibulaVisema(bocaKey);
+  if (!esSwapCompleto && drop <= 0) {
+    ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    return 1;
+  }
+  if (!_headTmpCv) { _headTmpCv = document.createElement('canvas'); _headTmpCv.width = 1000; _headTmpCv.height = 1600; }
+  const hc = _headTmpCv.getContext('2d');
+  hc.clearRect(0, 0, 1000, 1600);
+  hc.globalCompositeOperation = 'source-over';
+  hc.drawImage(cabezaImg, 0, 0, 1000, 1600);
+  const jx0 = Math.max(0, Math.round(zb.x - zb.w * (esFrente ? 0.32 : 0.20)));
+  const jx1 = Math.min(1000, Math.round(zb.x + zb.w * (esFrente ? 1.32 : 1.48)));
+  const jw = Math.max(24, jx1 - jx0);
+  const ySplit = Math.round(zb.y + zb.h * (esSwapCompleto ? 0.18 : 0.44));
+  const jy1 = Math.min(1600, Math.round(zb.y + zb.h * (esSwapCompleto ? 1.85 : 2.15)));
+  const jh = Math.max(24, jy1 - ySplit);
+  hc.save();
+  hc.globalCompositeOperation = 'destination-out';
+  hc.beginPath();
+  if (hc.roundRect) hc.roundRect(jx0, ySplit, jw, jh, Math.round(Math.min(jw, jh) * 0.22));
+  else hc.rect(jx0, ySplit, jw, jh);
+  hc.fill();
+  hc.restore();
+  ctx.drawImage(_headTmpCv, 0, 0, 1000, 1600);
+  if (!esSwapCompleto && drop > 0) {
+    if (!_jawTmpCv) { _jawTmpCv = document.createElement('canvas'); _jawTmpCv.width = 1000; _jawTmpCv.height = 1600; }
+    const jc = _jawTmpCv.getContext('2d');
+    jc.clearRect(0, 0, 1000, 1600);
+    jc.save();
+    jc.beginPath();
+    if (jc.roundRect) jc.roundRect(jx0, ySplit, jw, jh, Math.round(Math.min(jw, jh) * 0.20));
+    else jc.rect(jx0, ySplit, jw, jh);
+    jc.clip();
+    jc.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    jc.restore();
+    ctx.save();
+    ctx.fillStyle = '#220b12';
+    ctx.beginPath();
+    const cavX = zb.x + zb.w * 0.08, cavW = zb.w * 0.84;
+    if (ctx.roundRect) ctx.roundRect(cavX, ySplit - 3, cavW, drop + 12, 8);
+    else ctx.rect(cavX, ySplit - 3, cavW, drop + 12);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    const hx = esFrente ? (zb.x + zb.w / 2) : (jx0 + 10);
+    ctx.translate(hx, ySplit + drop);
+    if (!esFrente) ctx.rotate(((drop * 0.28) * Math.PI) / 180);
+    ctx.translate(-hx, -ySplit);
+    ctx.drawImage(_jawTmpCv, 0, 0, 1000, 1600);
+    ctx.restore();
+  }
+  return 1;
 }
 
 export const PIVOTES_DEFAULT = {
@@ -1270,7 +1430,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
           const ptMT = piv.mano_trasera;
           ctx.translate(ptCT.x - ptHT.x, ptCT.y - ptHT.y);
           ctx.rotate((rotAntebrazoTras * Math.PI) / 180);
-          ctx.save(); aplicarTransformAjuste(ctx, ajBTAnt, 0, 0); ctx.drawImage(imgs.brazo_tras_ant, -ptCTB.x, -ptCTB.y, 1000, 1600); ctx.restore();
+          const imBTAnt = (personaje.soldar_codos !== false) ? obtenerPiezaSoldadaPiro(imgs.brazo_tras_ant, ptCTB, (piezas.brazo_tras_ant && piezas.brazo_tras_ant.codo_w_px) || (piezas.brazo_tras_sup && piezas.brazo_tras_sup.codo_w_px) || 0) : imgs.brazo_tras_ant;
+            ctx.save(); aplicarTransformAjuste(ctx, ajBTAnt, 0, 0); ctx.drawImage(imBTAnt, -ptCTB.x, -ptCTB.y, 1000, 1600); ctx.restore();
           capasDibujadas++;
           const manoTrasSlot = (manoTrasKey === 'ninguno') ? '' : ((manoTrasKey && imgs[manoTrasKey]) ? manoTrasKey : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : 'mano_relajada')));
           const manoTrasImg = imgs[manoTrasSlot] || null;
@@ -1331,7 +1492,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       if (imInf) {
         ctx.translate(ptRod.x - ptCad.x, ptRod.y - ptCad.y);
         ctx.rotate((rRod * Math.PI) / 180);
-        ctx.save(); aplicarTransformAjuste(ctx, ajInf, 0, 0); ctx.drawImage(imInf, -ptRodB.x, -ptRodB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
+        const imInfW = (personaje.soldar_codos !== false) ? obtenerPiezaSoldadaPiro(imInf, ptRodB, (piezas[infK] && piezas[infK].codo_w_px) || (piezas[supK] && piezas[supK].codo_w_px) || 0) : imInf;
+        ctx.save(); aplicarTransformAjuste(ctx, ajInf, 0, 0); ctx.drawImage(imInfW, -ptRodB.x, -ptRodB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
       }
       ctx.restore();
     };
@@ -1388,7 +1550,10 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.translate(ptCuello.x, ptCuello.y);
     ctx.rotate((rotCab * Math.PI) / 180);
     ctx.translate(-ptCuello.x, -ptCuello.y);
-    if (cabezaImg) { ctx.drawImage(cabezaImg, 0, 0, 1000, 1600); capasDibujadas++; }
+    const pzBocaObj = (resBoca && resBoca.key && piezas[resBoca.key]) ? piezas[resBoca.key] : null;
+        const usarHocicoCab = (!ocultarCara360 && Boolean(bocaImg) && esModoBocaHocicoPiro(personaje, pzBocaObj));
+        const dropJawPx = (usarHocicoCab && !(pzBocaObj && pzBocaObj.es_hocico)) ? calcularDropMandibulaVisema(resBoca.key) : 0;
+        if (cabezaImg) { capasDibujadas += dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, pzBocaObj, resBoca.key, zBocaC, cabezaKey, resBoca.transform, ajBocaTot, ptBoca, drawFacialEnCab, usarHocicoCab); }
     drawFacialEnCab(ojosImg, resOjos.transform, ajOjosTot, ptOjos);
     if (!ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && piezas[resOjos.key] && piezas[resOjos.key].pupila_dinamica) {
       dibujarPupilasDinamicasPiro(ctx, piezas[resOjos.key], cfg.miradaVec || null, resOjos.transform, personaje, ajOjosTot, ptOjos);
@@ -1398,7 +1563,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       const ajCej = Object.assign({}, ajCejBase, { dy: ajCejBase.dy + cOffY });
       drawFacialEnCab(cejasImg, resCejas.transform, ajCej, ptCejas);
     }
-    drawFacialEnCab(bocaImg, resBoca.transform, ajBocaTot, ptBoca);
+    const ajBocaDin = dropJawPx > 0 ? Object.assign({}, ajBocaTot, { dy: ajBocaTot.dy + Math.round(dropJawPx * 0.36), sc: Number((ajBocaTot.sc * (1 + dropJawPx * 0.008)).toFixed(4)) }) : ajBocaTot;
+        drawFacialEnCab(bocaImg, resBoca.transform, ajBocaDin, ptBoca);
     if (accZona === 'cabeza' && imgs[accKey]) {
       ctx.save(); aplicarTransformAjuste(ctx, ajAccTot, ptOjos.x, ptOjos.y); ctx.drawImage(imgs[accKey], 0, 0, 1000, 1600); ctx.restore(); capasDibujadas++;
     }
@@ -1427,7 +1593,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       ctx.save(); aplicarTransformAjuste(ctx, ajBDSup, 0, 0); ctx.drawImage(imgs.brazo_del_sup, -ptHDB.x, -ptHDB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
       ctx.translate(ptCodo.x - ptHombro.x, ptCodo.y - ptHombro.y);
       ctx.rotate((rotAntebrazo * Math.PI) / 180);
-      ctx.save(); aplicarTransformAjuste(ctx, ajBDAnt, 0, 0); ctx.drawImage(imgs.brazo_del_ant, -ptCDB.x, -ptCDB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
+      const imBDAnt = (personaje.soldar_codos !== false) ? obtenerPiezaSoldadaPiro(imgs.brazo_del_ant, ptCDB, (piezas.brazo_del_ant && piezas.brazo_del_ant.codo_w_px) || (piezas.brazo_del_sup && piezas.brazo_del_sup.codo_w_px) || 0) : imgs.brazo_del_ant;
+        ctx.save(); aplicarTransformAjuste(ctx, ajBDAnt, 0, 0); ctx.drawImage(imBDAnt, -ptCDB.x, -ptCDB.y, 1000, 1600); ctx.restore(); capasDibujadas++;
       if (manoArtImg || cfg.propImg) {
         ctx.translate(ptMano.x - ptCodo.x, ptMano.y - ptCodo.y);
         ctx.rotate((rotMano * Math.PI) / 180);
