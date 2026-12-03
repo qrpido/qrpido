@@ -1373,7 +1373,18 @@ window.editEscena = function(idx, campo, val) {
   }
 };
 
-window.borrarEscena = function(idx) {
+async function confirmarBorradoEd(titulo, mensaje) {
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    return await GeokatuDB.PirobonianosService.confirmarAccionSegura({ titulo: titulo, badge: 'CONFIRMAR BORRADO', mensaje: mensaje, textoConfirmar: 'Sí, borrar', peligro: true });
+  }
+  return true;
+}
+
+window.borrarEscena = async function(idx) {
+  const gC = getEp(), scC = gC && gC.escenas ? gC.escenas[idx] : null;
+  if (!scC) return;
+  const txtPrev = String(scC.texto || scC.texto_en || '').trim().slice(0, 60);
+  if (!(await confirmarBorradoEd('Borrar Escena #' + (idx + 1), 'Se eliminará el clip #' + (idx + 1) + (txtPrev ? (' ("' + txtPrev + '")') : '') + ' junto con sus ajustes y enlaces de voz.'))) return;
   const g = getEp(); if (!g || !g.escenas) return;
   g.escenas.splice(idx, 1);
   clipSelIdx = Math.max(0, Math.min(clipSelIdx, g.escenas.length - 1));
@@ -1928,7 +1939,8 @@ window.generarPlanoClip = async function(idx) {
 
 window.generarPlanosLote = function() { abrirConfirmacionLote('planos'); };
 
-window.quitarPlanoClip = function(idx) {
+window.quitarPlanoClip = async function(idx) {
+  if (!(await confirmarBorradoEd('Quitar Imagen IA del Clip #' + (idx + 1), 'Se desvinculará la imagen IA de este clip y volverá a modo Piro-Rig.'))) return;
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
   sc.plano_url = ''; sc.modo = 'rig';
@@ -1966,7 +1978,8 @@ window.editActorClip = function(idx, aIdx, campo, val) {
   guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
 };
 
-window.quitarActorClip = function(idx, aIdx) {
+window.quitarActorClip = async function(idx, aIdx) {
+  if (!(await confirmarBorradoEd('Quitar Actor del Clip #' + (idx + 1), 'Se quitará este actor (#' + (aIdx + 1) + ') de la escena actual.'))) return;
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
   sc.actores = normalizarActoresEscena(sc);
@@ -2099,7 +2112,10 @@ window.crearPlantillaCargadaPose = function() {
   guardarBiblioteca(false); renderEstudioPosesUI(); renderPreviewPoseStudio();
   toast('Plantilla Cargada Telenovela creada. Ajusta X/Y/Cuerpo a tus personajes.', 'exito');
 };
-window.borrarPoseStudio = function() {
+window.borrarPoseStudio = async function() {
+  const pDel = obtenerPoseEdActual();
+  if (!pDel) return;
+  if (!(await confirmarBorradoEd('Eliminar Pose Personalizada', 'Se borrará permanentemente la pose "' + (pDel.nombre || pDel.id) + '" de tu biblioteca.'))) return;
   detenerPlayPoseStudio();
   const list = asegurarPosesCustomBib();
   const idx = list.findIndex(function(x) { return x.id === poseEdId; });
@@ -2324,7 +2340,11 @@ window.setActuacionBaseClip = function(idx, actId) {
   guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
 };
 
-window.limpiarEventosActuacion = function(idx) {
+window.limpiarEventosActuacion = async function(idx) {
+  const gEv = getEp(), scEv = gEv && gEv.escenas ? gEv.escenas[idx] : null;
+  const nEvB = (scEv && Array.isArray(scEv.eventos_actuacion)) ? scEv.eventos_actuacion.length : 0;
+  if (!nEvB) return;
+  if (!(await confirmarBorradoEd('Borrar Eventos REC (' + nEvB + ')', 'Se borrarán los ' + nEvB + ' eventos de actuación grabados en el clip #' + (idx + 1) + '.'))) return;
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
   sc.eventos_actuacion = [];
@@ -2430,13 +2450,18 @@ window.cambiarVolMusicaEp = function(v) {
   guardarBiblioteca(false);
 };
 window.toggleDuckingMusicaEp = function(on) { const g = getEp(); if (!g) return; g.musica_ducking = Boolean(on); guardarBiblioteca(false); };
-window.quitarMusicaEp = function() {
+window.quitarMusicaEp = async function() {
+  const gM = getEp(); if (!gM || !gM.musica_url) return;
+  if (!(await confirmarBorradoEd('Quitar Música del Episodio', 'Se quitará la pista musical "' + (gM.musica_nombre || 'Música activa') + '" de este episodio.'))) return;
   const g = getEp(); if (!g) return;
   g.musica_url = ''; g.musica_nombre = ''; g.musica_credito = '';
   const mAud = document.getElementById('audio-musica-tl'); if (mAud) { mAud.pause(); mAud.src = ''; }
   guardarBiblioteca(true); actualizarEstadoModalAudio(); toast('Música de fondo quitada.', 'info');
 };
-window.quitarSfxClip = function() {
+window.quitarSfxClip = async function() {
+  const gS = getEp(), scS = gS && gS.escenas ? gS.escenas[clipSelIdx] : null;
+  if (!scS || (!scS.sfx && !scS.sfx_url)) return;
+  if (!(await confirmarBorradoEd('Quitar SFX del Clip #' + (clipSelIdx + 1), 'Se quitará el efecto de sonido asignado a este clip.'))) return;
   const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!sc) return;
   sc.sfx = ''; sc.sfx_url = ''; sc.sfx_nombre = '';
   guardarBiblioteca(true); actualizarEstadoModalAudio(); renderTimeline(); toast('SFX quitado del clip.', 'info');
