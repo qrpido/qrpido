@@ -425,7 +425,7 @@
     </div>
     <div id="pane-exp-nav">
       <div class="card-sub">
-        <div style="font-size:11.5px; color:#cbd5e1; margin-bottom:8px;">Graba el lienzo en tiempo real con <b>Voz + Música (ducking) + SFX + Visemas</b> sin instalar nada. Ideal para pruebas rápidas y usuarios SaaS.</div>
+        <div style="font-size:11.5px; color:#cbd5e1; margin-bottom:8px;">Renderiza <b>cuadro a cuadro a FPS constantes (24/30 fps exactos, 0 fotogramas perdidos)</b> con <b>Voz + Música (ducking) + SFX + Visemas</b>.</div>
         <div class="grid-2" style="margin-bottom:8px;">
           <div class="field" style="margin:0;"><label>FPS</label><select id="exp-fps" class="sel"><option value="24">24 fps (Animación)</option><option value="30">30 fps (Fluido)</option></select></div>
           <div class="field" style="margin:0;"><label>Modo Lip-Sync</label><select id="exp-lipsync" class="sel" onchange="window.cambiarModoLipSync(this.value)"><option value="visemas">Visemas (Fonético)</option><option value="volumen">Volumen (Clásico)</option></select></div>
@@ -440,7 +440,7 @@
     </div>
     <div id="pane-exp-termux" class="hidden">
       <div class="card-sub">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;"><strong style="font-size:11.5px; color:#86efac;">1. Descarga el Paquete JSON (contrato v1.0)</strong><button type="button" class="btn btn-xs btn-primary" onclick="window.exportarPaqueteEpisodio()">Descargar JSON</button></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;"><strong style="font-size:11.5px; color:#86efac;">1. Paquete Pro CFR (24fps exactos)</strong><div style="display:flex; gap:5px;"><button type="button" class="btn btn-xs btn-green" id="btn-exp-tar-termux" onclick="window.exportarPaqueteFramesTermux()">Cuadros + WAV (.tar)</button><button type="button" class="btn btn-xs btn-primary" onclick="window.exportarPaqueteEpisodio()">JSON</button></div></div>
         <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Incluye escenas, actuaciones, eventos REC, visemas, música y enlaces de descarga.</div>
         <div style="font-size:10px; font-weight:800; color:var(--azul); margin-bottom:4px;">2. COMANDOS EN TERMUX (PEGA Y EJECUTA)</div>
         <div style="display:flex; gap:5px; align-items:center; margin-bottom:8px;"><input id="inp-cmd-termux" class="inp" readonly style="font-family:monospace; font-size:10.5px; flex:1;"><button type="button" class="btn btn-xs btn-blue" onclick="window.copiarTextoExport('inp-cmd-termux', 'Comandos Termux')">Copiar</button></div>
@@ -1560,7 +1560,11 @@ function renderDockTimeline() {
       '</div>';
     } else if (tlToolActiva === 'actuar') {
     const actKeys = Object.keys(ACTUACIONES_PIRO);
-    const actActual = sc.actuacion || 'ninguna';
+    const actsActDock = normalizarActoresEscena(sc);
+    if (actorSelIdx >= actsActDock.length) actorSelIdx = 0;
+    const aSelAct = actsActDock[actorSelIdx] || null;
+    const actActual = (aSelAct && aSelAct.actuacion) ? aSelAct.actuacion : ((actsActDock.length <= 1 || actorSelIdx === 0) ? (sc.actuacion || 'ninguna') : 'ninguna');
+    const tabsActActuar = actsActDock.length > 1 ? actsActDock.map(function(ac, i) { const pe = biblioteca.personajes.find(function(x) { return x.id === ac.id; }); return '<button type="button" class="btn btn-xs ' + (i === actorSelIdx ? 'btn-primary' : '') + '" onclick="window.selActorIdxDock(' + i + ')">' + (i + 1) + '.' + esc(pe ? pe.nombre.split(' ')[0] : ac.id) + '</button>'; }).join('') : '';
     const actOpts = actKeys.map(function(k) { return '<option value="' + k + '"' + (actActual === k ? ' selected' : '') + '>' + esc(ACTUACIONES_PIRO[k].nombre) + '</option>'; }).join('');
     const intActual = sc.interaccion || 'ninguna';
     const intOpts = Object.keys(INTERACCIONES_PIRO).map(function(k) { return '<option value="' + k + '"' + (intActual === k ? ' selected' : '') + '>' + esc(INTERACCIONES_PIRO[k].nombre) + '</option>'; }).join('') + (biblioteca.poses_custom || []).map(function(x) { return '<option value="' + esc(x.id) + '"' + (intActual === x.id ? ' selected' : '') + '>[Pose] ' + esc(x.nombre || x.id) + '</option>'; }).join('');
@@ -1579,7 +1583,7 @@ function renderDockTimeline() {
         '<div class="sub-top">' +
           '<div style="display:flex; gap:4px; align-items:center; overflow-x:auto;">' +
             '<button type="button" class="btn btn-xs ' + (grabandoActuacion ? 'btn-danger' : 'btn-primary') + '" onclick="window.toggleRecActuacion()">' + (grabandoActuacion ? 'STOP REC' : 'REC Vivo') + '</button>' +
-            '<button type="button" class="btn btn-xs btn-purple" onclick="window.abrirEstudioPoses()">Poses</button><select class="sel-mini" onchange="window.setActuacionBaseClip(' + clipSelIdx + ',this.value)">' + actOpts + '</select><select class="sel-mini" onchange="window.setInteraccionClip(' + clipSelIdx + ',this.value)">' + intOpts + '</select>' +
+            tabsActActuar + '<button type="button" class="btn btn-xs btn-purple" onclick="window.abrirEstudioPoses()">Poses</button><select class="sel-mini" onchange="window.setActuacionBaseClip(' + clipSelIdx + ',this.value)">' + actOpts + '</select><select class="sel-mini" onchange="window.setInteraccionClip(' + clipSelIdx + ',this.value)">' + intOpts + '</select>' +
             '<button type="button" class="btn btn-xs ' + (vidaOn ? 'btn-green' : '') + '" onclick="window.editEscena(' + clipSelIdx + ',\'vida_auto\',' + (!vidaOn) + ')">Vida: ' + (vidaOn ? 'ON' : 'OFF') + '</button>' +
             (nEvs > 0 ? '<button type="button" class="btn btn-xs btn-danger" onclick="window.limpiarEventosActuacion(' + clipSelIdx + ')">Borrar ' + nEvs + '</button>' : '') +
           '</div>' +
@@ -2334,9 +2338,10 @@ window.setInteraccionClip = function(idx, intId) {
 window.setActuacionBaseClip = function(idx, actId) {
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
-  sc.actuacion = actId || 'ninguna';
+  const actValN = actId || 'ninguna';
+  if (!Array.isArray(sc.actores) || sc.actores.length <= 1 || actorSelIdx === 0) sc.actuacion = actValN;
   sc.actores = normalizarActoresEscena(sc);
-  if (sc.actores[actorSelIdx]) sc.actores[actorSelIdx].actuacion = sc.actuacion;
+  if (sc.actores[actorSelIdx]) sc.actores[actorSelIdx].actuacion = actValN;
   guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
 };
 
@@ -2393,8 +2398,8 @@ window.dispararPadActuacion = function(campo, valor) {
 };
 
 let cvEdBuf = null, edRenderSeq = 0, edRenderBusy = false, edRenderQueued = null;
-window.renderPreviewCanvas = function(bocaForzada, hablanteOverride, subtituloOverride, tiempoLocalSeg, clipIdxForzado) {
-  const req = { seq: ++edRenderSeq, proyId: proyectoActivo.id, epId: epIdActivo, clipIdx: typeof clipIdxForzado === 'number' ? clipIdxForzado : clipSelIdx, boca: bocaForzada || 'boca_cerrada', hab: hablanteOverride, sub: subtituloOverride, tLoc: typeof tiempoLocalSeg === 'number' ? tiempoLocalSeg : tLocalPreviewActual };
+window.renderPreviewCanvas = function(bocaForzada, hablanteOverride, subtituloOverride, tiempoLocalSeg, clipIdxForzado, ampHablaOverride) {
+  const req = { seq: ++edRenderSeq, proyId: proyectoActivo.id, epId: epIdActivo, clipIdx: typeof clipIdxForzado === 'number' ? clipIdxForzado : clipSelIdx, boca: bocaForzada || 'boca_cerrada', hab: hablanteOverride, sub: subtituloOverride, tLoc: typeof tiempoLocalSeg === 'number' ? tiempoLocalSeg : tLocalPreviewActual, amp: typeof ampHablaOverride === 'number' ? ampHablaOverride : 0 };
   if (edRenderBusy) { edRenderQueued = req; return Promise.resolve(); }
   const ejecutar = async function(r) {
     edRenderBusy = true;
@@ -2406,7 +2411,7 @@ window.renderPreviewCanvas = function(bocaForzada, hablanteOverride, subtituloOv
       if (!cvEdBuf || cvEdBuf.width !== W || cvEdBuf.height !== H) { cvEdBuf = document.createElement('canvas'); cvEdBuf.width = W; cvEdBuf.height = H; }
       const ctxB = cvEdBuf.getContext('2d');
       const sc = (g.escenas || [])[r.clipIdx];
-      await componerEscenaPiro(ctxB, { escena: sc, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: r.boca, hablanteActivoId: r.hab, subtituloOverride: r.sub, idioma: obtenerIdiomaEp(g), safeZones: safeZonesOn, tiempoLocal: r.tLoc });
+      await componerEscenaPiro(ctxB, { escena: sc, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: r.boca, ampHabla: r.amp, hablanteActivoId: r.hab, subtituloOverride: r.sub, idioma: obtenerIdiomaEp(g), safeZones: safeZonesOn, tiempoLocal: r.tLoc });
       if (r.seq !== edRenderSeq || r.proyId !== proyectoActivo.id || r.epId !== epIdActivo) return;
       const ctxVis = cv.getContext('2d'); ctxVis.clearRect(0, 0, W, H); ctxVis.drawImage(cvEdBuf, 0, 0);
     } finally {
@@ -2520,6 +2525,36 @@ window.aplicarAudioOpenverse = async function(idx, destino) {
 
 const CLAVE_SCRIPT_TERMUX = 'piro_script_termux_v1';
 let exportandoNavActivo = false, exportNavRecorder = null, exportNavAbortar = false;
+function obtenerScriptTermuxBaseV2() {
+  return [
+    '#!/usr/bin/env python3',
+    '# PIRO Studio · Renderizador Pro Termux v2.0 (Cuadros .tar CFR 24fps + WAV)',
+    '# Requisitos: pkg install -y ffmpeg python',
+    'import json, os, subprocess, sys, tarfile',
+    'ENTRADA = sys.argv[1] if len(sys.argv) > 1 else "paquete_frames_termux.tar"',
+    'FPS_ARG = int(sys.argv[2]) if len(sys.argv) > 2 else 0',
+    'if ENTRADA.lower().endswith(".tar"):',
+    '  base = os.path.splitext(os.path.basename(ENTRADA))[0]',
+    '  OUT_DIR = "render_" + base',
+    '  os.makedirs(OUT_DIR, exist_ok=True)',
+    '  print("Extrayendo paquete determinista CFR:", ENTRADA)',
+    '  with tarfile.open(ENTRADA, "r:*") as tf: tf.extractall(OUT_DIR)',
+    '  m_path = os.path.join(OUT_DIR, "manifest.json")',
+    '  man = json.load(open(m_path, "r", encoding="utf-8")) if os.path.exists(m_path) else {}',
+    '  fps = FPS_ARG or int(man.get("fps", 24))',
+    '  frames_pat = os.path.join(OUT_DIR, "frames", "f_%06d.jpg")',
+    '  aud_wav = os.path.join(OUT_DIR, "audio_master.wav")',
+    '  out_mp4 = os.path.join(OUT_DIR, base + "_final_pro.mp4")',
+    '  cmd = ["ffmpeg", "-y", "-framerate", str(fps), "-i", frames_pat]',
+    '  if os.path.exists(aud_wav): cmd += ["-i", aud_wav, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k"]',
+    '  cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-r", str(fps), "-movflags", "+faststart", "-shortest", out_mp4]',
+    '  print("Codificando MP4 CFR", fps, "fps ->", out_mp4)',
+    '  subprocess.run(cmd, check=True)',
+    '  print("LISTO (0 cuadros perdidos):", out_mp4)',
+    '  sys.exit(0)',
+    'print("Usa el boton [Cuadros + WAV (.tar)] en Render Pro Termux para ensamblar el video a 24fps exactos.")'
+  ].join('\n');
+}
 function obtenerScriptTermuxBase() {
   return [
     '#!/usr/bin/env python3',
@@ -2578,8 +2613,9 @@ window.setTabExportar = function(tab) {
 window.abrirModalExportar = function(tabInicial) {
   const g = getEp(), nomJson = proyectoActivo.id + '_' + (g ? g.id : 'ep001') + '_produccion_termux.json';
   const cmdEl = document.getElementById('inp-cmd-termux'), txtEl = document.getElementById('txt-script-termux'), selL = document.getElementById('exp-lipsync');
-  if (cmdEl) cmdEl.value = 'pkg install -y ffmpeg python && pip install pillow requests && python render_piro_termux.py ~/storage/downloads/' + nomJson + ' 24';
-  if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = guard || obtenerScriptTermuxBase(); }
+  const nomTarDef = proyectoActivo.id + '_' + (g ? g.id : 'ep001') + '_' + obtenerIdiomaEp(g) + '_frames.tar';
+  if (cmdEl) cmdEl.value = 'pkg install -y ffmpeg python && python render_piro_termux.py ~/storage/downloads/' + nomTarDef + ' 24';
+  if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = (guard && guard.indexOf('.tar') >= 0) ? guard : obtenerScriptTermuxBaseV2(); }
   if (selL) selL.value = obtenerModoLipSyncEp(g);
   const dTotE = duracionTotalEp(), estExpEl = document.getElementById('exp-nav-estado');
   if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
@@ -2587,14 +2623,14 @@ window.abrirModalExportar = function(tabInicial) {
 };
 window.cerrarModalExportar = function() { if (exportandoNavActivo) window.cancelarExportacionNavegador(); document.getElementById('modal-exportar-video').classList.remove('open'); };
 window.guardarScriptTermuxLocal = function(val) { try { localStorage.setItem(CLAVE_SCRIPT_TERMUX, String(val || '')); } catch (e) {} };
-window.restaurarScriptTermux = function() { const b = obtenerScriptTermuxBase(), el = document.getElementById('txt-script-termux'); if (el) el.value = b; window.guardarScriptTermuxLocal(b); toast('Script Termux restaurado.', 'info'); };
+window.restaurarScriptTermux = function() { const b = obtenerScriptTermuxBaseV2(), el = document.getElementById('txt-script-termux'); if (el) el.value = b; window.guardarScriptTermuxLocal(b); toast('Script Termux v2.0 restaurado.', 'info'); };
 window.copiarTextoExport = function(idEl, nombre) {
   const el = document.getElementById(idEl); if (!el) return; const txt = el.value || '';
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function() { toast(nombre + ' copiado.', 'exito'); }).catch(function() { el.select(); document.execCommand('copy'); toast(nombre + ' copiado.', 'exito'); });
   else { el.select(); document.execCommand('copy'); toast(nombre + ' copiado.', 'exito'); }
 };
 window.descargarScriptTermux = function() {
-  const el = document.getElementById('txt-script-termux'), txt = (el && el.value) ? el.value : obtenerScriptTermuxBase();
+  const el = document.getElementById('txt-script-termux'), txt = (el && el.value) ? el.value : obtenerScriptTermuxBaseV2();
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/x-python' })); a.download = 'render_piro_termux.py';
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); toast('render_piro_termux.py descargado.', 'exito');
 };
@@ -2621,10 +2657,423 @@ window.ajustarDuracionesAVocesIdioma = async function() {
   toast(ajustados > 0 ? ('Ajustados ' + ajustados + ' clip(s) a su audio ' + idm.toUpperCase() + '.') : ('Todos los clips ya cubren su audio ' + idm.toUpperCase() + '.'), 'exito');
 };
 
+// =========================================================================
+// MOTOR DE EXPORTACION DETERMINISTA CFR (24/30 FPS EXACTOS, 0 CUADROS PERDIDOS)
+// =========================================================================
+function _concatU8Piro(partes) {
+  let tot = 0; for (let i = 0; i < partes.length; i++) tot += partes[i].length;
+  const out = new Uint8Array(tot); let off = 0;
+  for (let i = 0; i < partes.length; i++) { out.set(partes[i], off); off += partes[i].length; }
+  return out;
+}
+function _u32bePiro(v) { return new Uint8Array([(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]); }
+function _u16bePiro(v) { return new Uint8Array([(v >>> 8) & 255, v & 255]); }
+function _strU8Piro(s) { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; }
+function _mp4BoxPiro(tipo, partes) {
+  const body = _concatU8Piro(partes);
+  return _concatU8Piro([_u32bePiro(8 + body.length), _strU8Piro(tipo), body]);
+}
+function _mp4FullBoxPiro(tipo, ver, flags, partes) {
+  const vf = _u32bePiro(((ver & 255) << 24) | (flags & 0xffffff));
+  return _mp4BoxPiro(tipo, [vf].concat(partes));
+}
+function _u32ArrBePiro(arr) {
+  const out = new Uint8Array(arr.length * 4), dv = new DataView(out.buffer);
+  for (let i = 0; i < arr.length; i++) dv.setUint32(i * 4, arr[i] >>> 0, false);
+  return out;
+}
+function _aacAscDefPiro(sr, ch) {
+  const freqs = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000];
+  const fi = freqs.indexOf(sr); const idx = fi >= 0 ? fi : 3; const c = Math.max(1, Math.min(2, ch || 2));
+  return new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (c << 3)]);
+}
+function _muxMp4CfrPiro(cfg) {
+  const W = cfg.width, H = cfg.height, fps = cfg.fps || 24;
+  const vSamps = cfg.videoSamples || [], aSamps = cfg.audioSamples || [];
+  const sr = cfg.sampleRate || 48000, ch = cfg.channels || 2;
+  const vTs = fps * 1000, vDelta = 1000, vDur = vSamps.length * vDelta;
+  const aDelta = 1024, aDur = aSamps.length * aDelta;
+  const mTs = 1000, mDur = Math.max(Math.round((vDur * mTs) / vTs), aSamps.length ? Math.round((aDur * mTs) / sr) : 0);
+  const ftyp = _mp4BoxPiro('ftyp', [_strU8Piro('isom'), _u32bePiro(512), _strU8Piro('isomiso2avc1mp41')]);
+  const vData = _concatU8Piro(vSamps.map(function(s) { return s.data; }));
+  const aData = aSamps.length ? _concatU8Piro(aSamps.map(function(s) { return s.data; })) : new Uint8Array(0);
+  const matId = _u32ArrBePiro([0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000]);
+  const buildMoov = function(vOff, aOff) {
+    const mvhd = _mp4FullBoxPiro('mvhd', 0, 0, [_u32ArrBePiro([0, 0, mTs, mDur]), _u32bePiro(0x00010000), _u16bePiro(0x0100), new Uint8Array(10), matId, new Uint8Array(24), _u32bePiro(aSamps.length ? 3 : 2)]);
+    const tkhdV = _mp4FullBoxPiro('tkhd', 0, 3, [_u32ArrBePiro([0, 0, 1, 0, mDur]), new Uint8Array(8), new Uint8Array(8), matId, _u32ArrBePiro([W << 16, H << 16])]);
+    const mdhdV = _mp4FullBoxPiro('mdhd', 0, 0, [_u32ArrBePiro([0, 0, vTs, vDur]), _u16bePiro(0x55c4), _u16bePiro(0)]);
+    const hdlrV = _mp4FullBoxPiro('hdlr', 0, 0, [_u32bePiro(0), _strU8Piro('vide'), new Uint8Array(12), _strU8Piro('VideoHandler'), new Uint8Array([0])]);
+    const vmhd = _mp4FullBoxPiro('vmhd', 0, 1, [new Uint8Array(8)]);
+    const dinf = _mp4BoxPiro('dinf', [_mp4FullBoxPiro('dref', 0, 0, [_u32bePiro(1), _mp4FullBoxPiro('url ', 0, 1, [])])]);
+    const avcC = _mp4BoxPiro('avcC', [cfg.avcc]);
+    const avc1 = _mp4BoxPiro('avc1', [new Uint8Array(6), _u16bePiro(1), new Uint8Array(16), _u16bePiro(W), _u16bePiro(H), _u32bePiro(0x00480000), _u32bePiro(0x00480000), _u32bePiro(0), _u16bePiro(1), new Uint8Array(32), _u16bePiro(0x0018), _u16bePiro(0xffff), avcC]);
+    const stsdV = _mp4FullBoxPiro('stsd', 0, 0, [_u32bePiro(1), avc1]);
+    const sttsV = _mp4FullBoxPiro('stts', 0, 0, [_u32ArrBePiro([1, vSamps.length, vDelta])]);
+    const syncs = []; for (let i = 0; i < vSamps.length; i++) { if (vSamps[i].key) syncs.push(i + 1); } if (!syncs.length) syncs.push(1);
+    const stssV = _mp4FullBoxPiro('stss', 0, 0, [_u32bePiro(syncs.length), _u32ArrBePiro(syncs)]);
+    const stscV = _mp4FullBoxPiro('stsc', 0, 0, [_u32ArrBePiro([1, 1, vSamps.length, 1])]);
+    const stszV = _mp4FullBoxPiro('stsz', 0, 0, [_u32ArrBePiro([0, vSamps.length]), _u32ArrBePiro(vSamps.map(function(s) { return s.data.length; }))]);
+    const stcoV = _mp4FullBoxPiro('stco', 0, 0, [_u32ArrBePiro([1, vOff])]);
+    const trakV = _mp4BoxPiro('trak', [tkhdV, _mp4BoxPiro('mdia', [mdhdV, hdlrV, _mp4BoxPiro('minf', [vmhd, dinf, _mp4BoxPiro('stbl', [stsdV, sttsV, stssV, stscV, stszV, stcoV])])])]);
+    const traks = [trakV];
+    if (aSamps.length) {
+      const tkhdA = _mp4FullBoxPiro('tkhd', 0, 3, [_u32ArrBePiro([0, 0, 2, 0, mDur]), new Uint8Array(8), _u16bePiro(0), _u16bePiro(0), _u16bePiro(0x0100), _u16bePiro(0), matId, new Uint8Array(8)]);
+      const mdhdA = _mp4FullBoxPiro('mdhd', 0, 0, [_u32ArrBePiro([0, 0, sr, aDur]), _u16bePiro(0x55c4), _u16bePiro(0)]);
+      const hdlrA = _mp4FullBoxPiro('hdlr', 0, 0, [_u32bePiro(0), _strU8Piro('soun'), new Uint8Array(12), _strU8Piro('SoundHandler'), new Uint8Array([0])]);
+      const smhd = _mp4FullBoxPiro('smhd', 0, 0, [new Uint8Array(4)]);
+      const asc = (cfg.asc && cfg.asc.length >= 2) ? cfg.asc : _aacAscDefPiro(sr, ch);
+      const decSpec = _concatU8Piro([new Uint8Array([0x05, asc.length]), asc]);
+      const decCfg = _concatU8Piro([new Uint8Array([0x04, 13 + decSpec.length, 0x40, 0x15, 0, 0, 0]), _u32bePiro(128000), _u32bePiro(128000), decSpec]);
+      const slCfg = new Uint8Array([0x06, 0x01, 0x02]);
+      const esDesc = _concatU8Piro([new Uint8Array([0x03, 3 + decCfg.length + slCfg.length, 0x00, 0x02, 0x00]), decCfg, slCfg]);
+      const esds = _mp4FullBoxPiro('esds', 0, 0, [esDesc]);
+      const mp4a = _mp4BoxPiro('mp4a', [new Uint8Array(6), _u16bePiro(1), new Uint8Array(8), _u16bePiro(ch), _u16bePiro(16), _u32bePiro(0), _u32bePiro(sr << 16), esds]);
+      const stsdA = _mp4FullBoxPiro('stsd', 0, 0, [_u32bePiro(1), mp4a]);
+      const sttsA = _mp4FullBoxPiro('stts', 0, 0, [_u32ArrBePiro([1, aSamps.length, aDelta])]);
+      const stscA = _mp4FullBoxPiro('stsc', 0, 0, [_u32ArrBePiro([1, 1, aSamps.length, 1])]);
+      const stszA = _mp4FullBoxPiro('stsz', 0, 0, [_u32ArrBePiro([0, aSamps.length]), _u32ArrBePiro(aSamps.map(function(s) { return s.data.length; }))]);
+      const stcoA = _mp4FullBoxPiro('stco', 0, 0, [_u32ArrBePiro([1, aOff])]);
+      traks.push(_mp4BoxPiro('trak', [tkhdA, _mp4BoxPiro('mdia', [mdhdA, hdlrA, _mp4BoxPiro('minf', [smhd, dinf, _mp4BoxPiro('stbl', [stsdA, sttsA, stscA, stszA, stcoA])])])]));
+    }
+    return _mp4BoxPiro('moov', [mvhd].concat(traks));
+  };
+  const moovDummy = buildMoov(0, 0);
+  const baseMdatOff = ftyp.length + moovDummy.length + 8;
+  const moovFinal = buildMoov(baseMdatOff, baseMdatOff + vData.length);
+  const mdat = _mp4BoxPiro('mdat', [vData, aData]);
+  return new Blob([ftyp, moovFinal, mdat], { type: 'video/mp4' });
+}
+function _ebmlVintPiro(n) {
+  if (n < 127) return new Uint8Array([0x80 | n]);
+  if (n < 16383) return new Uint8Array([0x40 | (n >> 8), n & 255]);
+  if (n < 2097151) return new Uint8Array([0x20 | (n >> 16), (n >> 8) & 255, n & 255]);
+  return new Uint8Array([0x10 | ((n >> 24) & 15), (n >> 16) & 255, (n >> 8) & 255, n & 255]);
+}
+function _ebmlElPiro(idBytes, data) {
+  const body = Array.isArray(data) ? _concatU8Piro(data) : data;
+  return _concatU8Piro([new Uint8Array(idBytes), _ebmlVintPiro(body.length), body]);
+}
+function _ebmlUIntPiro(idBytes, val) {
+  const a = []; let v = Math.max(0, Math.floor(val));
+  do { a.unshift(v & 255); v = Math.floor(v / 256); } while (v > 0);
+  return _ebmlElPiro(idBytes, new Uint8Array(a));
+}
+function _ebmlF32Piro(idBytes, val) {
+  const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, val, false);
+  return _ebmlElPiro(idBytes, b);
+}
+function _muxWebmCfrPiro(cfg) {
+  const W = cfg.width, H = cfg.height, fps = cfg.fps || 24, vSamps = cfg.videoSamples || [], aSamps = cfg.audioSamples || [];
+  const durMs = Math.round((vSamps.length / fps) * 1000);
+  const ebml = _ebmlElPiro([0x1a, 0x45, 0xdf, 0xa3], [_ebmlUIntPiro([0x42, 0x86], 1), _ebmlUIntPiro([0x42, 0xf7], 1), _ebmlUIntPiro([0x42, 0xf2], 4), _ebmlUIntPiro([0x42, 0xf3], 8), _ebmlElPiro([0x42, 0x82], _strU8Piro('webm')), _ebmlUIntPiro([0x42, 0x87], 4), _ebmlUIntPiro([0x42, 0x85], 2)]);
+  const info = _ebmlElPiro([0x15, 0x49, 0xa9, 0x66], [_ebmlUIntPiro([0x2a, 0xd7, 0xb1], 1000000), _ebmlF32Piro([0x44, 0x89], durMs), _ebmlElPiro([0x4d, 0x80], _strU8Piro('PIRO')), _ebmlElPiro([0x57, 0x41], _strU8Piro('PIRO'))]);
+  const trkV = _ebmlElPiro([0xae], [_ebmlUIntPiro([0xd7], 1), _ebmlUIntPiro([0x73, 0xc5], 1), _ebmlUIntPiro([0x83], 1), _ebmlElPiro([0x86], _strU8Piro(cfg.vCodecId || 'V_VP8')), _ebmlElPiro([0xe0], [_ebmlUIntPiro([0xb0], W), _ebmlUIntPiro([0xba], H)])]);
+  const trkArr = [trkV];
+  if (aSamps.length) {
+    const opHead = new Uint8Array([0x4f,0x70,0x75,0x73,0x48,0x65,0x61,0x64, 1, cfg.channels || 2, 0x38,0x01, 0x80,0xbb,0,0, 0,0, 0]);
+    trkArr.push(_ebmlElPiro([0xae], [_ebmlUIntPiro([0xd7], 2), _ebmlUIntPiro([0x73, 0xc5], 2), _ebmlUIntPiro([0x83], 2), _ebmlElPiro([0x86], _strU8Piro('A_OPUS')), _ebmlElPiro([0x63, 0xa2], opHead), _ebmlElPiro([0xe1], [_ebmlF32Piro([0xb5], cfg.sampleRate || 48000), _ebmlUIntPiro([0x9f], cfg.channels || 2)])]));
+  }
+  const tracks = _ebmlElPiro([0x16, 0x54, 0xae, 0x6b], trkArr);
+  const evs = [];
+  for (let i = 0; i < vSamps.length; i++) evs.push({ trk: 1, ms: Math.round((i * 1000) / fps), key: Boolean(vSamps[i].key), data: vSamps[i].data });
+  for (let i = 0; i < aSamps.length; i++) evs.push({ trk: 2, ms: Math.round((aSamps[i].tsUs || (i * 20000)) / 1000), key: true, data: aSamps[i].data });
+  evs.sort(function(x, y) { return x.ms !== y.ms ? (x.ms - y.ms) : (x.trk - y.trk); });
+  const clusters = []; let curT = 0, blkList = [];
+  const flushCl = function() { if (!blkList.length) return; clusters.push(_ebmlElPiro([0x1f, 0x43, 0xb6, 0x75], [_ebmlUIntPiro([0xe7], curT)].concat(blkList))); blkList = []; };
+  for (let i = 0; i < evs.length; i++) {
+    const ev = evs[i];
+    if (blkList.length && ((ev.ms - curT) > 5000 || (ev.trk === 1 && ev.key && (ev.ms - curT) > 1500))) { flushCl(); curT = ev.ms; }
+    if (!blkList.length) curT = ev.ms;
+    const rel = Math.max(-32768, Math.min(32767, ev.ms - curT));
+    const hdr = new Uint8Array([0x80 | ev.trk, (rel >> 8) & 255, rel & 255, ev.key ? 0x80 : 0x00]);
+    blkList.push(_ebmlElPiro([0xa3], [hdr, ev.data]));
+  }
+  flushCl();
+  const seg = _ebmlElPiro([0x18, 0x53, 0x80, 0x67], [info, tracks].concat(clusters));
+  return new Blob([ebml, seg], { type: 'video/webm' });
+}
+function _audioBufferAWavBytesPiro(audioBuf) {
+  const numCh = Math.min(2, audioBuf.numberOfChannels || 1), sr = audioBuf.sampleRate || 48000, len = audioBuf.length;
+  const dataBytes = len * numCh * 2, out = new Uint8Array(44 + dataBytes), dv = new DataView(out.buffer);
+  const wrS = function(off, s) { for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i); };
+  wrS(0, 'RIFF'); dv.setUint32(4, 36 + dataBytes, true); wrS(8, 'WAVE'); wrS(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, numCh, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * numCh * 2, true); dv.setUint16(32, numCh * 2, true); dv.setUint16(34, 16, true);
+  wrS(36, 'data'); dv.setUint32(40, dataBytes, true);
+  const ch0 = audioBuf.getChannelData(0), ch1 = numCh > 1 ? audioBuf.getChannelData(1) : ch0;
+  let pos = 44;
+  for (let i = 0; i < len; i++) {
+    const s0 = Math.max(-1, Math.min(1, ch0[i])); dv.setInt16(pos, s0 < 0 ? s0 * 0x8000 : s0 * 0x7fff, true); pos += 2;
+    if (numCh > 1) { const s1 = Math.max(-1, Math.min(1, ch1[i])); dv.setInt16(pos, s1 < 0 ? s1 * 0x8000 : s1 * 0x7fff, true); pos += 2; }
+  }
+  return out;
+}
+function _construirTarBlobPiro(entradas) {
+  const parts = [], mtimeOct = Math.floor(Date.now() / 1000).toString(8).padStart(11, '0');
+  const wrStr = function(buf, off, s) { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i) & 255; };
+  for (let i = 0; i < entradas.length; i++) {
+    const ent = entradas[i], data = ent.data, hdr = new Uint8Array(512);
+    wrStr(hdr, 0, String(ent.name).slice(0, 99));
+    wrStr(hdr, 100, '0000644\0'); wrStr(hdr, 108, '0000000\0'); wrStr(hdr, 116, '0000000\0');
+    wrStr(hdr, 124, data.length.toString(8).padStart(11, '0') + '\0');
+    wrStr(hdr, 136, mtimeOct + '\0');
+    for (let k = 148; k < 156; k++) hdr[k] = 32;
+    hdr[156] = 48; wrStr(hdr, 257, 'ustar\0'); wrStr(hdr, 263, '00');
+    let chk = 0; for (let k = 0; k < 512; k++) chk += hdr[k];
+    wrStr(hdr, 148, chk.toString(8).padStart(6, '0') + '\0 ');
+    parts.push(hdr, data);
+    const pad = (512 - (data.length % 512)) % 512;
+    if (pad) parts.push(new Uint8Array(pad));
+  }
+  parts.push(new Uint8Array(1024));
+  return new Blob(parts, { type: 'application/x-tar' });
+}
+async function _mezclarAudioOfflinePiro(clipsData, musBuf, g, totDur, sr) {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC) return null;
+  const rate = sr || 48000, totSamps = Math.max(rate, Math.ceil((totDur + 0.05) * rate));
+  const oac = new OAC(2, totSamps, rate);
+  if (musBuf) {
+    const mSrc = oac.createBufferSource(); mSrc.buffer = musBuf; mSrc.loop = true;
+    const mGain = oac.createGain(), vBase = (typeof g.musica_vol === 'number' ? g.musica_vol : 25) / 100;
+    mGain.gain.setValueAtTime(vBase, 0);
+    if (g.musica_ducking !== false) {
+      clipsData.forEach(function(cd) {
+        if (cd.aBuf) { mGain.gain.setTargetAtTime(vBase * 0.35, cd.ini, 0.08); mGain.gain.setTargetAtTime(vBase, cd.ini + Math.min(cd.durSpan, cd.aBuf.duration), 0.14); }
+      });
+    }
+    mSrc.connect(mGain); mGain.connect(oac.destination); mSrc.start(0); mSrc.stop(totDur + 0.04);
+  }
+  clipsData.forEach(function(cd) {
+    if (cd.aBuf) { const s = oac.createBufferSource(); s.buffer = cd.aBuf; s.connect(oac.destination); s.start(cd.ini, 0, Math.min(cd.aBuf.duration, cd.durSpan)); }
+    if (cd.sBuf) { const s2 = oac.createBufferSource(); s2.buffer = cd.sBuf; const g2 = oac.createGain(); g2.gain.value = 0.85; s2.connect(g2); g2.connect(oac.destination); s2.start(cd.ini, 0, Math.min(cd.sBuf.duration, cd.dur)); }
+  });
+  return await oac.startRendering();
+}
+async function _prepararRecursosExportPiro(g, fps, setProg) {
+  limpiarBloqueosCorsPiro();
+  setProg(3, 'Precargando personajes, fondos y accesorios (CORS)...');
+  const preRes = await precargarRecursosEpisodioPiro(g, biblioteca, { strictCors: true });
+  if (preRes.obligatoriosFail > 0) throw new Error('Faltan ' + preRes.obligatoriosFail + ' recurso(s) visual(es) obligatorios (' + (preRes.faltantes || []).slice(0, 3).join(', ') + '). Revisa CORS o red.');
+  setProg(7, 'Recursos: ' + preRes.ok + '/' + preRes.total + ' listos. Decodificando audios...');
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+  try {
+    const decodificar = async function(u) { if (!u) return null; try { const r = await fetch(u); if (!r.ok) return null; return await ac.decodeAudioData(await r.arrayBuffer()); } catch (e) { return null; } };
+    const musBuf = g.musica_url ? await decodificar(g.musica_url) : null;
+    const clipsData = [], envsPorIdx = [], fallosAud = []; let totDur = 0;
+    for (let i = 0; i < g.escenas.length; i++) {
+      const sc = g.escenas[i], d = obtenerDurClipIdioma(sc, g), uAud = obtenerAudioClipIdioma(sc, g);
+      const aBuf = uAud ? await decodificar(uAud) : null;
+      if (uAud && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
+      const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
+      const env = uAud ? await extraerEnvolventeAudio(uAud, fps) : null;
+      envsPorIdx.push(env);
+      let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += obtenerDurClipIdioma(g.escenas[k], g); else break; }
+      clipsData.push({ sc: sc, ini: totDur, dur: d, durSpan: durSpan, aBuf: aBuf, sBuf: sBuf, env: env }); totDur += d;
+    }
+    if (fallosAud.length > 0) throw new Error('Falló decodificar ' + fallosAud.join(', ') + '. Revisa tu conexión.');
+    const cortesAud = [];
+    clipsData.forEach(function(cd, idxC) {
+      if (cd.aBuf && cd.aBuf.duration > cd.durSpan + 0.15) cortesAud.push('Clip #' + (idxC + 1) + ' (' + cd.aBuf.duration.toFixed(2) + 's en ' + cd.durSpan.toFixed(2) + 's)');
+    });
+    if (cortesAud.length > 0) throw new Error('Audio se cortaría · ' + cortesAud.join(' | ') + '. Pulsa Ajustar a Voces.');
+    return { clipsData: clipsData, envsPorIdx: envsPorIdx, musBuf: musBuf, totDur: totDur };
+  } finally { try { ac.close(); } catch (eC) {} }
+}
+async function _codificarAudioWebCodecsPiro(mixBuf, codecAud, bitrateAud) {
+  const sr = mixBuf.sampleRate || 48000, ch = Math.min(2, mixBuf.numberOfChannels || 2);
+  const sup = await AudioEncoder.isConfigSupported({ codec: codecAud, sampleRate: sr, numberOfChannels: ch, bitrate: bitrateAud || 128000 });
+  if (!sup || !sup.supported) return null;
+  const aSamps = []; let asc = null;
+  const aEnc = new AudioEncoder({
+    output: function(chunk, meta) {
+      const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d);
+      aSamps.push({ data: d, tsUs: chunk.timestamp });
+      if (meta && meta.decoderConfig && meta.decoderConfig.description) asc = new Uint8Array(meta.decoderConfig.description);
+    },
+    error: function(e) { throw e; }
+  });
+  aEnc.configure({ codec: codecAud, sampleRate: sr, numberOfChannels: ch, bitrate: bitrateAud || 128000 });
+  const c0 = mixBuf.getChannelData(0), c1 = ch > 1 ? mixBuf.getChannelData(1) : c0, step = codecAud === 'opus' ? 960 : 1024;
+  for (let off = 0; off < mixBuf.length; off += step) {
+    const n = Math.min(step, mixBuf.length - off);
+    const pl = new Float32Array(n * ch); pl.set(c0.subarray(off, off + n), 0);
+    if (ch > 1) pl.set(c1.subarray(off, off + n), n);
+    const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round((off / sr) * 1000000), data: pl });
+    aEnc.encode(ad); ad.close();
+    if (aEnc.encodeQueueSize > 12) await new Promise(function(r) { setTimeout(r, 4); });
+  }
+  await aEnc.flush(); aEnc.close();
+  return { samples: aSamps, asc: asc, sampleRate: sr, channels: ch };
+}
+async function _exportarWebCodecsCfrPiro(g, prep, fps, W, H, esH, setProg) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  let modoFmt = null, vCfgUse = null;
+  const avcList = ['avc1.4d0028', 'avc1.420028', 'avc1.640028', 'avc1.42001f'];
+  for (let i = 0; i < avcList.length; i++) {
+    try {
+      const cT = { codec: avcList[i], width: W, height: H, bitrate: 4500000, framerate: fps, avc: { format: 'avc' } };
+      const s = await VideoEncoder.isConfigSupported(cT);
+      if (s && s.supported) { modoFmt = 'mp4'; vCfgUse = cT; break; }
+    } catch (eC) {}
+  }
+  if (!modoFmt) {
+    try {
+      const cW = { codec: 'vp8', width: W, height: H, bitrate: 4200000, framerate: fps };
+      const sW = await VideoEncoder.isConfigSupported(cW);
+      if (sW && sW.supported) { modoFmt = 'webm'; vCfgUse = cW; }
+    } catch (eW) {}
+  }
+  if (!modoFmt || !vCfgUse) return null;
+  setProg(10, 'Mezclando audio maestro fuera de tiempo real...');
+  const mixBuf = await _mezclarAudioOfflinePiro(prep.clipsData, prep.musBuf, g, prep.totDur, 48000);
+  let audRes = null;
+  if (mixBuf && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined') {
+    try {
+      audRes = await _codificarAudioWebCodecsPiro(mixBuf, modoFmt === 'mp4' ? 'mp4a.40.2' : 'opus', 128000);
+      if (!audRes && modoFmt === 'mp4') {
+        const sW2 = await VideoEncoder.isConfigSupported({ codec: 'vp8', width: W, height: H, bitrate: 4200000, framerate: fps });
+        const audOp = await _codificarAudioWebCodecsPiro(mixBuf, 'opus', 128000);
+        if (sW2 && sW2.supported && audOp) { modoFmt = 'webm'; vCfgUse = { codec: 'vp8', width: W, height: H, bitrate: 4200000, framerate: fps }; audRes = audOp; }
+      }
+    } catch (eA) { audRes = null; }
+  }
+  const cvExp = document.createElement('canvas'); cvExp.width = W; cvExp.height = H;
+  const ctxExp = cvExp.getContext('2d');
+  const vSamps = []; let avccDesc = null, encErr = null;
+  const vEnc = new VideoEncoder({
+    output: function(chunk, meta) {
+      const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d);
+      vSamps.push({ data: d, key: chunk.type === 'key', tsUs: chunk.timestamp });
+      if (meta && meta.decoderConfig && meta.decoderConfig.description) avccDesc = new Uint8Array(meta.decoderConfig.description);
+    },
+    error: function(e) { encErr = e; }
+  });
+  vEnc.configure(vCfgUse);
+  const totalFrames = Math.max(1, Math.round(prep.totDur * fps)), frameDurUs = Math.round(1000000 / fps);
+  const modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g);
+  for (let f = 0; f < totalFrames; f++) {
+    if (exportNavAbortar || encErr) break;
+    const t = f / fps;
+    const evT = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventesPorIdx: prep.envsPorIdx, modoLipSync: modoLS, idioma: idmExp });
+    if (!evT) break;
+    await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, ampHabla: evT.ampHabla, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, idioma: idmExp, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
+    while (vEnc.encodeQueueSize > 6 && !exportNavAbortar && !encErr) await new Promise(function(r) { setTimeout(r, 8); });
+    const vf = new VideoFrame(cvExp, { timestamp: Math.round((f * 1000000) / fps), duration: frameDurUs });
+    vEnc.encode(vf, { keyFrame: (f % (fps * 2) === 0) });
+    vf.close();
+    if (f % 3 === 0 || f === totalFrames - 1) {
+      setProg(14 + Math.round(((f + 1) / totalFrames) * 82), 'CFR ' + fps + ' fps · Cuadro ' + (f + 1) + '/' + totalFrames + ' (' + modoFmt.toUpperCase() + ')...');
+      await new Promise(function(r) { setTimeout(r, 0); });
+    }
+  }
+  if (exportNavAbortar) { try { vEnc.close(); } catch (e) {} return { cancelado: true }; }
+  if (encErr) throw encErr;
+  await vEnc.flush(); vEnc.close();
+  if (modoFmt === 'mp4' && !avccDesc) return null;
+  const blobOut = modoFmt === 'mp4'
+    ? _muxMp4CfrPiro({ width: W, height: H, fps: fps, videoSamples: vSamps, audioSamples: audRes ? audRes.samples : [], avcc: avccDesc, asc: audRes ? audRes.asc : null, sampleRate: audRes ? audRes.sampleRate : 48000, channels: audRes ? audRes.channels : 2 })
+    : _muxWebmCfrPiro({ width: W, height: H, fps: fps, vCodecId: 'V_VP8', videoSamples: vSamps, audioSamples: audRes ? audRes.samples : [], sampleRate: audRes ? audRes.sampleRate : 48000, channels: audRes ? audRes.channels : 2 });
+  return { blob: blobOut, ext: modoFmt, frames: vSamps.length, conAudio: Boolean(audRes && audRes.samples.length) };
+}
+async function ejecutarExportacionDeterministaPiro(g) {
+  window.detenerTimeline(); exportandoNavActivo = true; exportNavAbortar = false;
+  const btnRun = document.getElementById('btn-run-exp-nav'), btnCan = document.getElementById('btn-cancel-exp-nav'), est = document.getElementById('exp-nav-estado'), bar = document.getElementById('exp-nav-barra');
+  if (btnRun) btnRun.disabled = true; if (btnCan) btnCan.classList.remove('hidden');
+  const setProg = function(pct, msg) { if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%'; if (est) est.textContent = msg; };
+  let acFb = null;
+  try {
+    const fps = Number(document.getElementById('exp-fps').value) || 24, esH = getAspectoEp(g) === '16:9', W = esH ? 1280 : 720, H = esH ? 720 : 1280;
+    const prep = await _prepararRecursosExportPiro(g, fps, setProg);
+    let resCfr = null;
+    try { resCfr = await _exportarWebCodecsCfrPiro(g, prep, fps, W, H, esH, setProg); } catch (eWc) { resCfr = null; }
+    if (resCfr && resCfr.cancelado) { setProg(0, 'Exportación cancelada.'); return; }
+    if (resCfr && resCfr.blob) {
+      const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(resCfr.blob);
+      aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + fps + 'fps.' + resCfr.ext;
+      document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
+      const bloqCors = obtenerBloqueosCorsPiro();
+      setProg(100, 'Listo CFR ' + fps + ' fps exactos (' + resCfr.frames + ' cuadros · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB).' + (bloqCors.length ? (' Aviso CORS: ' + bloqCors.length) : ''));
+      toast('Video ' + resCfr.ext.toUpperCase() + ' a ' + fps + ' fps exactos descargado.', 'exito');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') throw new Error('Sin WebCodecs ni MediaRecorder. Usa Cuadros + WAV (.tar) en Termux.');
+    const cvExp = document.createElement('canvas'); cvExp.width = W; cvExp.height = H; const ctxExp = cvExp.getContext('2d');
+    const AC = window.AudioContext || window.webkitAudioContext; acFb = new AC(); if (acFb.state === 'suspended') await acFb.resume();
+    const dest = acFb.createMediaStreamDestination(), mimes = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mimeOk = mimes.find(function(m) { return MediaRecorder.isTypeSupported(m); }) || '', extVid = mimeOk.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+    const vStream = cvExp.captureStream(0), vTrack = vStream.getVideoTracks()[0];
+    const rec = new MediaRecorder(new MediaStream(vStream.getVideoTracks().concat(dest.stream.getAudioTracks())), mimeOk ? { mimeType: mimeOk, videoBitsPerSecond: 4500000 } : { videoBitsPerSecond: 4500000 });
+    exportNavRecorder = rec; const chunks = []; rec.ondataavailable = function(ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    const finProm = new Promise(function(resolve) { rec.onstop = resolve; });
+    const t0Ac = acFb.currentTime + 0.12;
+    if (prep.musBuf) { const mSrc = acFb.createBufferSource(); mSrc.buffer = prep.musBuf; mSrc.loop = true; const mGain = acFb.createGain(); const vB = (typeof g.musica_vol === 'number' ? g.musica_vol : 25) / 100; mGain.gain.setValueAtTime(vB, t0Ac); mSrc.connect(mGain); mGain.connect(dest); mSrc.start(t0Ac); mSrc.stop(t0Ac + prep.totDur + 0.15); }
+    prep.clipsData.forEach(function(cd) {
+      if (cd.aBuf) { const s = acFb.createBufferSource(); s.buffer = cd.aBuf; s.connect(dest); s.start(t0Ac + cd.ini, 0, Math.min(cd.aBuf.duration, cd.durSpan)); }
+      if (cd.sBuf) { const s2 = acFb.createBufferSource(); s2.buffer = cd.sBuf; const g2 = acFb.createGain(); g2.gain.value = 0.85; s2.connect(g2); g2.connect(dest); s2.start(t0Ac + cd.ini, 0, Math.min(cd.sBuf.duration, cd.dur)); }
+    });
+    rec.start(250); const modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g), pasoMs = 1000 / fps;
+    while (!exportNavAbortar) {
+      const t0Loop = performance.now(), t = Math.max(0, acFb.currentTime - t0Ac); if (t >= prep.totDur) break;
+      const evT = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventesPorIdx: prep.envsPorIdx, modoLipSync: modoLS, idioma: idmExp }); if (!evT) break;
+      await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, ampHabla: evT.ampHabla, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, idioma: idmExp, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
+      if (vTrack && typeof vTrack.requestFrame === 'function') vTrack.requestFrame();
+      setProg(10 + Math.round((t / Math.max(0.1, prep.totDur)) * 88), 'Fallback tiempo real ' + t.toFixed(1) + 's / ' + prep.totDur.toFixed(1) + 's...');
+      const espera = Math.max(0, Math.round(pasoMs - (performance.now() - t0Loop)));
+      if (espera > 0) await new Promise(function(r) { setTimeout(r, espera); });
+    }
+    if (rec.state !== 'inactive') rec.stop(); await finProm;
+    if (exportNavAbortar) { setProg(0, 'Exportación cancelada.'); return; }
+    const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
+    const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(blobVid); aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '.' + extVid;
+    document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
+    setProg(100, 'Listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB).');
+    toast('Video ' + extVid.toUpperCase() + ' descargado.', 'exito');
+  } catch (err) { setProg(0, 'Error exportando: ' + err.message); toast('Error exportación: ' + err.message, 'error'); }
+  finally { exportandoNavActivo = false; exportNavRecorder = null; if (acFb) { try { acFb.close(); } catch (e) {} } if (btnRun) btnRun.disabled = false; if (btnCan) btnCan.classList.add('hidden'); }
+}
+window.exportarPaqueteFramesTermux = async function() {
+  const g = getEp(); if (!g || !g.escenas || !g.escenas.length) { toast('No hay clips para exportar.', 'error'); return; }
+  window.detenerTimeline(); exportandoNavActivo = true; exportNavAbortar = false;
+  const btnT = document.getElementById('btn-exp-tar-termux'), est = document.getElementById('exp-nav-estado'), bar = document.getElementById('exp-nav-barra');
+  if (btnT) { btnT.disabled = true; btnT.textContent = 'Renderizando...'; }
+  const setProg = function(pct, msg) { if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%'; if (est) est.textContent = msg; if (btnT) btnT.textContent = 'TAR ' + Math.round(pct) + '%'; };
+  try {
+    const fps = Number(document.getElementById('exp-fps').value) || 24, esH = getAspectoEp(g) === '16:9', W = esH ? 1280 : 720, H = esH ? 720 : 1280;
+    const prep = await _prepararRecursosExportPiro(g, fps, setProg);
+    const entradas = [];
+    const mixBuf = await _mezclarAudioOfflinePiro(prep.clipsData, prep.musBuf, g, prep.totDur, 48000);
+    if (mixBuf) entradas.push({ name: 'audio_master.wav', data: _audioBufferAWavBytesPiro(mixBuf) });
+    const cvExp = document.createElement('canvas'); cvExp.width = W; cvExp.height = H; const ctxExp = cvExp.getContext('2d');
+    const totalFrames = Math.max(1, Math.round(prep.totDur * fps)), modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g);
+    for (let f = 0; f < totalFrames; f++) {
+      if (exportNavAbortar) break;
+      const t = f / fps;
+      const evT = evaluarEpisodioEnTiempoPiro(g, biblioteca, t, { envolventesPorIdx: prep.envsPorIdx, modoLipSync: modoLS, idioma: idmExp });
+      if (!evT) break;
+      await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, ampHabla: evT.ampHabla, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, idioma: idmExp, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
+      const jBlob = await new Promise(function(res) { cvExp.toBlob(res, 'image/jpeg', 0.93); });
+      entradas.push({ name: 'frames/f_' + String(f + 1).padStart(6, '0') + '.jpg', data: new Uint8Array(await jBlob.arrayBuffer()) });
+      if (f % 4 === 0 || f === totalFrames - 1) { setProg(10 + Math.round(((f + 1) / totalFrames) * 86), 'Empaquetando cuadro ' + (f + 1) + '/' + totalFrames + '...'); await new Promise(function(r) { setTimeout(r, 0); }); }
+    }
+    if (exportNavAbortar) { toast('Empaquetado cancelado.', 'info'); return; }
+    const manStr = JSON.stringify({ proyecto: proyectoActivo.id, episodio: g.id, idioma: idmExp, fps: fps, ancho: W, alto: H, total_frames: totalFrames, duracion: Number(prep.totDur.toFixed(3)) }, null, 2);
+    entradas.unshift({ name: 'manifest.json', data: new TextEncoder().encode(manStr) });
+    const tarBlob = _construirTarBlobPiro(entradas);
+    const nomTar = proyectoActivo.id + '_' + g.id + '_' + idmExp + '_frames.tar';
+    const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(tarBlob); aDl.download = nomTar;
+    document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
+    const cmdEl = document.getElementById('inp-cmd-termux');
+    if (cmdEl) cmdEl.value = 'python render_piro_termux.py ~/storage/downloads/' + nomTar + ' ' + fps;
+    setProg(100, 'Paquete TAR listo (' + totalFrames + ' cuadros · ' + (tarBlob.size / (1024 * 1024)).toFixed(2) + ' MB).');
+    toast('Paquete ' + nomTar + ' descargado (' + totalFrames + ' cuadros a ' + fps + ' fps).', 'exito');
+  } catch (err) { toast('Error TAR Termux: ' + err.message, 'error'); }
+  finally { exportandoNavActivo = false; if (btnT) { btnT.disabled = false; btnT.textContent = 'Cuadros + WAV (.tar)'; } }
+};
 window.cancelarExportacionNavegador = function() { exportNavAbortar = true; if (exportNavRecorder && exportNavRecorder.state !== 'inactive') { try { exportNavRecorder.stop(); } catch (e) {} } };
 window.ejecutarExportacionNavegador = async function() {
   const g = getEp(); if (!g || !g.escenas || !g.escenas.length) { toast('No hay clips para exportar.', 'error'); return; }
-  if (typeof MediaRecorder === 'undefined') { toast('Tu navegador no soporta MediaRecorder. Usa Render Pro Termux.', 'error'); return; }
+  return await ejecutarExportacionDeterministaPiro(g);
   window.detenerTimeline(); exportandoNavActivo = true; exportNavAbortar = false;
   const btnRun = document.getElementById('btn-run-exp-nav'), btnCan = document.getElementById('btn-cancel-exp-nav'), est = document.getElementById('exp-nav-estado'), bar = document.getElementById('exp-nav-barra');
   if (btnRun) btnRun.disabled = true; if (btnCan) btnCan.classList.remove('hidden');
@@ -2776,7 +3225,7 @@ window.togglePlayTimeline = function() {
     const mAudDuck = document.getElementById('audio-musica-tl');
     if (mAudDuck && g.musica_url) { const vB = (typeof g.musica_vol === 'number' ? g.musica_vol : 25) / 100; mAudDuck.volume = (g.musica_ducking !== false && evPre.hablandoAhora) ? (vB * 0.38) : vB; }
     tLocalPreviewActual = evPre.tLocalVisual;
-    window.renderPreviewCanvas(evPre.bocaHablante, evPre.hablanteId, evPre.subtitulo, evPre.tLocalVisual, idxAct);
+    window.renderPreviewCanvas(evPre.bocaHablante, evPre.hablanteId, evPre.subtitulo, evPre.tLocalVisual, idxAct, evPre.ampHabla);
     playRaf = requestAnimationFrame(tick);
   };
   playRaf = requestAnimationFrame(tick);
