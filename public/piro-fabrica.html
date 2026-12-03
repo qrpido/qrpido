@@ -345,7 +345,7 @@
           <button type="button" class="btn btn-xs btn-purple" id="btn-aj-flip" onclick="window.toggleFlipAjusteFab()">Espejo: OFF</button>
           <button type="button" class="btn btn-xs btn-blue hidden" id="btn-aj-mano-tras" onclick="window.toggleCalibrarManoTraseraFab()">Mano Tras</button>
           <button type="button" class="btn btn-xs" onclick="window.zoomStageFab(-0.4)">-</button>
-          <button type="button" class="btn btn-xs" id="btn-zoom-fab-val" onclick="window.resetZoomStageFab()">1.0x</button>
+          <!-- zoom duplicado removido; vive en bar-encuadre-top -->
           <button type="button" class="btn btn-xs" onclick="window.zoomStageFab(0.4)">+</button>
         </div>
         <div class="aj-row"><span>Pos X</span><input type="range" id="rng-aj-x" min="-220" max="220" value="0" oninput="window.editarAjusteCapaFab('dx',Number(this.value))"><b id="val-aj-x">0</b></div>
@@ -548,7 +548,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -647,7 +647,7 @@ const PRESET_FERNANDO = {
   lentes_gafas: 'Ninguno por defecto', emocion_base: 'Relajado confiado', packs_expresiones: 'Comedia, Drama, Duda, Indignado',
   estilo_labios: 'Línea negra limpia con labios sutiles', dentadura: 'Dientes blancos limpios',
   lengua_interior: 'Interior oscuro, lengua rosa plana', gesto_boca_firma: 'Media sonrisa segura',
-  set_visemas: 'Pro 9 visemas ES-EN', arquetipo_vestuario: 'Urbano casual ajustado',
+  set_visemas: 'Pro 12 Visemas (42 Speech Sounds)', arquetipo_vestuario: 'Urbano casual ajustado',
   prenda_superior: 'Camiseta unicolor rosa pastel muy ajustada', capa_exterior: 'Chaqueta negra urbana abierta opcional',
   prenda_inferior: 'Jean oscuro ajustado', calzado: 'Zapatillas deportivas oscuras con suela blanca',
   guantes_manos: '5 dedos con pelaje blanco y manchas negras', joyeria_cabeza: 'Topos de diamante blanco en ambas orejas',
@@ -941,11 +941,12 @@ function renderSelectorPersonajes() {
   const sel = document.getElementById('sel-per-fab');
   if (!sel) return;
   const arr = biblioteca.personajes || [];
+  const bFer = document.getElementById('btn-auto-fernando'); if (bFer) bFer.classList.toggle('hidden', proyectoActivo.id !== 'pirobonianos');
   if (!arr.length) { sel.innerHTML = '<option value="">(Sin personaje)</option>'; return; }
-  sel.innerHTML = arr.map(function(p) {
-    const bFer = document.getElementById('btn-auto-fernando'); if (bFer) bFer.classList.toggle('hidden', proyectoActivo.id !== 'pirobonianos');
+  sel.innerHTML = arr.map(function(p, idxP) {
+    /* btn-auto-fernando actualizado antes del bucle */
     if (filtroPerFab && p.id !== perIdActual && String(p.nombre || '').toLowerCase().indexOf(filtroPerFab) < 0 && String(p.id || '').toLowerCase().indexOf(filtroPerFab) < 0) return '';
-    return '<option value="' + esc(p.id) + '"' + (p.id === perIdActual ? ' selected' : '') + '>' + (arr.indexOf(p) + 1) + '/' + arr.length + ' · ' + esc(p.nombre || p.id) + '</option>';
+    return '<option value="' + esc(p.id) + '"' + (p.id === perIdActual ? ' selected' : '') + '>' + (idxP + 1) + '/' + arr.length + ' · ' + esc(p.nombre || p.id) + '</option>';
   }).join('');
 }
 
@@ -2246,16 +2247,30 @@ function soldarArticulacionSinBordeV2(cvCanon, ptCodo, radCodo) {
   const pcy = Math.max(0, Math.min(h - 1, Math.round(ptCodo.y)));
   const rPx = Math.max(8, Math.round(radCodo));
   let inkThick = 0, started = false;
+  let sumLum = 0, cntLum = 0;
+  const ySamp = Math.min(h - 5, pcy + Math.max(4, Math.round(rPx * 0.45)));
+  for (let sx = Math.max(0, pcx - 4); sx <= Math.min(w - 1, pcx + 4); sx++) {
+    const iS = (ySamp * w + sx) * 4;
+    if (d[iS + 3] > 180) { sumLum += (d[iS] + d[iS + 1] + d[iS + 2]) / 3; cntLum++; }
+  }
+  const lumInterior = cntLum > 0 ? (sumLum / cntLum) : 140;
+  if (lumInterior < 52) return;
+  const esTintaNegra = function(idx4) {
+    const r = d[idx4], g = d[idx4 + 1], b = d[idx4 + 2];
+    const lum = (r + g + b) / 3;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    return lum < 46 && sat < 26 && lum < (lumInterior - 22);
+  };
   for (let y = Math.max(0, pcy - rPx - 24); y <= pcy; y++) {
     const i4 = (y * w + pcx) * 4;
     if (d[i4 + 3] > 60) {
       const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
-      if (lum < 94) { started = true; inkThick++; }
+      if (esTintaNegra(i4)) { started = true; inkThick++; if (inkThick >= 7) break; }
       else break;
     }
   }
   if (inkThick === 0) return;
-  const er = Math.max(3, Math.min(11, inkThick + 2));
+  const er = Math.max(3, Math.min(7, inkThick + 1));
   const x0 = Math.max(0, pcx - rPx - 20), x1 = Math.min(w - 1, pcx + rPx + 20);
   const y0 = Math.max(0, pcy - rPx - 20), y1 = Math.min(h - 1, pcy + 4);
   const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
@@ -2267,12 +2282,12 @@ function soldarArticulacionSinBordeV2(cvCanon, ptCodo, radCodo) {
   }
   for (let ly = 0; ly < rh; ly++) {
     const y = y0 + ly;
-    if (y > pcy + 1) continue;
+    if (y > pcy) continue;
     for (let lx = 0; lx < rw; lx++) {
       if (!alphaOrig[ly * rw + lx]) continue;
       const x = x0 + lx, i4 = (y * w + x) * 4;
       const lum = (d[i4] + d[i4 + 1] + d[i4 + 2]) / 3;
-      if (lum >= 98) continue;
+      if (!esTintaNegra(i4)) continue;
       let strip = false;
       for (let st = 1; st <= er; st++) {
         const nly = ly - st;
@@ -2280,7 +2295,7 @@ function soldarArticulacionSinBordeV2(cvCanon, ptCodo, radCodo) {
       }
       if (!strip && Math.abs(x - pcx) > rPx * 0.35) {
         const ddx = x - pcx, ddy = y - pcy, dist = Math.hypot(ddx, ddy);
-        if (dist > 2 && (ddy / dist) < -0.22) {
+        if (dist > 2 && (ddy / dist) < -0.25) {
           const ux = ddx / dist, uy = ddy / dist;
           for (let st = 1; st <= er; st++) {
             const nlx = Math.round(lx + ux * st), nly = Math.round(ly + uy * st);
@@ -3041,7 +3056,7 @@ async function ejecutarDibujoOfflineSerial(r) {
     cabeza: estadoRueda.cabeza, cuerpo: estadoRueda.cuerpo,
     ojos: (an && an.ojos === 'ojos_cerrados') ? 'ojos_cerrados' : estadoRueda.ojos,
     cejas: estadoRueda.cejas, cejasOffsetY: an ? (an.cejasOffsetY || 0) : 0,
-    boca: (lv && lv.boca) ? lv.boca : estadoRueda.boca,
+    boca: (lv && lv.boca) ? lv.boca : estadoRueda.boca, ampHabla: (lv && typeof lv.ampHabla === 'number') ? lv.ampHabla : 0, lagAccCab: an ? (an.lagAccCab || 0) : 0,
     brazoDel: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, estadoRueda.brazoTras || 'auto', false).brazoDel, brazoTras: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, estadoRueda.brazoTras || 'auto', false).brazoTras, mano: estadoRueda.mano || (an && an.mano ? an.mano : ''), manoTras: estadoRueda.manoTras || '', forzarManoSuelta: Boolean(estadoRueda.mano), forzarManoTrasSuelta: Boolean(estadoRueda.manoTras && estadoRueda.manoTras !== 'ninguno'), acc: estadoRueda.acc,
     modoPiernas: estadoRueda.pierna || 'auto', rotCuerpo: an ? (an.rotCuerpo || 0) : 0, rotCab: an ? an.rotCab : 0, rotBrazo: an ? an.rotBrazo : 0, rotAntebrazo: an ? an.rotAntebrazo : 0, rotMano: an ? an.rotMano : 0, rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0, rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0, rotMusloDel: an ? (an.rotMusloDel || 0) : 0, rotRodillaDel: an ? (an.rotRodillaDel || 0) : 0, rotMusloTras: an ? (an.rotMusloTras || 0) : 0, rotRodillaTras: an ? (an.rotRodillaTras || 0) : 0,
     scaleX: an ? an.scaleX : 1, scaleY: an ? an.scaleY : 1, offsetY: an ? an.offsetY : 0,
@@ -4557,10 +4572,12 @@ window.togglePlayDemoFab = async function(forzarPlay) {
     }
     const scFake = { id: 'demo_fab', vida_auto: true, actuacion: actId, mirada: miradaPreviewId };
     const actorFake = { id: p.id, cabeza: estadoRueda.cabeza, angulo: estadoRueda.angulo, cejas: estadoRueda.cejas, ojos: estadoRueda.ojos, boca: estadoRueda.boca, brazo: estadoRueda.brazo, mano: estadoRueda.mano, actuacion: actId, mirada: miradaPreviewId };
-    const anim = evaluarAnimacionActorPiro(actorFake, scFake, t, hablandoAhora, perPre);
-    const mirVec = evaluarMiradaActorPiro(actorFake, scFake, t, null, 'fab_' + p.id);
     const bocaDyn = obtenerBocaLipSyncPiro({ modo: 'visemas', tiempoLocal: t, envolvente: env, visemas: playLiveVisemas, texto: frase, duracion: playLiveDur, personaje: perPre, cabezaKey: estadoRueda.cabeza });
-    dibujarPersonajeOffline({ anim: anim, boca: bocaDyn, miradaVec: mirVec, tSeg: t }).then(function() {
+      const ampLive = hablandoAhora ? Math.max(0, Math.min(1, (env ? obtenerAmpSuavizadaEnvPiro(env, t) : 0) || (bocaDyn !== 'boca_cerrada' ? 0.45 : 0))) : 0;
+      const anim = evaluarAnimacionActorPiro(actorFake, scFake, t, hablandoAhora, perPre, ampLive);
+    const mirVec = evaluarMiradaActorPiro(actorFake, scFake, t, null, 'fab_' + p.id);
+    /* bocaDyn evaluada antes para ampHabla */
+    dibujarPersonajeOffline({ anim: anim, boca: bocaDyn, ampHabla: ampLive, miradaVec: mirVec, tSeg: t }).then(function() {
       playLiveDrawing = false;
       if (playLiveOn && sid === playLiveSid) playLiveRaf = requestAnimationFrame(loopLive);
     }).catch(function() { playLiveDrawing = false; });
@@ -4724,10 +4741,14 @@ window.addEventListener('message', function(e) {
       proyectoActivo.docBibId = normalizarDocBibIdFab(proyectoActivo.docBibId, proyectoActivo.id);
     }
         cargarBiblioteca();
-    } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR') {
+    } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR' || e.data.tipo === 'PIRO_SHELL_HIBERNAR') {
     if (playLiveOn) window.detenerPlayDemoFab();
     if (probarEncOn) window.detenerProbarEncuadreFab();
     if (ambPlayOn) window.togglePlayAmb25D();
+    if (e.data.tipo === 'PIRO_SHELL_HIBERNAR') { playLiveCacheKey = ''; playLiveCacheObj = null; }
+    const mCalH = document.getElementById('modal-calibrar-rig');
+    if (!mCalH || !mCalH.classList.contains('open')) calImgCache = null;
+    setTimeout(function() { if (!playLiveOn && !probarEncOn && !fabRenderBusy) { if (cvFabBuf) { cvFabBuf.width = 1; cvFabBuf.height = 1; cvFabBuf = null; } limpiarCacheCompositor(); } }, 220);
   } else if (e.data.tipo === 'PIRO_BIBLIOTECA_ACTUALIZADA') {
     if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
     limpiarCacheCompositor();
