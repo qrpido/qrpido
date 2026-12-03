@@ -33,6 +33,7 @@ export function limpiarCacheCompositor() {
   _envCache.clear();
   _weldCache.clear();
   _limpiarRecursosMallaPiro();
+  _limpiarRecursosCinePiro();
   _corsBloqueadas.clear();
 }
 
@@ -548,6 +549,184 @@ function _obtenerLimbUnificadoPiro(imSup, imInf, ptRootB, ptMidB, codoW, ajSup, 
   cv._bakeKey = bakeKey;
   lruSet(_limbBakeCache, bakeKey, cv, 48);
   return cv;
+}
+
+// =========================================================================
+// FASE 3 PIRO v2: COMPOSITOR CINEMATOGRAFICO (LUZ, RIM LIGHT, DOF, SMEAR, GRANO)
+// =========================================================================
+const _luzEscCache = new Map();
+let _actorFxCv = null, _rimTmpCv = null, _granoTileCv = null;
+
+function _limpiarRecursosCinePiro() {
+  _luzEscCache.clear();
+}
+
+function _asegurarCanvasCinePiro(refCv, W, H) {
+  if (typeof document === 'undefined') return null;
+  let cv = refCv;
+  if (!cv) cv = document.createElement('canvas');
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  return cv;
+}
+
+export function analizarLuzEscenarioPiro(imRef, escObj, sc) {
+  const txtLuz = [escObj && escObj.iluminacion, escObj && escObj.nombre, sc && sc.atmosfera].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const key = ((imRef && imRef.src) || 'sin_img') + '|' + txtLuz;
+  const hit = lruGet(_luzEscCache, key);
+  if (hit) return hit;
+  let amb = [210, 220, 232], rim = [180, 224, 255], lum = 135, rimDirX = 1;
+  let muestreado = false;
+  if (imRef && imRef._corsOk !== false && typeof document !== 'undefined') {
+    try {
+      const sCv = document.createElement('canvas'); sCv.width = 24; sCv.height = 24;
+      const sCtx = sCv.getContext('2d', { willReadFrequently: true });
+      sCtx.drawImage(imRef, 0, 0, 24, 24);
+      const d = sCtx.getImageData(0, 0, 24, 24).data;
+      let rS = 0, gS = 0, bS = 0, cnt = 0, lIzq = 0, lDer = 0;
+      let rimR = 0, rimG = 0, rimB = 0, rimCnt = 0;
+      for (let y = 0; y < 24; y++) {
+        for (let x = 0; x < 24; x++) {
+          const i = (y * 24 + x) * 4;
+          if (d[i + 3] < 120) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2], l = (r * 0.3 + g * 0.59 + b * 0.11);
+          rS += r; gS += g; bS += b; cnt++;
+          if (x < 12) lIzq += l; else lDer += l;
+          if (l > 145) { rimR += r; rimG += g; rimB += b; rimCnt++; }
+        }
+      }
+      if (cnt > 12) {
+        amb = [Math.round(rS / cnt), Math.round(gS / cnt), Math.round(bS / cnt)];
+        lum = Math.round(amb[0] * 0.3 + amb[1] * 0.59 + amb[2] * 0.11);
+        rimDirX = lDer >= lIzq ? 1 : -1;
+        if (rimCnt > 4) {
+          const rr = Math.round(rimR / rimCnt), rg = Math.round(rimG / rimCnt), rb = Math.round(rimB / rimCnt);
+          rim = [Math.min(255, Math.round(rr * 1.15 + 35)), Math.min(255, Math.round(rg * 1.15 + 35)), Math.min(255, Math.round(rb * 1.15 + 35))];
+        } else {
+          rim = [Math.min(255, amb[0] + 85), Math.min(255, amb[1] + 95), Math.min(255, amb[2] + 115)];
+        }
+        muestreado = true;
+      }
+    } catch (eL) {}
+  }
+  if (!muestreado) {
+    if (/(emergenc|alerta|roja|rojo|fuego|alarma)/.test(txtLuz)) { amb = [150, 72, 72]; rim = [255, 130, 120]; lum = 78; }
+    else if (/(noche|oscuro|bunker|servidor|subsuelo|sotano|laboratorio|fluoresc|fria|neon|cyber|espacio|lunar)/.test(txtLuz)) { amb = [92, 132, 178]; rim = [135, 215, 255]; lum = 84; }
+    else if (/(atardecer|tungsteno|calida|bar|cafe|oficina|madera|dorado)/.test(txtLuz)) { amb = [215, 170, 125]; rim = [255, 224, 165]; lum = 128; }
+    else if (/(dia|parque|sol|exterior|estudio|noticias|tv)/.test(txtLuz)) { amb = [235, 240, 248]; rim = [255, 250, 232]; lum = 185; }
+  }
+  const esOscura = lum < 118;
+  const ambAlpha = esOscura ? Math.min(0.26, 0.14 + ((118 - lum) / 118) * 0.12) : Math.max(0.06, 0.12 - ((lum - 118) / 260) * 0.06);
+  const rimAlpha = esOscura ? 0.44 : 0.24;
+  const perfil = {
+    ambCss: 'rgb(' + amb[0] + ',' + amb[1] + ',' + amb[2] + ')',
+    rimCss: 'rgb(' + rim[0] + ',' + rim[1] + ',' + rim[2] + ')',
+    hazeCss: 'rgba(' + amb[0] + ',' + amb[1] + ',' + amb[2] + ',' + (esOscura ? '0.16' : '0.09') + ')',
+    ambAlpha: Number(ambAlpha.toFixed(3)),
+    rimAlpha: Number(rimAlpha.toFixed(3)),
+    rimDirX: rimDirX,
+    lum: lum,
+    esOscura: esOscura
+  };
+  lruSet(_luzEscCache, key, perfil, 32);
+  return perfil;
+}
+
+function _dibujarSombraPisoActorPiro(ctx, cfg, luz) {
+  const sc = Number(cfg.scale) || 0.44;
+  const oy = Number(cfg.offsetY) || 0;
+  const footX = Number(cfg.x) || 270;
+  const footY = (Number(cfg.y) || 530) + 680 * sc;
+  const altSalto = Math.max(0, -oy * sc);
+  const kSalto = Math.max(0.45, 1 - altSalto / 260);
+  const rx = Math.max(36, 175 * sc * kSalto);
+  const ry = Math.max(10, 32 * sc * kSalto);
+  const op = ((luz && luz.esOscura) ? 0.48 : 0.34) * kSalto;
+  ctx.save();
+  ctx.translate(footX, footY);
+  ctx.scale(1, ry / rx);
+  const grd = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+  grd.addColorStop(0, 'rgba(0,0,0,' + op.toFixed(3) + ')');
+  grd.addColorStop(0.65, 'rgba(0,0,0,' + (op * 0.42).toFixed(3) + ')');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+async function _dibujarActorCinematograficoPiro(ctx, per, cfg, W, H, luz, cineOn) {
+  if (!cineOn || typeof document === 'undefined') {
+    return await dibujarMarionetaPiro(ctx, per, cfg);
+  }
+  _actorFxCv = _asegurarCanvasCinePiro(_actorFxCv, W, H);
+  _rimTmpCv = _asegurarCanvasCinePiro(_rimTmpCv, W, H);
+  const ac = _actorFxCv.getContext('2d');
+  ac.clearRect(0, 0, W, H);
+  const capas = await dibujarMarionetaPiro(ac, per, cfg);
+  if (!capas) return 0;
+  if (luz && luz.ambAlpha > 0.02) {
+    ac.save();
+    ac.globalCompositeOperation = 'source-atop';
+    ac.globalAlpha = luz.ambAlpha;
+    ac.fillStyle = luz.ambCss;
+    ac.fillRect(0, 0, W, H);
+    ac.restore();
+  }
+  if (luz && luz.rimAlpha > 0.04) {
+    const rc = _rimTmpCv.getContext('2d');
+    const rimPx = Math.max(2, Math.min(4.5, (Number(cfg.scale) || 0.44) * 7.5));
+    rc.clearRect(0, 0, W, H);
+    rc.globalCompositeOperation = 'source-over';
+    rc.drawImage(_actorFxCv, 0, 0);
+    rc.globalCompositeOperation = 'source-in';
+    rc.fillStyle = luz.rimCss;
+    rc.fillRect(0, 0, W, H);
+    rc.globalCompositeOperation = 'destination-out';
+    rc.drawImage(_actorFxCv, -(luz.rimDirX || 1) * rimPx, rimPx * 0.42);
+    ac.save();
+    ac.globalCompositeOperation = 'screen';
+    ac.globalAlpha = luz.rimAlpha;
+    ac.drawImage(_rimTmpCv, 0, 0);
+    ac.restore();
+  }
+  const smearAmt = Math.max(0, Math.min(1, Number(cfg.smearAmt) || 0));
+  if (smearAmt > 0.08) {
+    const dirS = (Number(cfg.smearDir) || (cfg.flipX ? -1 : 1));
+    ctx.save();
+    ctx.globalAlpha = 0.24 * smearAmt;
+    ctx.drawImage(_actorFxCv, -dirS * 9 * smearAmt, 0);
+    ctx.globalAlpha = 0.12 * smearAmt;
+    ctx.drawImage(_actorFxCv, -dirS * 18 * smearAmt, 0);
+    ctx.restore();
+  }
+  ctx.drawImage(_actorFxCv, 0, 0);
+  return capas;
+}
+
+function _dibujarGranoFilmicoPiro(ctx, W, H, tSeg, fuerza) {
+  if (typeof document === 'undefined' || fuerza <= 0.005) return;
+  if (!_granoTileCv) {
+    _granoTileCv = document.createElement('canvas'); _granoTileCv.width = 128; _granoTileCv.height = 128;
+    const gc = _granoTileCv.getContext('2d'), id = gc.createImageData(128, 128), d = id.data;
+    let seed = 133791;
+    for (let i = 0; i < d.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const v = (seed >>> 24) & 255;
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    gc.putImageData(id, 0, 0);
+  }
+  const fIdx = Math.floor(Math.max(0, Number(tSeg) || 0) * 24);
+  const ox = (fIdx * 37) % 128, oy = (fIdx * 61) % 128;
+  ctx.save();
+  ctx.globalAlpha = Math.min(0.08, fuerza);
+  ctx.globalCompositeOperation = 'overlay';
+  const pat = ctx.createPattern(_granoTileCv, 'repeat');
+  if (pat) {
+    ctx.translate(-ox, -oy);
+    ctx.fillStyle = pat;
+    ctx.fillRect(ox, oy, W + 128, H + 128);
+  }
+  ctx.restore();
 }
 
 export const PIVOTES_DEFAULT = {
@@ -1599,12 +1778,12 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
   const esMultiAct = Boolean(sc && Array.isArray(sc.actores) && sc.actores.length > 1);
   const actScFallback = esMultiAct ? ((estaHablando || (sc.actores[0] && sc.actores[0].id === a.id && (!sc.hablante || sc.hablante === 'ninguno'))) ? sc.actuacion : 'ninguna') : (sc && sc.actuacion);
   const out = { cabeza: a.cabeza || 'cabeza_base', angulo: a.angulo || (sc && sc.angulo) || '', cejas: a.cejas || (sc && sc.cejas) || '', cejasOffsetY: 0, ojos: a.ojos || 'neutro', bocaDef: a.boca || 'boca_cerrada', mano: a.mano || '', rotCab: Number(a.rotCab) || 0, rotBrazo: Number(a.rotBrazo) || 0, rotAntebrazo: Number(a.rotAntebrazo) || 0, rotMano: Number(a.rotMano) || 0, rotBrazoTras: Number(a.rotBrazoTras) || 0, rotAntebrazoTras: Number(a.rotAntebrazoTras) || 0, rotCuerpo: 0, rotMusloDel: Number(a.rotMusloDel) || 0, rotRodillaDel: Number(a.rotRodillaDel) || 0, rotMusloTras: Number(a.rotMusloTras) || 0, rotRodillaTras: Number(a.rotRodillaTras) || 0, scaleX: 1, scaleY: 1, offsetY: 0, actuacionActiva: a.actuacion || actScFallback || 'ninguna' };
-  let tActInicio = 0;
+  let tActInicio = 0, tGiroCambio = -1;
   const evs = (sc && Array.isArray(sc.eventos_actuacion)) ? sc.eventos_actuacion : [];
   for (let i = 0; i < evs.length; i++) {
     const ev = evs[i]; if (!ev || typeof ev.t !== 'number' || (ev.actorId && ev.actorId !== a.id)) continue;
     if (t >= ev.t) {
-      if (ev.cabeza) out.cabeza = ev.cabeza; if (ev.angulo) out.angulo = ev.angulo; if (ev.cejas !== undefined) out.cejas = ev.cejas; if (ev.ojos) out.ojos = ev.ojos; if (ev.mano !== undefined) out.mano = ev.mano;
+      if (ev.cabeza && ev.cabeza !== out.cabeza) { out.cabeza = ev.cabeza; tGiroCambio = ev.t; } if (ev.angulo && ev.angulo !== out.angulo) { out.angulo = ev.angulo; tGiroCambio = ev.t; } if (ev.cejas !== undefined) out.cejas = ev.cejas; if (ev.ojos) out.ojos = ev.ojos; if (ev.mano !== undefined) out.mano = ev.mano;
       const durEv = Number(ev.dur) || 0; if (ev.actuacion && (!durEv || t <= ev.t + durEv)) { out.actuacionActiva = ev.actuacion; tActInicio = ev.t; }
     }
   }
@@ -1627,6 +1806,7 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
       if (rCerr && rCerr.url) out.ojos = 'ojos_cerrados';
     }
   }
+  if (tGiroCambio >= 0 && tRaw >= tGiroCambio && (tRaw - tGiroCambio) < 0.092) out.smearAmt = 1 - ((tRaw - tGiroCambio) / 0.092);
   const actDef = ACTUACIONES_PIRO[out.actuacionActiva];
   if (actDef && actDef.frames && actDef.frames.length > 0) {
     const tActRel = Math.max(0, t - tActInicio);
@@ -1644,6 +1824,7 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
       out.rotMano += Math.max(-16, Math.min(16, -velBr * 0.08)) * kBrF;
       out.rotCab += Math.max(-9, Math.min(9, -velCue * 0.14));
       out.lagAccCab = (Number(out.lagAccCab) || 0) + Math.max(-11, Math.min(11, -velCab * 0.095));
+      if (Math.abs(velCue) > 85) out.smearAmt = Math.max(Number(out.smearAmt) || 0, Math.min(0.85, Math.abs(velCue) / 180));
     }
     if (actDef.ojos && out.ojos !== 'ojos_cerrados') out.ojos = actDef.ojos;
     if (actDef.bocaDef) out.bocaDef = actDef.bocaDef;
@@ -2458,9 +2639,25 @@ export async function componerEscenaPiro(ctx, params) {
     const zoom = cam25.zoom, panX = cam25.panX, panY = cam25.panY || 0, rotCam = cam25.rotCam || 0, bgSize = 960 * zoom;
     ctx.save();
     if (rotCam) { ctx.translate(W / 2, H / 2); ctx.rotate((rotCam * Math.PI) / 180); ctx.translate(-W / 2, -H / 2); }
-    if (imZ1) { const bgZ1 = bgSize * 1.06; ctx.drawImage(imZ1, (W - bgZ1) / 2 + panX * 0.2, (H - bgZ1) / 2 + panY * 0.25, bgZ1, bgZ1); }
+    const cineOn = (g.cine_fx !== false && sc.cine_fx !== false);
+    const luzEsc = cineOn ? analizarLuzEscenarioPiro(imFondo || imZ1, escObj, sc) : null;
+    const dofZ1 = cineOn ? Math.min(3.4, 1.0 + Math.max(0, zoom - 1) * 5.2) : 0;
+    if (imZ1) {
+      const bgZ1 = bgSize * 1.06;
+      ctx.save();
+      if (dofZ1 >= 0.5 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + dofZ1.toFixed(1) + 'px)';
+      ctx.drawImage(imZ1, (W - bgZ1) / 2 + panX * 0.2, (H - bgZ1) / 2 + panY * 0.25, bgZ1, bgZ1);
+      ctx.restore();
+    }
     await dibujarElementosVivosPiro(ctx, vivosZ, 'z1', W, H, panX, zoom, tEsc, corsOpt);
-    if (imFondo) ctx.drawImage(imFondo, (W - bgSize) / 2 + panX * 0.55, (H - bgSize) / 2 + panY * 0.55, bgSize, bgSize);
+    if (cineOn && luzEsc && imZ1) { ctx.fillStyle = luzEsc.hazeCss; ctx.fillRect(0, 0, W, H); }
+    if (imFondo) {
+      const dofZ2 = (cineOn && zoom >= 1.12) ? Math.min(2.6, (zoom - 1.08) * 6.5) : 0;
+      ctx.save();
+      if (dofZ2 >= 0.4 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + dofZ2.toFixed(1) + 'px)';
+      ctx.drawImage(imFondo, (W - bgSize) / 2 + panX * 0.55, (H - bgSize) / 2 + panY * 0.55, bgSize, bgSize);
+      ctx.restore();
+    }
     await dibujarElementosVivosPiro(ctx, vivosZ, 'z2', W, H, panX, zoom, tEsc, corsOpt);
 
         const actores = normalizarActoresEscena(sc);
@@ -2522,6 +2719,7 @@ export async function componerEscenaPiro(ctx, params) {
         cejas: anim.cejas || a.cejas || '',
         cejasOffsetY: anim.cejasOffsetY || 0,
         lagAccCab: anim.lagAccCab || 0,
+        smearAmt: anim.smearAmt || 0,
         boca: bocaFinal,
         ampHabla: ampHablaAct,
         brazoDel: modBr.brazoDel,
@@ -2555,13 +2753,21 @@ export async function componerEscenaPiro(ctx, params) {
       }});
     }
     if (intercalarBrazos && renderList.length >= 2) {
-      for (let i = 0; i < renderList.length; i++) await dibujarMarionetaPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'base' }));
-      for (let i = 0; i < renderList.length; i++) await dibujarMarionetaPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'brazo_frente' }));
+      if (cineOn) { for (let i = 0; i < renderList.length; i++) _dibujarSombraPisoActorPiro(ctx, renderList[i].cfg, luzEsc); }
+      for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'base' }), W, H, luzEsc, cineOn);
+      for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'brazo_frente' }), W, H, luzEsc, cineOn);
     } else {
-      for (let i = 0; i < renderList.length; i++) await dibujarMarionetaPiro(ctx, renderList[i].per, renderList[i].cfg);
+      if (cineOn) { for (let i = 0; i < renderList.length; i++) _dibujarSombraPisoActorPiro(ctx, renderList[i].cfg, luzEsc); }
+      for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, renderList[i].cfg, W, H, luzEsc, cineOn);
     }
 
-    if (imFrente) ctx.drawImage(imFrente, (W - bgSize) / 2 + panX * 1.32, (H - bgSize) / 2 + panY * 0.85, bgSize, bgSize);
+    if (imFrente) {
+      const dofZ4 = cineOn ? Math.min(3.8, 1.4 + Math.max(0, zoom - 1) * 5.8) : 0;
+      ctx.save();
+      if (dofZ4 >= 0.5 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + dofZ4.toFixed(1) + 'px)';
+      ctx.drawImage(imFrente, (W - bgSize) / 2 + panX * 1.32, (H - bgSize) / 2 + panY * 0.85, bgSize, bgSize);
+      ctx.restore();
+    }
     await dibujarElementosVivosPiro(ctx, vivosZ, 'z4', W, H, panX, zoom, tEsc, corsOpt);
 
     // Ícono FX flotante (si el prop de escena es un fx_*)
@@ -2575,9 +2781,12 @@ export async function componerEscenaPiro(ctx, params) {
   }
 
     if (sc.modo !== 'plano' || !sc.plano_url) ctx.restore();
-  if (cam25Top.vignette > 0.01) {
+  const cinePostOn = (g.cine_fx !== false && sc.cine_fx !== false);
+  if (cinePostOn) _dibujarGranoFilmicoPiro(ctx, W, H, tEscTop, 0.042);
+  const vigFinal = Math.max(cam25Top.vignette || 0, cinePostOn ? 0.14 : 0);
+  if (vigFinal > 0.01) {
     const grdV = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.26, W / 2, H / 2, Math.max(W, H) * 0.72);
-    grdV.addColorStop(0, 'rgba(0,0,0,0)'); grdV.addColorStop(1, 'rgba(0,0,0,' + cam25Top.vignette.toFixed(2) + ')');
+    grdV.addColorStop(0, 'rgba(0,0,0,0)'); grdV.addColorStop(1, 'rgba(0,0,0,' + vigFinal.toFixed(2) + ')');
     ctx.fillStyle = grdV; ctx.fillRect(0, 0, W, H);
   }
   const esEnSub = (params.idioma === 'en') || (!params.idioma && g.idioma_activo === 'en');
