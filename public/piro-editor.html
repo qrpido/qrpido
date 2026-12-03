@@ -550,7 +550,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor } from './piro-compositor.js';
+import { componerEscenaPiro, precargarRecursosEpisodioPiro, evaluarEpisodioEnTiempoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -1703,6 +1703,7 @@ function renderDockTimeline() {
       '<button type="button" class="btn btn-xs ' + (cineOnE ? 'btn-green' : '') + '" onclick="window.toggleCineEpEd(\'cine_fx\')">Cine: ' + (cineOnE ? 'ON' : 'OFF') + '</button>' +
       '<button type="button" class="btn btn-xs ' + (bloomOnE ? 'btn-blue' : '') + '" onclick="window.toggleCineEpEd(\'bloom_fx\')">Bloom: ' + (bloomOnE ? 'ON' : 'OFF') + '</button>' +
       '<button type="button" class="btn btn-xs ' + (on2sE ? 'btn-purple' : '') + '" onclick="window.toggleCineEpEd(\'on2s\')">On2s: ' + (on2sE ? 'ON' : 'OFF') + '</button>' +
+      '<button type="button" class="btn btn-xs ' + (g.preview_full_fx === true ? 'btn-primary' : '') + '" title="Preview Ligero movil vs Full FX en vivo" onclick="window.togglePreviewFullFxEd()">Prev: ' + (g.preview_full_fx === true ? 'Full FX' : 'Ligero') + '</button>' +
       '<button type="button" class="btn btn-xs ' + (hudAct ? 'btn-primary' : 'btn-blue') + '" onclick="window.abrirModalBroadcastHud()">HUD TV/SciFi</button>' +
       '</div><button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button></div>' +
       '<div class="sub-row">' +
@@ -1899,6 +1900,12 @@ window.setAudioOffsetClipEd = function(idx, val) {
   const v = Math.max(-1.5, Math.min(1.5, Number(val) || 0));
   g.escenas[idx].audio_offset = Number(v.toFixed(2));
   guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
+};
+window.togglePreviewFullFxEd = function() {
+  const g = getEp(); if (!g) return;
+  g.preview_full_fx = !(g.preview_full_fx === true);
+  guardarBiblioteca(false); renderDockTimeline(); window.renderPreviewCanvas();
+  toast('Vista previa: ' + (g.preview_full_fx ? 'Full FX (DoF + Bloom en vivo)' : 'Ligero movil (exportacion siempre Full FX)'), 'info');
 };
 window.toggleCineEpEd = function(campo) {
   const g = getEp(); if (!g) return;
@@ -2779,17 +2786,18 @@ let exportandoNavActivo = false, exportNavRecorder = null, exportNavAbortar = fa
 function obtenerScriptTermuxBaseV2() {
   return [
     '#!/usr/bin/env python3',
-    '# PIRO Studio · Renderizador Pro Termux v2.0 (Cuadros .tar CFR 24fps + WAV)',
+    '# PIRO Studio · Renderizador Pro Termux v2.1 (Multi-TAR CFR 24fps + WAV)',
     '# Requisitos: pkg install -y ffmpeg python',
     'import json, os, subprocess, sys, tarfile',
-    'ENTRADA = sys.argv[1] if len(sys.argv) > 1 else "paquete_frames_termux.tar"',
-    'FPS_ARG = int(sys.argv[2]) if len(sys.argv) > 2 else 0',
-    'if ENTRADA.lower().endswith(".tar"):',
-    '  base = os.path.splitext(os.path.basename(ENTRADA))[0]',
+    'ARGS = sys.argv[1:]',
+    'FPS_ARG = int(ARGS.pop()) if ARGS and ARGS[-1].isdigit() else 0',
+    'TARS = sorted([a for a in ARGS if a.lower().endswith(".tar")])',
+    'if TARS:',
+    '  base = os.path.splitext(os.path.basename(TARS[0]))[0].split("_p0")[0]',
     '  OUT_DIR = "render_" + base',
     '  os.makedirs(OUT_DIR, exist_ok=True)',
-    '  print("Extrayendo paquete determinista CFR:", ENTRADA)',
-    '  with tarfile.open(ENTRADA, "r:*") as tf: tf.extractall(OUT_DIR)',
+    '  print("Extrayendo paquetes CFR:", len(TARS))',
+    '  for tp in TARS: _tf = tarfile.open(tp, "r:*"); _tf.extractall(OUT_DIR); _tf.close()',
     '  m_path = os.path.join(OUT_DIR, "manifest.json")',
     '  man = json.load(open(m_path, "r", encoding="utf-8")) if os.path.exists(m_path) else {}',
     '  fps = FPS_ARG or int(man.get("fps", 24))',
@@ -2866,7 +2874,7 @@ window.abrirModalExportar = function(tabInicial) {
   const cmdEl = document.getElementById('inp-cmd-termux'), txtEl = document.getElementById('txt-script-termux'), selL = document.getElementById('exp-lipsync');
   const nomTarDef = proyectoActivo.id + '_' + (g ? g.id : 'ep001') + '_' + obtenerIdiomaEp(g) + '_frames.tar';
   if (cmdEl) cmdEl.value = 'pkg install -y ffmpeg python && python render_piro_termux.py ~/storage/downloads/' + nomTarDef + ' 24';
-  if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = (guard && guard.indexOf('.tar') >= 0) ? guard : obtenerScriptTermuxBaseV2(); }
+  if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = (guard && guard.indexOf('TARS') >= 0) ? guard : obtenerScriptTermuxBaseV2(); }
   if (selL) selL.value = obtenerModoLipSyncEp(g);
   const dTotE = duracionTotalEp(), estExpEl = document.getElementById('exp-nav-estado');
   if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
@@ -2946,8 +2954,8 @@ function _muxMp4CfrPiro(cfg) {
   const aDelta = 1024, aDur = aSamps.length * aDelta;
   const mTs = 1000, mDur = Math.max(Math.round((vDur * mTs) / vTs), aSamps.length ? Math.round((aDur * mTs) / sr) : 0);
   const ftyp = _mp4BoxPiro('ftyp', [_strU8Piro('isom'), _u32bePiro(512), _strU8Piro('isomiso2avc1mp41')]);
-  const vData = _concatU8Piro(vSamps.map(function(s) { return s.data; }));
-  const aData = aSamps.length ? _concatU8Piro(aSamps.map(function(s) { return s.data; })) : new Uint8Array(0);
+  let vTotalLen = 0; for (let i = 0; i < vSamps.length; i++) vTotalLen += vSamps[i].data.length;
+  let aTotalLen = 0; for (let i = 0; i < aSamps.length; i++) aTotalLen += aSamps[i].data.length;
   const matId = _u32ArrBePiro([0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000]);
   const buildMoov = function(vOff, aOff) {
     const mvhd = _mp4FullBoxPiro('mvhd', 0, 0, [_u32ArrBePiro([0, 0, mTs, mDur]), _u32bePiro(0x00010000), _u16bePiro(0x0100), new Uint8Array(10), matId, new Uint8Array(24), _u32bePiro(aSamps.length ? 3 : 2)]);
@@ -2990,9 +2998,9 @@ function _muxMp4CfrPiro(cfg) {
   };
   const moovDummy = buildMoov(0, 0);
   const baseMdatOff = ftyp.length + moovDummy.length + 8;
-  const moovFinal = buildMoov(baseMdatOff, baseMdatOff + vData.length);
-  const mdat = _mp4BoxPiro('mdat', [vData, aData]);
-  return new Blob([ftyp, moovFinal, mdat], { type: 'video/mp4' });
+  const moovFinal = buildMoov(baseMdatOff, baseMdatOff + vTotalLen);
+  const mdatHdr = _concatU8Piro([_u32bePiro(8 + vTotalLen + aTotalLen), _strU8Piro('mdat')]);
+  const blobParts = [ftyp, moovFinal, mdatHdr]; for (let i = 0; i < vSamps.length; i++) blobParts.push(vSamps[i].data); for (let i = 0; i < aSamps.length; i++) blobParts.push(aSamps[i].data); return new Blob(blobParts, { type: 'video/mp4' });
 }
 function _ebmlVintPiro(n) {
   if (n < 127) return new Uint8Array([0x80 | n]);
@@ -3160,12 +3168,12 @@ async function _codificarAudioWebCodecsPiro(mixBuf, codecAud, bitrateAud) {
     if (aEnc.encodeQueueSize > 12) await new Promise(function(r) { setTimeout(r, 4); });
   }
   await aEnc.flush(); aEnc.close();
-  return { samples: aSamps, asc: asc, sampleRate: sr, channels: ch };
+  return { samples: aSamps, asc: asc, sampleRate: sr, channels: ch, codec: codecAud };
 }
 async function _exportarWebCodecsCfrPiro(g, prep, fps, W, H, esH, setProg) {
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
   let modoFmt = null, vCfgUse = null;
-  const avcList = ['avc1.42E028', 'avc1.420028', 'avc1.42001f', 'avc1.4d0028'];
+  const avcList = ['avc1.42E028', 'avc1.42E01F', 'avc1.420028', 'avc1.42001f'];
   for (let i = 0; i < avcList.length; i++) {
     try {
       const cT = { codec: avcList[i], width: W, height: H, bitrate: 4500000, framerate: fps, latencyMode: 'realtime', avc: { format: 'avc' } };
@@ -3230,7 +3238,7 @@ async function _exportarWebCodecsCfrPiro(g, prep, fps, W, H, esH, setProg) {
   const blobOut = modoFmt === 'mp4'
     ? _muxMp4CfrPiro({ width: W, height: H, fps: fps, videoSamples: vSamps, audioSamples: audRes ? audRes.samples : [], avcc: avccDesc, asc: audRes ? audRes.asc : null, sampleRate: audRes ? audRes.sampleRate : 48000, channels: audRes ? audRes.channels : 2 })
     : _muxWebmCfrPiro({ width: W, height: H, fps: fps, vCodecId: 'V_VP8', videoSamples: vSamps, audioSamples: audRes ? audRes.samples : [], sampleRate: audRes ? audRes.sampleRate : 48000, channels: audRes ? audRes.channels : 2 });
-  return { blob: blobOut, ext: modoFmt, frames: vSamps.length, conAudio: Boolean(audRes && audRes.samples.length) };
+  return { blob: blobOut, ext: modoFmt, frames: vSamps.length, conAudio: Boolean(audRes && audRes.samples.length), vCodec: vCfgUse.codec, aCodec: (audRes && audRes.samples.length) ? audRes.codec : 'sin-audio' };
 }
 async function ejecutarExportacionDeterministaPiro(g) {
   window.detenerTimeline(); exportandoNavActivo = true; exportNavAbortar = false;
@@ -3249,7 +3257,8 @@ async function ejecutarExportacionDeterministaPiro(g) {
       aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + fps + 'fps.' + resCfr.ext;
       document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
       const bloqCors = obtenerBloqueosCorsPiro();
-      setProg(100, 'Listo CFR ' + fps + ' fps exactos (' + resCfr.frames + ' cuadros · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB).' + (bloqCors.length ? (' Aviso CORS: ' + bloqCors.length) : ''));
+      const mInfo = obtenerEstadoMotorPiro();
+      setProg(100, 'Listo CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB).' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
       toast('Video ' + resCfr.ext.toUpperCase() + ' a ' + fps + ' fps exactos descargado.', 'exito');
       return;
     }
@@ -3303,6 +3312,27 @@ window.exportarPaqueteFramesTermux = async function() {
     if (mixBuf) entradas.push({ name: 'audio_master.wav', data: _audioBufferAWavBytesPiro(mixBuf) });
     const cvExp = document.createElement('canvas'); cvExp.width = W; cvExp.height = H; const ctxExp = cvExp.getContext('2d');
     const totalFrames = Math.max(1, Math.round(prep.totDur * fps)), modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g);
+    const MAX_FRAMES_TAR = Math.max(fps * 45, Math.min(1440, fps * 60));
+    const totalBloques = Math.max(1, Math.ceil(totalFrames / MAX_FRAMES_TAR));
+    let bloqueAct = 1, bytesTotTar = 0;
+    const baseNomTar = proyectoActivo.id + '_' + g.id + '_' + idmExp + '_frames';
+    const emitirBloqueTar = async function(esUltimo) {
+      if (!entradas.length) return null;
+      const manStrB = JSON.stringify({ proyecto: proyectoActivo.id, episodio: g.id, idioma: idmExp, fps: fps, ancho: W, alto: H, total_frames: totalFrames, bloque: bloqueAct, total_bloques: totalBloques, duracion: Number(prep.totDur.toFixed(3)) }, null, 2);
+      entradas.unshift({ name: 'manifest.json', data: new TextEncoder().encode(manStrB) });
+      const bTar = _construirTarBlobPiro(entradas);
+      bytesTotTar += bTar.size;
+      entradas.length = 0;
+      const nomB = totalBloques > 1 ? (baseNomTar + '_p' + String(bloqueAct).padStart(2, '0') + 'de' + String(totalBloques).padStart(2, '0') + '.tar') : (baseNomTar + '.tar');
+      if (esUltimo) return { blob: bTar, nom: nomB };
+      const uTmp = URL.createObjectURL(bTar);
+      const aTmp = document.createElement('a'); aTmp.href = uTmp; aTmp.download = nomB;
+      document.body.appendChild(aTmp); aTmp.click(); aTmp.remove();
+      setTimeout(function() { URL.revokeObjectURL(uTmp); }, 5000);
+      bloqueAct++;
+      await new Promise(function(r) { setTimeout(r, 400); });
+      return null;
+    };
     for (let f = 0; f < totalFrames; f++) {
       if (exportNavAbortar) break;
       const t = f / fps;
@@ -3311,19 +3341,22 @@ window.exportarPaqueteFramesTermux = async function() {
       await componerEscenaPiro(ctxExp, { escena: evT.clipVisual, episodio: g, biblioteca: biblioteca, ancho: W, alto: H, esHorizontal: esH, bocaHablante: evT.bocaHablante, ampHabla: evT.ampHabla, hablanteActivoId: evT.hablanteId, subtituloOverride: evT.subtitulo, idioma: idmExp, safeZones: false, tiempoLocal: evT.tLocalVisual, modoExportacion: true });
       const jBlob = await new Promise(function(res) { cvExp.toBlob(res, 'image/jpeg', 0.93); });
       entradas.push({ name: 'frames/f_' + String(f + 1).padStart(6, '0') + '.jpg', data: new Uint8Array(await jBlob.arrayBuffer()) });
-      if (f % 4 === 0 || f === totalFrames - 1) { setProg(10 + Math.round(((f + 1) / totalFrames) * 86), 'Empaquetando cuadro ' + (f + 1) + '/' + totalFrames + '...'); await new Promise(function(r) { setTimeout(r, 0); }); }
+      if (f % 4 === 0 || f === totalFrames - 1) { setProg(10 + Math.round(((f + 1) / totalFrames) * 86), 'Bloque ' + bloqueAct + '/' + totalBloques + ' · Cuadro ' + (f + 1) + '/' + totalFrames + '...'); await new Promise(function(r) { setTimeout(r, 0); }); }
+      if ((f + 1) % MAX_FRAMES_TAR === 0 && f < totalFrames - 1) { setProg(10 + Math.round(((f + 1) / totalFrames) * 86), 'Descargando bloque ' + bloqueAct + '/' + totalBloques + ' y liberando RAM...'); await emitirBloqueTar(false); }
     }
     if (exportNavAbortar) { toast('Empaquetado cancelado.', 'info'); return; }
-    const manStr = JSON.stringify({ proyecto: proyectoActivo.id, episodio: g.id, idioma: idmExp, fps: fps, ancho: W, alto: H, total_frames: totalFrames, duracion: Number(prep.totDur.toFixed(3)) }, null, 2);
-    entradas.unshift({ name: 'manifest.json', data: new TextEncoder().encode(manStr) });
-    const tarBlob = _construirTarBlobPiro(entradas);
-    const nomTar = proyectoActivo.id + '_' + g.id + '_' + idmExp + '_frames.tar';
+    cvExp.width = 1; cvExp.height = 1;
+    const resUltTar = await emitirBloqueTar(true);
+    /* manifest empaquetado en emitirBloqueTar */
+    const tarBlob = resUltTar ? resUltTar.blob : new Blob([], { type: 'application/x-tar' });
+    const nomTar = resUltTar ? resUltTar.nom : (baseNomTar + '.tar');
     const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(tarBlob); aDl.download = nomTar;
     document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
     const cmdEl = document.getElementById('inp-cmd-termux');
-    if (cmdEl) cmdEl.value = 'python render_piro_termux.py ~/storage/downloads/' + nomTar + ' ' + fps;
-    setProg(100, 'Paquete TAR listo (' + totalFrames + ' cuadros · ' + (tarBlob.size / (1024 * 1024)).toFixed(2) + ' MB).');
-    toast('Paquete ' + nomTar + ' descargado (' + totalFrames + ' cuadros a ' + fps + ' fps).', 'exito');
+    const patCmd = totalBloques > 1 ? (baseNomTar + '_p*.tar') : nomTar;
+    if (cmdEl) cmdEl.value = 'python render_piro_termux.py ~/storage/downloads/' + patCmd + ' ' + fps;
+    setProg(100, 'TAR listo: ' + totalBloques + ' bloque(s), ' + totalFrames + ' cuadros · ' + (bytesTotTar / (1024 * 1024)).toFixed(2) + ' MB.');
+    toast('TAR listo (' + totalBloques + ' bloque(s), ' + totalFrames + ' cuadros a ' + fps + ' fps).', 'exito');
   } catch (err) { toast('Error TAR Termux: ' + err.message, 'error'); }
   finally { exportandoNavActivo = false; if (btnT) { btnT.disabled = false; btnT.textContent = 'Cuadros + WAV (.tar)'; } }
 };
@@ -3540,9 +3573,10 @@ window.addEventListener('message', async function(e) {
       proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
     }
     cargarBiblioteca();
-          } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR') {
+          } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR' || e.data.tipo === 'PIRO_SHELL_HIBERNAR') {
     if (reproduciendo) window.togglePlayTimeline();
     if (posePlayOn) detenerPlayPoseStudio();
+      if (!exportandoNavActivo) { setTimeout(function() { if (!reproduciendo && !posePlayOn && !exportandoNavActivo && !edRenderBusy) { if (cvEdBuf) { cvEdBuf.width = 1; cvEdBuf.height = 1; cvEdBuf = null; } hibernarCompositorPiro(); } }, 220); }
   } else if (e.data.tipo === 'PIRO_VAULT_ACTUALIZADO') {
     if (e.data.estadoIA) { try { localStorage.setItem(CLAVE_PREFS_IA_ED, JSON.stringify(e.data.estadoIA)); } catch (er) {} }
     cargarVault();
@@ -3554,9 +3588,10 @@ window.addEventListener('message', async function(e) {
   } else if (e.data.tipo === 'PIRO_EDITOR_ABRIR_EPISODIO') {
     cargarBiblioteca().then(function() {
       if (e.data.episodioId) epIdActivo = e.data.episodioId;
-      hidratarEpisodioActivoEd().then(function() { renderTodo(); window.setVistaEditor('timeline'); });
       clipSelIdx = 0; actorSelIdx = 0;
-      renderTodo(); window.setVistaEditor('timeline');
+      hidratarEpisodioActivoEd().then(function() { actualizarHeaderEditor(); window.setVistaEditor('timeline'); });
+      clipSelIdx = 0; actorSelIdx = 0;
+      /* render diferido tras hidratarEpisodioActivoEd */
     });
   }
 });
@@ -3573,6 +3608,12 @@ window.addEventListener('pagehide', function() {
 });
 
 cargarVault();
+window.addEventListener('piro:webgl-status', function(ev) {
+  const det = (ev && ev.detail) || {};
+  if (det.motor === 'context_lost') toast('WebGL perdio contexto en movil (respaldo 2D temporal).', 'error');
+  else if (det.motor === 'canvas2d') toast('Motor en respaldo Canvas 2D (sin WebGL).', 'info');
+  else if (det.motor === 'webgl_restored') toast('Contexto WebGL restaurado.', 'exito');
+});
 GeokatuDB.SecurityService.observarEstadoSesion(function(user) {
   if (user) { cargarBiblioteca(); window.sincronizarBovedaEd(false); }
 });
