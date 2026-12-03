@@ -835,6 +835,222 @@ function _dibujarGranoFilmicoPiro(ctx, W, H, tSeg, fuerza) {
   ctx.restore();
 }
 
+// =========================================================================
+// MULTITUDES VIVAS 2.5D (40+ EXTRAS) + SPLIT-SCREEN + HUD BROADCAST TV/SCI-FI
+// =========================================================================
+export const CROWD_PRESETS_PIRO = {
+  ninguno: 'Sin Multitud',
+  conferencia_40: 'Conferencia Cerrada (42)',
+  auditorio: 'Auditorio Oscuro (36)',
+  oficina_redaccion: 'Redaccion / Oficina (14)',
+  calle_nocturna: 'Calle Nocturna (18)'
+};
+export const GOBOS_PIRO = {
+  ninguno: 'Sin Gobo',
+  pantalla: 'Parpadeo Pantalla',
+  persianas: 'Persianas Noir',
+  lluvia_vidrio: 'Lluvia en Vidrio',
+  patrulla: 'Patrulla Policia',
+  emergencia: 'Alerta Roja'
+};
+
+function _dibujarMultitudViva25DPiro(ctx, presetId, W, H, panX, zoom, tSeg, luz) {
+  const id = String(presetId || '').trim().toLowerCase();
+  if (!id || id === 'ninguno') return;
+  const t = Math.max(0, Number(tSeg) || 0);
+  const cfgs = {
+    conferencia_40: [
+      { n: 16, yBase: 0.63, sc: 0.42, blur: 2.2, haze: 0.56, par: 0.34 },
+      { n: 14, yBase: 0.72, sc: 0.56, blur: 1.3, haze: 0.38, par: 0.48 },
+      { n: 12, yBase: 0.82, sc: 0.72, blur: 0.5, haze: 0.22, par: 0.64 }
+    ],
+    auditorio: [
+      { n: 14, yBase: 0.60, sc: 0.38, blur: 2.4, haze: 0.64, par: 0.30 },
+      { n: 12, yBase: 0.70, sc: 0.52, blur: 1.4, haze: 0.45, par: 0.46 },
+      { n: 10, yBase: 0.81, sc: 0.68, blur: 0.6, haze: 0.26, par: 0.62 }
+    ],
+    oficina_redaccion: [
+      { n: 8, yBase: 0.66, sc: 0.46, blur: 1.6, haze: 0.40, par: 0.36 },
+      { n: 6, yBase: 0.76, sc: 0.60, blur: 0.8, haze: 0.24, par: 0.50 }
+    ],
+    calle_nocturna: [
+      { n: 10, yBase: 0.68, sc: 0.44, blur: 1.9, haze: 0.52, par: 0.35 },
+      { n: 8, yBase: 0.78, sc: 0.58, blur: 1.0, haze: 0.30, par: 0.52 }
+    ]
+  };
+  const filas = cfgs[id] || cfgs.conferencia_40;
+  const trajes = ['#1b2434', '#273042', '#202633', '#312b38', '#1d2d35', '#2a333e', '#362d2b'];
+  const pieles = ['#c69478', '#a9795e', '#d8b094', '#8b5f47', '#dfb99d', '#b8886c'];
+  const cabellos = ['#12151d', '#2b201b', '#3f342d', '#4f4f58', '#1c1816', '#61564a'];
+  const ambCss = (luz && luz.ambCss) || 'rgb(14,22,38)';
+  filas.forEach(function(fila, fi) {
+    ctx.save();
+    if (fila.blur >= 0.4 && typeof ctx.filter === 'string') ctx.filter = 'blur(' + fila.blur.toFixed(1) + 'px)';
+    for (let i = 0; i < fila.n; i++) {
+      const h = hashSemillaPiro(id + '_' + fi + '_' + i);
+      const fracX = (i + 0.5) / fila.n;
+      const jitX = (((h % 100) / 100) - 0.5) * (W / fila.n) * 0.42;
+      const walkOff = (id === 'calle_nocturna') ? ((((t * (14 + (h % 18)) * ((h & 1) ? 1 : -1)) + (W + 160)) % (W + 160)) - 80) : 0;
+      const px = (id === 'calle_nocturna' ? ((fracX * W + walkOff + W + 160) % (W + 160) - 80) : (fracX * W + jitX)) + panX * fila.par;
+      const fase = (h % 628) / 100;
+      const resp = Math.sin(t * (1.7 + ((h % 7) * 0.12)) + fase);
+      const nodCiclo = (t + fase) % (4.2 + (h % 5));
+      const nod = (nodCiclo > 3.5 && nodCiclo < 4.15) ? Math.sin(((nodCiclo - 3.5) / 0.65) * Math.PI) * 3.8 : 0;
+      const sc = fila.sc * zoom * (0.90 + ((h % 21) / 100));
+      const py = H * fila.yBase + (((h >> 4) % 24) - 12) * sc + resp * -1.4;
+      const wHomb = 62 * sc, hTorso = 95 * sc, rCab = 17 * sc;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = trajes[h % trajes.length];
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = Math.max(1, 1.5 * sc);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-wHomb / 2, 0, wHomb, hTorso, [20 * sc, 20 * sc, 4, 4]);
+      else ctx.rect(-wHomb / 2, 0, wHomb, hTorso);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(226,232,240,0.22)';
+      ctx.beginPath(); ctx.moveTo(-7 * sc, 2 * sc); ctx.lineTo(0, 18 * sc); ctx.lineTo(7 * sc, 2 * sc); ctx.closePath(); ctx.fill();
+      ctx.save();
+      ctx.translate(0, -14 * sc + nod * sc);
+      ctx.rotate((((h % 9) - 4) * 0.015) + nod * 0.012);
+      ctx.fillStyle = pieles[(h >> 3) % pieles.length];
+      ctx.beginPath(); ctx.ellipse(0, 0, rCab * 0.88, rCab * 1.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = cabellos[(h >> 6) % cabellos.length];
+      ctx.beginPath(); ctx.arc(0, -3 * sc, rCab * 0.94, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+      if ((h % 7) === 0 && (id === 'conferencia_40' || id === 'auditorio' || id === 'oficina_redaccion')) {
+        const glw = 0.22 + 0.14 * Math.sin(t * 6 + fase);
+        ctx.fillStyle = 'rgba(110,210,255,' + glw.toFixed(2) + ')';
+        ctx.fillRect(-10 * sc, 22 * sc, 20 * sc, 11 * sc);
+      }
+      ctx.restore();
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = fila.haze;
+    ctx.fillStyle = ambCss;
+    ctx.fillRect(0, H * (fila.yBase - 0.14), W, H * 0.36);
+    ctx.restore();
+  });
+}
+
+async function _dibujarSplitScreenPiro(ctx, sc, g, bib, W, H, esH, tEsc, durEscAct, params, luzEsc, cineOn, renderList) {
+  const modoSp = String(sc.split_screen || '').toLowerCase();
+  if ((modoSp !== 'vertical' && modoSp !== 'diagonal') || renderList.length < 2) return false;
+  const corsOpt = { strictCors: Boolean(params.modoExportacion) };
+  const escList = bib.escenarios || [];
+  const escObj = escList.find(function(e) { return e.id === (sc.escenario || g.escenario_id); }) || escList[0];
+  const zObj = escObj ? ((escObj.zonas || []).find(function(z) { return z.id === (sc.zona || g.zona_id); }) || (escObj.zonas || [])[0]) : null;
+  const imFondo = zObj && ((zObj.z2_medio && zObj.z2_medio.url) ? zObj.z2_medio : zObj.fondo) ? await cargarImagenPiro((zObj.z2_medio && zObj.z2_medio.url) ? zObj.z2_medio.url : zObj.fondo.url, corsOpt) : null;
+  const diagShift = modoSp === 'diagonal' ? Math.round(W * 0.08) : 0;
+  const tintes = ['rgba(20,55,95,0.22)', 'rgba(95,45,25,0.20)'];
+  for (let pIdx = 0; pIdx < 2; pIdx++) {
+    const it = renderList[pIdx];
+    ctx.save();
+    ctx.beginPath();
+    if (pIdx === 0) {
+      ctx.moveTo(0, 0); ctx.lineTo(W / 2 + diagShift, 0); ctx.lineTo(W / 2 - diagShift, H); ctx.lineTo(0, H);
+    } else {
+      ctx.moveTo(W / 2 + diagShift, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(W / 2 - diagShift, H);
+    }
+    ctx.closePath(); ctx.clip();
+    ctx.fillStyle = pIdx === 0 ? '#0b1220' : '#14111a';
+    ctx.fillRect(0, 0, W, H);
+    if (imFondo) {
+      ctx.save();
+      if (typeof ctx.filter === 'string') ctx.filter = 'blur(2px)';
+      const bgS = Math.max(W, H) * 1.12;
+      ctx.drawImage(imFondo, (pIdx === 0 ? -W * 0.15 : -W * 0.35), (H - bgS) / 2, bgS, bgS);
+      ctx.restore();
+    }
+    ctx.fillStyle = tintes[pIdx]; ctx.fillRect(0, 0, W, H);
+    const cfgP = Object.assign({}, it.cfg, {
+      x: pIdx === 0 ? (W * 0.25) : (W * 0.75),
+      y: esH ? (H * 0.76) : (H * 0.64),
+      scale: (esH ? 0.44 : 0.56),
+      flipX: pIdx === 1,
+      blurActorPx: 0,
+      oscurecerActor: (params.hablanteActivoId && params.hablanteActivoId !== 'ninguno' && it.per.id !== params.hablanteActivoId) ? 0.22 : 0
+    });
+    await _dibujarActorCinematograficoPiro(ctx, it.per, cfgP, W, H, luzEsc, cineOn);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.strokeStyle = '#000000'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(W / 2 + diagShift, -6); ctx.lineTo(W / 2 - diagShift, H + 6); ctx.stroke();
+  ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W / 2 + diagShift, -6); ctx.lineTo(W / 2 - diagShift, H + 6); ctx.stroke();
+  ctx.restore();
+  return true;
+}
+
+async function _dibujarBroadcastHudPiro(ctx, hudCfg, sc, W, H, esH, tSeg, corsOpt) {
+  if (!hudCfg || typeof hudCfg !== 'object' || !hudCfg.modo || hudCfg.modo === 'ninguno') return;
+  const t = Math.max(0, Number(tSeg) || 0);
+  const modo = String(hudCfg.modo).toLowerCase();
+  ctx.save();
+  if (modo === 'noticias') {
+    const padX = esH ? 24 : 14;
+    const badgeTxt = String(hudCfg.badge || 'EN VIVO').toUpperCase();
+    const cadenaTxt = String(hudCfg.cadena || 'PIRO NOTICIAS').toUpperCase();
+    const titTxt = String(hudCfg.titular || sc.titular || 'ULTIMA HORA · ANALISIS ESPECIAL').toUpperCase();
+    const subTxt = String(hudCfg.subtitular || sc.subtitular || 'Edicion especial en directo desde el estudio').trim();
+    const tickerTxt = String(hudCfg.ticker || 'PIRO NOTICIAS · ACTUALIZACION EN TIEMPO REAL · RESUMEN DE LA SEMANA · SUSCRIBETE A @PIRONOTICIAS · ').trim();
+    const pulVivo = 0.55 + 0.45 * Math.sin(t * 5.2);
+    ctx.fillStyle = '#dc2626';
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(padX, 18, 92, 24, 4); ctx.fill(); } else ctx.fillRect(padX, 18, 92, 24);
+    ctx.fillStyle = 'rgba(255,255,255,' + pulVivo.toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(padX + 13, 30, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(badgeTxt.slice(0, 12), padX + 22, 30);
+    ctx.fillStyle = 'rgba(9,15,29,0.88)';
+    ctx.fillRect(padX + 94, 18, 124, 24);
+    ctx.fillStyle = '#f8fafc'; ctx.font = '900 11px system-ui, sans-serif';
+    ctx.fillText(cadenaTxt.slice(0, 16), padX + 102, 30);
+    if (hudCfg.pip_url || sc.pip_url) {
+      const imPip = await cargarImagenPiro(sc.pip_url || hudCfg.pip_url, corsOpt);
+      if (imPip) {
+        const pw = esH ? 240 : 176, ph = esH ? 138 : 112, px = W - pw - padX, py = esH ? 54 : 58;
+        ctx.fillStyle = 'rgba(10,16,30,0.92)'; ctx.fillRect(px - 4, py - 4, pw + 8, ph + 8);
+        ctx.drawImage(imPip, px, py, pw, ph);
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.strokeRect(px - 2, py - 2, pw + 4, ph + 4);
+      }
+    }
+    const tickH = 26, barH = esH ? 62 : 66, barY = H - tickH - barH - (esH ? 14 : 92);
+    const grdBar = ctx.createLinearGradient(0, barY, W, barY);
+    grdBar.addColorStop(0, 'rgba(12,24,52,0.95)'); grdBar.addColorStop(0.75, 'rgba(18,36,74,0.94)'); grdBar.addColorStop(1, 'rgba(185,28,28,0.92)');
+    ctx.fillStyle = grdBar; ctx.fillRect(padX, barY, W - padX * 2, barH);
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(padX, barY, 6, barH);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 ' + (esH ? 18 : 14) + 'px system-ui, sans-serif'; ctx.textBaseline = 'top';
+    ctx.fillText(titTxt.slice(0, esH ? 56 : 36), padX + 16, barY + 10);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 ' + (esH ? 12.5 : 11) + 'px system-ui, sans-serif';
+    ctx.fillText(subTxt.slice(0, esH ? 74 : 46), padX + 16, barY + (esH ? 36 : 34));
+    const tickY = barY + barH;
+    ctx.fillStyle = '#090d18'; ctx.fillRect(padX, tickY, W - padX * 2, tickH);
+    ctx.save(); ctx.beginPath(); ctx.rect(padX, tickY, W - padX * 2, tickH); ctx.clip();
+    ctx.fillStyle = '#fde047'; ctx.font = '800 11.5px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    const repTick = tickerTxt + '   ///   ' + tickerTxt + '   ///   ';
+    const tw = Math.max(240, ctx.measureText(tickerTxt + '   ///   ').width);
+    const offT = (t * 68) % tw;
+    ctx.fillText(repTick, padX - offT, tickY + tickH / 2);
+    ctx.restore();
+  } else if (modo === 'espionaje') {
+    const locTxt = String(hudCfg.titular || 'SECTOR CLASIFICADO · CAM-04').toUpperCase();
+    const subTxt = String(hudCfg.subtitular || 'REC 24FPS · ENCRIPTADO').toUpperCase();
+    ctx.strokeStyle = 'rgba(56,189,248,0.45)'; ctx.lineWidth = 1.5;
+    const m = 18, l = 18;
+    ctx.beginPath(); ctx.moveTo(m, m + l); ctx.lineTo(m, m); ctx.lineTo(m + l, m);
+    ctx.moveTo(W - m - l, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + l);
+    ctx.moveTo(m, H - m - l); ctx.lineTo(m, H - m); ctx.lineTo(m + l, H - m);
+    ctx.moveTo(W - m - l, H - m); ctx.lineTo(W - m, H - m); ctx.lineTo(W - m, H - m - l); ctx.stroke();
+    ctx.fillStyle = 'rgba(6,12,24,0.68)'; ctx.fillRect(28, 22, Math.min(W - 56, 290), 34);
+    ctx.fillStyle = '#38bdf8'; ctx.font = '800 11px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(locTxt.slice(0, 34), 36, 27);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '700 10px monospace';
+    ctx.fillText(subTxt.slice(0, 36) + ' · T+' + t.toFixed(1) + 's', 36, 42);
+  }
+  ctx.restore();
+}
+
 export const PIVOTES_DEFAULT = {
   cuello: { x: 500, y: 480 },
   hombro_trasero: { x: 555, y: 560 },
@@ -2788,6 +3004,8 @@ export async function componerEscenaPiro(ctx, params) {
       ctx.restore();
     }
     await dibujarElementosVivosPiro(ctx, vivosZ, 'z2', W, H, panX, zoom, tEsc, corsOpt);
+    const crowdPreset = sc.crowd || g.crowd || '';
+    if (crowdPreset && crowdPreset !== 'ninguno' && !sc.split_screen) _dibujarMultitudViva25DPiro(ctx, crowdPreset, W, H, panX, zoom, tEsc, luzEsc);
 
         const actores = normalizarActoresEscena(sc);
     const hablanteId = params.hablanteActivoId !== undefined
@@ -2894,7 +3112,9 @@ export async function componerEscenaPiro(ctx, params) {
       }});
     }
     renderList.sort(function(ra, rb) { return (ra.cfg._otsOrden || 1) - (rb.cfg._otsOrden || 1); });
-    if (intercalarBrazos && renderList.length >= 2) {
+    const usoSplit = (sc.split_screen && sc.split_screen !== 'ninguno' && renderList.length >= 2) ? await _dibujarSplitScreenPiro(ctx, sc, g, bib, W, H, esH, tEsc, durEscAct, params, luzEsc, cineOn, renderList) : false;
+    if (usoSplit) { /* Split-Screen ya compuso ambos paneles */ }
+    else if (intercalarBrazos && renderList.length >= 2) {
       if (cineOn) { for (let i = 0; i < renderList.length; i++) _dibujarSombraPisoActorPiro(ctx, renderList[i].cfg, luzEsc); }
       for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'base' }), W, H, luzEsc, cineOn);
       for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, Object.assign({}, renderList[i].cfg, { soloCapa: 'brazo_frente' }), W, H, luzEsc, cineOn);
@@ -2934,6 +3154,8 @@ export async function componerEscenaPiro(ctx, params) {
     grdV.addColorStop(0, 'rgba(0,0,0,0)'); grdV.addColorStop(1, 'rgba(0,0,0,' + vigFinal.toFixed(2) + ')');
     ctx.fillStyle = grdV; ctx.fillRect(0, 0, W, H);
   }
+  const hudCfgAct = sc.broadcast || g.broadcast || null;
+  if (hudCfgAct && hudCfgAct.modo && hudCfgAct.modo !== 'ninguno') await _dibujarBroadcastHudPiro(ctx, hudCfgAct, sc, W, H, esH, tEscTop, { strictCors: Boolean(params.modoExportacion) });
   const esEnSub = (params.idioma === 'en') || (!params.idioma && g.idioma_activo === 'en');
   const txtDefSub = esEnSub ? ((sc.texto_en && String(sc.texto_en).trim()) ? sc.texto_en : (sc.texto || '')) : (sc.texto || '');
   const txtSub = params.subtituloOverride !== undefined ? params.subtituloOverride : txtDefSub;
