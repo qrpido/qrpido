@@ -961,6 +961,7 @@ window.PiroShell = {
         if (cargados.editor) enviarAFrame('editor', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
         if (cargados.fabrica) enviarAFrame('fabrica', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     if (cargados.estudio) enviarAFrame('estudio', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
+    if (cargados.tickets) enviarAFrame('tickets', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     mostrarToastShell('Proyecto activo: ' + p.nombre, 'exito');
   },
     abrirConfirmBorrarProyecto: function() {
@@ -1041,10 +1042,21 @@ window.PiroShell = {
     this.toggleCrearPlantilla(false);
     mostrarToastShell('Plantilla guardada: ' + nom, 'exito');
   },
-  eliminarPlantillaCustom: function() {
+  eliminarPlantillaCustom: async function() {
     const sel = document.getElementById('np-plantilla'); if (!sel) return;
     const pid = sel.value;
     if (!esPlantillaCustomShell(pid)) return;
+    const plDel = buscarPlantillaShell(pid);
+    if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+      const okPl = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+        titulo: 'Eliminar Plantilla de Estilo',
+        badge: 'BORRADO PERMANENTE',
+        mensaje: 'Se eliminará la plantilla personalizada "' + ((plDel && plDel.nombre) || pid) + '" de tu lista.',
+        textoConfirmar: 'Sí, eliminar',
+        peligro: true
+      });
+      if (!okPl) return;
+    }
     plantillasCustomShell = plantillasCustomShell.filter(function(x) { return x && x.id !== pid; });
     guardarIndiceProyectosNube();
     renderSelectPlantillasModal('scifi_pantheon');
@@ -1165,12 +1177,14 @@ window.addEventListener('message', function(e) {
   } else if (d.tipo === 'PIRO_CREAR_TICKET_EN_COLA') {
     enviarAFrame('tickets', {
       tipo: 'PIRO_SHELL_INYECTAR_TICKET',
+      proyectoId: d.proyectoId || proyectoActivo.id,
       ticket: d.ticket
     });
     mostrarToastShell('Ticket enviado a la cola: ' + (d.ticket ? d.ticket.titulo : ''), 'exito');
   } else if (d.tipo === 'PIRO_SLOT_COMPLETADO' && d.slotMeta) {
     enviarAFrame('tickets', {
       tipo: 'PIRO_SHELL_AUTOCOMPLETAR_TICKET',
+      proyectoId: d.proyectoId || proyectoActivo.id,
       slotMeta: d.slotMeta
     });
         } else if (d.tipo === 'PIRO_TICKET_SUBIO_ASSET' && d.slotMeta && d.registro) {
@@ -1392,6 +1406,16 @@ window.PiroShell.vincularClaveCloud = async function(ambito) {
 window.PiroShell.revocarClaveCloud = async function(ambito) {
   const esMaes = ambito === 'maestro', pid = document.getElementById(esMaes ? 'sh-m-prov' : 'sh-v-prov').value;
   if (!pid || pid === '__custom__') return;
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    const okRev = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+      titulo: 'Revocar API Key (' + pid.toUpperCase() + ')',
+      badge: 'BORRADO DE CLAVE EN SERVIDOR',
+      mensaje: 'Se borrará la clave cifrada de ' + pid.toUpperCase() + (esMaes ? ' (Maestra de Reventa)' : ' (BYOK)') + '. Tendrás que pegarla de nuevo para volver a usarla.',
+      textoConfirmar: 'Sí, revocar',
+      peligro: true
+    });
+    if (!okRev) return;
+  }
   const res = await GeokatuDB.PirobonianosService.guardarApiKeyBoveda({ proveedorId: pid, ambito: ambito, accion: 'revocar' });
   if (res.success) { await this.sincronizarBovedaNube(false); setStatusVault(esMaes ? 'reventa' : 'byok', 'Clave revocada del servidor.', '#fca5a5'); }
   else setStatusVault(esMaes ? 'reventa' : 'byok', 'Error: ' + res.error, '#fca5a5');
