@@ -365,6 +365,7 @@
               <select id="shell-select-proyecto" onchange="window.PiroShell.cambiarProyecto(this.value)" style="padding:8px 10px; border-radius:10px; border:1px solid rgba(255,107,0,0.45); background:rgba(8,10,16,0.9); color:#fff; font-weight:800; font-size:13px; min-width:200px; outline:none;"></select>
               <button type="button" onclick="window.PiroShell.abrirModalProyecto()" style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; padding:8px 12px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">+ Nuevo Proyecto</button>
                 <button type="button" onclick="window.PiroShell.abrirModalProyecto(true)" style="background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#e2e8f0; padding:8px 10px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">Editar</button>
+                <button type="button" id="btn-shell-del-proy" onclick="window.PiroShell.abrirConfirmBorrarProyecto()" style="display:none; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; padding:8px 10px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">Borrar</button>
             </div>
             <div id="shell-desc-proyecto" style="font-size:11.5px; color:var(--muted); margin-top:5px;">Cambia de proyecto para aislar personajes, escenarios, guiones y Timeline.</div>
           </div>
@@ -545,6 +546,16 @@
       </label>
       <button type="submit" id="np-btn-submit" class="btn-bunker-submit">Crear y Activar Proyecto</button>
     </form>
+  </div>
+</div>
+<div id="modal-borrar-proyecto-shell" onclick="if(event.target.id==='modal-borrar-proyecto-shell') window.PiroShell.cerrarConfirmBorrarProyecto()" style="position:fixed; inset:0; z-index:87000; background:rgba(4,6,10,0.84); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; padding:16px;">
+  <div style="width:100%; max-width:380px; background:linear-gradient(150deg, rgba(22,27,38,0.99), rgba(11,14,20,0.99)); border:1px solid rgba(239,68,68,0.45); border-radius:18px; padding:18px;">
+    <strong style="font-size:14px; color:#fca5a5; display:block; margin-bottom:8px;">Eliminar Proyecto</strong>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 14px 0; line-height:1.45;">Se eliminará la biblioteca del proyecto <b id="sh-del-proy-nom" style="color:#fff;"></b>. Esta acción no afecta tus demás proyectos.</p>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button type="button" onclick="window.PiroShell.cerrarConfirmBorrarProyecto()" style="padding:8px 12px; border-radius:9px; border:1px solid var(--border); background:rgba(255,255,255,0.06); color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer;">Cancelar</button>
+      <button type="button" onclick="window.PiroShell.confirmarBorrarProyecto()" style="padding:8px 12px; border-radius:9px; border:1px solid rgba(239,68,68,0.6); background:rgba(239,68,68,0.2); color:#fca5a5; font-weight:800; font-size:12px; cursor:pointer;">Sí, Eliminar</button>
+    </div>
   </div>
 </div>
 <!-- MODAL CENTRAL: BÓVEDA IA CIFRADA EN NUBE (BYOK MULTI-PROVEEDOR + CRÉDITOS) -->
@@ -782,7 +793,9 @@ function renderSelectorProyectosShell() {
   sel.innerHTML = listaProyectosStudio.map(function(p) {
     return '<option value="' + p.id + '"' + (p.id === proyectoActivo.id ? ' selected' : '') + '>' + p.nombre + (p.bilingue ? ' (ES/EN · Híbrido)' : ' (Piro-Rig 2D)') + '</option>';
   }).join('');
-  if (desc) desc.textContent = proyectoActivo.bilingue ? 'Modo Novela / Serie Híbrida (capítulos .md, bilingüe ES/EN, Veo + cómic, personajes ilimitados).' : 'Modo Comedia 2D Piro-Rig (marionetas modulares 1000x1600, escenarios y Shorts).';
+  const bDelP = document.getElementById('btn-shell-del-proy');
+  if (bDelP) bDelP.style.display = PROYECTOS_BASE.some(function(b) { return b.id === proyectoActivo.id; }) ? 'none' : 'inline-block';
+  if (desc) desc.textContent = '(' + listaProyectosStudio.length + ' proyectos) · ' + (proyectoActivo.bilingue ? 'Modo Novela / Serie Híbrida (bilingüe ES/EN, personajes y episodios escalables).' : 'Modo Comedia 2D Piro-Rig (marionetas modulares 1000x1600, escenarios y Shorts).');
 }
 
 async function cargarProyectosStudio() {
@@ -936,6 +949,12 @@ window.PiroShell = {
     const p = listaProyectosStudio.find(function(x) { return x.id === idProy; });
     if (!p) return;
     proyectoActivo = p;
+    if (contextoEstudio) {
+      contextoEstudio = null;
+      document.getElementById('barra-contexto-estudio').classList.remove('visible');
+      document.getElementById('piro-stage').classList.remove('con-barra-ctx');
+      guardarSesionShell();
+    }
     guardarIndiceProyectosNube();
     renderSelectorProyectosShell();
     if (cargados.contenido) enviarAFrame('contenido', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
@@ -943,6 +962,30 @@ window.PiroShell = {
         if (cargados.fabrica) enviarAFrame('fabrica', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     if (cargados.estudio) enviarAFrame('estudio', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     mostrarToastShell('Proyecto activo: ' + p.nombre, 'exito');
+  },
+    abrirConfirmBorrarProyecto: function() {
+    if (!proyectoActivo || PROYECTOS_BASE.some(function(b) { return b.id === proyectoActivo.id; })) {
+      mostrarToastShell('Los proyectos base no se pueden eliminar.', 'info');
+      return;
+    }
+    const el = document.getElementById('sh-del-proy-nom');
+    if (el) el.textContent = proyectoActivo.nombre + ' (' + proyectoActivo.id + ')';
+    document.getElementById('modal-borrar-proyecto-shell').style.display = 'flex';
+  },
+  cerrarConfirmBorrarProyecto: function() {
+    document.getElementById('modal-borrar-proyecto-shell').style.display = 'none';
+  },
+  confirmarBorrarProyecto: async function() {
+    if (!proyectoActivo || PROYECTOS_BASE.some(function(b) { return b.id === proyectoActivo.id; })) return;
+    const borrado = proyectoActivo;
+    this.cerrarConfirmBorrarProyecto();
+    listaProyectosStudio = listaProyectosStudio.filter(function(x) { return x && x.id !== borrado.id; });
+    if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.eliminarProyectoEDT) {
+      try { await GeokatuDB.PirobonianosService.eliminarProyectoEDT(borrado.docBibId); } catch (eD) {}
+    }
+    const sig = listaProyectosStudio[0] || PROYECTOS_BASE[0];
+    this.cambiarProyecto(sig.id);
+    mostrarToastShell('Proyecto eliminado: ' + borrado.nombre, 'info');
   },
   abrirModalProyecto: function(editarActual) {
     editandoProyId = editarActual && proyectoActivo ? proyectoActivo.id : '';
