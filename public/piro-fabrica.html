@@ -1132,7 +1132,19 @@ window.editarCampoPersonalizadoEnc = function(idx, prop, val) {
   guardarBorradorEncuestaLocal();
 };
 
-window.borrarCampoPersonalizadoEnc = function(idx) {
+window.borrarCampoPersonalizadoEnc = async function(idx) {
+  const lChk = obtenerCamposPersonalizadosEnc();
+  if (!lChk[idx]) return;
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    const okB = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+      titulo: 'Borrar Campo Personalizado',
+      badge: 'CONFIRMAR BORRADO',
+      mensaje: 'Se eliminará el campo "' + (lChk[idx].etiqueta || ('Extra ' + (idx + 1))) + '" de esta encuesta.',
+      textoConfirmar: 'Sí, borrar',
+      peligro: true
+    });
+    if (!okB) return;
+  }
   const list = obtenerCamposPersonalizadosEnc();
   list.splice(idx, 1);
   guardarBorradorEncuestaLocal();
@@ -3414,7 +3426,18 @@ function renderCalibradorRig() {
 
 window.selPasoCalRig = function(i) { calPasoIdx = Math.max(0, Math.min(pasosCalActuales().length - 1, i)); renderCalibradorRig(); };
 window.siguientePasoCalRig = function() { calPasoIdx = (calPasoIdx + 1) % pasosCalActuales().length; renderCalibradorRig(); };
-window.limpiarPasoCalRig = function() {
+window.limpiarPasoCalRig = async function() {
+  const psChk = pasosCalActuales()[calPasoIdx]; if (!psChk) return;
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    const okP = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+      titulo: 'Borrar Paso de Calibración',
+      badge: 'CONFIRMAR BORRADO',
+      mensaje: 'Se borrará la marca "' + psChk.nom + '" en la vista actual (' + calVista + ').',
+      textoConfirmar: 'Sí, borrar paso',
+      peligro: true
+    });
+    if (!okP) return;
+  }
   const ps = pasosCalActuales()[calPasoIdx], mk = mkCalActual(); if (!ps) return;
   if (ps.tipo === 'box') { if (calDatos.moldes[mk] && calDatos.moldes[mk].zonas) delete calDatos.moldes[mk].zonas[ps.id]; }
   else { if (ps.id === 'cuello' && calDatos.moldes[mk]) delete calDatos.moldes[mk].cuello; if (calDatos.moldes[mk] && calDatos.moldes[mk].pivotes) delete calDatos.moldes[mk].pivotes[ps.id]; if (calVista === '3_4') delete calDatos.pivotes[ps.id]; }
@@ -4219,6 +4242,7 @@ function actualizarBarraLote1Clic(visible, pct, txt) {
 
 window.cancelarFabricacion1Clic = function() {
   lote1ClicCancelar = true;
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.revocarAutorizacionLoteIA) GeokatuDB.PirobonianosService.revocarAutorizacionLoteIA();
   toast('Deteniendo tras terminar el lienzo actual...', 'info');
 };
 
@@ -4228,6 +4252,18 @@ window.fabricarPersonajeCompleto1Clic = async function() {
     toast('Escribe el Nombre del personaje (o toca Autollenar Fernando) y sube tu Foto Ref.', 'error'); return;
   }
   const p = asegurarPersonajeDesdeEncuesta();
+    if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    const lsPre = (p.blueprint_v2 && Array.isArray(p.blueprint_v2.lienzos)) ? p.blueprint_v2.lienzos : [];
+    const pendPre = lsPre.length ? lsPre.filter(function(l) { return !lienzoEstaListo(p, l); }).length : 17;
+    const ok1C = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+      titulo: 'Confirmar Fabricación en Lote (1-Clic API)',
+      badge: 'CONSUMO DE API / CREDITOS',
+      mensaje: 'Se lanzará la fabricación automática de "' + (p.nombre || p.id) + '" (' + pendPre + ' lienzo(s) pendientes' + (!lsPre.length ? ' + Plano Maestro' : '') + '). ¿Confirmas iniciar?',
+      textoConfirmar: 'Sí, iniciar lote',
+      esApi: true
+    });
+    if (!ok1C) return;
+  }
   lote1ClicActivo = true; lote1ClicCancelar = false;
   window.setVistaFab('rueda');
   actualizarBarraLote1Clic(true, 4, 'Paso 1/18 · Diseñando Plano Maestro (17 lienzos) + Voz automática...');
