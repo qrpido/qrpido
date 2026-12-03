@@ -492,6 +492,16 @@
     <div class="pose-bar" id="row-pose-expr"></div>
   </div>
 </div>
+<div class="modal-ov" id="modal-confirm-borrar-ep" onclick="if(event.target.id==='modal-confirm-borrar-ep') window.cerrarConfirmBorrarEpEd()">
+  <div class="modal-card" style="max-width:360px;">
+    <div class="modal-head"><h3>Eliminar Episodio</h3><button type="button" class="btn btn-xs" onclick="window.cerrarConfirmBorrarEpEd()">Cerrar</button></div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">Se eliminará este episodio del proyecto: <b id="txt-borrar-ep-ed" style="color:#fff;"></b>.</div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn btn-xs" onclick="window.cerrarConfirmBorrarEpEd()">Cancelar</button>
+      <button type="button" class="btn btn-xs btn-danger" onclick="window.confirmarBorrarEpEd()">Sí, Eliminar</button>
+    </div>
+  </div>
+</div>
 <input type="file" id="input-audio-local" accept="audio/*,.mp3,.wav,.ogg,.m4a" class="hidden" onchange="window.subirAudioLocalSeleccionado(this.files[0]); this.value='';">
 <audio id="audio-musica-tl" crossorigin="anonymous" loop style="display:none;"></audio>
 <audio id="audio-sfx-tl" crossorigin="anonymous" style="display:none;"></audio>
@@ -646,6 +656,105 @@ window.toggleDrawerEd = function(abrir) {
   d.classList.toggle('open', Boolean(abrir));
 };
 
+let filtroEpDrawerEd = '', filtroRepartoEd = '', epIdPendBorrarEd = '';
+function generarIdUnicoEd(lista, pref, pad) {
+  const arr = Array.isArray(lista) ? lista : [];
+  const pLen = pad || 3;
+  let maxN = 0;
+  const usados = {};
+  arr.forEach(function(x) {
+    if (!x || !x.id) return;
+    usados[x.id] = true;
+    const m = String(x.id).match(new RegExp('^' + pref + '(\\d+)$'));
+    if (m) { const n = parseInt(m[1], 10); if (n > maxN) maxN = n; }
+  });
+  let candN = maxN + 1;
+  let cand = pref + String(candN).padStart(pLen, '0');
+  while (usados[cand]) { candN++; cand = pref + String(candN).padStart(pLen, '0'); }
+  return cand;
+}
+async function hidratarEpisodioActivoEd(forzar) {
+  const g = getEp();
+  if (!g || (!g._ep_sharded && !forzar) || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.cargarEpisodioEDT) return g;
+  setSync('Cargando ep...', 'warn');
+  const resE = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(getDocBibId(), g, Boolean(forzar));
+  if (resE && resE.success && resE.data) {
+    const idxG = (biblioteca.guiones || []).findIndex(function(x) { return x && x.id === g.id; });
+    if (idxG >= 0) biblioteca.guiones[idxG] = resE.data;
+    setSync('Nube OK', 'ok');
+    return resE.data;
+  }
+  setSync('Local', 'warn');
+  return g;
+}
+function obtenerPersonajesOrdenadosParaEp(g) {
+  const todos = Array.isArray(biblioteca.personajes) ? biblioteca.personajes : [];
+  const rep = new Set((g && Array.isArray(g.reparto)) ? g.reparto : []);
+  if (!rep.size) return todos;
+  const enRep = todos.filter(function(p) { return rep.has(p.id); });
+  const otros = todos.filter(function(p) { return !rep.has(p.id); });
+  return enRep.concat(otros);
+}
+function construirListaEpisodiosDrawerEd() {
+  const q = filtroEpDrawerEd;
+  const list = (biblioteca.guiones || []).filter(function(ep) {
+    if (!q || ep.id === epIdActivo) return true;
+    return String(ep.titulo || '').toLowerCase().indexOf(q) >= 0 || String(ep.id || '').toLowerCase().indexOf(q) >= 0;
+  });
+  if (!list.length) return '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin coincidencias.</div>';
+  return list.map(function(ep) {
+    const nC = (Array.isArray(ep.escenas) && ep.escenas.length) ? ep.escenas.length : (Number(ep._ep_clips_count) || 0);
+    return '<div style="display:flex; gap:4px; align-items:stretch;">' +
+      '<button type="button" class="drawer-item' + (ep.id === epIdActivo ? ' activo' : '') + '" style="flex:1; min-width:0;" onclick="window.seleccionarEpisodio(\'' + esc(ep.id) + '\'); window.toggleDrawerEd(false);">' +
+      '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(ep.id + ' · ' + ep.titulo) + '</span>' +
+      '<span style="font-size:10px; color:var(--azul); flex-shrink:0;">' + nC + 'c · ' + getAspectoEp(ep) + '</span></button>' +
+      ((biblioteca.guiones || []).length > 1 ? '<button type="button" class="btn btn-xs btn-danger" title="Eliminar episodio" onclick="window.abrirConfirmBorrarEpEd(\'' + esc(ep.id) + '\')">X</button>' : '') +
+      '</div>';
+  }).join('');
+}
+window.filtrarEpisodiosDrawerEd = function(val) {
+  filtroEpDrawerEd = String(val || '').trim().toLowerCase();
+  const box = document.getElementById('drawer-ep-list');
+  if (box) box.innerHTML = construirListaEpisodiosDrawerEd();
+};
+window.filtrarRepartoGuionEd = function(val) {
+  filtroRepartoEd = String(val || '').trim().toLowerCase();
+  const box = document.getElementById('chips-reparto-ed');
+  const g = getEp();
+  if (!box || !g) return;
+  const repSet = new Set(g.reparto || []);
+  const list = obtenerPersonajesOrdenadosParaEp(g).filter(function(p) {
+    if (!filtroRepartoEd || repSet.has(p.id)) return true;
+    return String(p.nombre || '').toLowerCase().indexOf(filtroRepartoEd) >= 0 || String(p.id || '').toLowerCase().indexOf(filtroRepartoEd) >= 0;
+  });
+  box.innerHTML = list.map(function(p) {
+    const on = repSet.has(p.id);
+    return '<button type="button" class="btn btn-xs ' + (on ? 'btn-green' : '') + '" onclick="window.toggleRepartoEp(\'' + esc(p.id) + '\')">' + esc(p.nombre) + (p.voice_id ? '' : ' *') + '</button>';
+  }).join('') || '<span style="font-size:11px; color:var(--muted);">Sin coincidencias</span>';
+};
+window.abrirConfirmBorrarEpEd = function(id) {
+  const ep = (biblioteca.guiones || []).find(function(x) { return x && x.id === id; });
+  if (!ep || (biblioteca.guiones || []).length <= 1) return;
+  epIdPendBorrarEd = ep.id;
+  const el = document.getElementById('txt-borrar-ep-ed');
+  if (el) el.textContent = ep.id + ' · ' + (ep.titulo || 'Episodio');
+  document.getElementById('modal-confirm-borrar-ep').classList.add('open');
+};
+window.cerrarConfirmBorrarEpEd = function() {
+  epIdPendBorrarEd = '';
+  document.getElementById('modal-confirm-borrar-ep').classList.remove('open');
+};
+window.confirmarBorrarEpEd = async function() {
+  const idB = epIdPendBorrarEd; if (!idB) return;
+  window.cerrarConfirmBorrarEpEd();
+  biblioteca.guiones = (biblioteca.guiones || []).filter(function(x) { return x && x.id !== idB; });
+  if (epIdActivo === idB) { epIdActivo = biblioteca.guiones[0] ? biblioteca.guiones[0].id : null; clipSelIdx = 0; actorSelIdx = 0; }
+  await hidratarEpisodioActivoEd();
+  await guardarBiblioteca(true);
+  renderDrawerEd(); renderTodo();
+  toast('Episodio eliminado: ' + idB, 'info');
+};
+
 function renderDrawerEd() {
   const body = document.getElementById('drawer-ed-body');
   const g = getEp();
@@ -668,7 +777,9 @@ function renderDrawerEd() {
     '</div>' +
     '<div style="display:flex; flex-direction:column; gap:5px;">' +
       '<div class="drawer-sec-lbl">Episodios (' + (biblioteca.guiones || []).length + ')</div>' +
-      (biblioteca.guiones || []).map(function(ep) {
+    ((biblioteca.guiones || []).length > 4 ? ('<input id="inp-buscar-ep-ed" class="inp" style="padding:6px 8px; font-size:11.5px; margin-bottom:2px;" value="' + esc(filtroEpDrawerEd) + '" placeholder="Buscar episodio..." oninput="window.filtrarEpisodiosDrawerEd(this.value)">') : '') +
+    '<div id="drawer-ep-list" style="display:flex; flex-direction:column; gap:5px;">' + construirListaEpisodiosDrawerEd() + '</div>' +
+      [].map(function(ep) {
         return '<button type="button" class="drawer-item' + (ep.id === epIdActivo ? ' activo' : '') + '" onclick="window.seleccionarEpisodio(\'' + esc(ep.id) + '\'); window.toggleDrawerEd(false);">' +
           '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(ep.id + ' · ' + ep.titulo) + '</span>' +
           '<span style="font-size:10px; color:var(--azul);">' + getAspectoEp(ep) + '</span></button>';
@@ -707,16 +818,16 @@ async function cargarBiblioteca() {
   const bp = document.getElementById('badge-proy-ed'); if (bp) bp.textContent = proyectoActivo.nombre || 'Pirobonianos';
   setSync('...', 'warn');
   let bibTmp = { tipo_doc: 'biblioteca', personajes: [], escenarios: [], props: [], guiones: [] };
-  try { const raw = localStorage.getItem(kLoc); if (raw) bibTmp = JSON.parse(raw); } catch (e) {}
+  try { const idbB = GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.obtenerCacheLocalEDT ? await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(targetDocId) : null; if (idbB && Array.isArray(idbB.personajes)) bibTmp = idbB; else { const raw = localStorage.getItem(kLoc); if (raw) bibTmp = JSON.parse(raw); } } catch (e) {}
   biblioteca = bibTmp;
 
   if (GeokatuDB.PirobonianosService && navigator.onLine) {
-    const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId);
+    const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId, { soloMaestro: true });
     if (seq !== loadSeqEd || proyectoActivo.id !== targetProyId) return;
     if (res.success && res.data && Array.isArray(res.data.personajes)) {
       if (!biblioteca.fecha_actualizacion || String(res.data.fecha_actualizacion || '') >= String(biblioteca.fecha_actualizacion)) {
         biblioteca = res.data;
-        try { localStorage.setItem(kLoc, JSON.stringify(biblioteca)); } catch (e) {}
+        try { const sB = JSON.stringify(biblioteca); if (sB.length < 300000) localStorage.setItem(kLoc, sB); else localStorage.removeItem(kLoc); } catch (e) {}
       }
       setSync(res.origen === 'nube' ? 'Nube OK' : 'Local', res.origen === 'nube' ? 'ok' : 'warn');
     } else {
@@ -748,6 +859,7 @@ async function cargarBiblioteca() {
     }
   } catch (e) {}
   if (!epIdActivo || !biblioteca.guiones.some(function(g) { return g.id === epIdActivo; })) epIdActivo = biblioteca.guiones[0].id;
+  await hidratarEpisodioActivoEd();
   renderTodo();
   window.setVistaEditor(vistaActual);
 }
@@ -762,13 +874,25 @@ function guardarBiblioteca(inmediato) {
   biblioteca.meta_proyecto = snapProy;
   biblioteca.fecha_actualizacion = new Date().toISOString();
   const limpioJson = JSON.parse(JSON.stringify(biblioteca));
-  try { localStorage.setItem(snapLocalKey, JSON.stringify(limpioJson)); } catch (e) {}
+  try { const sL = JSON.stringify(limpioJson); if (sL.length < 300000) localStorage.setItem(snapLocalKey, sL); else localStorage.removeItem(snapLocalKey); } catch (e) {}
   setSync('Guardando...', 'warn');
   clearTimeout(debounceSync);
   const run = async function() {
     pendingSaveEdRun = null;
     if (!GeokatuDB.PirobonianosService) { if (proyectoActivo.id === snapProyId) setSync('Local', 'warn'); return { success: false, offline: true }; }
-    const res = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, limpioJson);
+    const res = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, limpioJson, { seccion: 'editor' });
+    if (res && res.success && res.data && proyectoActivo.id === snapProyId) {
+      if (res.data._doc_rev) biblioteca._doc_rev = res.data._doc_rev;
+      if (res.data._storage_rev) biblioteca._storage_rev = res.data._storage_rev;
+      if (res.data._storage_overflow) biblioteca._storage_overflow = true;
+      if (res.data._storage_url) biblioteca._storage_url = res.data._storage_url;
+      if (Array.isArray(res.data.guiones)) {
+        res.data.guiones.forEach(function(sg) {
+          const locG = (biblioteca.guiones || []).find(function(x) { return x && sg && x.id === sg.id; });
+          if (locG && sg._ep_url) { locG._ep_url = sg._ep_url; locG._ep_rev = sg._ep_rev || locG._ep_rev; }
+        });
+      }
+    }
     const esActual = proyectoActivo.id === snapProyId;
     if (res && res.success && !res.offline) {
       if (esActual) { hayCambiosPendientesEd = false; setSync('Nube OK', 'ok'); }
@@ -806,14 +930,15 @@ window.setVistaEditor = function(v) {
   guardarEstadoUIEditor();
 };
 
-window.seleccionarEpisodio = function(id) {
+window.seleccionarEpisodio = async function(id) {
   window.detenerTimeline();
   epIdActivo = id; clipSelIdx = 0; actorSelIdx = 0; tlToolActiva = null;
+  await hidratarEpisodioActivoEd();
   renderTodo();
 };
 
 window.crearEpisodioRapido = function() {
-  const num = String(biblioteca.guiones.length + 1).padStart(3, '0');
+  const idEpN = generarIdUnicoEd(biblioteca.guiones, 'ep', 3), num = idEpN.replace('ep', '');
   const nuevo = {
     id: 'ep' + num, titulo: 'Episodio ' + num,
     escenario_id: biblioteca.escenarios[0] ? biblioteca.escenarios[0].id : '',
@@ -840,7 +965,7 @@ window.crearPackPruebasRig10s = function(personajeIdOpcional) {
     { tit: 'Sorpresa 360 y Cejas', act: 'sorprenderse', ojos: 'indignado', cab: 'cabeza_base', dur: 8.0, txt: 'Esperen un segundo... me estan grabando en 360 grados justo ahora?', evs: [{ t: 2.6, dur: 2.4, actorId: pid, angulo: 'frente', cejas: 'cejas_sorpresa', ojos: 'duda' }, { t: 5.2, dur: 2.8, actorId: pid, angulo: '3_4_izq', cejas: 'cejas_duda_izq', actuacion: 'pensar' }] },
     { tit: 'Pensar y Senalar', act: 'pensar', ojos: 'duda', cab: 'cabeza_base', dur: 8.0, txt: 'Dejeme pensar... ya se! El culpable esta mirando esta pantalla ahora mismo.', evs: [{ t: 3.4, dur: 4.6, actorId: pid, actuacion: 'senalar', ojos: 'indignado', mano: 'mano_senalando' }] }
   ];
-  const baseId = 'test_rig_' + String(biblioteca.guiones.length + 1).padStart(2, '0');
+  const baseId = generarIdUnicoEd(biblioteca.guiones, 'test_rig_', 2);
   const epTest = {
     id: baseId, titulo: 'Pruebas Rig 10s · ' + pNom, tipo_episodio: 'pruebas_rig_10s',
     escenario_id: escId, zona_id: zId, reparto: [pid], estado: 'Pruebas', anecdota: 'Mision intermedia: 6 clips de auditoria (max 10s) para validar piezas, pivotes, actuaciones y voces gratis.',
@@ -874,7 +999,7 @@ window.crearEscenaCinematografica2Actores = function(personajeIdOpcional) {
     { hab: p1.id, cam: 'zoom_in', dur: 4.6, txt: 'Y esto apenas empieza. Ahora cualquier historia la rodamos en minutos y a puro cine.', a1: { ojos: 'feliz', cejas: 'cejas_sarcasmo', act: 'senalar', mir: 'camara', mano: 'mano_senalando' }, a2: { ojos: 'feliz', cejas: 'cejas_neutro', act: 'reir', mir: 'interlocutor' } },
     { hab: p2.id, cam: 'zoom_out', dur: 4.2, txt: 'Entonces dale a Voces Lote y exportar video, que esto ya esta listo para estrenar.', a1: { ojos: 'feliz', cejas: 'cejas_neutro', act: 'reir', mir: 'camara' }, a2: { ojos: 'feliz', cejas: 'cejas_sorpresa', act: 'saludar', mir: 'camara' } }
   ];
-  const epId = 'escena_2act_' + String(biblioteca.guiones.length + 1).padStart(2, '0');
+  const epId = generarIdUnicoEd(biblioteca.guiones, 'escena_2act_', 2);
   const epNuevo = {
     id: epId, titulo: 'Escena 2 Actores · ' + nom1.split(' ')[0] + ' & ' + nom2.split(' ')[0],
     escenario_id: escId, zona_id: zId, reparto: p1.id === p2.id ? [p1.id] : [p1.id, p2.id],
@@ -952,7 +1077,7 @@ function renderVistaGuionIA() {
   const optsEsc = (biblioteca.escenarios || []).map(function(e) { return '<option value="' + esc(e.id) + '"' + (g.escenario_id === e.id ? ' selected' : '') + '>' + esc(e.id + ' · ' + e.nombre) + '</option>'; }).join('');
   const escObj = (biblioteca.escenarios || []).find(function(e) { return e.id === g.escenario_id; }) || biblioteca.escenarios[0];
   const optsZona = escObj ? (escObj.zonas || []).map(function(z) { return '<option value="' + esc(z.id) + '"' + ((g.zona_id || 'zona_01') === z.id ? ' selected' : '') + '>' + esc(z.id + ' · ' + z.nombre) + '</option>'; }).join('') : '<option value="zona_01">zona_01</option>';
-  const chipsActores = (biblioteca.personajes || []).map(function(p) {
+  const chipsActores = obtenerPersonajesOrdenadosParaEp(g).filter(function(p) { return !filtroRepartoEd || repSet.has(p.id) || String(p.nombre || '').toLowerCase().indexOf(filtroRepartoEd) >= 0 || String(p.id || '').toLowerCase().indexOf(filtroRepartoEd) >= 0; }).map(function(p) {
     const on = repSet.has(p.id);
     return '<button type="button" class="btn btn-xs ' + (on ? 'btn-green' : '') + '" onclick="window.toggleRepartoEp(\'' + esc(p.id) + '\')">' + esc(p.nombre) + (p.voice_id ? '' : ' *') + '</button>';
   }).join('');
@@ -965,7 +1090,8 @@ function renderVistaGuionIA() {
           '<select class="sel" onchange="window.editEp(\'escenario_id\', this.value)">' + optsEsc + '</select>' +
           '<select class="sel" onchange="window.editEp(\'zona_id\', this.value)">' + optsZona + '</select>' +
         '</div>' +
-        '<div style="display:flex; gap:5px; overflow-x:auto; flex-shrink:0; padding-bottom:2px;">' + chipsActores + '</div>' +
+        ((biblioteca.personajes || []).length > 6 ? ('<input id="inp-buscar-rep-ed" class="inp" style="padding:5px 8px; font-size:11px; flex-shrink:0;" value="' + esc(filtroRepartoEd) + '" placeholder="Filtrar reparto (' + (biblioteca.personajes || []).length + ' personajes)..." oninput="window.filtrarRepartoGuionEd(this.value)">') : '') +
+      '<div id="chips-reparto-ed" style="display:flex; gap:5px; overflow-x:auto; flex-shrink:0; padding-bottom:2px;">' + chipsActores + '</div>' +
         '<div style="display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">' +
           '<span style="font-size:10.5px; font-weight:800; color:var(--muted); text-transform:uppercase;">' + (proyectoActivo.bilingue ? 'Texto del Capítulo' : 'Chisme / Anécdota') + '</span>' +
           '<button type="button" class="btn btn-xs btn-blue" onclick="document.getElementById(\'input-md-caps\').click()">Cargar .md</button>' +
@@ -1066,7 +1192,7 @@ async function llamarLLM(sysPrompt, userPrompt) {
 }
 
 function reglasPorDefectoProyecto() {
-  if (proyectoActivo.bilingue || proyectoActivo.plantilla === 'scifi_hibrido') {
+  if (proyectoActivo.bilingue || proyectoActivo.plantilla === 'scifi_hibrido' || proyectoActivo.plantilla === 'scifi_pantheon') {
     return {
       normas: 'Narrativa hard sci-fi tensa y cinematográfica. Frases directas de máximo 18 palabras. Cierra cada escena con tensión o giro técnico real.',
       prohibidas: 'en un mundo donde, sin lugar a dudas, cabe destacar, prepárate para, descubre el secreto, cambiará para siempre, al final del día',
@@ -1168,7 +1294,7 @@ window.generarGuionConAPI = async function() {
     const tieneProd = Array.isArray(g.escenas) && g.escenas.some(function(x) { return Boolean(x && (x.audio_url || x.plano_url)); });
     let gDest = g;
     if (tieneProd) {
-      const newId = g.id + '_v' + String(biblioteca.guiones.length + 1);
+      const newId = generarIdUnicoEd(biblioteca.guiones, g.id + '_v', 1);
       gDest = Object.assign({}, JSON.parse(JSON.stringify(g)), { id: newId, titulo: (g.titulo || g.id) + ' (Borrador)', estado: 'Borrador', escenas: [] });
       biblioteca.guiones.push(gDest);
       epIdActivo = newId;
@@ -1375,7 +1501,8 @@ function renderDockTimeline() {
     const actoresClip = normalizarActoresEscena(sc);
     if (actorSelIdx >= actoresClip.length) actorSelIdx = 0;
     const a = actoresClip[actorSelIdx];
-    const pOpts = (biblioteca.personajes || []).map(function(p) { return '<option value="' + esc(p.id) + '"' + (a.id === p.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('');
+    const repSetAct = new Set((g && Array.isArray(g.reparto)) ? g.reparto : []);
+    const pOpts = obtenerPersonajesOrdenadosParaEp(g).map(function(p) { return '<option value="' + esc(p.id) + '"' + (a.id === p.id ? ' selected' : '') + '>' + (repSetAct.has(p.id) ? '[Rep] ' : '') + esc(p.nombre) + '</option>'; }).join('');
     const propsMano = (biblioteca.props || []).filter(function(x) { return x.categoria === 'prop'; });
         const prOpts = '<option value="">Sin prop</option>' + propsMano.map(function(x) { return '<option value="' + esc(x.id) + '"' + (a.prop === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
     const perSel = (biblioteca.personajes || []).find(function(x) { return x.id === a.id; });
@@ -1452,7 +1579,8 @@ function renderDockTimeline() {
   } else if (tlToolActiva === 'dialogo') {
     const actoresClip = normalizarActoresEscena(sc);
     const habActual = sc.hablante !== undefined ? sc.hablante : (sc.actor || (actoresClip[0] ? actoresClip[0].id : ''));
-    const habOpts = '<option value="ninguno"' + (habActual === 'ninguno' ? ' selected' : '') + '>Mudo</option>' + (biblioteca.personajes || []).map(function(p) { return '<option value="' + esc(p.id) + '"' + (habActual === p.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('');
+    const repSetHab = new Set((g && Array.isArray(g.reparto)) ? g.reparto : []);
+    const habOpts = '<option value="ninguno"' + (habActual === 'ninguno' ? ' selected' : '') + '>Mudo</option>' + obtenerPersonajesOrdenadosParaEp(g).map(function(p) { return '<option value="' + esc(p.id) + '"' + (habActual === p.id ? ' selected' : '') + '>' + (repSetHab.has(p.id) ? '[Rep] ' : '') + esc(p.nombre) + '</option>'; }).join('');
     dock.innerHTML =
       '<div class="subpanel">' +
         '<div class="sub-top">' +
@@ -2428,6 +2556,8 @@ window.abrirModalExportar = function(tabInicial) {
   if (cmdEl) cmdEl.value = 'pkg install -y ffmpeg python && pip install pillow requests && python render_piro_termux.py ~/storage/downloads/' + nomJson + ' 24';
   if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = guard || obtenerScriptTermuxBase(); }
   if (selL) selL.value = obtenerModoLipSyncEp(g);
+  const dTotE = duracionTotalEp(), estExpEl = document.getElementById('exp-nav-estado');
+  if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
   window.setTabExportar(tabInicial || 'nav'); document.getElementById('modal-exportar-video').classList.add('open');
 };
 window.cerrarModalExportar = function() { if (exportandoNavActivo) window.cancelarExportacionNavegador(); document.getElementById('modal-exportar-video').classList.remove('open'); };
@@ -2690,6 +2820,7 @@ window.addEventListener('message', async function(e) {
   } else if (e.data.tipo === 'PIRO_EDITOR_ABRIR_EPISODIO') {
     cargarBiblioteca().then(function() {
       if (e.data.episodioId) epIdActivo = e.data.episodioId;
+      hidratarEpisodioActivoEd().then(function() { renderTodo(); window.setVistaEditor('timeline'); });
       clipSelIdx = 0; actorSelIdx = 0;
       renderTodo(); window.setVistaEditor('timeline');
     });
