@@ -5240,13 +5240,15 @@ window.addEventListener('message', function(e) {
     const mCalH = document.getElementById('modal-calibrar-rig');
     if (!mCalH || !mCalH.classList.contains('open')) calImgCache = null;
     setTimeout(function() { if (!playLiveOn && !probarEncOn && !fabRenderBusy) { if (cvFabBuf) { cvFabBuf.width = 1; cvFabBuf.height = 1; cvFabBuf = null; } limpiarCacheCompositor(); } }, 220);
-  } else if (e.data.tipo === 'PIRO_BUZON_HIDRATADO') {
+    } else if (e.data.tipo === 'PIRO_BUZON_HIDRATADO') {
     if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
     limpiarCacheCompositor();
     const hidrArr = Array.isArray(e.data.hidratadas) ? e.data.hidratadas : [];
-    cargarBandejaPorRevisarFab(hidrArr).then(function() {
-      const nNew = Number(e.data.total) || hidrArr.length;
-      if (nNew > 0) {
+    const repArr = Array.isArray(e.data.reparadas) ? e.data.reparadas : [];
+    const ctxH = { hidratadas: hidrArr, reparadas: repArr, hidrId: String(e.data.hidrId || '') };
+    cargarBandejaPorRevisarFab(ctxH).then(function() {
+      const nTot = hidrArr.length + repArr.length;
+      if (nTot > 0) {
         probarPorRevisarOn = true;
         if (vistaActual !== 'rueda') window.setVistaFab('rueda');
         else renderConsolaRueda();
@@ -7288,7 +7290,7 @@ function refrescarUIAjObFab() {
   const tit = document.getElementById('ajob-tit'), bdg = document.getElementById('ajob-slot-badge'), mb = document.getElementById('ajob-modo-badge'), av = document.getElementById('ajob-aviso-box');
   if (tit) tit.textContent = 'Ajuste Obligatorio ' + st.idx + '/' + st.total;
   if (bdg) bdg.textContent = st.slotKey + ' (' + st.vista + ')';
-  if (mb) mb.textContent = (st.enBorrador ? 'Borrador 1:1' : (modoCreacionFab === 'minucioso' ? 'Minucioso 1×1' : 'Rápido'));
+    if (mb) mb.textContent = (st.enBorrador ? ('Borrador 1:1' + (st.item && st.item.id_entrega ? (' · ' + String(st.item.id_entrega).slice(-22)) : '') + (st.item && st.item.molde_sha ? (' · M:' + String(st.item.molde_sha).slice(0, 8)) : '')) : (modoCreacionFab === 'minucioso' ? 'Minucioso 1×1' : 'Rápido'));
   if (av) {
     const msgs = [];
     if (st.item && st.item.avisoEmpalme) msgs.push('Empalme: ' + st.item.avisoEmpalme.medido + 'px vs ' + st.item.avisoEmpalme.esperado + 'px');
@@ -7701,6 +7703,7 @@ window.duplicarPerfilFabricacionAContextoActualFab = async function(desdeCalibra
 function obtenerEtiquetaEstadoPiezaLoteFab(it) {
   if (!it) return 'PNG';
   if (it.estado_ajuste === 'contexto_incompleto' || (it.validacion_molde && it.validacion_molde.ok === false)) return 'Rev';
+  if (it.estado_ajuste === 'referencia_maestra' || (String(it.ranura || it.slot || '').indexOf('maestro_') === 0)) return 'Maestra';
   if (it.estado_ajuste === 'aceptado') return (borradorCalActivo && borradorCalActivo.aprobado) ? 'Listo' : 'Ajustado';
   return 'PNG';
 }
@@ -7722,47 +7725,70 @@ async function extraerBBoxYAlphaDeIdbUrlFab(idbUrl) {
     return { bbox: maxX >= minX ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null, alphaData: data };
   } catch (e) { return null; }
 }
-async function procesarBandejaDriveEnColaObligatoriaFab(p, hidratadasRecientes) {
+async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
   if (!p) return;
+  const esObjH = Boolean(entradaHidr && !Array.isArray(entradaHidr) && typeof entradaHidr === 'object');
+  const hidrArr = esObjH ? (Array.isArray(entradaHidr.hidratadas) ? entradaHidr.hidratadas : []) : (Array.isArray(entradaHidr) ? entradaHidr : []);
+  const repArr = esObjH ? (Array.isArray(entradaHidr.reparadas) ? entradaHidr.reparadas : []) : [];
+  const hidrId = esObjH ? String(entradaHidr.hidrId || '') : '';
+  const eventoFresco = hidrArr.length > 0 || repArr.length > 0 || Boolean(hidrId);
   const infoL = obtenerLotesMapaDePerFab(p), lotesMap = infoL.lotes || {};
-  const candidatos = [];
-  Object.keys(lotesMap).forEach(function(lid) {
-    const lm = lotesMap[lid] || {};
-    Object.keys(lm).forEach(function(sk) {
-      const it = lm[sk];
-      if (!it || it.estado_ajuste === 'aceptado') return;
-      if (it.personajeId && it.personajeId !== p.id) return;
-      if (it.estado_ajuste !== 'pendiente_ajuste' && it.origen !== 'buzon_drive') return;
-      candidatos.push(it);
-    });
-  });
-  if (Array.isArray(hidratadasRecientes)) {
-    hidratadasRecientes.forEach(function(h) {
+  const candidatos = [], bloqueadas = [], reparadasMaestras = [];
+  if (eventoFresco) {
+    hidrArr.concat(repArr).forEach(function(h) {
       if (!h || !h.key) return;
-      if (h.personajeId && h.personajeId !== p.id) return;
-      if (!candidatos.some(function(x) { return x.key === h.key; })) candidatos.push(h);
+      const skH = h.ranura || h.slot || '';
+      if (h.personajeId && h.personajeId !== p.id) {
+        bloqueadas.push({ id_entrega: h.id_entrega || '', ranura: skH, motivo: 'Entrega para ' + h.personajeId + ' (activo en Fábrica: ' + p.id + ')' });
+        return;
+      }
+      const locIt = (h.loteId && lotesMap[h.loteId] && lotesMap[h.loteId][skH]) ? lotesMap[h.loteId][skH] : h;
+      if (locIt.estado_ajuste === 'aceptado') return;
+      if (!candidatos.some(function(x) { return x.key === locIt.key; })) candidatos.push(locIt);
+    });
+  } else {
+    Object.keys(lotesMap).forEach(function(lid) {
+      const lm = lotesMap[lid] || {};
+      Object.keys(lm).forEach(function(sk) {
+        const it = lm[sk];
+        if (!it || it.estado_ajuste === 'aceptado' || it.estado_ajuste === 'contexto_incompleto') return;
+        if (it.personajeId && it.personajeId !== p.id) return;
+        if (sk.indexOf('maestro_') === 0) {
+          if (it.vista && it.pose && it.encuadre && it.estado_ajuste !== 'referencia_maestra') candidatos.push(it);
+          return;
+        }
+        if (it.estado_ajuste === 'pendiente_ajuste') candidatos.push(it);
+      });
     });
   }
-  if (!candidatos.length) return;
   const porEncolar = [];
   const yaEnColaSet = new Set((colaRevisionPngFab || []).map(function(c) { return [c.loteId || '', c.slotKey || '', c.vista || '', c.pose || '', c.encuadre || '', c.sha256 || ''].join('|'); }));
   for (let i = 0; i < candidatos.length; i++) {
     const it = candidatos[i];
     const sk = it.ranura || it.slot || '';
     if (!sk) continue;
+    const esMaestra = sk.indexOf('maestro_') === 0;
     const faltanCtx = [];
     if (!it.vista) faltanCtx.push('vista');
     if (!it.pose) faltanCtx.push('pose');
     if (!it.encuadre) faltanCtx.push('encuadre');
-    if (!esSha256HexValidoFab(it.molde_sha) && sk.indexOf('maestro_') !== 0) faltanCtx.push('molde_sha');
+    if (!esMaestra && !esSha256HexValidoFab(it.molde_sha)) faltanCtx.push('molde_sha');
     if (faltanCtx.length) {
-      const vmMiss = { ok: false, contexto_incompleto: true, vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', slot: sk, motivos: ['Falta contexto en entrega Drive: ' + faltanCtx.join(', ') + ' (no se asignó otro molde por vista)'], validado_en: new Date().toISOString() };
+      const motF = 'Falta contexto en entrega Drive: ' + faltanCtx.join(', ') + ' (no se asignó otro molde por vista)';
+      const vmMiss = { ok: false, contexto_incompleto: true, vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', slot: sk, motivos: [motF], validado_en: new Date().toISOString() };
       await actualizarMetaActivoPorRevisar(it.key, { validacion_molde: vmMiss, estado_ajuste: 'contexto_incompleto' });
       it.validacion_molde = vmMiss; it.estado_ajuste = 'contexto_incompleto';
+      bloqueadas.push({ id_entrega: it.id_entrega || '', ranura: sk, motivo: motF });
       continue;
     }
-    if (!it.validacion_molde || it.validacion_molde.molde_sha !== it.molde_sha) {
-      if (it.loteId && revLoteSel !== it.loteId) { revLoteSel = it.loteId; await asegurarBorradorCalCargadoFab(p); }
+    if (esMaestra) {
+      await actualizarMetaActivoPorRevisar(it.key, { validacion_molde: null, estado_ajuste: 'referencia_maestra' });
+      it.validacion_molde = null; it.estado_ajuste = 'referencia_maestra';
+      reparadasMaestras.push({ id_entrega: it.id_entrega || '', ranura: sk, loteId: it.loteId || '' });
+      continue;
+    }
+    if (it.loteId && revLoteSel !== it.loteId) { revLoteSel = it.loteId; await asegurarBorradorCalCargadoFab(p); }
+    if (!it.validacion_molde || it.validacion_molde.contexto_incompleto || it.validacion_molde.molde_sha !== it.molde_sha) {
       const med = await extraerBBoxYAlphaDeIdbUrlFab(it.idbUrl);
       if (med) {
         const vmOk = evaluarGuiaMoldePng1a1Fab(p, { vista: it.vista, pose: it.pose, encuadre: it.encuadre, slot: sk, molde_sha: it.molde_sha }, med.bbox, med.alphaData);
@@ -7776,24 +7802,28 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, hidratadasRecientes) 
     porEncolar.push({ slotKey: sk, etiqueta: sk, tipoAnclaje: '', vista: it.vista, pose: it.pose, encuadre: it.encuadre, loteId: it.loteId || 'lote_base', id_entrega: it.id_entrega || '', sha256: it.sha256 || '', molde_sha: it.molde_sha || '', idbUrl: it.idbUrl, revKey: it.key });
   }
   renderBarraPorRevisarFab();
-  if (!porEncolar.length) return;
-  if (porEncolar[0].loteId) { revLoteSel = porEncolar[0].loteId; probarPorRevisarOn = true; await asegurarBorradorCalCargadoFab(p); }
-  if (colaRevisionPngFab.length > 0) {
-    colaRevisionPngFab = colaRevisionPngFab.concat(porEncolar);
-    if (colaRevisionMetaFab) colaRevisionMetaFab.totalInicial += porEncolar.length;
-    actualizarBarraModoCreacionFab(p);
-    return;
+  if (porEncolar.length) {
+    if (porEncolar[0].loteId) { revLoteSel = porEncolar[0].loteId; probarPorRevisarOn = true; await asegurarBorradorCalCargadoFab(p); }
+    if (colaRevisionPngFab.length > 0) {
+      colaRevisionPngFab = colaRevisionPngFab.concat(porEncolar);
+      if (colaRevisionMetaFab) colaRevisionMetaFab.totalInicial += porEncolar.length;
+      actualizarBarraModoCreacionFab(p);
+    } else {
+      let fueMin = false;
+      try { const rm = JSON.parse(localStorage.getItem('piro_fab_ajob_min_v1') || 'null'); fueMin = Boolean(rm && rm.proy === proyectoActivo.id && rm.per === p.id); } catch (e) {}
+      if (fueMin) {
+        colaRevisionPngFab = porEncolar.slice();
+        colaRevisionMetaFab = { perId: p.id, totalInicial: porEncolar.length, origen: 'buzon_drive', esMaestra: false, enBorrador: true };
+        ajObMinimizadoFab = true;
+        actualizarBarraModoCreacionFab(p);
+      } else {
+        abrirColaAjusteObligatorioFab(p, porEncolar, { origen: 'buzon_drive', lienzoId: 'buzon_drive', esMaestra: false, enBorrador: true });
+      }
+    }
   }
-  let fueMin = false;
-  try { const rm = JSON.parse(localStorage.getItem('piro_fab_ajob_min_v1') || 'null'); fueMin = Boolean(rm && rm.proy === proyectoActivo.id && rm.per === p.id); } catch (e) {}
-  if (fueMin) {
-    colaRevisionPngFab = porEncolar.slice();
-    colaRevisionMetaFab = { perId: p.id, totalInicial: porEncolar.length, origen: 'buzon_drive', esMaestra: porEncolar.some(function(x) { return x.slotKey.indexOf('maestro_') === 0; }), enBorrador: true };
-    ajObMinimizadoFab = true;
-    actualizarBarraModoCreacionFab(p);
-    return;
+  if (eventoFresco && window.parent && window.parent !== window) {
+    window.parent.postMessage({ tipo: 'PIRO_BUZON_COLA_CONFIRMADA', hidrId: hidrId, proyectoId: proyectoActivo.id, encoladas: porEncolar.map(function(x) { return { id_entrega: x.id_entrega, ranura: x.slotKey, loteId: x.loteId, vista: x.vista, pose: x.pose, encuadre: x.encuadre, molde_sha: x.molde_sha }; }), bloqueadas: bloqueadas, reparadasMaestras: reparadasMaestras }, window.location.origin);
   }
-  abrirColaAjusteObligatorioFab(p, porEncolar, { origen: 'buzon_drive', lienzoId: 'buzon_drive', esMaestra: porEncolar.some(function(x) { return x.slotKey.indexOf('maestro_') === 0; }), enBorrador: true });
 }
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
