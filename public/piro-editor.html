@@ -3795,6 +3795,18 @@ async function cargarBandejaLotesEditor() {
         if (br) borradoresCalEd[pe.id + '|' + lids[j]] = br;
       }
     }
+  const gCurL = getEp();
+    if (gCurL && Array.isArray(gCurL.escenas)) {
+      for (let si = 0; si < gCurL.escenas.length; si++) {
+        const actsS = normalizarActoresEscena(gCurL.escenas[si]);
+        for (let ai = 0; ai < actsS.length; ai++) {
+          const acS = actsS[ai];
+          if (!acS || !acS.id || !acS.lotePrueba || borradoresCalEd[acS.id + '|' + acS.lotePrueba]) continue;
+          const brS = await leerBorradorCalibracion(proyectoActivo.id, acS.id, acS.lotePrueba);
+          if (brS) borradoresCalEd[acS.id + '|' + acS.lotePrueba] = brS;
+        }
+      }
+    }
   } catch (e) { bandejaRevLotesEd = {}; borradoresCalEd = {}; }
 }
 function construirOpcionesLoteActorEd(perBase, a) {
@@ -3802,9 +3814,18 @@ function construirOpcionesLoteActorEd(perBase, a) {
   let html = '<option value=""' + (!curVal ? ' selected' : '') + '>Rig activo</option>';
   const lm = obtenerLotesParaPerEd(perBase);
   const lids = Object.keys(lm);
+  if (perBase && perBase.id) {
+    Object.keys(borradoresCalEd || {}).forEach(function(kB) {
+      if (kB.indexOf(perBase.id + '|') !== 0) return;
+      const lidB = kB.slice(perBase.id.length + 1);
+      if (lidB && lids.indexOf(lidB) < 0) lids.push(lidB);
+    });
+  }
   if (a && a.lotePrueba && lids.indexOf(a.lotePrueba) < 0) lids.unshift(a.lotePrueba);
   lids.forEach(function(lid) {
     const nP = lm[lid] ? Object.keys(lm[lid]).length : 0;
+    const brOptE = perBase ? borradoresCalEd[perBase.id + '|' + lid] : null;
+    if (!nP && brOptE && brOptE.soloCalibracion) { html += '<option value="mezcla|' + esc(lid) + '"' + (curVal === ('mezcla|' + lid) ? ' selected' : '') + '>Borrador: ' + esc(lid) + '</option>'; return; }
     const suf = nP ? (' (' + nP + 'p)') : ' (sin hidratar)';
     html += '<option value="mezcla|' + esc(lid) + '"' + (curVal === ('mezcla|' + lid) ? ' selected' : '') + '>Lote: ' + esc(lid) + suf + '</option>';
     html += '<option value="solo_lote|' + esc(lid) + '"' + (curVal === ('solo_lote|' + lid) ? ' selected' : '') + '>Solo lote: ' + esc(lid) + suf + '</option>';
@@ -3827,6 +3848,19 @@ function resolverPersonajeEfectivoActorEd(a) {
   if (!base || !a.lotePrueba) return base || null;
   const lm = obtenerLotesParaPerEd(base), loteMap = lm[a.lotePrueba];
   if (!loteMap || !Object.keys(loteMap).length) {
+    const brSoloCal = borradoresCalEd[base.id + '|' + a.lotePrueba] || null;
+    if (brSoloCal && brSoloCal.soloCalibracion && a.loteModo !== 'solo_lote') {
+      const pzsCal = {};
+      Object.keys(base.piezas || {}).forEach(function(k) { pzsCal[k] = Object.assign({}, base.piezas[k]); });
+      if (brSoloCal.ajustes_piezas) {
+        Object.keys(brSoloCal.ajustes_piezas).forEach(function(sk) {
+          if (!pzsCal[sk]) return;
+          if (brSoloCal.ajustes_piezas[sk].ajuste) pzsCal[sk].ajuste = JSON.parse(JSON.stringify(brSoloCal.ajustes_piezas[sk].ajuste));
+          if (brSoloCal.ajustes_piezas[sk].ajuste_tras) pzsCal[sk].ajuste_tras = JSON.parse(JSON.stringify(brSoloCal.ajustes_piezas[sk].ajuste_tras));
+        });
+      }
+      return Object.assign({}, base, { piezas: pzsCal, pivotes_json: brSoloCal.pivotes_json ? brSoloCal.pivotes_json : base.pivotes_json, ajustes_capas: brSoloCal.ajustes_capas ? JSON.parse(JSON.stringify(brSoloCal.ajustes_capas)) : base.ajustes_capas, mano_trasera_ref: brSoloCal.mano_trasera_ref || base.mano_trasera_ref });
+    }
     return Object.assign({}, base, { piezas: {}, _loteNoDisponible: a.lotePrueba });
   }
   const solo = a.loteModo === 'solo_lote';
@@ -4115,7 +4149,7 @@ window.lanzarCorreccionAPiroShell = function(cfg) {
   window.parent.postMessage({
     tipo: 'PIRO_IR_A_CORREGIR', corrId: 'cor_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), origen: 'editor', destino: cfg.destino || 'fabrica', proyectoId: proyectoActivo.id, etiqueta: etq, retorno: ret,
     personajeId: cfg.actorId || (a && a.id) || '', lotePrueba: cfg.lotePrueba !== undefined ? cfg.lotePrueba : ((a && a.lotePrueba) || ''), loteModo: cfg.loteModo || (a && a.loteModo) || 'mezcla',
-    vista: vistaA, angulo: cfg.angulo || (a && a.angulo) || (sc && sc.angulo) || '', pose: ret.pose, encuadre: ret.encuadre, slot: cfg.slot || '', capa: cfg.capa || '', accion: cfg.accion || 'ajustar', pasoCal: cfg.pasoCal || '', dataUrl: cfg.dataUrl || null, calcoUrl: cfg.calcoUrl || null
+    borradorDestino: cfg.borradorDestino || '', vista: vistaA, angulo: cfg.angulo || (a && a.angulo) || (sc && sc.angulo) || '', pose: ret.pose, encuadre: ret.encuadre, slot: cfg.slot || '', capa: cfg.capa || '', accion: cfg.accion || 'ajustar', pasoCal: cfg.pasoCal || '', dataUrl: cfg.dataUrl || null, calcoUrl: cfg.calcoUrl || null
   }, window.location.origin);
 };
 async function recargarSoloRecursoCambiadoEd(rec) {
@@ -4161,6 +4195,14 @@ async function restaurarContextoDesdeCorreccionEd(data) {
     const actsR = scR ? normalizarActoresEscena(scR) : [];
     const aIdxById = ret.actorId ? actsR.findIndex(function(a) { return a && a.id === ret.actorId; }) : -1;
     actorSelIdx = aIdxById >= 0 ? aIdxById : Math.max(0, Math.min(Math.max(0, actsR.length - 1), Number(ret.actorIdx) || 0));
+    if (data.guardado && data.recursoCambiado && data.recursoCambiado.esBorrador && data.recursoCambiado.lotePrueba && scR) {
+      scR.actores = normalizarActoresEscena(scR);
+      if (scR.actores[actorSelIdx] && !scR.actores[actorSelIdx].lotePrueba) {
+        scR.actores[actorSelIdx].lotePrueba = data.recursoCambiado.lotePrueba;
+        scR.actores[actorSelIdx].loteModo = data.recursoCambiado.loteModo || 'mezcla';
+        guardarBiblioteca(false);
+      }
+    }
   }
   window.setVistaEditor('timeline');
   const fps = Number(ret.fps) || (Number(document.getElementById('exp-fps') && document.getElementById('exp-fps').value) || 24);
@@ -4244,7 +4286,15 @@ window.edSalEjecutarAccIdx = function(i) {
     window.lanzarCorreccionAPiroShell({ destino: 'estudio', actorIdx: edSalState.actorIdx, actorId: a.id, actorNombre: (per && per.nombre) || a.id, slot: z.slot, dataUrl: urlPz, calcoUrl: urlCal });
     return;
   }
-  window.lanzarCorreccionAPiroShell({ destino: 'fabrica', actorIdx: edSalState.actorIdx, actorId: a.id, actorNombre: (per && per.nombre) || a.id, lotePrueba: a.lotePrueba || '', loteModo: a.loteModo || 'mezcla', vista: vistaA, angulo: a.angulo || (sc && sc.angulo) || '', slot: z.slot, capa: z.capa, accion: acc.id, pasoCal: z.pasoCal });
+  let loteDestE = a.lotePrueba || '', borDestE = '';
+  if (!loteDestE) {
+    const selD = document.getElementById('sel-edsal-borrador-dest');
+    const vD = selD ? String(selD.value || '') : '';
+    if (vD.indexOf('exist:') === 0) loteDestE = vD.slice(6);
+    else if (vD.indexOf('nuevo:') === 0) borDestE = vD.slice(6);
+    else borDestE = 'borrador_rig_' + normalizarSlugBuzon(z.slot || z.capa || 'ajuste');
+  }
+  window.lanzarCorreccionAPiroShell({ destino: 'fabrica', actorIdx: edSalState.actorIdx, actorId: a.id, actorNombre: (per && per.nombre) || a.id, lotePrueba: loteDestE, borradorDestino: borDestE, loteModo: a.loteModo || 'mezcla', vista: vistaA, angulo: a.angulo || (sc && sc.angulo) || '', slot: z.slot, capa: z.capa, accion: acc.id, pasoCal: z.pasoCal });
 };
 function renderEditarSalidaEd() {
   const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
@@ -4301,7 +4351,17 @@ function renderEditarSalidaEd() {
     { id: 'estudio_png', tit: 'Limpiar borde verde o halo (Estudio PNG)', sub: 'Abre Estudio PNG 1:1 con ' + z.slot + ' y calco' },
     { id: 'tool_poses', tit: 'Ajustar gesto en este clip (Estudio de Poses)', sub: 'Ángulos de muñeca, codo, torso y cabeza' }
   ];
-  box.innerHTML = edSalAccionesCache.map(function(ac, i) {
+  let htmlGuardBor = '';
+  if (aSel && !aSel.lotePrueba) {
+    const defBorId = 'borrador_rig_' + normalizarSlugBuzon(z.slot || z.capa || 'ajuste');
+    const perBaseB = (biblioteca.personajes || []).find(function(x) { return x && x.id === aSel.id; });
+    const lmEx = Object.keys(obtenerLotesParaPerEd(perBaseB));
+    const brExK = Object.keys(borradoresCalEd || {}).filter(function(k) { return k.indexOf(aSel.id + '|') === 0; }).map(function(k) { return k.slice(aSel.id.length + 1); });
+    const optsB = '<option value="nuevo:' + esc(defBorId) + '">+ Crear/usar borrador privado (' + esc(defBorId) + ')</option>' +
+      Array.from(new Set(lmEx.concat(brExK))).filter(function(id) { return id && id !== defBorId; }).map(function(id) { return '<option value="exist:' + esc(id) + '">Usar borrador/lote existente: ' + esc(id) + '</option>'; }).join('');
+    htmlGuardBor = '<div class="card-sub" style="margin:0; padding:7px 9px; border-color:rgba(34,197,94,0.45); background:rgba(34,197,94,0.08);"><div style="font-size:10.5px; font-weight:800; color:#86efac; margin-bottom:4px;">Rig activo protegido · Destino del borrador:</div><select id="sel-edsal-borrador-dest" class="sel" style="font-size:11px; padding:5px 7px;">' + optsB + '</select></div>';
+  }
+  box.innerHTML = htmlGuardBor + edSalAccionesCache.map(function(ac, i) {
     return mkCard(ac.tit, ac.sub, 'window.edSalEjecutarAccIdx(' + i + ')', ac.cls || '');
   }).join('');
 }
