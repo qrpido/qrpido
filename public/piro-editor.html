@@ -295,6 +295,8 @@
         <button type="button" class="btn btn-xs" onclick="window.detenerTimeline()">Stop</button>
         <button type="button" class="btn btn-xs" onclick="window.seleccionarClip(Math.max(0, clipSelIdx - 1))">←</button>
         <button type="button" class="btn btn-xs" onclick="window.seleccionarClip(clipSelIdx + 1)">→</button>
+          <button type="button" class="btn btn-xs btn-blue" title="-1 cuadro" onclick="window.pasoCuadroTimeline(-1)">-1f</button>
+          <button type="button" class="btn btn-xs btn-blue" title="+1 cuadro" onclick="window.pasoCuadroTimeline(1)">+1f</button>
       </div>
       <span class="timecode" id="txt-timecode">00:00 / 00:00</span>
     </div>
@@ -512,6 +514,18 @@
       <button type="button" class="btn btn-xs" onclick="window.cerrarModalCrowdSpritesEd()">Cancelar</button>
       <button type="button" class="btn btn-primary" onclick="window.guardarCrowdSpritesEd()">Aplicar Sprites</button>
     </div>
+  </div>
+</div>
+<div class="modal-ov" id="modal-objetos-ed" onclick="if(event.target.id==='modal-objetos-ed') window.cerrarModalObjetosClip()">
+  <div class="modal-card" style="max-width:520px;">
+    <div class="modal-head"><h3>Eventos de Objetos del Clip (Bolsillo / Manos)</h3><button type="button" class="btn btn-xs" onclick="window.cerrarModalObjetosClip()">Cerrar</button></div>
+    <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">Múltiples objetos simultáneos sin quitar el micrófono (a.prop). Reevaluados al avanzar, rebobinar o exportar.</div>
+    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">
+      <button type="button" class="btn btn-xs btn-primary" onclick="window.agregarEventoObjetoClip('bolsillo')">+ En Bolsillo</button>
+      <button type="button" class="btn btn-xs btn-green" onclick="window.agregarEventoObjetoClip('mano_tras')">+ Transferir a Mano Izq</button>
+      <button type="button" class="btn btn-xs btn-blue" onclick="window.agregarEventoObjetoClip('mano_del')">+ A Mano Der</button>
+    </div>
+    <div id="lista-eventos-objetos-ed" style="display:flex; flex-direction:column; gap:7px; max-height:54dvh; overflow-y:auto;"></div>
   </div>
 </div>
 <div class="modal-ov" id="modal-broadcast-hud" onclick="if(event.target.id==='modal-broadcast-hud') window.cerrarModalBroadcastHud()">
@@ -1596,6 +1610,8 @@ function renderDockTimeline() {
           '<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'prop\',this.value)">' + prOpts + '</select>' +
             (accKeys.length ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'acc\',this.value)">' + accOpts + '</select>') : '') +
           '<input type="number" min="-25" max="25" class="sel-mini" style="width:54px; min-width:54px;" value="' + (a.rotCab || 0) + '" title="Giro cabeza" oninput="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'rotCab\',Number(this.value))">' +
+        '<input type="number" min="-95" max="95" class="sel-mini" style="width:56px; min-width:56px;" value="' + (a.rotManoTras || 0) + '" title="Muñeca Izq °" oninput="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'rotManoTras\',Number(this.value))">' +
+        '<button type="button" class="btn btn-xs btn-purple" onclick="window.abrirModalObjetosClip()">Objetos (' + (Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos.length : 0) + ')</button>' +
         '</div>' +
       '</div>';
     } else if (tlToolActiva === 'actuar') {
@@ -1729,6 +1745,7 @@ function renderDockTimeline() {
             '<select class="sel-mini" onchange="window.cambiarMotorVozEditor(this.value)">' + optsMV + '</select>' +
             '<button type="button" class="btn btn-xs btn-green" id="btn-gen-voz-clip" onclick="window.generarVozClip(' + clipSelIdx + ')">' + (cIA.esVozGratis ? 'Voz ($0)' : 'Generar Voz') + '</button>' +
             '<button type="button" class="btn btn-xs btn-blue" onclick="window.cambiarModoLipSync(\'' + (obtenerModoLipSyncEp(g) === 'visemas' ? 'volumen' : 'visemas') + '\')">Boca: ' + (obtenerModoLipSyncEp(g) === 'visemas' ? 'Visemas' : 'Volumen') + '</button>' +
+          '<input type="number" step="0.04" min="-1.0" max="1.0" class="sel-mini" style="width:62px; min-width:62px;" title="Desfase visemas (s)" value="' + (Number(obtenerIdiomaEp(g) === 'en' ? sc.visemas_offset_en : sc.visemas_offset) || 0) + '" oninput="window.setVisemaOffsetClipEd(' + clipSelIdx + ',this.value)">' +
             '<button type="button" class="btn btn-xs btn-purple" id="btn-gen-img-clip" onclick="window.generarPlanoClip(' + clipSelIdx + ')">Imagen IA</button>' +
             (sc.plano_url ? '<button type="button" class="btn btn-xs btn-danger" onclick="window.quitarPlanoClip(' + clipSelIdx + ')">Quitar Img</button>' : '') +
           '</div>' +
@@ -2265,6 +2282,7 @@ const POSE_PARAMS_DEF = [
   { id: 'rotMano', lbl: 'Mano °', min: -95, max: 95, step: 2, suf: '°' },
   { id: 'rotBrazoTras', lbl: 'Br.Tras °', min: -165, max: 165, step: 2, suf: '°' },
   { id: 'rotAntebrazoTras', lbl: 'Codo.T °', min: -155, max: 155, step: 2, suf: '°' },
+  { id: 'rotManoTras', lbl: 'Mano.T °', min: -95, max: 95, step: 2, suf: '°' },
   { id: 'rotMusloDel', lbl: 'Muslo D°', min: -120, max: 110, step: 2, suf: '°' },
   { id: 'rotRodillaDel', lbl: 'Rodil D°', min: -20, max: 145, step: 2, suf: '°' },
   { id: 'rotMusloTras', lbl: 'Muslo T°', min: -120, max: 110, step: 2, suf: '°' },
@@ -2274,7 +2292,7 @@ let poseEdId = '', poseEdActor = 0, poseEdKfIdx = 1, poseEdParam = 'rotCuerpo', 
 let posePlayOn = false, posePlayRaf = null, posePlayT0 = 0, poseRenderSeq = 0;
 
 function crearKfVacioPose(p) {
-  return { p: Number(p) || 0, dx: 0, dy: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, ojos: '', boca: '', mano: '' };
+  return { p: Number(p) || 0, dx: 0, dy: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotManoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, ojos: '', boca: '', mano: '', manoTras: '' };
 }
 function asegurarPosesCustomBib() {
   if (!Array.isArray(biblioteca.poses_custom)) biblioteca.poses_custom = [];
@@ -2521,7 +2539,8 @@ function renderEstudioPosesUI() {
     const ojOpts = [['', 'Ojos: Base'], ['neutro', 'Neutro'], ['feliz', 'Feliz'], ['enojado', 'Enojado'], ['triste', 'Triste'], ['duda', 'Duda'], ['indignado', 'Indignado'], ['ojos_cerrados', 'Cerrados']].map(function(o) { return '<option value="' + o[0] + '"' + ((kf.ojos || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
     const bcOpts = [['', 'Boca: Auto'], ['boca_cerrada', 'Cerrada'], ['boca_sonrisa', 'Sonrisa'], ['boca_o_u', 'Beso/O'], ['boca_abierta', 'Abierta'], ['boca_grito', 'Grito'], ['boca_triste', 'Triste']].map(function(o) { return '<option value="' + o[0] + '"' + ((kf.boca || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
     const mnOpts = [['', 'Mano: Base'], ['mano_relajada', 'Relajada'], ['mano_abierta', 'Abierta'], ['mano_puno', 'Puño'], ['mano_senalando', 'Señalando'], ['mano_pulgar', 'Pulgar'], ['mano_paz', 'Paz'], ['mano_ok', 'OK'], ['mano_pecho', 'Pecho']].map(function(o) { return '<option value="' + o[0] + '"' + ((kf.mano || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
-    rowE.innerHTML = '<select class="sel-mini" onchange="window.setExprKfPoseStudio(\'ojos\',this.value)">' + ojOpts + '</select><select class="sel-mini" onchange="window.setExprKfPoseStudio(\'boca\',this.value)">' + bcOpts + '</select><select class="sel-mini" onchange="window.setExprKfPoseStudio(\'mano\',this.value)">' + mnOpts + '</select>';
+    const mnTOpts = [['', 'Mano.T: Mantener'], ['mano_trasera', 'Trasera'], ['mano_relajada', 'Relajada'], ['mano_abierta', 'Abierta'], ['mano_puno', 'Puño'], ['mano_senalando', 'Señalando'], ['mano_pulgar', 'Pulgar'], ['mano_paz', 'Paz'], ['mano_ok', 'OK'], ['mano_pecho', 'Pecho'], ['ninguno', 'Ocultar']].map(function(o) { return '<option value="' + o[0] + '"' + ((kf.manoTras || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    rowE.innerHTML = '<select class="sel-mini" onchange="window.setExprKfPoseStudio(\'ojos\',this.value)">' + ojOpts + '</select><select class="sel-mini" onchange="window.setExprKfPoseStudio(\'boca\',this.value)">' + bcOpts + '</select><select class="sel-mini" onchange="window.setExprKfPoseStudio(\'mano\',this.value)">' + mnOpts + '</select><select class="sel-mini" onchange="window.setExprKfPoseStudio(\'manoTras\',this.value)">' + mnTOpts + '</select>';
   }
 }
 
@@ -2533,7 +2552,7 @@ async function renderPreviewPoseStudio() {
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const scBase = (g && g.escenas && g.escenas[clipSelIdx]) ? g.escenas[clipSelIdx] : null;
   const p1 = (biblioteca.personajes || [])[0], p2 = (biblioteca.personajes || [])[1] || p1;
-  let acts = scBase ? normalizarActoresEscena(scBase).map(function(a) { return Object.assign({}, a, { brazo: 'auto', brazoTras: 'auto' }); }) : [];
+  let acts = scBase ? normalizarActoresEscena(scBase).map(function(a) { return Object.assign({}, a, { brazo: a.brazo || 'auto', brazoTras: a.brazoTras || 'auto' }); }) : [];
   if (!acts.length && p1) acts.push({ id: p1.id, posicion: pObj.tipo === 'pareja' ? 'izq' : 'centro', cabeza: 'cabeza_base', cuerpo: 'cuerpo_base', ojos: 'neutro', boca: 'boca_cerrada', brazo: 'auto', brazoTras: 'auto', escala: 1 });
   if (pObj.tipo === 'pareja' && acts.length < 2 && p2) {
     if (acts[0]) acts[0].posicion = 'izq';
@@ -2586,7 +2605,7 @@ window.setInteraccionClip = function(idx, intId) {
     if (reqPareja) {
       if (sc.actores[0]) { sc.actores[0].posicion = 'izq'; sc.actores[0].brazo = 'auto'; sc.actores[0].brazoTras = 'auto'; }
       if (sc.actores[1]) { sc.actores[1].posicion = 'der'; sc.actores[1].brazo = 'auto'; sc.actores[1].brazoTras = 'auto'; }
-    } else if (sc.actores[0]) { sc.actores[0].brazo = 'auto'; sc.actores[0].brazoTras = 'auto'; }
+    } else if (sc.actores[0]) { if (!sc.actores[0].brazo) sc.actores[0].brazo = 'auto'; if (!sc.actores[0].brazoTras) sc.actores[0].brazoTras = 'auto'; }
     const dMin = (poseCus && Number(poseCus.durDef)) || (INTERACCIONES_PIRO[sc.interaccion] && INTERACCIONES_PIRO[sc.interaccion].durDef) || 0;
     if (dMin > 0 && (Number(sc.duracion) || 3) < dMin) sc.duracion = dMin;
   }
@@ -3454,6 +3473,90 @@ function actualizarPlayheadUI(seg) {
   if (ph) ph.style.left = (59 + Math.round(seg * zoomPxSeg)) + 'px';
 }
 
+window.setVisemaOffsetClipEd = function(idx, val) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[idx] : null; if (!sc) return;
+  const v = Number(Math.max(-1.0, Math.min(1.0, Number(val) || 0)).toFixed(3));
+  if (obtenerIdiomaEp(g) === 'en') sc.visemas_offset_en = v; else sc.visemas_offset = v;
+  guardarBiblioteca(false); window.pasoCuadroTimeline(0);
+};
+window.pasoCuadroTimeline = function(deltaFrames) {
+  const g = getEp(); if (!g || !g.escenas || !g.escenas.length) return;
+  if (reproduciendo) window.togglePlayTimeline();
+  const fpsEl = document.getElementById('exp-fps'), fps = Number(fpsEl && fpsEl.value) || 24;
+  const tot = duracionTotalEp();
+  playOffsetSeg = Math.max(0, Math.min(Math.max(0, tot - 0.001), Number((playOffsetSeg + (Number(deltaFrames) || 0) / fps).toFixed(4))));
+  const ev = evaluarEpisodioEnTiempoPiro(g, biblioteca, playOffsetSeg, { envolventeActiva: envolventeActiva, modoLipSync: obtenerModoLipSyncEp(g), idioma: obtenerIdiomaEp(g) });
+  if (!ev) return;
+  clipSelIdx = ev.clipIdx; tLocalPreviewActual = ev.tLocalVisual;
+  actualizarPlayheadUI(playOffsetSeg); renderTimeline();
+  window.renderPreviewCanvas(ev.bocaHablante, ev.hablanteId, ev.subtitulo, ev.tLocalVisual, ev.clipIdx, ev.ampHabla);
+};
+function renderListaEventosObjetosEd() {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null, box = document.getElementById('lista-eventos-objetos-ed');
+  if (!box || !sc) return;
+  const evs = Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos : [];
+  if (!evs.length) { box.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:8px;">Sin eventos de objetos en este clip. Usa "+ En Bolsillo" y "+ Transferir a Mano Izq".</div>'; return; }
+  const actsC = normalizarActoresEscena(sc);
+  const propsImg = (biblioteca.props || []).filter(function(x) { return x && x.categoria !== 'audio'; });
+  box.innerHTML = evs.map(function(ev, i) {
+    const actOpts = actsC.map(function(ac) { const pe = (biblioteca.personajes || []).find(function(x) { return x.id === ac.id; }); return '<option value="' + esc(ac.id) + '"' + (ev.actorId === ac.id ? ' selected' : '') + '>' + esc(pe ? pe.nombre : ac.id) + '</option>'; }).join('');
+    const prOpts = '<option value="">Sin prop/URL</option>' + propsImg.map(function(pr) { return '<option value="' + esc(pr.id) + '"' + (ev.prop === pr.id ? ' selected' : '') + '>' + esc(pr.nombre || pr.id) + '</option>'; }).join('');
+    const ancOpts = [['bolsillo','Bolsillo'],['mano_tras','Mano Izq (Tras)'],['mano_del','Mano Der (Del)'],['escena','Escena (Rig)'],['oculto','Oculto']].map(function(o) { return '<option value="' + o[0] + '"' + ((ev.anclaje || 'bolsillo') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    const mascStr = (ev.mascara && typeof ev.mascara === 'object') ? [ev.mascara.x || 0, ev.mascara.y || 0, ev.mascara.w || 0, ev.mascara.h || 0].join(',') : '';
+    return '<div class="card-sub" style="margin:0; padding:8px; display:flex; flex-direction:column; gap:5px;">' +
+      '<div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' +
+        '<input class="inp" style="width:94px; padding:4px 6px; font-size:11px;" value="' + esc(ev.id || 'obj_1') + '" placeholder="ID objeto" oninput="window.editEventoObjetoClip(' + i + ',\'id\',this.value)">' +
+        '<select class="sel-mini" onchange="window.editEventoObjetoClip(' + i + ',\'anclaje\',this.value)">' + ancOpts + '</select>' +
+        '<input type="number" step="0.04" min="0" class="sel-mini" style="width:62px;" value="' + (Number(ev.t) || 0) + '" title="Tiempo (s)" oninput="window.editEventoObjetoClip(' + i + ',\'t\',Number(this.value))">' +
+        '<select class="sel-mini" onchange="window.editEventoObjetoClip(' + i + ',\'actorId\',this.value)">' + actOpts + '</select>' +
+        '<button type="button" class="btn btn-xs btn-danger" onclick="window.borrarEventoObjetoClip(' + i + ')">X</button>' +
+      '</div>' +
+      '<div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' +
+        '<select class="sel-mini" onchange="window.editEventoObjetoClip(' + i + ',\'prop\',this.value)">' + prOpts + '</select>' +
+        '<input class="inp" style="flex:1; min-width:110px; padding:4px 6px; font-size:11px;" value="' + esc(ev.slot || ev.url || '') + '" placeholder="o slot/URL PNG" oninput="window.editEventoObjetoClip(' + i + ',\'urlOrSlot\',this.value)">' +
+        '<input type="number" class="sel-mini" style="width:54px;" value="' + (Number(ev.size) || 170) + '" title="Tam px" oninput="window.editEventoObjetoClip(' + i + ',\'size\',Number(this.value))">' +
+      '</div>' +
+      '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; font-size:10px; color:var(--muted);">' +
+        'X:<input type="number" class="sel-mini" style="width:52px;" value="' + (Number(ev.x) || 520) + '" oninput="window.editEventoObjetoClip(' + i + ',\'x\',Number(this.value))">' +
+        'Y:<input type="number" class="sel-mini" style="width:52px;" value="' + (Number(ev.y) || 860) + '" oninput="window.editEventoObjetoClip(' + i + ',\'y\',Number(this.value))">' +
+        'dx:<input type="number" class="sel-mini" style="width:48px;" value="' + (Number(ev.dx) || 0) + '" oninput="window.editEventoObjetoClip(' + i + ',\'dx\',Number(this.value))">' +
+        'dy:<input type="number" class="sel-mini" style="width:48px;" value="' + (Number(ev.dy) || 0) + '" oninput="window.editEventoObjetoClip(' + i + ',\'dy\',Number(this.value))">' +
+        'rot:<input type="number" class="sel-mini" style="width:48px;" value="' + (Number(ev.rot) || 0) + '" oninput="window.editEventoObjetoClip(' + i + ',\'rot\',Number(this.value))">' +
+      '</div>' +
+      '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:10.5px;">' +
+        '<input class="inp" style="width:128px; padding:3px 6px; font-size:10.5px;" value="' + esc(mascStr) + '" placeholder="Máscara x,y,w,h" oninput="window.editEventoObjetoClip(' + i + ',\'mascaraStr\',this.value)">' +
+        '<input class="inp" style="flex:1; min-width:95px; padding:3px 6px; font-size:10.5px;" value="' + esc(ev.mascara_slot || ev.mascara_url || '') + '" placeholder="Solapa PNG (slot o URL)" oninput="window.editEventoObjetoClip(' + i + ',\'mascUrlOrSlot\',this.value)">' +
+        '<label style="display:inline-flex; align-items:center; gap:3px; color:#86efac;"><input type="checkbox"' + (ev.conservar_pose ? ' checked' : '') + ' onchange="window.editEventoObjetoClip(' + i + ',\'conservar_pose\',this.checked)"> Conservar pose</label>' +
+        '<label style="display:inline-flex; align-items:center; gap:3px; color:#7dd3fc;"><input type="checkbox"' + (ev.sobre_torso !== false ? ' checked' : '') + ' onchange="window.editEventoObjetoClip(' + i + ',\'sobre_torso\',this.checked)"> Sobre torso</label>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+window.abrirModalObjetosClip = function() { renderListaEventosObjetosEd(); document.getElementById('modal-objetos-ed').classList.add('open'); };
+window.cerrarModalObjetosClip = function() { document.getElementById('modal-objetos-ed').classList.remove('open'); guardarBiblioteca(true); renderDockTimeline(); window.pasoCuadroTimeline(0); };
+window.agregarEventoObjetoClip = function(anclaje) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!sc) return;
+  if (!Array.isArray(sc.eventos_objetos)) sc.eventos_objetos = [];
+  const actsC = normalizarActoresEscena(sc), aAct = actsC[actorSelIdx] || actsC[0];
+  const prevObj = sc.eventos_objetos[sc.eventos_objetos.length - 1] || null;
+  const esTransfer = anclaje !== 'bolsillo' && Boolean(prevObj);
+  sc.eventos_objetos.push({ id: esTransfer ? prevObj.id : ('obj_' + (sc.eventos_objetos.length + 1)), actorId: aAct ? aAct.id : (sc.actor || ''), t: Number(Math.max(0, tLocalPreviewActual || 0).toFixed(2)), anclaje: anclaje || 'bolsillo', prop: esTransfer ? (prevObj.prop || '') : '', x: 520, y: 860, dx: 0, dy: 0, rot: 0, size: esTransfer ? (prevObj.size || 170) : 170, conservar_pose: esTransfer, sobre_torso: true });
+  guardarBiblioteca(false); renderListaEventosObjetosEd(); window.pasoCuadroTimeline(0);
+};
+window.editEventoObjetoClip = function(idx, campo, val) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!sc || !Array.isArray(sc.eventos_objetos) || !sc.eventos_objetos[idx]) return;
+  const ev = sc.eventos_objetos[idx];
+  if (campo === 'urlOrSlot') { const s = String(val || '').trim(); if (/^(https?:|piro-idb:|data:|blob:)/i.test(s)) { ev.url = s; ev.slot = ''; } else { ev.slot = s; ev.url = ''; } }
+  else if (campo === 'mascUrlOrSlot') { const sM = String(val || '').trim(); if (/^(https?:|piro-idb:|data:|blob:)/i.test(sM)) { ev.mascara_url = sM; ev.mascara_slot = ''; } else { ev.mascara_slot = sM; ev.mascara_url = ''; } }
+  else if (campo === 'mascaraStr') { const ps = String(val || '').split(',').map(function(n) { return Number(n.trim()); }); ev.mascara = (ps.length === 4 && ps[2] > 0 && ps[3] > 0) ? { x: ps[0] || 0, y: ps[1] || 0, w: ps[2], h: ps[3] } : null; }
+  else { ev[campo] = val; }
+  guardarBiblioteca(false); window.pasoCuadroTimeline(0);
+};
+window.borrarEventoObjetoClip = function(idx) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!sc || !Array.isArray(sc.eventos_objetos)) return;
+  sc.eventos_objetos.splice(idx, 1); guardarBiblioteca(false); renderListaEventosObjetosEd(); renderDockTimeline(); window.pasoCuadroTimeline(0);
+};
+
 window.detenerTimeline = function() {
   const eraRec = grabandoActuacion;
   reproduciendo = false; grabandoActuacion = false; tLocalPreviewActual = 0;
@@ -3541,7 +3644,7 @@ window.exportarPaqueteEpisodio = function() {
   const asp = getAspectoEp(g);
   const epNorm = Object.assign({}, g, {
     escenas: (g.escenas || []).map(function(sc) {
-      return Object.assign({}, sc, { duracion: obtenerDurClipIdioma(sc, g), audio_url: obtenerAudioClipIdioma(sc, g) || sc.audio_url || '', actores: normalizarActoresEscena(sc), hablante: sc.hablante !== undefined ? sc.hablante : sc.actor, continuar_audio: Boolean(sc.continuar_audio), actuacion: sc.actuacion || 'ninguna', interaccion: sc.interaccion || 'ninguna', vida_auto: sc.vida_auto !== false, eventos_actuacion: Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : [] });
+      return Object.assign({}, sc, { duracion: obtenerDurClipIdioma(sc, g), audio_url: obtenerAudioClipIdioma(sc, g) || sc.audio_url || '', actores: normalizarActoresEscena(sc), hablante: sc.hablante !== undefined ? sc.hablante : sc.actor, continuar_audio: Boolean(sc.continuar_audio), actuacion: sc.actuacion || 'ninguna', interaccion: sc.interaccion || 'ninguna', vida_auto: sc.vida_auto !== false, eventos_actuacion: Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : [], eventos_objetos: Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos : [] });
     })
   });
   const payload = { contrato_anim_version: '1.0', proyecto: proyectoActivo, formato_video: { aspecto: asp, ancho: asp === '16:9' ? 1920 : 1080, alto: asp === '16:9' ? 1080 : 1920 }, plan_veo: calcularPlanVeo(g.tension || 8), instrucciones_puente_veo: instruccionesVeo, episodio: epNorm, descargas_episodio: descargas, biblioteca: biblioteca, exportado_en: new Date().toISOString() };
