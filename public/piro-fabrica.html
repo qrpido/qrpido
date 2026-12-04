@@ -694,7 +694,7 @@ let estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_ba
 let cacheLocalUrls = {};
 let ocupandoApi = false;
 let lienzoSelId = '';
-let bandejaRevMapa = {}, bandejaRevLotes = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, revSlotSel = '', revLoteSel = '', borradorCalActivo = null, borradorHashAviso = '', calEnModoBorrador = false, urlsNubeValidas = {}, usuarioAuthFab = { uid: '', email: '', esPropietario: false }, destinoPngAlineadoPend = null, previaIdentidadActiva = false;
+let bandejaRevMapa = {}, bandejaRevLotes = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, modoVistaLote = 'mezcla', soloCabezaDiagOn = false, hocicoIdentidadOn = false, revSlotSel = '', revLoteSel = '', borradorCalActivo = null, borradorHashAviso = '', calEnModoBorrador = false, urlsNubeValidas = {}, usuarioAuthFab = { uid: '', email: '', esPropietario: false }, destinoPngAlineadoPend = null, previaIdentidadActiva = false;
 
 function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function slug(s, def) { const r = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36); return r || def || 'item'; }
@@ -967,6 +967,8 @@ window.seleccionarPersonajeFab = async function(id) {
   playLiveCacheKey = '';
     if (probarEncOn) window.detenerProbarEncuadreFab();
   perIdActual = id;
+  cacheLocalUrls = {}; revLoteSel = ''; revSlotSel = ''; borradorCalActivo = null; borradorHashAviso = ''; previaIdentidadActiva = false; soloCabezaDiagOn = false;
+  limpiarCacheCompositor();
   try { if (perIdActual) localStorage.setItem(claveSelPerProy(), perIdActual); } catch (e) {}
   const p = obtenerPersonajeActual();
   datosEncuesta = {};
@@ -2865,7 +2867,8 @@ window.ejecutarLienzoBlueprint = async function(idLienzo) {
 function obtenerItemsCategoriaRueda(p, catId) {
   const pzs = (p && p.piezas) || {};
   const revKMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
-  const keys = Object.keys(pzs).filter(function(k) { return Boolean(cacheLocalUrls[k] || (pzs[k] && pzs[k].url)); });
+  const esSoloLoteR = Boolean(modoVistaLote === 'solo_lote' && Object.keys(revKMap).length > 0);
+  const keys = esSoloLoteR ? Object.keys(revKMap) : Object.keys(pzs).filter(function(k) { return Boolean(cacheLocalUrls[k] || (pzs[k] && pzs[k].url)); });
   Object.keys(revKMap).forEach(function(rk) { if (keys.indexOf(rk) < 0) keys.push(rk); });
   const angObj = ANGULOS_360_PIRO[estadoRueda.angulo] || ANGULOS_360_PIRO['3_4_der'];
   const persp = angObj.cabeza === 'cabeza_frente' ? 'frente' : (angObj.cabeza === 'cabeza_perfil' ? 'perfil' : '3_4');
@@ -3052,8 +3055,10 @@ async function ejecutarDibujoOfflineSerial(r) {
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOffline[k]) pzsOffline[k] = { url: cacheLocalUrls[k] }; });
   const revMapDraw = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const revKeysDraw = Object.keys(revMapDraw);
-  revKeysDraw.forEach(function(rk) { pzsOffline[rk] = Object.assign({}, pzsOffline[rk] || {}, { url: revMapDraw[rk].idbUrl, por_revisar: true }); });
-  const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), revKeysDraw.length > 0 && probarPorRevisarOn, previaIdentidadActiva);
+  const esSoloLoteDraw = Boolean(modoVistaLote === 'solo_lote' && revKeysDraw.length > 0);
+  if (esSoloLoteDraw) { Object.keys(pzsOffline).forEach(function(k) { delete pzsOffline[k]; }); }
+  revKeysDraw.forEach(function(rk) { pzsOffline[rk] = Object.assign({}, esSoloLoteDraw ? { etiqueta: rk } : (pzsOffline[rk] || {}), { url: revMapDraw[rk].idbUrl, por_revisar: true, alineado_1a1: true }); });
+  const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), revKeysDraw.length > 0 && probarPorRevisarOn, previaIdentidadActiva, esSoloLoteDraw);
   const lv = liveCfg || null, an = lv && lv.anim ? lv.anim : null;
   const tBg = (lv && typeof lv.tSeg === 'number') ? lv.tSeg : 0;
   const esc25 = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
@@ -3075,9 +3080,9 @@ async function ejecutarDibujoOfflineSerial(r) {
     cejas: estadoRueda.cejas, cejasOffsetY: an ? (an.cejasOffsetY || 0) : 0,
     boca: (lv && lv.boca) ? lv.boca : estadoRueda.boca, ampHabla: (lv && typeof lv.ampHabla === 'number') ? lv.ampHabla : 0, lagAccCab: an ? (an.lagAccCab || 0) : 0,
     brazoDel: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, estadoRueda.brazoTras || 'auto', false).brazoDel, brazoTras: resolverModoBrazosPiro(perLocal, estadoRueda.brazo, estadoRueda.brazoTras || 'auto', false).brazoTras, mano: estadoRueda.mano || (an && an.mano ? an.mano : ''), manoTras: estadoRueda.manoTras || '', forzarManoSuelta: Boolean(estadoRueda.mano), forzarManoTrasSuelta: Boolean(estadoRueda.manoTras && estadoRueda.manoTras !== 'ninguno'), acc: estadoRueda.acc,
-    modoPiernas: estadoRueda.pierna || 'auto', rotCuerpo: an ? (an.rotCuerpo || 0) : 0, rotCab: an ? an.rotCab : 0, rotBrazo: an ? an.rotBrazo : 0, rotAntebrazo: an ? an.rotAntebrazo : 0, rotMano: an ? an.rotMano : 0, rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0, rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0, rotMusloDel: an ? (an.rotMusloDel || 0) : 0, rotRodillaDel: an ? (an.rotRodillaDel || 0) : 0, rotMusloTras: an ? (an.rotMusloTras || 0) : 0, rotRodillaTras: an ? (an.rotRodillaTras || 0) : 0,
+    modoPiernas: (esSoloLoteDraw && !pzsOffline.pierna_del_sup) ? 'fijas' : (estadoRueda.pierna || 'auto'), rotCuerpo: an ? (an.rotCuerpo || 0) : 0, rotCab: an ? an.rotCab : 0, rotBrazo: an ? an.rotBrazo : 0, rotAntebrazo: an ? an.rotAntebrazo : 0, rotMano: an ? an.rotMano : 0, rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0, rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0, rotMusloDel: an ? (an.rotMusloDel || 0) : 0, rotRodillaDel: an ? (an.rotRodillaDel || 0) : 0, rotMusloTras: an ? (an.rotMusloTras || 0) : 0, rotRodillaTras: an ? (an.rotRodillaTras || 0) : 0,
     scaleX: an ? an.scaleX : 1, scaleY: an ? an.scaleY : 1, offsetY: an ? an.offsetY : 0,
-    soloPerspectiva: true, adaptarBocas: true, mostrarGuias: ajusteCapaAbierto, miradaVec: (lv && lv.miradaVec) ? lv.miradaVec : (MIRADAS_PIRO[miradaPreviewId] || MIRADAS_PIRO.frente)
+    soloPerspectiva: true, adaptarBocas: true, mostrarGuias: ajusteCapaAbierto, soloCabezaDiag: soloCabezaDiagOn, hocicoIdentidad: hocicoIdentidadOn, miradaVec: (lv && lv.miradaVec) ? lv.miradaVec : (MIRADAS_PIRO[miradaPreviewId] || MIRADAS_PIRO.frente)
   });
   if (z25) {
     const imZ4 = (z25.z4_frente || z25.frente) ? await cargarImagenPiro((z25.z4_frente || z25.frente).url) : null;
@@ -3087,7 +3092,7 @@ async function ejecutarDibujoOfflineSerial(r) {
     if (r.seq !== fabRenderSeq || r.proyId !== proyectoActivo.id || r.perId !== perIdActual || (liveCfg && r.liveSid !== playLiveSid)) return;
   const ctxVis = cv.getContext('2d'); ctxVis.clearRect(0, 0, 1000, 1600); ctxVis.drawImage(cvFabBuf, 0, 0);
   const hud = document.getElementById('hud-progreso');
-  if (hud) hud.textContent = Object.keys(pzsOffline).length + ' piezas' + (revKeysDraw.length ? (' (+' + revKeysDraw.length + ' rev)') : '') + ' · ' + (playLiveOn ? 'EN VIVO' : '0ms');
+  if (hud) hud.textContent = (esSoloLoteDraw ? ('Solo lote (' + revKeysDraw.length + ')') : (Object.keys(pzsOffline).length + ' piezas' + (revKeysDraw.length ? (' (+' + revKeysDraw.length + ' rev)') : ''))) + ' · ' + (playLiveOn ? 'EN VIVO' : '0ms');
 }
 
 function renderConsolaRueda() {
@@ -3106,6 +3111,8 @@ const PASOS_CAL_34 = [
   { id: 'ojos', tipo: 'box', nom: 'Ojos', col: '#a855f7', tip: 'Arrastra el rectángulo exacto sobre los 2 ojos.' },
   { id: 'cejas', tipo: 'box', nom: 'Cejas', col: '#f472b6', tip: 'Arrastra el rectángulo justo encima de los ojos donde van las cejas.' },
   { id: 'boca', tipo: 'box', nom: 'Boca', col: '#facc15', tip: 'Arrastra el rectángulo sobre la zona de la boca/hocico.' },
+  { id: 'mandibula_mascara', tipo: 'box', nom: 'Máscara Mandíbula', col: '#f97316', opcional: true, tip: 'Zona móvil de mandíbula (1000x1600). Debe quedar FUERA de Zona Trufa Fija.' },
+  { id: 'trufa_fija', tipo: 'box', nom: 'Zona Trufa Fija', col: '#06b6d4', opcional: true, tip: 'Zona protegida de trufa y hocico superior (ref trufa ~606,601). Nunca se borra.' },
   { id: 'brazo', tipo: 'box', nom: 'Brazo', col: '#fb923c', tip: 'Arrastra el rectángulo del brazo delantero (hombro hasta muñeca).' },
   { id: 'mano', tipo: 'box', nom: 'Mano', col: '#2dd4bf', tip: 'Arrastra el rectángulo alrededor de la mano para fijar su escala.' },
   { id: 'cuello', tipo: 'pt', nom: 'X Cuello', col: '#ef4444', tip: 'Toca el punto exacto donde rota el cuello.' },
@@ -3426,7 +3433,7 @@ function pasosParaVistaCal(vId) {
   if (vId === 'cabeza_sola') return PASOS_CAL_CAB_SOLA;
   const def = CAL_VISTAS_5.find(function(x) { return x.id === vId; }) || CAL_VISTAS_5[1];
   return PASOS_CAL_34.filter(function(ps) {
-    if (!def.tieneCara && (ps.id === 'ojos' || ps.id === 'cejas' || ps.id === 'boca')) return false;
+    if (!def.tieneCara && (ps.id === 'ojos' || ps.id === 'cejas' || ps.id === 'boca' || ps.id === 'mandibula_mascara' || ps.id === 'trufa_fija')) return false;
     if (!def.dosLados && (ps.id.indexOf('_trasero') >= 0 || ps.id.indexOf('_trasera') >= 0)) return false;
     return true;
   });
@@ -3459,6 +3466,7 @@ function evaluarVistaCalRig(vDef, moldes, pivotes34) {
   const pasosV = pasosParaVistaCal(vDef.id);
   const faltan = [];
   pasosV.forEach(function(ps) {
+    if (ps.opcional) return;
     if (ps.tipo === 'box') {
       const c = zs[ps.id] && zs[ps.id].caja;
       if (!c || Number(c.w) < 10 || Number(c.h) < 8) faltan.push(ps.nom);
@@ -3470,7 +3478,7 @@ function evaluarVistaCalRig(vDef, moldes, pivotes34) {
       if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(Number(pt[0]))) faltan.push(ps.nom);
     }
   });
-  const total = pasosV.length;
+  const total = pasosV.filter(function(ps) { return !ps.opcional; }).length;
   return { id: vDef.id, nom: vDef.nom, completo: faltan.length === 0, hechos: total - faltan.length, total: total, faltan: faltan };
 }
 function vistasObligatoriasPersonaje(p) {
@@ -3629,6 +3637,11 @@ function dibujarCanvasCalRig() {
       }
     }
   });
+  const cMand = mObj.zonas && mObj.zonas.mandibula_mascara && mObj.zonas.mandibula_mascara.caja;
+  const cTruf = mObj.zonas && mObj.zonas.trufa_fija && mObj.zonas.trufa_fija.caja;
+  if (cMand && cTruf && cMand.x < (cTruf.x + cTruf.w) && (cMand.x + cMand.w) > cTruf.x && cMand.y < (cTruf.y + cTruf.h) && (cMand.y + cMand.h) > cTruf.y) {
+    ctx.save(); ctx.fillStyle = 'rgba(127,29,29,0.92)'; ctx.fillRect(40, 24, 920, 48); ctx.fillStyle = '#fef08a'; ctx.font = 'bold 24px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ALERTA: Máscara Mandíbula invade Zona Trufa Fija', 500, 56); ctx.restore();
+  }
   if (calDragIni && calDragAct) {
     const x = Math.min(calDragIni.x, calDragAct.x), y = Math.min(calDragIni.y, calDragAct.y);
     const w = Math.abs(calDragAct.x - calDragIni.x), h = Math.abs(calDragAct.y - calDragIni.y);
@@ -4098,7 +4111,7 @@ function aplicarObjetoVisionCalibracion(obj, targetDatos, vistaDef) {
   const cjs = obj.cajas || obj.zonas || {};
   const pvs = obj.pivotes || {};
   const zonasVal = {}, pivVal = {}; let cuelloVal = null, nOk = 0;
-  ['cuerpo', 'cabeza', 'ojos', 'cejas', 'boca', 'brazo', 'mano'].forEach(function(k) {
+  ['cuerpo', 'cabeza', 'ojos', 'cejas', 'boca', 'mandibula_mascara', 'trufa_fija', 'brazo', 'mano'].forEach(function(k) {
     const c = cjs[k];
     if (!c || typeof c !== 'object') return;
     const x = Number(c.x), y = Number(c.y), w = Number(c.w), h = Number(c.h);
@@ -4591,8 +4604,10 @@ window.togglePlayDemoFab = async function(forzarPlay) {
   Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   const revLiveMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
-  Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = Object.assign({}, pzsOff[rk] || {}, { url: revLiveMap[rk].idbUrl, por_revisar: true }); });
-  const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), Object.keys(revLiveMap).length > 0 && probarPorRevisarOn, previaIdentidadActiva);
+  const esSoloLotePlay = Boolean(modoVistaLote === 'solo_lote' && Object.keys(revLiveMap).length > 0);
+  if (esSoloLotePlay) { Object.keys(pzsOff).forEach(function(k) { delete pzsOff[k]; }); }
+  Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = Object.assign({}, esSoloLotePlay ? { etiqueta: rk } : (pzsOff[rk] || {}), { url: revLiveMap[rk].idbUrl, por_revisar: true, alineado_1a1: true }); });
+  const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), Object.keys(revLiveMap).length > 0 && probarPorRevisarOn, previaIdentidadActiva, esSoloLotePlay);
   const extraBg = [];
   const esc25p = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
   const z25p = esc25p && esc25p.zonas && esc25p.zonas[0] ? esc25p.zonas[0] : null;
@@ -4819,7 +4834,7 @@ window.addEventListener('message', function(e) {
     const cambioProy = Boolean(e.data.proyecto && e.data.proyecto.id && e.data.proyecto.id !== proyectoActivo.id);
     if (cambioProy) {
       if (playLiveOn) window.detenerPlayDemoFab();
-      cacheLocalUrls = {}; perIdActual = ''; datosEncuesta = {}; fotoRefDataUrl = ''; actualizarBadgeFoto();
+      cacheLocalUrls = {}; perIdActual = ''; datosEncuesta = {}; fotoRefDataUrl = ''; bandejaRevMapa = {}; bandejaRevLotes = {}; bandejaRevTotal = 0; revLoteSel = ''; revSlotSel = ''; borradorCalActivo = null; borradorHashAviso = ''; previaIdentidadActiva = false; soloCabezaDiagOn = false; actualizarBadgeFoto();
       limpiarCacheCompositor();
     }
     if (e.data.proyecto) {
@@ -4908,7 +4923,11 @@ function renderBarraPorRevisarFab() {
     '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap;">' +
       '<span style="font-size:10.5px; font-weight:900; color:#fde68a;">Por revisar (' + slots.length + ') · ' + esc((p && p.nombre) || '') + ' · Rig activo intacto</span>' +
       '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">' +
-        '<button type="button" class="btn btn-xs ' + (probarPorRevisarOn ? 'btn-primary' : '') + '" onclick="window.toggleProbarPorRevisarFab()">Sándwich: ' + (probarPorRevisarOn ? 'Por revisar' : 'Rig activo') + '</button>' +
+        '<button type="button" class="btn btn-xs ' + (modoVistaLote === 'activo' ? 'btn-primary' : '') + '" onclick="window.setModoVistaLoteFab(\'activo\')">Rig activo</button>' +
+        '<button type="button" class="btn btn-xs ' + (modoVistaLote === 'mezcla' ? 'btn-primary' : '') + '" onclick="window.setModoVistaLoteFab(\'mezcla\')">Mezcla</button>' +
+        '<button type="button" class="btn btn-xs ' + (modoVistaLote === 'solo_lote' ? 'btn-primary' : '') + '" onclick="window.setModoVistaLoteFab(\'solo_lote\')">Solo lote</button>' +
+        '<button type="button" class="btn btn-xs ' + (soloCabezaDiagOn ? 'btn-purple' : '') + '" onclick="window.toggleSoloCabezaDiagFab()">' + (soloCabezaDiagOn ? 'Solo cabeza: ON' : 'Solo cabeza') + '</button>' +
+        '<button type="button" class="btn btn-xs ' + (hocicoIdentidadOn ? 'btn-blue' : '') + '" onclick="window.toggleHocicoIdentidadFab()">' + (hocicoIdentidadOn ? 'Hocico: Identidad' : 'Hocico: Normal') + '</button>' +
         '<button type="button" class="btn btn-xs btn-blue" onclick="window.limpiarChromaPorRevisarFab(\'' + esc(revSlotSel) + '\')">Chroma</button>' +
         '<button type="button" class="btn btn-xs btn-danger" onclick="window.descartarPorRevisarFab(\'' + esc(revSlotSel) + '\')">Descartar</button>' +
         construirControlesBorradorBarraFab(p, revMap, slots) +
@@ -4920,7 +4939,29 @@ window.abrirBuzonDriveDesdeFab = function() {
   if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE' }, '*');
   else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
 };
+window.setModoVistaLoteFab = function(modo) {
+  const m = (modo === 'activo' || modo === 'solo_lote') ? modo : 'mezcla';
+  modoVistaLote = m;
+  probarPorRevisarOn = (m !== 'activo');
+  limpiarCacheCompositor();
+  if (ajusteCapaAbierto) refrescarPanelAjusteFab();
+  renderBarraPorRevisarFab(); renderRuedas2D(); dibujarPersonajeOffline();
+  const msgs = { activo: 'Rig activo: leyendo solo piezas y pivotes publicados.', mezcla: 'Mezcla: superponiendo lote sobre rig activo (rig intacto).', solo_lote: 'Solo lote: aislando únicamente las piezas y ajustes del lote.' };
+  toast(msgs[m], 'info');
+};
+window.toggleSoloCabezaDiagFab = function() {
+  soloCabezaDiagOn = !soloCabezaDiagOn;
+  renderBarraPorRevisarFab(); dibujarPersonajeOffline();
+  toast(soloCabezaDiagOn ? 'Diagnóstico: mostrando cabeza_base sola (mismo origen/escala/ángulo).' : 'Diagnóstico: composición completa activa.', 'info', 2800);
+};
+window.toggleHocicoIdentidadFab = function() {
+  hocicoIdentidadOn = !hocicoIdentidadOn;
+  renderBarraPorRevisarFab(); dibujarPersonajeOffline();
+  toast(hocicoIdentidadOn ? 'Hocico en identidad (paralaje y ajustes de boca en 0).' : 'Hocico con paralaje/ajustes normales.', 'info', 2800);
+};
 window.toggleProbarPorRevisarFab = function() {
+  window.setModoVistaLoteFab(modoVistaLote === 'mezcla' ? 'solo_lote' : (modoVistaLote === 'solo_lote' ? 'activo' : 'mezcla'));
+  return;
   probarPorRevisarOn = !probarPorRevisarOn;
   limpiarCacheCompositor();
   if (ajusteCapaAbierto) refrescarPanelAjusteFab();
@@ -5129,15 +5170,15 @@ async function persistirBorradorCalFab(p, brOpt) {
   if (!br || !br.loteId) return { success: false };
   return await guardarBorradorCalibracion(proyectoActivo.id, p.id, br.loteId, br);
 }
-function aplicarBorradorSobreCopiaPerFab(perCopia, activo, sinAjusteHeredado) {
+function aplicarBorradorSobreCopiaPerFab(perCopia, activo, sinAjusteHeredado, soloLote) {
   if (!activo || !perCopia) return perCopia;
   const br = borradorCalActivo;
-  if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return perCopia;
+  if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return soloLote ? Object.assign({}, perCopia, { ajustes_capas: {} }) : perCopia;
   const pzsOut = {};
   Object.keys(perCopia.piezas || {}).forEach(function(k) { pzsOut[k] = Object.assign({}, perCopia.piezas[k]); if (sinAjusteHeredado) { delete pzsOut[k].ajuste; delete pzsOut[k].ajuste_tras; } });
   if (br.ajustes_piezas && typeof br.ajustes_piezas === 'object') {
     Object.keys(br.ajustes_piezas).forEach(function(sk) {
-      if (!pzsOut[sk]) pzsOut[sk] = { url: '', etiqueta: sk };
+      if (!pzsOut[sk]) { if (soloLote) return; pzsOut[sk] = { url: '', etiqueta: sk }; }
       if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
       if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
     });
