@@ -4161,7 +4161,10 @@ async function recargarSoloRecursoCambiadoEd(rec) {
     else delete borradoresCalEd[rec.personajeId + '|' + rec.lotePrueba];
     const resL = await listarBandejaPorRevisar(proyectoActivo.id);
     if (resL && resL.por_lote) { bandejaRevLotesEd = resL.por_lote; buzonTotalEd = resL.total || 0; actualizarBtnBuzonEd(); }
-    return;
+    const perBaseR = (biblioteca.personajes || []).find(function(x) { return x && x.id === rec.personajeId; });
+    const lmR = obtenerLotesParaPerEd(perBaseR);
+    const tienePngL = Boolean(lmR && lmR[rec.lotePrueba] && Object.keys(lmR[rec.lotePrueba]).length > 0);
+    return { ok: Boolean((br && (br.soloCalibracion || tienePngL)) || tienePngL), borradorLeido: Boolean(br) };
   }
   let bibRef = null;
   try {
@@ -4183,7 +4186,8 @@ async function recargarSoloRecursoCambiadoEd(rec) {
 async function restaurarContextoDesdeCorreccionEd(data) {
   if (!data || (data.proyectoId && data.proyectoId !== proyectoActivo.id)) return;
   const ret = data.retorno || {};
-  if (data.guardado) await recargarSoloRecursoCambiadoEd(data.recursoCambiado);
+  const recRes = data.guardado ? await recargarSoloRecursoCambiadoEd(data.recursoCambiado) : { ok: false };
+  const guardadoVerif = Boolean(data.guardado && (!data.recursoCambiado || !data.recursoCambiado.esBorrador || (recRes && recRes.ok)));
   if (ret.episodioId && (biblioteca.guiones || []).some(function(x) { return x && x.id === ret.episodioId; })) {
     if (epIdActivo !== ret.episodioId) { epIdActivo = ret.episodioId; await hidratarEpisodioActivoEd(); }
   }
@@ -4195,7 +4199,7 @@ async function restaurarContextoDesdeCorreccionEd(data) {
     const actsR = scR ? normalizarActoresEscena(scR) : [];
     const aIdxById = ret.actorId ? actsR.findIndex(function(a) { return a && a.id === ret.actorId; }) : -1;
     actorSelIdx = aIdxById >= 0 ? aIdxById : Math.max(0, Math.min(Math.max(0, actsR.length - 1), Number(ret.actorIdx) || 0));
-    if (data.guardado && data.recursoCambiado && data.recursoCambiado.esBorrador && data.recursoCambiado.lotePrueba && scR) {
+    if (guardadoVerif && data.recursoCambiado && data.recursoCambiado.esBorrador && data.recursoCambiado.lotePrueba && scR) {
       scR.actores = normalizarActoresEscena(scR);
       if (scR.actores[actorSelIdx] && !scR.actores[actorSelIdx].lotePrueba) {
         scR.actores[actorSelIdx].lotePrueba = data.recursoCambiado.lotePrueba;
@@ -4212,7 +4216,9 @@ async function restaurarContextoDesdeCorreccionEd(data) {
   }
   playOffsetSeg = Number((fNum / fps).toFixed(4));
   window.pasoCuadroTimeline(0);
-  toast((data.guardado ? 'Guardado y recargado' : 'Vuelta sin cambios') + ' · f' + fNum + ' (' + (fNum / fps).toFixed(2) + 's)', data.guardado ? 'exito' : 'info');
+  renderDockTimeline();
+  if (data.guardado && !guardadoVerif) toast('Error: no se pudo releer el borrador en este dispositivo; se mantuvo Rig activo.', 'error');
+  else toast((guardadoVerif ? 'Guardado y recargado' : 'Vuelta sin cambios') + ' · f' + fNum + ' (' + (fNum / fps).toFixed(2) + 's)', guardadoVerif ? 'exito' : 'info');
 }
 function renderBloqueAuditConCorregirEd(res) {
   const items = Array.isArray(res && res.items) ? res.items : [];
