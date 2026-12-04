@@ -3955,7 +3955,7 @@ function construirPerYCfgCalPzCont(p, st) {
     soloPerspectiva: true, adaptarBocas: true, miradaVec: MIRADAS_PIRO.frente
   };
   if (sk.indexOf('cabeza_') === 0) cfg.cabeza = sk;
-  else if (sk.indexOf('cuerpo_') === 0) cfg.cuerpo = sk;
+  else if (sk.indexOf('cuerpo_') === 0) { cfg.cuerpo = sk; cfg.modoPiernas = 'fijas'; const pzsSinT = Object.assign({}, (perUse && perUse.piezas) || {}); Object.keys(pzsSinT).forEach(function(k) { if (k.indexOf('torso_') === 0) delete pzsSinT[k]; }); perUse = Object.assign({}, perUse, { piezas: pzsSinT }); }
   else if (sk.indexOf('torso_') === 0) cfg.modoPiernas = 'auto';
   else if (sk.indexOf('ojos_') === 0) cfg.ojos = sk;
   else if (sk.indexOf('cejas_') === 0) cfg.cejas = sk;
@@ -3986,7 +3986,7 @@ function refrescarUICalPzCont() {
   const dxI = Math.round(aj.dx), dyI = Math.round(aj.dy), scI = Math.round(aj.sc * 100), rotV = Number(aj.rot || 0);
   const tit = document.getElementById('cal-pz-tit'), bdg = document.getElementById('cal-pz-slot-badge');
   if (tit) tit.textContent = 'Calibrar: ' + st.titulo;
-  if (bdg) bdg.textContent = st.slotKey + (st.slotKey.indexOf('mano_') === 0 ? (st.ladoMano === 'trasera' ? ' (Izq)' : ' (Der)') : '');
+  if (bdg) bdg.textContent = st.slotKey + (st.slotKey.indexOf('mano_') === 0 ? (st.ladoMano === 'trasera' ? ' (Izq)' : ' (Der)') : (st.slotKey.indexOf('cuerpo_') === 0 ? ' (cuerpo fijo)' : (st.slotKey.indexOf('torso_') === 0 ? ' (torso art.)' : '')));
   const stg = document.getElementById('cal-pz-stage-cont'), bBg = document.getElementById('btn-cal-pz-bg');
   if (stg) stg.className = 'cal-pz-stage ' + (st.bg === 'dark' ? 'dark-bg' : (st.bg === 'green' ? 'green-bg' : 'checker-bg'));
   if (bBg) bBg.textContent = 'Fondo: ' + (st.bg === 'dark' ? 'Oscuro' : (st.bg === 'green' ? 'Verde' : 'Grid'));
