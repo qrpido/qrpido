@@ -5006,9 +5006,11 @@ window.addEventListener('message', function(e) {
       }
     });
   } else if (e.data.tipo === 'PIRO_FABRICA_ENFOCAR_PIEZA') {
+    if (e.origin !== window.location.origin || e.source !== window.parent) return;
     enfocarPiezaDesdeCorreccionFab(e.data);
-  } else if (e.data.tipo === 'PIRO_FABRICA_GUARDAR_ANTES_VOLVER') {
-    guardarCambiosAntesVolverFab();
+  } else if (e.data.tipo === 'PIRO_FABRICA_FINALIZAR_CORRECCION') {
+    if (e.origin !== window.location.origin || e.source !== window.parent) return;
+    finalizarCorreccionDesdeShellFab(e.data);
   } else if (e.data.tipo === 'PIRO_BIBLIOTECA_ACTUALIZADA') {
     if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
     limpiarCacheCompositor();
@@ -6092,32 +6094,65 @@ function copiarPromptLienzoEstrictoFab() {
   } else { toast('No se pudo acceder al portapapeles.', 'error'); }
   return true;
 }
-function guardarCambiosAntesVolverFab() {
-  const p = obtenerPersonajeActual();
-  if (ajusteCapaAbierto) { window.toggleAjusteCapaFab(false); return; }
-  if (!p) return;
-  if (esModoBorradorPorRevisar(p)) {
-    persistirBorradorCalFab(p).then(function() {
-      if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
-    });
-  } else { guardarBiblioteca(true); }
+let corrActivaFab = null;
+function responderAShellCorrFab(msg) {
+  if (window.parent && window.parent !== window) window.parent.postMessage(msg, window.location.origin);
+}
+function cerrarUIAjusteSinGuardarFab() {
+  if (probarEncOn) window.detenerProbarEncuadreFab();
+  if (ajusteCapaAbierto) {
+    ajusteCapaAbierto = false;
+    const pnl = document.getElementById('panel-ajuste-fab'); if (pnl) pnl.classList.add('hidden');
+    const stF = document.getElementById('stage-fab'); if (stF) stF.style.touchAction = '';
+    ajCtrlActivo = ''; ajGestoModo = 'paneo';
+    if (!cascadaActiva) { menuTopColapsado = false; ruedasOcultasEncuadre = false; }
+    aplicarEstadoMenuTopEncuadre(); window.resetZoomStageFab();
+  }
+  window.cerrarModalFab('modal-calibrar-rig');
 }
 async function enfocarPiezaDesdeCorreccionFab(d) {
   if (!d) return;
+  const cid = d.corrId || '';
+  if (d.proyectoId && d.proyectoId !== proyectoActivo.id) {
+    responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'El proyecto activo en Fábrica no coincide.' });
+    return;
+  }
   if (!biblioteca || !Array.isArray(biblioteca.personajes) || !biblioteca.personajes.length) await cargarBiblioteca();
-  if (d.personajeId && d.personajeId !== perIdActual) await window.seleccionarPersonajeFab(d.personajeId);
+  const existePer = d.personajeId && (biblioteca.personajes || []).some(function(x) { return x && x.id === d.personajeId; });
+  if (!existePer) {
+    responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'Personaje no encontrado en Fábrica (' + (d.personajeId || '') + ').' });
+    return;
+  }
+  if (d.personajeId !== perIdActual) await window.seleccionarPersonajeFab(d.personajeId);
   const p = obtenerPersonajeActual();
-  if (!p) return;
+  if (!p) { responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'No se pudo seleccionar el personaje.' }); return; }
   window.setVistaFab('rueda');
+  let esBorradorC = false;
   if (d.lotePrueba) {
+    await cargarBandejaPorRevisarFab();
+    const infoL = obtenerLotesMapaDePerFab(p);
+    const loteMap = infoL.lotes && infoL.lotes[d.lotePrueba];
+    if (!loteMap || !Object.keys(loteMap).length) {
+      responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'Lote "' + d.lotePrueba + '" no disponible en este dispositivo. No se abrió el rig activo.' });
+      return;
+    }
     revLoteSel = String(d.lotePrueba);
     modoVistaLote = d.loteModo === 'solo_lote' ? 'solo_lote' : 'mezcla';
     probarPorRevisarOn = true;
-    await cargarBandejaPorRevisarFab();
+    await asegurarBorradorCalCargadoFab(p);
+    esBorradorC = true;
   } else {
     modoVistaLote = 'activo';
     probarPorRevisarOn = false;
   }
+  const brPrevIdb = esBorradorC ? await leerBorradorCalibracion(proyectoActivo.id, p.id, d.lotePrueba) : null;
+  corrActivaFab = {
+    corrId: cid, proyectoId: proyectoActivo.id, personajeId: p.id, lotePrueba: d.lotePrueba || '', loteModo: d.loteModo || 'mezcla', esBorrador: esBorradorC,
+    slot: String(d.slot || '').trim(), capa: String(d.capa || '').trim(),
+    hadBorradorPrev: Boolean(brPrevIdb),
+    snapBorrador: brPrevIdb ? JSON.parse(JSON.stringify(brPrevIdb)) : (borradorCalActivo ? JSON.parse(JSON.stringify(borradorCalActivo)) : null),
+    snapPer: esBorradorC ? null : JSON.parse(JSON.stringify({ piezas: p.piezas || {}, ajustes_capas: p.ajustes_capas || {}, pivotes_json: p.pivotes_json || '', mano_trasera_ref: p.mano_trasera_ref || '' }))
+  };
   const mapVAng = { frente: 'frente', '3_4': '3_4_der', perfil: 'perfil_der', espalda_3_4: 'espalda_3_4_der', espalda: 'espalda' };
   const angDest = (d.angulo && ANGULOS_360_PIRO[d.angulo]) ? d.angulo : (mapVAng[d.vista] || '');
   if (angDest && ANGULOS_360_PIRO[angDest]) {
@@ -6125,10 +6160,9 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
     estadoRueda.cabeza = ANGULOS_360_PIRO[angDest].cabeza;
     estadoRueda.cuerpo = ANGULOS_360_PIRO[angDest].cuerpo;
   }
-  const sk = String(d.slot || '').trim();
-  const capa = String(d.capa || '').trim();
+  const sk = corrActivaFab.slot, capa = corrActivaFab.capa;
   if (sk) {
-    const revM = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
+    const revM = esBorradorC ? obtenerPiezasPorRevisarDePer(p) : {};
     if (revM[sk]) revSlotSel = sk;
     if (sk.indexOf('cabeza_') === 0) estadoRueda.cabeza = sk;
     else if (sk.indexOf('cuerpo_') === 0) estadoRueda.cuerpo = sk;
@@ -6149,15 +6183,14 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
   renderConsolaRueda();
   const acc = String(d.accion || 'ajustar');
   const vCal = d.vista || (angDest === 'frente' ? 'frente' : (angDest && angDest.indexOf('perfil') === 0 ? 'perfil' : (angDest && angDest.indexOf('espalda_3_4') === 0 ? 'espalda_3_4' : (angDest === 'espalda' ? 'espalda' : '3_4'))));
+  if (d.pose) calPose = slug(d.pose, 'pose_a');
+  if (d.encuadre) calEncuadre = slug(d.encuadre, 'cuerpo_entero');
   if (acc === 'calibrar') {
-    if (d.pose) calPose = slug(d.pose, 'pose_a');
-    if (d.encuadre) calEncuadre = slug(d.encuadre, 'cuerpo_entero');
     await window.abrirCalibradorRig(vCal);
     if (d.pasoCal) {
       const idxP = pasosCalActuales().findIndex(function(ps) { return ps && ps.id === d.pasoCal; });
       if (idxP >= 0) window.selPasoCalRig(idxP);
     }
-    toast('Calibrador abierto en ' + vCal + (d.pasoCal ? (' · ' + d.pasoCal) : '') + '.', 'info', 3600);
   } else if (acc === 'importar_1a1') {
     window.abrirImportarPngAlineado1a1();
     const vSel = document.getElementById('imp1a1-vista'), sSel = document.getElementById('imp1a1-slot'), sCus = document.getElementById('imp1a1-slot-custom');
@@ -6168,12 +6201,10 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
       else { sSel.value = '__custom__'; sCus.value = sk; sCus.classList.remove('hidden'); }
     }
   } else if (acc === 'prompt') {
-    const barL = document.getElementById('barra-lienzo-acciones');
-    if (barL) barL.classList.remove('hidden');
+    const barL = document.getElementById('barra-lienzo-acciones'); if (barL) barL.classList.remove('hidden');
     const ls = (p.blueprint_v2 && Array.isArray(p.blueprint_v2.lienzos)) ? p.blueprint_v2.lienzos : [];
     const hitL = ls.find(function(l) { return Array.isArray(l.piezas) && l.piezas.some(function(pz) { return slug(pz.slot_key, '') === slug(sk, ''); }); }) || ls.find(function(l) { return sk && String(l.id_lienzo || '').indexOf(sk.split('_')[0]) >= 0; }) || null;
     if (hitL) window.seleccionarLienzoChip(hitL.id_lienzo);
-    toast('Enfocado en ' + (sk || catTarget) + ' (' + vCal + '). Usa Copiar Prompt o Importar PNG (1:1).', 'info', 4200);
   } else {
     window.toggleAjusteCapaFab(true);
     ajCapaActiva = mapearCatAAjuste(catTarget);
@@ -6182,8 +6213,46 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
     if (ajCapaActiva === 'pierna' && sk && ['pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf'].indexOf(sk) >= 0) ajPiernaSeg = sk;
     refrescarPanelAjusteFab();
     dibujarPersonajeOffline();
-    toast('Ajustando ' + (sk || ajCapaActiva) + ' (' + (d.lotePrueba ? ('Lote ' + d.lotePrueba) : 'Rig activo') + '). Pulsa "Guardar y volver al clip" arriba al terminar.', 'info', 4200);
   }
+  responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: true, modoBorrador: esBorradorC, slot: sk, lotePrueba: d.lotePrueba || '' });
+}
+async function finalizarCorreccionDesdeShellFab(d) {
+  const cid = (d && d.corrId) || (corrActivaFab && corrActivaFab.corrId) || '';
+  const guardar = Boolean(d && d.guardar);
+  const ctx = corrActivaFab;
+  corrActivaFab = null;
+  cerrarUIAjusteSinGuardarFab();
+  const p = obtenerPersonajeActual();
+  if (!ctx || !p || p.id !== ctx.personajeId) {
+    responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_FINALIZADA', corrId: cid, guardado: false });
+    return;
+  }
+  if (!guardar) {
+    if (ctx.esBorrador) {
+      if (ctx.hadBorradorPrev && ctx.snapBorrador) { borradorCalActivo = JSON.parse(JSON.stringify(ctx.snapBorrador)); await guardarBorradorCalibracion(proyectoActivo.id, p.id, ctx.lotePrueba, borradorCalActivo); }
+      else { borradorCalActivo = ctx.snapBorrador ? JSON.parse(JSON.stringify(ctx.snapBorrador)) : null; await borrarBorradorCalibracion(proyectoActivo.id, p.id, ctx.lotePrueba); }
+    } else if (ctx.snapPer) {
+      p.piezas = JSON.parse(JSON.stringify(ctx.snapPer.piezas));
+      p.ajustes_capas = JSON.parse(JSON.stringify(ctx.snapPer.ajustes_capas));
+      p.pivotes_json = ctx.snapPer.pivotes_json;
+      p.mano_trasera_ref = ctx.snapPer.mano_trasera_ref;
+      await guardarBiblioteca(false);
+    }
+    dibujarPersonajeOffline();
+    responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_FINALIZADA', corrId: cid, guardado: false });
+    return;
+  }
+  let urlCambiada = '';
+  if (ctx.esBorrador) {
+    await persistirBorradorCalFab(p);
+    const revM = obtenerPiezasLoteActivoDePerFab(p);
+    if (ctx.slot && revM[ctx.slot]) urlCambiada = revM[ctx.slot].idbUrl || '';
+    responderAShellCorrFab({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id });
+  } else {
+    await guardarBiblioteca(true);
+    if (ctx.slot && p.piezas && p.piezas[ctx.slot]) urlCambiada = p.piezas[ctx.slot].url || '';
+  }
+  responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_FINALIZADA', corrId: cid, guardado: true, recursoCambiado: { proyectoId: proyectoActivo.id, personajeId: p.id, lotePrueba: ctx.lotePrueba, loteModo: ctx.loteModo, esBorrador: ctx.esBorrador, slot: ctx.slot, capa: ctx.capa, urlCambiada: urlCambiada } });
 }
 if (GeokatuDB && GeokatuDB.SecurityService && GeokatuDB.SecurityService.observarEstadoSesion) {
   GeokatuDB.SecurityService.observarEstadoSesion(function(u) { if (u && u.uid) usuarioAuthFab.uid = u.uid; if (u && u.email) usuarioAuthFab.email = u.email; });
