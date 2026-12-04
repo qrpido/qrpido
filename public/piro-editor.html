@@ -268,6 +268,7 @@
       </div>
     </div>
     <div style="display:flex; align-items:center; gap:5px;">
+      <button type="button" class="btn btn-xs btn-blue" id="btn-buzon-ed" onclick="window.abrirBuzonDriveDesdeEd()">Buzón</button>
       <button type="button" class="btn btn-xs btn-blue" id="btn-switch-vista" onclick="window.toggleVistaRapida()">Timeline</button>
       <span id="badge-sync-ed" class="pill">...</span>
     </div>
@@ -278,6 +279,7 @@
 
   <!-- PESTAÑA 2: TIMELINE ZERO-SCROLL ESTILO SNAPSEED + YOUCUT -->
   <section id="pane-timeline" class="view-pane">
+    <button type="button" id="bar-estado-uso-ed" onclick="window.abrirEditarSalidaEd()" style="height:24px; flex-shrink:0; width:100%; border:none; border-bottom:1px solid var(--border); background:rgba(13,18,30,0.98); color:#cbd5e1; font-size:10px; font-weight:800; padding:0 9px; display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer; text-align:left;"><span id="txt-estado-uso-ed" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Cargando estado...</span><span style="color:var(--miel); flex-shrink:0;">Editar salida ▸</span></button>
     <div class="tl-stage-wrap" id="tl-stage-wrap">
       <div class="stage-float-top">
         <div class="float-grp">
@@ -300,6 +302,7 @@
         <button type="button" class="btn btn-xs" onclick="window.seleccionarClip(clipSelIdx + 1)">→</button>
           <button type="button" class="btn btn-xs btn-blue" title="-1 cuadro" onclick="window.pasoCuadroTimeline(-1)">-1f</button>
           <button type="button" class="btn btn-xs btn-blue" title="+1 cuadro" onclick="window.pasoCuadroTimeline(1)">+1f</button>
+          <button type="button" class="btn btn-xs btn-purple" onclick="window.abrirEditarSalidaEd()">Editar salida</button>
       </div>
       <span class="timecode" id="txt-timecode">00:00 / 00:00</span>
     </div>
@@ -521,6 +524,13 @@
     </div>
   </div>
 </div>
+<div class="modal-ov" id="modal-editar-salida-ed" onclick="if(event.target.id==='modal-editar-salida-ed') window.cerrarEditarSalidaEd()">
+  <div class="modal-card" style="max-width:480px;">
+    <div class="modal-head"><h3 id="tit-editar-salida-ed">Editar Salida · Clasificar Error</h3><button type="button" class="btn btn-xs" onclick="window.cerrarEditarSalidaEd()">Cerrar</button></div>
+    <div id="crumb-editar-salida-ed" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:8px;"></div>
+    <div id="body-editar-salida-ed" style="display:flex; flex-direction:column; gap:6px; max-height:58dvh; overflow-y:auto;"></div>
+  </div>
+</div>
 <div class="modal-ov" id="modal-audit-sprites-ed" onclick="if(event.target.id==='modal-audit-sprites-ed') window.cerrarModalAuditSpritesEd()">
   <div class="modal-card" style="max-width:480px;">
     <div class="modal-head"><h3>Chequeo Previo de Sprites</h3><button type="button" class="btn btn-xs" onclick="window.cerrarModalAuditSpritesEd()">Cerrar</button></div>
@@ -642,7 +652,7 @@ let envolventeActiva = null;
 let duracionObjetivoSeg = 40;
 let grabandoActuacion = false;
 let tLocalPreviewActual = 0;
-let bandejaRevLotesEd = {}, borradoresCalEd = {}, diagFrameOnEd = false, soloCabezaDiagEd = false;
+let bandejaRevLotesEd = {}, borradoresCalEd = {}, diagFrameOnEd = false, soloCabezaDiagEd = false, buzonTotalEd = 0, edSalState = { paso: 1, elemTipo: '', actorIdx: 0, zonaId: '', zonaNom: '', slot: '', capa: '', pasoCal: '' }, ultimoAuditItemsEd = [];
 
 function esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -3694,6 +3704,12 @@ window.addEventListener('message', async function(e) {
     proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
     epIdActivo = null; clipSelIdx = 0; actorSelIdx = 0;
     cargarBiblioteca();
+  } else if (e.data.tipo === 'PIRO_BUZON_ESTADO') {
+    if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
+    buzonTotalEd = Number(e.data.total) || 0;
+    actualizarBtnBuzonEd(Boolean(e.data.configurado));
+  } else if (e.data.tipo === 'PIRO_EDITOR_RESTAURAR_CONTEXTO') {
+    await restaurarContextoDesdeCorreccionEd(e.data);
   } else if (e.data.tipo === 'PIRO_BUZON_HIDRATADO' || e.data.tipo === 'PIRO_BANDEJA_POR_REVISAR_CAMBIO') {
     if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
     limpiarCacheCompositor();
@@ -3765,6 +3781,8 @@ async function cargarBandejaLotesEditor() {
   try {
     const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     bandejaRevLotesEd = (res && res.por_lote) || {};
+    buzonTotalEd = (res && res.total) || 0;
+    actualizarBtnBuzonEd();
     borradoresCalEd = {};
     const pers = biblioteca.personajes || [];
     for (let i = 0; i < pers.length; i++) {
@@ -3861,13 +3879,14 @@ function evaluarEpisodioEnTiempoPiro(episodio, bibIn, tSeg, opts) {
   return ev0;
 }
 function auditarSpritesClipEd(sc, g) {
-  const faltantes = [], avisos = [], vistasInfo = [];
-  if (!sc || sc.modo === 'plano') return { faltantes: faltantes, avisos: avisos, vistas: vistasInfo };
+  const faltantes = [], avisos = [], vistasInfo = [], items = [];
+  if (!sc || sc.modo === 'plano') return { faltantes: faltantes, avisos: avisos, vistas: vistasInfo, items: items };
   const acts = normalizarActoresEscena(sc);
   const poseCus = (biblioteca.poses_custom || []).find(function(x) { return x && x.id === sc.interaccion; }) || null;
   const evsAct = Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : [];
   const evsObj = Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos : [];
-  const addF = function(txt) { if (faltantes.indexOf(txt) < 0) faltantes.push(txt); };
+  const addF = function(txt, meta) { if (faltantes.indexOf(txt) < 0) { faltantes.push(txt); items.push(Object.assign({ severidad: 'critico', texto: txt }, meta || {})); } };
+  const addA = function(txt, meta) { if (avisos.indexOf(txt) < 0) { avisos.push(txt); items.push(Object.assign({ severidad: 'aviso', texto: txt }, meta || {})); } };
   const txtClip = obtenerTextoClipIdioma(sc, g).trim();
   acts.forEach(function(a, aIdx) {
     const per = resolverPersonajeEfectivoActorEd(a);
@@ -3886,13 +3905,15 @@ function auditarSpritesClipEd(sc, g) {
     const cueSol = resolverCuerpoPiro(per, a.cuerpo, ang);
     const cueEf = tiene(cueSol) ? cueSol : ((ang && ang.cuerpo && tiene(ang.cuerpo)) ? ang.cuerpo : (tiene('cuerpo_base') ? 'cuerpo_base' : 'ninguna'));
     const cabSub = cabK !== cabEf, cueSub = cueSol !== cueEf;
+    const vistaNomA = vistaDesdeAnguloEd(a.angulo || sc.angulo || cabK);
+    const mBaseA = { actorIdx: aIdx, actorId: a.id, actorNombre: per.nombre || a.id, lotePrueba: a.lotePrueba || '', loteModo: a.loteModo || 'mezcla', vista: vistaNomA, angulo: a.angulo || sc.angulo || '' };
     vistasInfo.push(nom + ' · Cabeza: ' + cabK + ' → ' + cabEf + (cabSub ? ' (USA OTRA VISTA)' : '') + ' | Cuerpo: ' + cueSol + ' → ' + cueEf + (cueSub ? ' (USA OTRA VISTA)' : ''));
-    if (cabEf === 'ninguna') addF(nom + ': falta ' + cabK);
-    else if (cabSub) addF(nom + ': vista cabeza ' + cabK + ' → ' + cabEf + ' (falta ' + cabK + ')');
-    if (cueEf === 'ninguna') addF(nom + ': falta ' + cueSol);
-    else if (cueSub) addF(nom + ': vista cuerpo ' + cueSol + ' → ' + cueEf + ' (falta ' + cueSol + ')');
-    if (a.brazo === 'articulado' && (!tiene('brazo_del_sup') || !tiene('brazo_del_ant'))) addF(nom + ': brazo Der articulado incompleto');
-    if (a.brazoTras === 'articulado' && (!tiene('brazo_tras_sup') || !tiene('brazo_tras_ant'))) addF(nom + ': brazo Izq articulado incompleto');
+    if (cabEf === 'ninguna') addF(nom + ': falta ' + cabK, Object.assign({}, mBaseA, { slot: cabK, capa: 'cabeza', accion: 'prompt' }));
+    else if (cabSub) addF(nom + ': vista cabeza ' + cabK + ' → ' + cabEf + ' (falta ' + cabK + ')', Object.assign({}, mBaseA, { slot: cabK, capa: 'cabeza', accion: 'importar_1a1' }));
+    if (cueEf === 'ninguna') addF(nom + ': falta ' + cueSol, Object.assign({}, mBaseA, { slot: cueSol, capa: 'cuerpo', accion: 'prompt' }));
+    else if (cueSub) addF(nom + ': vista cuerpo ' + cueSol + ' → ' + cueEf + ' (falta ' + cueSol + ')', Object.assign({}, mBaseA, { slot: cueSol, capa: 'cuerpo', accion: 'importar_1a1' }));
+    if (a.brazo === 'articulado' && (!tiene('brazo_del_sup') || !tiene('brazo_del_ant'))) addF(nom + ': brazo Der articulado incompleto', Object.assign({}, mBaseA, { slot: !tiene('brazo_del_sup') ? 'brazo_del_sup' : 'brazo_del_ant', capa: 'brazo', accion: 'prompt' }));
+    if (a.brazoTras === 'articulado' && (!tiene('brazo_tras_sup') || !tiene('brazo_tras_ant'))) addF(nom + ': brazo Izq articulado incompleto', Object.assign({}, mBaseA, { slot: !tiene('brazo_tras_sup') ? 'brazo_tras_sup' : 'brazo_tras_ant', capa: 'brazoTras', accion: 'prompt' }));
     const manosReq = [];
     const addM = function(mk) { if (!mk || mk === 'ninguno') return; const k = mk.indexOf('mano_') === 0 ? mk : ('mano_' + mk); if (manosReq.indexOf(k) < 0) manosReq.push(k); };
     addM(a.mano); addM(a.manoTras);
@@ -3900,16 +3921,16 @@ function auditarSpritesClipEd(sc, g) {
       poseCus.actores[aIdx].frames.forEach(function(fr) { if (fr) { addM(fr.mano); addM(fr.manoTras); } });
     }
     evsAct.forEach(function(ev) { if (ev && (!ev.actorId || ev.actorId === a.id)) { addM(ev.mano); addM(ev.manoTras); } });
-    manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk); });
+    manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk, Object.assign({}, mBaseA, { slot: mk, capa: mk === 'mano_trasera' ? 'manoTras' : 'mano', accion: 'importar_1a1' })); });
     if (a.acc && !tiene(a.acc)) addF(nom + ': falta accesorio ' + a.acc);
     if (a.prop) { const pr = (biblioteca.props || []).find(function(x) { return x.id === a.prop; }); if (!pr || !pr.archivo || !pr.archivo.url) addF(nom + ': falta prop ' + a.prop); }
-    if (sc.vida_auto !== false) { const rC = resolverPiezaPerspectiva(per, 'ojos', 'ojos_cerrados', cabK, { soloPerspectiva: true, sinFallbackDefault: true }); if (!rC || !rC.url) avisos.push(nom + ': sin ojos_cerrados (parpadeo)'); }
+    if (sc.vida_auto !== false) { const rC = resolverPiezaPerspectiva(per, 'ojos', 'ojos_cerrados', cabK, { soloPerspectiva: true, sinFallbackDefault: true }); if (!rC || !rC.url) addA(nom + ': sin ojos_cerrados (parpadeo)', Object.assign({}, mBaseA, { slot: vistaNomA === 'frente' ? 'ojos_frente_cerrados' : 'ojos_cerrados', capa: 'ojos', accion: 'importar_1a1' })); }
     const habId = sc.hablante !== undefined ? sc.hablante : sc.actor;
     if (txtClip && habId === a.id) {
       const tieneAlgunaAb = tiene('boca_aa') || tiene('boca_abierta') || tiene('boca_media');
       if (!tiene('boca_cerrada') && !tiene('boca_mbp')) addF(nom + ': falta boca_cerrada/boca_mbp');
       if (!tieneAlgunaAb) addF(nom + ': faltan visemas abiertos (boca_aa/boca_abierta)');
-      if (!tiene('boca_oh') && !tiene('boca_oo') && !tiene('boca_o_u')) avisos.push(nom + ': sin visema O (boca_oh/boca_oo)');
+      if (!tiene('boca_oh') && !tiene('boca_oo') && !tiene('boca_o_u')) addA(nom + ': sin visema O (boca_oh/boca_oo)', Object.assign({}, mBaseA, { slot: 'boca_oh', capa: 'boca', accion: 'importar_1a1' }));
     }
     evsObj.forEach(function(eo) {
       if (!eo || (eo.actorId && eo.actorId !== a.id)) return;
@@ -3917,7 +3938,7 @@ function auditarSpritesClipEd(sc, g) {
       if (!okUrl) addF(nom + ': objeto "' + (eo.id || 'obj') + '" sin PNG');
     });
   });
-  return { faltantes: faltantes, avisos: avisos, vistas: vistasInfo };
+  return { faltantes: faltantes, avisos: avisos, vistas: vistasInfo, items: items };
 }
 window.abrirModalAuditSpritesEd = function() {
   const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null, box = document.getElementById('body-audit-sprites-ed');
@@ -3933,6 +3954,7 @@ window.abrirModalAuditSpritesEd = function() {
     box.innerHTML = htmlBtnsDiag + htmlVistas + htmlDiagF + (res.faltantes.length ? ('<div class="card-sub" style="border-color:rgba(239,68,68,0.5); color:#fca5a5;"><b>Faltantes / sustituciones de vista (' + res.faltantes.length + '):</b><br>' + res.faltantes.map(function(x) { return '• ' + esc(x); }).join('<br>') + '</div>') : '') +
       (res.avisos.length ? ('<div class="card-sub" style="border-color:rgba(245,158,11,0.5); color:#fcd34d;"><b>Avisos recomendados (' + res.avisos.length + '):</b><br>' + res.avisos.map(function(x) { return '• ' + esc(x); }).join('<br>') + '</div>') : '');
   }
+  box.innerHTML = htmlBtnsDiag + htmlVistas + htmlDiagF + renderBloqueAuditConCorregirEd(res);
   document.getElementById('modal-audit-sprites-ed').classList.add('open');
 };
 window.cerrarModalAuditSpritesEd = function() { document.getElementById('modal-audit-sprites-ed').classList.remove('open'); };
@@ -3945,9 +3967,9 @@ function renderResumenAuditExportEd(g) {
     r.avisos.forEach(function(x) { aTot.push('#' + (i + 1) + ' ' + x); });
   });
   if (!fTot.length && !aTot.length) {
-    el.innerHTML = '<span style="color:#86efac; font-weight:700;">Recursos presentes (sin faltantes ni sustituciones de vista). Usa Diag / Solo Cab para auditar visibilidad en cuadro.</span>';
+    el.innerHTML = renderHtmlResumenExportUnificadoEd(g);
   } else {
-    el.innerHTML = '<div style="padding:6px 8px; border-radius:8px; border:1px solid rgba(245,158,11,0.5); background:rgba(245,158,11,0.12); color:#fde68a;"><b>Chequeo previo:</b> ' + fTot.length + ' faltante(s), ' + aTot.length + ' aviso(s) · ' + esc(fTot.concat(aTot).slice(0, 3).join(' | ')) + '</div>';
+    el.innerHTML = renderHtmlResumenExportUnificadoEd(g);
   }
 }
 async function precargarRecursosEpisodioPiro(episodio, bibIn, opts) {
@@ -3995,6 +4017,7 @@ window.toggleSoloCabezaEd = function() {
   toast(soloCabezaDiagEd ? 'Solo cabeza ON: comparando cabeza_base sin boca/ojos en el mismo cuadro.' : 'Solo cabeza OFF: composición normal.', 'info');
 };
 function actualizarHudDiagFrameEd() {
+  actualizarBarraEstadoUsoEd();
   const hud = document.getElementById('hud-diag-frame-ed');
   if (!hud) return;
   hud.classList.toggle('hidden', !diagFrameOnEd);
@@ -4009,6 +4032,250 @@ function actualizarHudDiagFrameEd() {
       'M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva) + '</b> (br:' + esc(a.brazoTrasModo) + ') · Pivote: ' + esc(wr) + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
       'Capas: ' + esc((a.ordenCapas || []).join(' > '));
   }).join('<br>');
+}
+function actualizarBtnBuzonEd(cfgOk) {
+  const b = document.getElementById('btn-buzon-ed'); if (!b) return;
+  b.textContent = buzonTotalEd > 0 ? ('Buzón (' + buzonTotalEd + ')') : (cfgOk ? 'Buzón OK' : 'Buzón');
+  b.className = 'btn btn-xs ' + (buzonTotalEd > 0 ? 'btn-primary' : (cfgOk ? 'btn-green' : 'btn-blue'));
+}
+window.abrirBuzonDriveDesdeEd = function() {
+  if (window.self !== window.top) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE' }, '*');
+  else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
+};
+function vistaDesdeAnguloEd(v) {
+  const s = String(v || '').toLowerCase();
+  if (s === 'frente' || s.indexOf('_frente') >= 0) return 'frente';
+  if (s.indexOf('espalda_3_4') >= 0) return 'espalda_3_4';
+  if (s.indexOf('espalda') >= 0) return 'espalda';
+  if (s.indexOf('perfil') >= 0) return 'perfil';
+  return '3_4';
+}
+function etiquetaVistaEd(v) {
+  return { frente: 'Frente', '3_4': '3/4', perfil: 'Perfil', espalda_3_4: 'Esp 3/4', espalda: 'Espalda' }[v] || String(v || '3/4');
+}
+function actualizarBarraEstadoUsoEd() {
+  const txt = document.getElementById('txt-estado-uso-ed'); if (!txt) return;
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
+  if (!sc) { txt.textContent = 'Sin clip seleccionado'; txt.style.color = '#94a3b8'; return; }
+  if (sc.modo === 'plano') { txt.textContent = 'Clip #' + (clipSelIdx + 1) + ' · Modo Plano IA'; txt.style.color = '#7dd3fc'; return; }
+  const acts = normalizarActoresEscena(sc);
+  const a = acts[actorSelIdx] || acts[0];
+  if (!a) { txt.textContent = 'Clip sin actores'; return; }
+  const perB = (biblioteca.personajes || []).find(function(x) { return x.id === a.id; });
+  const nom = (perB && perB.nombre) ? perB.nombre.split(' ')[0] : a.id;
+  const origLbl = a.lotePrueba ? ((a.loteModo === 'solo_lote' ? 'Solo lote: ' : 'Lote: ') + a.lotePrueba) : 'Rig activo';
+  const dF = obtenerUltimoDiagnosticoFramePiro();
+  const da = (dF && Array.isArray(dF.actores)) ? (dF.actores.find(function(x) { return x.id === a.id; }) || dF.actores[0]) : null;
+  const vSol = etiquetaVistaEd(vistaDesdeAnguloEd(a.angulo || sc.angulo || (da && da.cabezaSolicitada)));
+  const vUsa = etiquetaVistaEd(vistaDesdeAnguloEd((da && da.cabezaEfectiva) || a.cabeza || 'cabeza_base'));
+  const hayFb = Boolean(da && (da.cabezaFallback || da.cuerpoFallback));
+  const aud = auditarSpritesClipEd(sc, g);
+  const estExtra = aud.faltantes.length ? (' · ' + aud.faltantes.length + ' problema(s)') : (aud.avisos.length ? (' · ' + aud.avisos.length + ' aviso(s)') : ' · OK');
+  txt.textContent = nom + ' · ' + origLbl + ' · Vista: ' + (hayFb ? (vSol + ' → ' + vUsa) : vUsa) + estExtra;
+  txt.style.color = (hayFb || aud.faltantes.length) ? '#fca5a5' : (aud.avisos.length ? '#fcd34d' : '#86efac');
+}
+function construirRetornoClipEd(a) {
+  return { episodioId: epIdActivo, clipIdx: clipSelIdx, playOffsetSeg: Number((playOffsetSeg || 0).toFixed(4)), actorIdx: actorSelIdx, vistaActual: 'timeline', lotePrueba: (a && a.lotePrueba) || '', loteModo: (a && a.loteModo) || 'mezcla' };
+}
+window.lanzarCorreccionAPiroShell = function(cfg) {
+  if (!cfg) return;
+  if (window.self === window.top) { toast('Abre el Editor desde piro-shell para saltar y volver al mismo fotograma.', 'info'); return; }
+  guardarBiblioteca(false);
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
+  const acts = sc ? normalizarActoresEscena(sc) : [];
+  const a = acts[typeof cfg.actorIdx === 'number' ? cfg.actorIdx : actorSelIdx] || acts[0] || null;
+  const nom = cfg.actorNombre || (a && a.id) || 'Personaje';
+  const tStr = (Number(playOffsetSeg) || 0).toFixed(2) + 's';
+  const etq = nom + (cfg.slot ? (' · ' + cfg.slot) : (cfg.zonaNom ? (' · ' + cfg.zonaNom) : '')) + ' (' + (epIdActivo || 'ep') + ' · Clip #' + (clipSelIdx + 1) + ' · ' + tStr + ')';
+  window.parent.postMessage({
+    tipo: 'PIRO_IR_A_CORREGIR',
+    origen: 'editor',
+    destino: cfg.destino || 'fabrica',
+    etiqueta: etq,
+    retorno: construirRetornoClipEd(a),
+    personajeId: cfg.actorId || (a && a.id) || '',
+    lotePrueba: cfg.lotePrueba !== undefined ? cfg.lotePrueba : ((a && a.lotePrueba) || ''),
+    loteModo: cfg.loteModo || (a && a.loteModo) || 'mezcla',
+    vista: cfg.vista || vistaDesdeAnguloEd(cfg.angulo || (a && a.angulo) || (sc && sc.angulo)),
+    angulo: cfg.angulo || (a && a.angulo) || (sc && sc.angulo) || '',
+    slot: cfg.slot || '',
+    capa: cfg.capa || '',
+    accion: cfg.accion || 'ajustar',
+    pasoCal: cfg.pasoCal || '',
+    pose: cfg.pose || '',
+    encuadre: cfg.encuadre || '',
+    dataUrl: cfg.dataUrl || null,
+    calcoUrl: cfg.calcoUrl || null
+  }, '*');
+};
+async function restaurarContextoDesdeCorreccionEd(data) {
+  const ret = (data && data.retorno) || {};
+  limpiarCacheCompositor();
+  await cargarBiblioteca();
+  await cargarBandejaLotesEditor();
+  if (ret.episodioId && biblioteca.guiones.some(function(x) { return x.id === ret.episodioId; })) epIdActivo = ret.episodioId;
+  await hidratarEpisodioActivoEd();
+  if (typeof ret.clipIdx === 'number') clipSelIdx = Math.max(0, ret.clipIdx);
+  if (typeof ret.actorIdx === 'number') actorSelIdx = Math.max(0, ret.actorIdx);
+  window.setVistaEditor('timeline');
+  if (typeof ret.playOffsetSeg === 'number') { playOffsetSeg = Math.max(0, ret.playOffsetSeg); window.pasoCuadroTimeline(0); }
+  else { window.renderPreviewCanvas(); }
+  toast('De vuelta en Clip #' + (clipSelIdx + 1) + ' (' + (Number(playOffsetSeg) || 0).toFixed(2) + 's) · Piezas actualizadas.', 'exito');
+}
+function renderBloqueAuditConCorregirEd(res) {
+  const items = Array.isArray(res && res.items) ? res.items : [];
+  ultimoAuditItemsEd = items.slice();
+  if (!items.length) {
+    return '<div class="card-sub" style="color:#86efac;"><b>Listo para exportar · Recursos OK.</b> Si notas un fallo visual en cuadro, pulsa abajo para clasificarlo.</div><button type="button" class="btn btn-xs btn-purple" style="width:100%;" onclick="window.cerrarModalAuditSpritesEd(); window.abrirEditarSalidaEd();">Clasificar fallo visual (Editar salida)</button>';
+  }
+  const crit = items.filter(function(x) { return x.severidad === 'critico'; });
+  const avis = items.filter(function(x) { return x.severidad !== 'critico'; });
+  const vered = crit.length ? (crit.length + ' problema(s)' + (avis.length ? (' · ' + avis.length + ' aviso(s)') : '')) : ('Listo para exportar · ' + avis.length + ' aviso(s)');
+  const rows = items.map(function(it, i) {
+    const col = it.severidad === 'critico' ? '#fca5a5' : '#fcd34d';
+    const brd = it.severidad === 'critico' ? 'rgba(239,68,68,0.45)' : 'rgba(245,158,11,0.45)';
+    return '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; border-radius:8px; border:1px solid ' + brd + '; background:rgba(255,255,255,0.03);"><span style="font-size:11px; color:' + col + ';">' + esc(it.texto) + '</span>' + (it.actorId ? ('<button type="button" class="btn btn-xs btn-primary" onclick="window.lanzarCorreccionDesdeAuditIdx(' + i + ')">Corregir</button>') : '') + '</div>';
+  }).join('');
+  return '<div class="card-sub" style="display:flex; flex-direction:column; gap:5px;"><b style="font-size:11.5px; color:' + (crit.length ? '#fca5a5' : '#fcd34d') + ';">' + esc(vered) + '</b>' + rows + '</div>';
+}
+function renderHtmlResumenExportUnificadoEd(g) {
+  if (!g) return '';
+  const all = [];
+  (g.escenas || []).forEach(function(sc, ci) {
+    const r = auditarSpritesClipEd(sc, g);
+    (r.items || []).forEach(function(it) { all.push(Object.assign({}, it, { clipIdxOverride: ci, texto: '#' + (ci + 1) + ' ' + it.texto })); });
+  });
+  ultimoAuditItemsEd = all.slice();
+  if (!all.length) return '<span style="color:#86efac; font-weight:700;">Listo para exportar · Recursos presentes sin avisos (usa Diag / Solo Cab para auditar visibilidad).</span>';
+  const nC = all.filter(function(x) { return x.severidad === 'critico'; }).length;
+  const nA = all.length - nC;
+  const tit = nC ? (nC + ' problema(s)' + (nA ? (' · ' + nA + ' aviso(s)') : '')) : ('Listo para exportar · ' + nA + ' aviso(s)');
+  const filas = all.slice(0, 4).map(function(it, i) {
+    return '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:4px;"><span style="font-size:10.5px;">' + esc(it.texto) + '</span>' + (it.actorId ? ('<button type="button" class="btn btn-xs btn-primary" style="padding:2px 7px; font-size:10px;" onclick="window.lanzarCorreccionDesdeAuditIdx(' + i + ')">Corregir</button>') : '') + '</div>';
+  }).join('');
+  return '<div style="padding:6px 8px; border-radius:8px; border:1px solid rgba(' + (nC ? '239,68,68,0.5' : '245,158,11,0.5') + '); background:rgba(' + (nC ? '239,68,68,0.12' : '245,158,11,0.12') + '); color:' + (nC ? '#fca5a5' : '#fde68a') + ';"><b>' + esc(tit) + '</b>' + filas + '</div>';
+}
+window.lanzarCorreccionDesdeAuditIdx = function(i) {
+  const it = ultimoAuditItemsEd[i]; if (!it) return;
+  if (typeof it.clipIdxOverride === 'number') clipSelIdx = it.clipIdxOverride;
+  window.cerrarModalAuditSpritesEd();
+  window.cerrarModalExportar();
+  window.lanzarCorreccionAPiroShell(it);
+};
+window.abrirEditarSalidaEd = function(actorIdxOpt) {
+  edSalState = { paso: typeof actorIdxOpt === 'number' ? 2 : 1, elemTipo: typeof actorIdxOpt === 'number' ? 'actor' : '', actorIdx: typeof actorIdxOpt === 'number' ? actorIdxOpt : actorSelIdx, zonaId: '', zonaNom: '', slot: '', capa: '', pasoCal: '' };
+  renderEditarSalidaEd();
+  document.getElementById('modal-editar-salida-ed').classList.add('open');
+};
+window.cerrarEditarSalidaEd = function() { document.getElementById('modal-editar-salida-ed').classList.remove('open'); };
+window.edSalIrPaso = function(p) { edSalState.paso = Math.max(1, Math.min(3, p)); renderEditarSalidaEd(); };
+window.edSalSelElem = function(tipo, idx) {
+  edSalState.elemTipo = tipo;
+  if (tipo === 'actor') { edSalState.actorIdx = idx; actorSelIdx = idx; edSalState.paso = 2; renderEditarSalidaEd(); return; }
+  edSalState.paso = 2; renderEditarSalidaEd();
+};
+window.edSalSelZona = function(zonaId, zonaNom, slot, capa, pasoCal) {
+  edSalState.zonaId = zonaId; edSalState.zonaNom = zonaNom; edSalState.slot = slot; edSalState.capa = capa; edSalState.pasoCal = pasoCal;
+  edSalState.paso = 3; renderEditarSalidaEd();
+};
+window.edSalEjecutarAccion = function(acc) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
+  const acts = sc ? normalizarActoresEscena(sc) : [];
+  const a = acts[edSalState.actorIdx] || acts[0];
+  window.cerrarEditarSalidaEd();
+  if (acc === 'tool_objetos') { window.abrirModalObjetosClip(); return; }
+  if (acc === 'tool_poses') { window.abrirEstudioPoses(); return; }
+  if (acc === 'tool_ia') { window.abrirToolTL('ia'); return; }
+  if (acc === 'tool_subtitulos') { window.abrirToolTL('subtitulos'); return; }
+  if (acc === 'tool_dialogo') { window.abrirToolTL('dialogo'); return; }
+  if (acc === 'tool_camara') { window.abrirToolTL('camara'); return; }
+  if (acc === 'tool_cine') { window.abrirToolTL('cine'); return; }
+  if (acc === 'tool_actores') { window.abrirToolTL('actores'); return; }
+  if (!a) return;
+  const per = resolverPersonajeEfectivoActorEd(a);
+  const vistaA = vistaDesdeAnguloEd(a.angulo || (sc && sc.angulo) || a.cabeza);
+  if (acc === 'estudio_png') {
+    const pzs = (per && per.piezas) || {};
+    const urlPz = (edSalState.slot && pzs[edSalState.slot] && pzs[edSalState.slot].url) || null;
+    const urlCal = (pzs.maestro_cuerpo && pzs.maestro_cuerpo.url) || (pzs.cabeza_base && pzs.cabeza_base.url) || null;
+    window.lanzarCorreccionAPiroShell({ destino: 'estudio', actorIdx: edSalState.actorIdx, actorId: a.id, actorNombre: (per && per.nombre) || a.id, slot: edSalState.slot, zonaNom: edSalState.zonaNom, dataUrl: urlPz, calcoUrl: urlCal });
+    return;
+  }
+  window.lanzarCorreccionAPiroShell({ destino: 'fabrica', actorIdx: edSalState.actorIdx, actorId: a.id, actorNombre: (per && per.nombre) || a.id, lotePrueba: a.lotePrueba || '', loteModo: a.loteModo || 'mezcla', vista: vistaA, angulo: a.angulo || (sc && sc.angulo) || '', slot: edSalState.slot, capa: edSalState.capa, zonaNom: edSalState.zonaNom, accion: acc, pasoCal: edSalState.pasoCal });
+};
+function renderEditarSalidaEd() {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
+  const box = document.getElementById('body-editar-salida-ed'), cr = document.getElementById('crumb-editar-salida-ed'), tit = document.getElementById('tit-editar-salida-ed');
+  if (!box || !sc) return;
+  const acts = normalizarActoresEscena(sc);
+  const aSel = acts[edSalState.actorIdx] || acts[0] || null;
+  const perSel = aSel ? resolverPersonajeEfectivoActorEd(aSel) : null;
+  const nomSel = (perSel && perSel.nombre) || (aSel && aSel.id) || 'Elemento';
+  if (tit) tit.textContent = edSalState.paso === 1 ? '1. ¿Qué elemento falla en cuadro?' : (edSalState.paso === 2 ? ('2. ¿Qué zona o pieza? · ' + (edSalState.elemTipo === 'actor' ? nomSel : edSalState.elemTipo)) : ('3. ¿Qué tipo de fallo tiene ' + edSalState.zonaNom + '?'));
+  if (cr) {
+    cr.innerHTML = '<button type="button" class="btn btn-xs ' + (edSalState.paso === 1 ? 'btn-primary' : '') + '" onclick="window.edSalIrPaso(1)">1. Elemento</button>' +
+      (edSalState.paso >= 2 ? ('<span>›</span><button type="button" class="btn btn-xs ' + (edSalState.paso === 2 ? 'btn-primary' : '') + '" onclick="window.edSalIrPaso(2)">2. ' + esc(edSalState.elemTipo === 'actor' ? nomSel.split(' ')[0] : edSalState.elemTipo) + '</button>') : '') +
+      (edSalState.paso >= 3 ? ('<span>›</span><span class="pill ok">3. ' + esc(edSalState.zonaNom) + '</span>') : '');
+  }
+  const mkCard = function(titC, subC, oc, cls) {
+    return '<button type="button" class="drawer-item ' + (cls || '') + '" style="flex-direction:column; align-items:flex-start; gap:2px; padding:9px 11px;" onclick="' + oc + '"><strong style="font-size:12px; color:#fff;">' + esc(titC) + '</strong><small style="font-size:10.5px; color:var(--muted);">' + esc(subC) + '</small></button>';
+  };
+  if (edSalState.paso === 1) {
+    const actCards = acts.map(function(ac, i) {
+      const pe = resolverPersonajeEfectivoActorEd(ac);
+      const orig = ac.lotePrueba ? ((ac.loteModo === 'solo_lote' ? 'Solo lote: ' : 'Lote: ') + ac.lotePrueba) : 'Rig activo';
+      const vis = etiquetaVistaEd(vistaDesdeAnguloEd(ac.angulo || sc.angulo || ac.cabeza));
+      return mkCard('Actor ' + (i + 1) + ' · ' + ((pe && pe.nombre) || ac.id), orig + ' · Vista: ' + vis + ' · Tocar para elegir zona/pieza', 'window.edSalSelElem(\'actor\',' + i + ')', 'activo');
+    }).join('');
+    box.innerHTML = actCards +
+      mkCard('Props y Objetos (Micrófono / Móvil bolsillo)', (Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos.length : 0) + ' evento(s) de objeto en este clip', 'window.edSalSelElem(\'objetos\',0)') +
+      mkCard('Voz, Lip-Sync y Subtítulos', 'Desfase de visemas, diálogo o encuadre de subtítulos', 'window.edSalSelElem(\'voz\',0)') +
+      mkCard('Cámara, Encuadre y Cine/TV', 'Zoom, duración, On2s o HUD', 'window.edSalSelElem(\'camara\',0)');
+    return;
+  }
+  if (edSalState.paso === 2) {
+    if (edSalState.elemTipo === 'objetos') {
+      box.innerHTML = mkCard('Objetos en bolsillo / transferencia a mano', 'Abre el editor de eventos_objetos del clip', 'window.edSalEjecutarAccion(\'tool_objetos\')', 'activo') +
+        mkCard('Prop / Accesorio fijo del actor', 'Abrir Actores para cambiar prop o accesorio', 'window.edSalEjecutarAccion(\'tool_actores\')');
+      return;
+    }
+    if (edSalState.elemTipo === 'voz') {
+      box.innerHTML = mkCard('Desfase de visemas (Vis ±s) y Voz', 'Ajusta el tiempo de boca respecto a la voz', 'window.edSalEjecutarAccion(\'tool_ia\')', 'activo') +
+        mkCard('Subtítulos (posición Y / tamaño)', 'Evita que el subtítulo tape bolsillo o manos', 'window.edSalEjecutarAccion(\'tool_subtitulos\')') +
+        mkCard('Diálogo / Hablante / J-Cut', 'Editar texto o adelanto de audio', 'window.edSalEjecutarAccion(\'tool_dialogo\')');
+      return;
+    }
+    if (edSalState.elemTipo === 'camara') {
+      box.innerHTML = mkCard('Cámara, Zoom y Duración del clip', 'Alternar Cám Centro, Zoom o duración', 'window.edSalEjecutarAccion(\'tool_camara\')', 'activo') +
+        mkCard('Cine/TV, On2s y HUD', 'Desactivar On2s para arcos suaves de brazo', 'window.edSalEjecutarAccion(\'tool_cine\')');
+      return;
+    }
+    const vA = vistaDesdeAnguloEd((aSel && aSel.angulo) || sc.angulo || (aSel && aSel.cabeza));
+    const cabSk = vA === 'frente' ? 'cabeza_frente' : (vA === 'perfil' ? 'cabeza_perfil' : 'cabeza_base');
+    const cueSk = vA === 'frente' ? 'cuerpo_frente' : (vA === 'perfil' ? 'cuerpo_perfil' : 'cuerpo_base');
+    const ojosSk = vA === 'frente' ? 'ojos_frente_cerrados' : 'ojos_cerrados';
+    const zonas = [
+      ['cabeza', 'Cabeza y trufa', cabSk, 'cabeza', 'trufa_fija', 'Silueta, trufa negra o cuello'],
+      ['ojos', 'Ojos y parpadeo', ojosSk, 'ojos', 'ojos', 'Ojos cerrados, mirada o posición'],
+      ['cejas', 'Cejas', vA === 'frente' ? 'cejas_frente_neutro' : 'cejas_neutro', 'cejas', 'cejas', 'Altura o expresión de cejas'],
+      ['boca', 'Boca y visemas', 'boca_cerrada', 'boca', 'mandibula_mascara', 'Trufa tapada, visemas A/O o máscara de mandíbula'],
+      ['mano_izq', 'Brazo Izq y Mano Izq', (aSel && aSel.manoTras && aSel.manoTras !== 'ninguno') ? aSel.manoTras : 'mano_trasera', 'manoTras', 'mano_trasera', 'Mano tapada por puño, rotación o sprite faltante'],
+      ['mano_der', 'Brazo Der y Mano Der', (aSel && aSel.mano) ? aSel.mano : 'brazo_del_sup', 'brazo', 'mano_delantera', 'Brazo con micrófono, codo o mano delantera'],
+      ['cuerpo', 'Cuerpo, ropa y piernas', cueSk, 'cuerpo', 'cuerpo', 'Torso, ropa del lote o encuadre corporal'],
+      ['molde', 'Vista 360° / Molde completo', cabSk, 'angulo', 'cuello', 'Falta vista frontal o recalibrar pivotes']
+    ];
+    box.innerHTML = zonas.map(function(z) {
+      return mkCard(z[1], z[5] + ' (' + z[2] + ')', 'window.edSalSelZona(\'' + z[0] + '\',\'' + z[1] + '\',\'' + z[2] + '\',\'' + z[3] + '\',\'' + z[4] + '\')');
+    }).join('');
+    return;
+  }
+  box.innerHTML =
+    mkCard('Pieza corrida, girada o mal escalada', 'Abre Fábrica → Ajustar en Sándwich directo en ' + edSalState.slot, 'window.edSalEjecutarAccion(\'ajustar\')', 'activo') +
+    mkCard('Falta sprite o usa otra vista', 'Abre Fábrica → Importar PNG (1:1) en ' + edSalState.slot, 'window.edSalEjecutarAccion(\'importar_1a1\')') +
+    mkCard('Pivote X, máscara de mandíbula o trufa rota', 'Abre Fábrica → Calibrador directo en el paso ' + (edSalState.pasoCal || edSalState.capa), 'window.edSalEjecutarAccion(\'calibrar\')') +
+    mkCard('Copiar prompt / regenerar lámina', 'Abre Fábrica en la lámina de ' + edSalState.slot, 'window.edSalEjecutarAccion(\'prompt\')') +
+    mkCard('Borde verde, halo o recorte sucio', 'Abre Estudio PNG 1:1 con esta pieza y su calco', 'window.edSalEjecutarAccion(\'estudio_png\')') +
+    mkCard('Gesto rígido o pose en este clip', 'Abre Estudio de Poses (rotCuerpo, rotCab, rotManoTras)', 'window.edSalEjecutarAccion(\'tool_poses\')');
 }
 window.addEventListener('piro:webgl-status', function(ev) {
   const det = (ev && ev.detail) || {};
