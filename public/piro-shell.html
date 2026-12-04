@@ -222,7 +222,8 @@
     background: rgba(4, 6, 11, 0.84); backdrop-filter: blur(10px);
     display: none; align-items: center; justify-content: center; padding: 12px;
   }
-  #modal-boveda-apis-shell.open { display: flex; }
+  #modal-boveda-apis-shell.open, #modal-buzon-drive-shell.open { display: flex; }
+    #modal-buzon-drive-shell { position: fixed; inset: 0; z-index: 88500; background: rgba(4, 6, 11, 0.84); backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; padding: 12px; }
   .vault-card {
     width: 100%; max-width: 430px;
     background: linear-gradient(155deg, #161d2e, #0a0d15);
@@ -352,7 +353,8 @@
       <header class="resumen-head">
         <div class="resumen-marca">PIRO<span>STUDIO</span></div>
         <div style="display:flex; align-items:center; gap:8px;">
-                <button type="button" onclick="window.PiroShell.abrirBovedaApis()" style="background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.5); color:#e9d5ff; border-radius:8px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer;">APIs IA</button>
+                <button type="button" id="btn-shell-buzon-drive" onclick="window.PiroShell.abrirBuzonDrive()" style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.5); color:#7dd3fc; border-radius:8px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer;">Buzón Drive</button>
+          <button type="button" onclick="window.PiroShell.abrirBovedaApis()" style="background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.5); color:#e9d5ff; border-radius:8px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer;">APIs IA</button>
       <span id="shell-email-badge" style="font-size:11px; color:#86efac; font-weight:700;">Superadmin</span>
           <button type="button" onclick="window.cerrarSesion()" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#fca5a5; border-radius:8px; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer;">Salir</button>
         </div>
@@ -501,7 +503,11 @@
       <strong style="justify-content:space-between;"><span style="display:inline-flex; align-items:center; gap:6px;"><svg class="svg-ico-sm" style="color:#d8b4fe;" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> Bóveda de APIs (IA)</span><span id="sheet-apis-badge" style="font-size:10.5px; color:#86efac; font-family:monospace;">0/3</span></strong>
       <small>Guiones (LLM), Voces (ElevenLabs) e Imágenes (Gemini) en 1 toque</small>
     </button>
-    <button type="button" class="sheet-opt" style="grid-column:1/-1;" onclick="window.PiroShell.cerrarMenuCrear(); window.PiroShell.irA('resumen')">
+    <button type="button" class="sheet-opt" style="grid-column:1/-1; border-color:rgba(56,189,248,0.48); background:rgba(56,189,248,0.11);" onclick="window.PiroShell.cerrarMenuCrear(); window.PiroShell.abrirBuzonDrive()">
+        <strong style="justify-content:space-between;"><span style="display:inline-flex; align-items:center; gap:6px;"><svg class="svg-ico-sm" style="color:#7dd3fc;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Buzón Drive (Hidratar)</span><span id="sheet-buzon-badge" style="font-size:10.5px; color:#7dd3fc; font-family:monospace;">0 rev</span></strong>
+        <small>Hidrata PNGs de Drive a bandeja "Por revisar" local (cero Storage)</small>
+      </button>
+      <button type="button" class="sheet-opt" style="grid-column:1/-1;" onclick="window.PiroShell.cerrarMenuCrear(); window.PiroShell.irA('resumen')">
       <strong><svg class="svg-ico-sm" style="color:var(--muted);" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg> Inicio / Mapa General</strong>
       <small>Volver al panel principal o cerrar sesión Superadmin</small>
     </button>
@@ -679,11 +685,62 @@
   </div>
 </div>
 
+<div id="modal-buzon-drive-shell" onclick="if(event.target.id==='modal-buzon-drive-shell') window.PiroShell.cerrarBuzonDrive()">
+  <div class="vault-card" style="max-height:90dvh; border-color:rgba(56,189,248,0.45);">
+    <div class="vault-head">
+      <div>
+        <strong style="font-size:14px; display:block;">Buzón Drive · Hidratación Local</strong>
+        <span id="buzon-head-sub" style="font-size:10px; color:#7dd3fc; font-weight:700;">POST seguro (Apps Script) · Bandeja "Por revisar" en IndexedDB</span>
+      </div>
+      <button type="button" onclick="window.PiroShell.cerrarBuzonDrive()" style="background:rgba(255,255,255,0.08); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:11px; font-weight:800; cursor:pointer;">Cerrar</button>
+    </div>
+    <div class="vault-body" style="overflow-y:auto;">
+      <div>
+        <label class="vault-lbl">URL Web App del Buzón (/exec)</label>
+        <input id="sh-bz-url" type="url" autocomplete="off" spellcheck="false" class="vault-inp" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div>
+        <label class="vault-lbl">Token del Buzón (enviado solo por POST en cuerpo JSON)</label>
+        <div class="vault-key-row">
+          <input id="sh-bz-tok" type="password" autocomplete="off" spellcheck="false" class="vault-inp" placeholder="Pega el token secreto del buzón">
+          <button type="button" class="vault-ico-btn" title="Ver/Ocultar" onclick="window.PiroShell.toggleVerClave('sh-bz-tok')"><svg class="svg-ico-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:#cbd5e1; cursor:pointer;"><input type="checkbox" id="sh-bz-poll" style="accent-color:var(--azul);"> Polling suave cada</label>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <input id="sh-bz-seg" type="number" min="10" max="180" value="20" class="vault-inp" style="width:64px; padding:5px 7px; font-size:11.5px;">
+          <span style="font-size:11px; color:var(--muted);">seg</span>
+          <button type="button" class="vault-act-btn" onclick="window.PiroShell.guardarConfigBuzonUI()">Guardar</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="vault-act-btn green" id="sh-btn-hidratar-bz" style="flex:1;" onclick="window.PiroShell.hidratarBuzonAhora()">Hidratar desde Drive</button>
+        <button type="button" class="vault-act-btn" id="sh-btn-resumen-bz" onclick="window.PiroShell.consultarResumenBuzonUI()">Ver Resumen</button>
+      </div>
+      <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;"><div id="sh-bz-prog-bar" style="height:100%; width:0%; background:linear-gradient(90deg,var(--azul),var(--verde)); transition:width .2s;"></div></div>
+      <div class="vault-status-msg" id="sh-bz-stat" style="color:#94a3b8;">Configura URL y Token para conectar PIRO_Buzon_Oficina.</div>
+      <div style="border-top:1px solid var(--border); padding-top:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span class="vault-lbl" style="margin:0;">Bandeja local "Por revisar" (<span id="sh-bz-cnt">0</span>)</span>
+          <button type="button" class="vault-act-btn" style="padding:4px 8px; font-size:10.5px;" onclick="window.PiroShell.cerrarBuzonDrive(); window.PiroShell.irA('fabrica');">Abrir en Fábrica</button>
+        </div>
+        <div id="sh-bz-lista" style="display:flex; flex-direction:column; gap:5px; max-height:175px; overflow-y:auto;"></div>
+      </div>
+    </div>
+    <div class="vault-foot">
+      <span>Aislado en IndexedDB · Cero sobrescritura de rig ni Storage</span>
+      <span id="sh-bz-proy-lbl" style="color:var(--azul); font-weight:800;"></span>
+    </div>
+  </div>
+</div>
+
 <div id="shell-toasts"></div>
 
 <script type="module" src="./auth-mando.js"></script>
 <script type="module">
 import GeokatuDB from './core-db.js';
+import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js';
 
 const RUTAS = {
   tickets: './piro-edt.html?embed=shell',
@@ -935,6 +992,7 @@ window.PiroShell = {
       b.textContent = n + ' APIs · ' + sc + ' cr';
       b.style.color = (n > 0 || sc > 0) ? '#86efac' : '#94a3b8';
     }
+    actualizarBadgeBuzonShell();
     document.getElementById('modal-crear-rapido').classList.add('open');
   },
   cerrarMenuCrear: function() {
@@ -973,6 +1031,8 @@ window.PiroShell = {
         if (cargados.fabrica) enviarAFrame('fabrica', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     if (cargados.estudio) enviarAFrame('estudio', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
     if (cargados.tickets) enviarAFrame('tickets', { tipo: 'PIRO_SHELL_CAMBIAR_PROYECTO', proyecto: proyectoActivo });
+    actualizarBadgeBuzonShell();
+    if (estadoConfigBuzonDrive().pollingActivo) configurarPollingBuzonDrive(function() { return proyectoActivo; }, notificarHidratacionShell);
     mostrarToastShell('Proyecto activo: ' + p.nombre, 'exito');
   },
     abrirConfirmBorrarProyecto: function() {
@@ -1223,7 +1283,17 @@ window.addEventListener('message', function(e) {
       tipo: 'PIRO_EDITOR_ABRIR_EPISODIO',
       episodioId: d.episodioId || null
     });
-      } else if (d.tipo === 'PIRO_ABRIR_BOVEDA_APIS') {
+      } else if (d.tipo === 'PIRO_ABRIR_BUZON_DRIVE') {
+    window.PiroShell.abrirBuzonDrive();
+  } else if (d.tipo === 'PIRO_SOLICITAR_HIDRATAR_BUZON') {
+    window.PiroShell.hidratarBuzonAhora(true);
+  } else if (d.tipo === 'PIRO_BANDEJA_POR_REVISAR_CAMBIO') {
+    actualizarBadgeBuzonShell();
+    if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
+    const msgB = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: d.proyectoId || proyectoActivo.id, refrescar: true };
+    if (cargados.fabrica && d.origen !== 'fabrica') enviarAFrame('fabrica', msgB);
+    if (cargados.tickets && d.origen !== 'tickets') enviarAFrame('tickets', msgB);
+  } else if (d.tipo === 'PIRO_ABRIR_BOVEDA_APIS') {
     window.PiroShell.abrirBovedaApis(d.tab || 'llm');
     } else if (d.tipo === 'PIRO_EDITOR_CREAR_PACK_PRUEBAS') {
     window.PiroShell.irA('editor');
@@ -1490,6 +1560,128 @@ document.addEventListener('visibilitychange', function() {
   }
 });
 
+function escShell(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function setEstadoBuzonUI(msg, color, pct) {
+  const el = document.getElementById('sh-bz-stat');
+  if (el && msg !== undefined) { el.textContent = msg; if (color) el.style.color = color; }
+  const bar = document.getElementById('sh-bz-prog-bar');
+  if (bar && typeof pct === 'number') bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+}
+async function actualizarBadgeBuzonShell() {
+  const est = estadoConfigBuzonDrive();
+  let tot = 0;
+  try { const b = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos'); tot = b.total || 0; } catch (e) {}
+  const btn = document.getElementById('btn-shell-buzon-drive');
+  if (btn) {
+    btn.textContent = tot > 0 ? ('Buzón (' + tot + ')') : (est.configurado ? 'Buzón OK' : 'Buzón Drive');
+    btn.style.borderColor = tot > 0 ? 'rgba(255,107,0,0.75)' : (est.configurado ? 'rgba(34,197,94,0.55)' : 'rgba(56,189,248,0.5)');
+    btn.style.color = tot > 0 ? '#fdba74' : (est.configurado ? '#86efac' : '#7dd3fc');
+  }
+  const shB = document.getElementById('sheet-buzon-badge');
+  if (shB) shB.textContent = tot + ' por rev';
+}
+async function renderListaPorRevisarShell() {
+  const box = document.getElementById('sh-bz-lista'), cnt = document.getElementById('sh-bz-cnt');
+  const proyLbl = document.getElementById('sh-bz-proy-lbl');
+  if (proyLbl) proyLbl.textContent = proyectoActivo ? proyectoActivo.nombre : '';
+  if (!box) return;
+  const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
+  if (cnt) cnt.textContent = String(res.total || 0);
+  if (!res.lista.length) {
+    box.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin piezas pendientes en bandeja "Por revisar" para este proyecto.</div>';
+    return;
+  }
+  box.innerHTML = res.lista.map(function(it) {
+    const kb = Math.max(1, Math.round((it.bytes || 0) / 1024));
+    return '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; border-radius:9px; border:1px solid var(--border); background:rgba(255,255,255,0.03);">' +
+      '<div style="min-width:0; flex:1;"><strong style="display:block; font-size:11.5px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escShell(it.entidad + ' · ' + it.slot) + '</strong><small style="font-size:10px; color:var(--muted);">' + escShell(it.nombre_archivo) + ' · ' + kb + ' KB</small></div>' +
+      '<button type="button" onclick="window.PiroShell.descartarPiezaBuzonShell(\'' + escShell(it.key) + '\')" style="background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; border-radius:7px; padding:4px 7px; font-size:10px; font-weight:800; cursor:pointer;">X</button></div>';
+  }).join('');
+}
+function notificarHidratacionShell(res) {
+  const n = (res && Array.isArray(res.hidratadas)) ? res.hidratadas.length : 0;
+  actualizarBadgeBuzonShell();
+  if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
+  const payload = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: proyectoActivo.id, hidratadas: (res && res.hidratadas) || [], total: n };
+  if (cargados.fabrica) enviarAFrame('fabrica', payload);
+  if (cargados.tickets) enviarAFrame('tickets', payload);
+  if (n > 0) mostrarToastShell('Buzón Drive: ' + n + ' pieza(s) hidratadas en "Por revisar".', 'exito', 3800);
+}
+window.PiroShell.abrirBuzonDrive = function() {
+  const cfg = obtenerConfigBuzonDrive();
+  const u = document.getElementById('sh-bz-url'), t = document.getElementById('sh-bz-tok'), p = document.getElementById('sh-bz-poll'), s = document.getElementById('sh-bz-seg');
+  if (u) u.value = cfg.urlExec || '';
+  if (t) { t.value = cfg.token || ''; t.type = 'password'; }
+  if (p) p.checked = Boolean(cfg.pollingActivo);
+  if (s) s.value = cfg.pollingSeg || 20;
+  const est = estadoConfigBuzonDrive();
+  setEstadoBuzonUI(est.configurado ? 'Buzón listo. Pulsa "Hidratar desde Drive" para traer entregas.' : 'Pega la URL Web App (/exec) y el Token del Buzón Drive.', est.configurado ? '#86efac' : '#94a3b8', 0);
+  renderListaPorRevisarShell();
+  document.getElementById('modal-buzon-drive-shell').classList.add('open');
+};
+window.PiroShell.cerrarBuzonDrive = function() {
+  document.getElementById('modal-buzon-drive-shell').classList.remove('open');
+};
+window.PiroShell.guardarConfigBuzonUI = function() {
+  const urlExec = (document.getElementById('sh-bz-url').value || '').trim();
+  const token = (document.getElementById('sh-bz-tok').value || '').trim();
+  const pollingActivo = Boolean(document.getElementById('sh-bz-poll').checked);
+  const pollingSeg = Number(document.getElementById('sh-bz-seg').value) || 20;
+  guardarConfigBuzonDrive({ urlExec: urlExec, token: token, pollingActivo: pollingActivo, pollingSeg: pollingSeg });
+  const est = estadoConfigBuzonDrive();
+  if (est.configurado && est.pollingActivo) configurarPollingBuzonDrive(function() { return proyectoActivo; }, notificarHidratacionShell);
+  else detenerPollingBuzonDrive();
+  actualizarBadgeBuzonShell();
+  setEstadoBuzonUI(est.configurado ? ('Configuración guardada' + (est.pollingActivo ? (' · Polling cada ' + est.pollingSeg + 's') : '') + '.') : 'Verifica que la URL termine en /exec y tenga Token.', est.configurado ? '#86efac' : '#fcd34d', 0);
+  mostrarToastShell(est.configurado ? 'Buzón Drive configurado.' : 'Falta URL /exec o Token.', est.configurado ? 'exito' : 'info');
+};
+window.PiroShell.consultarResumenBuzonUI = async function() {
+  const btn = document.getElementById('sh-btn-resumen-bz');
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    const r = await consultarResumenBuzonDrive(proyectoActivo);
+    setEstadoBuzonUI('En Drive (' + proyectoActivo.nombre + '): ' + r.listasParaHtml.length + ' listas para hidratar · ' + r.delProyecto.length + ' del proyecto (' + r.totalRemoto + ' totales).', r.listasParaHtml.length ? '#7dd3fc' : '#86efac', 100);
+  } catch (err) {
+    setEstadoBuzonUI('Error resumen: ' + err.message, '#fca5a5', 0);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Ver Resumen'; }
+  }
+};
+window.PiroShell.hidratarBuzonAhora = async function(silenciosoSiVacio) {
+  const btn = document.getElementById('sh-btn-hidratar-bz');
+  if (btn) { btn.disabled = true; btn.textContent = 'Hidratando...'; }
+  try {
+    const res = await hidratarDesdeBuzonDrive(proyectoActivo, {}, function(pct, msg) { setEstadoBuzonUI(msg, '#7dd3fc', pct); });
+    if (res.ocupado) { setEstadoBuzonUI('Ya hay una hidratación en curso.', '#fcd34d'); return; }
+    notificarHidratacionShell(res);
+    if (res.errores && res.errores.length) {
+      setEstadoBuzonUI('Hidratadas ' + res.hidratadas.length + ' · Avisos: ' + res.errores.slice(0, 2).join(' | '), '#fcd34d', 100);
+    } else if (!res.hidratadas.length) {
+      setEstadoBuzonUI('Sin entregas nuevas en estado listo_para_html para ' + proyectoActivo.nombre + '.', '#94a3b8', 100);
+      if (!silenciosoSiVacio) mostrarToastShell('No había piezas nuevas para hidratar.', 'info');
+    } else {
+      setEstadoBuzonUI('Listo: ' + res.hidratadas.length + ' pieza(s) en bandeja "Por revisar" (rig activo intacto).', '#86efac', 100);
+    }
+  } catch (err) {
+    setEstadoBuzonUI('Error hidratando: ' + err.message, '#fca5a5', 0);
+    mostrarToastShell('Buzón Drive: ' + err.message, 'error', 4200);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Hidratar desde Drive'; }
+  }
+};
+window.PiroShell.descartarPiezaBuzonShell = async function(key) {
+  if (!key) return;
+  await descartarPiezaPorRevisar(key);
+  await renderListaPorRevisarShell();
+  await actualizarBadgeBuzonShell();
+  const msgD = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: proyectoActivo.id, refrescar: true };
+  if (cargados.fabrica) enviarAFrame('fabrica', msgD);
+  if (cargados.tickets) enviarAFrame('tickets', msgD);
+  mostrarToastShell('Pieza descartada de "Por revisar".', 'info');
+};
+
 // Botón Atrás de Android
 window.addEventListener('popstate', function(e) {
   const st = e && e.state ? e.state : null;
@@ -1522,6 +1714,8 @@ GeokatuDB.SecurityService.observarEstadoSesion(async function(user) {
         shell.classList.add('listo');
                                 await cargarProyectosStudio();
         window.PiroShell.sincronizarBovedaNube(false);
+        actualizarBadgeBuzonShell();
+        if (estadoConfigBuzonDrive().pollingActivo) configurarPollingBuzonDrive(function() { return proyectoActivo; }, notificarHidratacionShell);
         /* precarga bajo demanda para cuidar RAM en movil */
         /* tickets se carga al abrirse o recibir ticket */
         let vistaRestaurada = 'resumen';
@@ -1550,6 +1744,7 @@ GeokatuDB.SecurityService.observarEstadoSesion(async function(user) {
     }
   } else {
     usuarioActual = null;
+    detenerPollingBuzonDrive();
     shell.classList.remove('listo');
     gate.style.display = 'flex';
     pLogin.style.display = 'block';
