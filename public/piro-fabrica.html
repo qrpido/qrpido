@@ -3165,7 +3165,9 @@ const PASOS_CAL_34 = [
   { id: 'mandibula_mascara', tipo: 'box', nom: 'Máscara Mandíbula', col: '#f97316', opcional: true, tip: 'Zona móvil de mandíbula (1000x1600). Debe quedar FUERA de Zona Trufa Fija.' },
   { id: 'trufa_fija', tipo: 'box', nom: 'Zona Trufa Fija', col: '#06b6d4', opcional: true, tip: 'Zona protegida de trufa y hocico superior (ref trufa ~606,601). Nunca se borra.' },
   { id: 'brazo', tipo: 'box', nom: 'Brazo', col: '#fb923c', tip: 'Arrastra el rectángulo del brazo delantero (hombro hasta muñeca).' },
-  { id: 'mano', tipo: 'box', nom: 'Mano', col: '#2dd4bf', tip: 'Arrastra el rectángulo alrededor de la mano para fijar su escala.' },
+  { id: 'mano', tipo: 'box', nom: 'Mano', col: '#2dd4bf', tip: 'Arrastra el rectángulo alrededor de la mano delantera para fijar su escala.' },
+  { id: 'brazo_tras', tipo: 'box', nom: 'Brazo Tras (Izq)', col: '#fb7185', opcional: true, tip: 'Rectángulo del brazo trasero/izquierdo (hombro trasero a muñeca trasera).' },
+  { id: 'mano_tras', tipo: 'box', nom: 'Mano Tras (Izq)', col: '#34d399', opcional: true, tip: 'Rectángulo de la mano trasera/izquierda alrededor de su muñeca.' },
   { id: 'cuello', tipo: 'pt', nom: 'X Cuello', col: '#ef4444', tip: 'Toca el punto exacto donde rota el cuello.' },
   { id: 'hombro_delantero', tipo: 'pt', nom: 'X Hombro Del', col: '#ef4444', tip: 'Toca el hombro delantero (eje del brazo frontal).' },
   { id: 'codo_delantero', tipo: 'pt', nom: 'X Codo Del', col: '#ef4444', tip: 'Toca el codo delantero.' },
@@ -4249,7 +4251,7 @@ function aplicarObjetoVisionCalibracion(obj, targetDatos, vistaDef) {
   const cjs = obj.cajas || obj.zonas || {};
   const pvs = obj.pivotes || {};
   const zonasVal = {}, pivVal = {}; let cuelloVal = null, nOk = 0;
-  ['cuerpo', 'cabeza', 'ojos', 'cejas', 'boca', 'mandibula_mascara', 'trufa_fija', 'brazo', 'mano'].forEach(function(k) {
+  ['cuerpo', 'cabeza', 'ojos', 'cejas', 'boca', 'mandibula_mascara', 'trufa_fija', 'brazo', 'mano', 'brazo_tras', 'mano_tras'].forEach(function(k) {
     const c = cjs[k];
     if (!c || typeof c !== 'object') return;
     const x = Number(c.x), y = Number(c.y), w = Number(c.w), h = Number(c.h);
@@ -5062,7 +5064,10 @@ function renderBarraPorRevisarFab() {
   }
   if (!revSlotSel || !revMap[revSlotSel]) revSlotSel = slots[0];
   const chips = slots.map(function(sk) {
-    return '<button type="button" class="rev-chip ' + (sk === revSlotSel ? 'activo' : '') + '" onclick="window.selSlotPorRevisarFab(\'' + esc(sk) + '\')">' + esc(sk) + '</button>';
+    const vmC = revMap[sk] && revMap[sk].validacion_molde;
+    const badC = Boolean(vmC && vmC.ok === false);
+    const titC = badC ? (' title="' + esc((vmC.motivos || []).join(' | ')) + '"') : '';
+    return '<button type="button"' + titC + ' class="rev-chip ' + (sk === revSlotSel ? 'activo' : '') + '" style="' + (badC ? 'border-color:rgba(239,68,68,0.75); color:#fca5a5;' : '') + '" onclick="window.selSlotPorRevisarFab(\'' + esc(sk) + '\')">' + esc(sk) + (badC ? ' (!)' : '') + '</button>';
   }).join('');
   bar.innerHTML =
     '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap;">' +
@@ -5078,7 +5083,7 @@ function renderBarraPorRevisarFab() {
         construirControlesBorradorBarraFab(p, revMap, slots) +
       '</div>' +
     '</div>' +
-    '<div class="casc-row">' + chips + '</div>';
+    '<div class="casc-row">' + chips + '</div>' + ((revMap[revSlotSel] && revMap[revSlotSel].validacion_molde && revMap[revSlotSel].validacion_molde.ok === false) ? ('<div style="font-size:10px; color:#fca5a5; font-weight:800;">Guía ' + esc(revSlotSel) + ': ' + esc((revMap[revSlotSel].validacion_molde.motivos || []).join(' | ')) + '</div>') : '');
 }
 window.abrirBuzonDriveDesdeFab = function() {
   if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE' }, '*');
@@ -5243,6 +5248,8 @@ function obtenerLotesMapaDePerFab(p) {
   return { lotes: {}, explicito: false };
 }
 function obtenerLoteActivoIdFab(p) {
+  if (corrActivaFab && p && corrActivaFab.personajeId === p.id && corrActivaFab.lotePrueba) return corrActivaFab.lotePrueba;
+  if (borradorCalActivo && borradorCalActivo.soloCalibracion && p && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId) return borradorCalActivo.loteId;
   const info = obtenerLotesMapaDePerFab(p);
   const ids = Object.keys(info.lotes || {});
   if (!ids.length) return '';
@@ -5299,9 +5306,15 @@ function asegurarBorradorSyncEnMemoriaFab(p) {
 async function asegurarBorradorCalCargadoFab(p) {
   borradorHashAviso = '';
   if (!p) { borradorCalActivo = null; return null; }
+  if (corrActivaFab && corrActivaFab.soloCalibracion && corrActivaFab.personajeId === p.id && borradorCalActivo && borradorCalActivo.loteId === corrActivaFab.lotePrueba) return borradorCalActivo;
   const loteId = obtenerLoteActivoIdFab(p);
   const revMap = obtenerPiezasLoteActivoDePerFab(p);
-  if (!loteId || !Object.keys(revMap).length) { if (revLoteSel) { const brSoloA = await leerBorradorCalibracion(proyectoActivo.id, p.id, revLoteSel); if (brSoloA && brSoloA.soloCalibracion) { borradorCalActivo = brSoloA; return borradorCalActivo; } } borradorCalActivo = null; return null; }
+  if (!loteId || !Object.keys(revMap).length) {
+    const lidSolo = loteId || revLoteSel;
+    if (lidSolo) { const brSoloA = await leerBorradorCalibracion(proyectoActivo.id, p.id, lidSolo); if (brSoloA && brSoloA.soloCalibracion) { borradorCalActivo = brSoloA; return borradorCalActivo; } }
+    if (borradorCalActivo && borradorCalActivo.soloCalibracion && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === lidSolo) return borradorCalActivo;
+    borradorCalActivo = null; return null;
+  }
   const guardado = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteId);
   if (guardado) {
     const chkH = validarHashesBorradorCalibracion(guardado, revMap);
@@ -5557,6 +5570,7 @@ function asegurarModalImportar1a1() {
     '<div id="imp1a1-dest-info" style="font-size:11px; color:#cbd5e1; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(5,8,14,0.85); line-height:1.45;"></div>' +
     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
       '<div class="campo-wrap"><span class="campo-lbl">Vista destino</span><select id="imp1a1-vista" class="sel"><option value="3_4">3_4 (45°)</option><option value="frente">frente (0°)</option><option value="perfil">perfil (90°)</option><option value="espalda_3_4">espalda_3_4 (135°)</option><option value="espalda">espalda (180°)</option></select></div>' +
+    '<div class="campo-wrap"><span class="campo-lbl">Pose / Encuadre molde</span><div style="display:flex; gap:4px;"><select id="imp1a1-pose" class="sel" style="font-size:11px; padding:5px;"><option value="pose_a">pose_a</option><option value="reportaje">reportaje</option><option value="sentado">sentado</option></select><select id="imp1a1-enc" class="sel" style="font-size:11px; padding:5px;"><option value="cuerpo_entero">entero</option><option value="medio_muslo">muslo</option><option value="plano_medio">medio</option></select></div></div>' +
       '<div class="campo-wrap"><span class="campo-lbl">Ranura exacta</span><select id="imp1a1-slot" class="sel" onchange="window.alCambiarSlotImport1a1(this.value)"><option value="cabeza_base">cabeza_base</option><option value="cuello">cuello</option><option value="boca_cerrada">boca_cerrada</option><option value="boca_mbp">boca_mbp</option><option value="boca_media">boca_media</option><option value="boca_abierta">boca_abierta</option><option value="boca_aa">boca_aa</option><option value="boca_ee">boca_ee</option><option value="boca_oh">boca_oh</option><option value="boca_oo">boca_oo</option><option value="cabeza_frente">cabeza_frente</option><option value="cabeza_perfil">cabeza_perfil</option><option value="cuerpo_base">cuerpo_base</option><option value="ojos_neutro">ojos_neutro</option><option value="cejas_neutro">cejas_neutro</option><option value="__custom__">Otra ranura...</option></select></div>' +
     '</div>' +
     '<input id="imp1a1-slot-custom" class="inp hidden" placeholder="Escribe la ranura exacta (ej. boca_sonrisa)">' +
@@ -5636,6 +5650,9 @@ window.abrirImportarPngAlineado1a1 = function() {
     const ag = String(estadoRueda.angulo || '3_4_der');
     vSel.value = ag === 'frente' ? 'frente' : (ag.indexOf('perfil') === 0 ? 'perfil' : (ag.indexOf('espalda_3_4') === 0 ? 'espalda_3_4' : (ag === 'espalda' ? 'espalda' : '3_4')));
   }
+  const pSelI = document.getElementById('imp1a1-pose'), eSelI = document.getElementById('imp1a1-enc');
+  if (pSelI) pSelI.value = (calPose === 'reportaje' || calPose === 'sentado') ? calPose : 'pose_a';
+  if (eSelI) eSelI.value = (calEncuadre === 'plano_medio' || calEncuadre === 'medio_muslo') ? calEncuadre : 'cuerpo_entero';
   const sSel = document.getElementById('imp1a1-slot'), sCus = document.getElementById('imp1a1-slot-custom');
   if (sSel && sCus) {
     const sug = revSlotSel || (CATS_RUEDA[catIdxRueda] && CATS_RUEDA[catIdxRueda].id === 'boca' ? (estadoRueda.boca || 'boca_cerrada') : 'cabeza_base');
@@ -5651,7 +5668,8 @@ window.confirmarDestinoImportar1a1 = function() {
   const rawSlot = (sSel && sSel.value === '__custom__') ? (sCus ? sCus.value : '') : (sSel ? sSel.value : '');
   const slot = normalizarSlugBuzon(rawSlot);
   if (!slot) { toast('Indica una ranura valida (ej. cabeza_base, cuello, boca_cerrada).', 'error'); return; }
-  destinoPngAlineadoPend = { proyectoId: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), personajeId: p.id, personajeNombre: p.nombre || p.id, vista: (vSel && vSel.value) || '3_4', slot: slot };
+  const pSelI = document.getElementById('imp1a1-pose'), eSelI = document.getElementById('imp1a1-enc');
+  destinoPngAlineadoPend = { proyectoId: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), personajeId: p.id, personajeNombre: p.nombre || p.id, vista: (vSel && vSel.value) || '3_4', pose: (pSelI && pSelI.value) || calPose || 'pose_a', encuadre: (eSelI && eSelI.value) || calEncuadre || 'cuerpo_entero', slot: slot };
   window.cerrarModalImportar1a1();
   toast('Destino fijado: ' + destinoPngAlineadoPend.personajeNombre + ' (' + destinoPngAlineadoPend.personajeId + ') · ' + destinoPngAlineadoPend.vista + ' · ' + destinoPngAlineadoPend.slot, 'info', 3800);
   document.getElementById('inp-png-alineado-1a1').click();
@@ -5673,7 +5691,8 @@ window.procesarPngAlineado1a1 = async function(file) {
     if (!revLoteSel) revLoteSel = loteId;
     const idEntrega = '1a1_' + fijado.slot + '_' + (valid.sha256 ? valid.sha256.slice(0, 12) : Date.now());
     const claveIdb = 'por_revisar/' + fijado.proyectoId + '/' + fijado.personajeId + '/' + loteId + '/' + fijado.slot;
-    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, { origen: 'import_1a1', bandeja: 'por_revisar', proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), id_entrega: idEntrega, entrega_id: idEntrega, sha256: valid.sha256, sha256_remoto: valid.sha256, mime: 'image/png' });
+    const chkGuia = evaluarGuiaMoldePng1a1Fab(pAct, fijado, valid.bbox, valid.alphaData);
+    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, { origen: 'import_1a1', bandeja: 'por_revisar', proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, pose: fijado.pose || calPose, encuadre: fijado.encuadre || calEncuadre, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), id_entrega: idEntrega, entrega_id: idEntrega, sha256: valid.sha256, sha256_remoto: valid.sha256, molde_id: (chkGuia && chkGuia.molde_id) || '', molde_sha: (chkGuia && chkGuia.molde_sha) || '', validacion_molde: chkGuia, mime: 'image/png' });
     if (!saved || !saved.success) throw new Error((saved && saved.error) || 'No se pudo guardar en borrador IndexedDB.');
     if (!bandejaRevLotes[fijado.personajeId]) bandejaRevLotes[fijado.personajeId] = {};
     if (!bandejaRevLotes[fijado.personajeId][loteId]) bandejaRevLotes[fijado.personajeId][loteId] = {};
@@ -5695,8 +5714,7 @@ window.procesarPngAlineado1a1 = async function(file) {
     else if (fijado.slot.indexOf('cuerpo_') === 0) estadoRueda.cuerpo = fijado.slot;
     invalidarImagenCachePiro(saved.idbUrl); limpiarCacheCompositor();
     await cargarBandejaPorRevisarFab(); renderConsolaRueda();
-    const chkGuia = evaluarGuiaMoldePng1a1Fab(pAct, fijado.vista, fijado.slot, valid.bbox, valid.alphaData);
-    if (bandejaRevLotes[fijado.personajeId] && bandejaRevLotes[fijado.personajeId][loteId] && bandejaRevLotes[fijado.personajeId][loteId][fijado.slot]) bandejaRevLotes[fijado.personajeId][loteId][fijado.slot].validacion_molde = chkGuia;
+    /* chkGuia ya calculado y persistido con el PNG en IndexedDB */
     if (chkGuia && !chkGuia.ok) toast('PNG 1:1 en Por revisar (' + fijado.slot + ') · AVISO GUÍA: ' + chkGuia.motivos.join(' | '), 'error', 6800);
     else toast('PNG 1:1 en borrador (' + fijado.slot + ') · SHA-256: ' + String(valid.sha256 || '').slice(0, 12) + (chkGuia && chkGuia.molde_sha ? (' · Guía OK') : '') + (tieneAjustePrev ? ' · Previa en identidad (0,0)' : ''), 'exito', 5200);
   } catch (err) { toast('Rechazado PNG 1:1: ' + err.message, 'error', 5200); }
@@ -5916,6 +5934,8 @@ function resolverYValidarMoldeLienzoFab(p, lienzo) {
       mTmpE[mkTmpE] = match;
       const evMChk = evaluarVistaCalRig(vDefChkM, mTmpE, esCtxCalBaseFab(match.pose, encEvalM) ? (match.pivotes || {}) : {}, { pose: match.pose, encuadre: encEvalM });
       if (!evMChk.completo) diffs.push('molde incompleto (faltan: ' + evMChk.faltan.slice(0, 3).join(', ') + ')');
+      const chkContM = validarContratoMoldeAntesGenerarFab(match, lienzo);
+      if (!chkContM.ok) diffs.push('molde incompleto (' + chkContM.motivos.slice(0, 3).join('; ') + ')');
     }
   } else {
     if (match.hash_imagen && hAct && match.hash_imagen.toLowerCase() !== hAct.toLowerCase()) diffs.push('hash_imagen cambiado (recalibrar/aprobar nueva maestra)');
@@ -6170,6 +6190,7 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
     const brExAuto = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
     borradorCalActivo = brExAuto ? JSON.parse(JSON.stringify(brExAuto)) : Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteEfC, {}), { soloCalibracion: true });
     borradorCalActivo.soloCalibracion = true;
+    borradorHashAviso = '';
     revLoteSel = loteEfC; modoVistaLote = 'mezcla'; probarPorRevisarOn = true; esBorradorC = true; esSoloCalC = true;
   } else if (borradorCalActivo && borradorCalActivo.soloCalibracion) { esSoloCalC = true; }
   const brPrevIdb = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
@@ -6271,7 +6292,16 @@ async function finalizarCorreccionDesdeShellFab(d) {
   }
   let urlCambiada = '';
   if (ctx.esBorrador) {
-    await persistirBorradorCalFab(p);
+    const brSave = (borradorCalActivo && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === ctx.lotePrueba) ? borradorCalActivo : crearEstructuraBorradorDesdeActivoFab(p, ctx.lotePrueba, obtenerPiezasLoteActivoDePerFab(p));
+    if (ctx.soloCalibracion) brSave.soloCalibracion = true;
+    brSave.loteId = ctx.lotePrueba;
+    borradorCalActivo = brSave;
+    const resSaveBr = await persistirBorradorCalFab(p, brSave);
+    const verifBr = (resSaveBr && resSaveBr.success) ? await leerBorradorCalibracion(proyectoActivo.id, p.id, ctx.lotePrueba) : null;
+    if (!verifBr) {
+      responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_FINALIZADA', corrId: cid, guardado: false, error: 'No se pudo guardar y verificar el borrador ' + ctx.lotePrueba + ' en IndexedDB.' });
+      return;
+    }
     const revM = obtenerPiezasLoteActivoDePerFab(p);
     if (ctx.slot && revM[ctx.slot]) urlCambiada = revM[ctx.slot].idbUrl || '';
     responderAShellCorrFab({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id });
@@ -6281,37 +6311,91 @@ async function finalizarCorreccionDesdeShellFab(d) {
   }
   responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_FINALIZADA', corrId: cid, guardado: true, recursoCambiado: { proyectoId: proyectoActivo.id, personajeId: p.id, lotePrueba: ctx.lotePrueba, loteModo: ctx.loteModo, esBorrador: true, soloCalibracion: Boolean(ctx.soloCalibracion), slot: ctx.slot, capa: ctx.capa, urlCambiada: urlCambiada } });
 }
+function normPtMoldeFab(ptRaw) {
+  if (Array.isArray(ptRaw) && ptRaw.length >= 2 && Number.isFinite(Number(ptRaw[0])) && Number.isFinite(Number(ptRaw[1]))) return { x: Math.round(Number(ptRaw[0])), y: Math.round(Number(ptRaw[1])) };
+  if (ptRaw && typeof ptRaw === 'object' && Number.isFinite(Number(ptRaw.x)) && Number.isFinite(Number(ptRaw.y))) return { x: Math.round(Number(ptRaw.x)), y: Math.round(Number(ptRaw.y)) };
+  return null;
+}
 function medirAnchosEmpalmeEnMaestraFab(imgEl, moldeObj, pivs) {
-  const out = Object.assign({}, (moldeObj && moldeObj.anchos_empalme_px) || {});
+  const out = { cuello_px: null, codo_del_px: null, codo_tras_px: null, muneca_del_px: null, muneca_tras_px: null, metodo: 'perpendicular_silueta' };
   if (!imgEl || !pivs) return out;
   try {
-    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
+    const W = 1000, H = 1600;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const cx = cv.getContext('2d', { willReadFrequently: true });
-    cx.drawImage(imgEl, 0, 0, 1000, 1600);
-    const d = cx.getImageData(0, 0, 1000, 1600).data;
-    const esOpaco = function(x, y) {
-      if (x < 0 || x >= 1000 || y < 0 || y >= 1600) return false;
-      const i = (y * 1000 + x) * 4;
-      if (d[i + 3] <= 35) return false;
-      const r = d[i], g = d[i + 1], b = d[i + 2];
-      if (g > 140 && (g - Math.max(r, b)) > 48) return false;
-      return true;
+    cx.drawImage(imgEl, 0, 0, W, H);
+    const d = cx.getImageData(0, 0, W, H).data;
+    const corners = [[4, 4], [W - 5, 4], [4, H - 5], [W - 5, H - 5], [Math.round(W / 2), 4]];
+    let bgR = 0, bgG = 0, bgB = 0, bgN = 0, bgTransp = 0;
+    corners.forEach(function(c) {
+      const i = (c[1] * W + c[0]) * 4;
+      if (d[i + 3] <= 35) { bgTransp++; return; }
+      bgR += d[i]; bgG += d[i + 1]; bgB += d[i + 2]; bgN++;
+    });
+    const usarColorBg = bgTransp < 3 && bgN > 0;
+    if (bgN > 0) { bgR = Math.round(bgR / bgN); bgG = Math.round(bgG / bgN); bgB = Math.round(bgB / bgN); }
+    const esFondoPx = function(idx4) {
+      if (d[idx4 + 3] <= 35) return true;
+      const r = d[idx4], g = d[idx4 + 1], b = d[idx4 + 2];
+      if (g > 135 && (g - Math.max(r, b)) > 44) return true;
+      if (usarColorBg && (Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB)) <= 46) return true;
+      return false;
     };
-    const medirSpanEn = function(ptRaw, maxRad) {
-      const pt = Array.isArray(ptRaw) ? { x: Math.round(ptRaw[0]), y: Math.round(ptRaw[1]) } : (ptRaw && Number.isFinite(Number(ptRaw.x)) ? { x: Math.round(ptRaw.x), y: Math.round(ptRaw.y) } : null);
-      if (!pt || pt.x < 2 || pt.x > 997 || pt.y < 2 || pt.y > 1597) return 0;
-      let lx = pt.x, rx = pt.x;
-      while (lx > Math.max(0, pt.x - maxRad) && esOpaco(lx - 1, pt.y)) lx--;
-      while (rx < Math.min(999, pt.x + maxRad) && esOpaco(rx + 1, pt.y)) rx++;
-      const w = rx - lx + 1;
-      return (w >= 8 && w <= maxRad * 2) ? w : 0;
+    const bgMask = new Uint8Array(W * H);
+    const q = new Int32Array(W * H); let qh = 0, qt = 0;
+    const pushBg = function(x, y) { const p = y * W + x; if (!bgMask[p] && esFondoPx(p * 4)) { bgMask[p] = 1; q[qt++] = p; } };
+    for (let x = 0; x < W; x++) { pushBg(x, 0); pushBg(x, H - 1); }
+    for (let y = 1; y < H - 1; y++) { pushBg(0, y); pushBg(W - 1, y); }
+    while (qh < qt) {
+      const cur = q[qh++], px = cur % W, py = (cur - px) / W;
+      if (px > 0) pushBg(px - 1, py);
+      if (px + 1 < W) pushBg(px + 1, py);
+      if (py > 0) pushBg(px, py - 1);
+      if (py + 1 < H) pushBg(px, py + 1);
+    }
+    const medirPerp = function(ptRaw, refA, refB, maxRad, minW) {
+      const pt = normPtMoldeFab(ptRaw);
+      if (!pt || pt.x < 4 || pt.x > W - 5 || pt.y < 4 || pt.y > H - 5) return null;
+      let ax = 0, ay = 1;
+      const pA = normPtMoldeFab(refA), pB = normPtMoldeFab(refB);
+      if (pA && pB) { const dx = pB.x - pA.x, dy = pB.y - pA.y, ln = Math.hypot(dx, dy); if (ln >= 8) { ax = dx / ln; ay = dy / ln; } }
+      const nx = -ay, ny = ax;
+      const i0 = (pt.y * W + pt.x) * 4;
+      if (bgMask[pt.y * W + pt.x]) return null;
+      const lum0 = (d[i0] + d[i0 + 1] + d[i0 + 2]) / 3;
+      const r0 = d[i0], g0 = d[i0 + 1], b0 = d[i0 + 2];
+      const trazarLado = function(dir) {
+        let pasoInk = 0, pasosOk = 0;
+        for (let s = 1; s <= maxRad; s++) {
+          const sx = Math.round(pt.x + nx * dir * s), sy = Math.round(pt.y + ny * dir * s);
+          if (sx < 0 || sx >= W || sy < 0 || sy >= H) break;
+          const pi = sy * W + sx;
+          if (bgMask[pi]) break;
+          const ii = pi * 4, r = d[ii], g = d[ii + 1], b = d[ii + 2], lum = (r + g + b) / 3;
+          const esInk = lum < 58 && lum < (lum0 - 26) && (Math.max(r, g, b) - Math.min(r, g, b)) < 36;
+          if (esInk) {
+            pasoInk++; pasosOk = s;
+            if (pasoInk >= 7) break;
+            continue;
+          }
+          if (pasoInk > 0) break;
+          const jump = Math.abs(r - r0) + Math.abs(g - g0) + Math.abs(b - b0);
+          if (s > 10 && jump > 165) break;
+          pasosOk = s;
+        }
+        return pasosOk;
+      };
+      const w = trazarLado(-1) + trazarLado(1) + 1;
+      return (w >= (minW || 12) && w < maxRad * 2) ? w : null;
     };
-    const wCu = medirSpanEn(pivs.cuello || (moldeObj && moldeObj.cuello), 120);
-    if (wCu) out.cuello_px = wCu;
-    const wCd = medirSpanEn(pivs.codo_delantero, 95); if (wCd) out.codo_del_px = wCd;
-    const wCt = medirSpanEn(pivs.codo_trasero, 95); if (wCt) out.codo_tras_px = wCt;
-    const wMd = medirSpanEn(pivs.mano_delantera, 75); if (wMd) out.muneca_del_px = wMd;
-    const wMt = medirSpanEn(pivs.mano_trasera, 75); if (wMt) out.muneca_tras_px = wMt;
+    const pCu = normPtMoldeFab(pivs.cuello || (moldeObj && moldeObj.cuello));
+    const zCab = moldeObj && moldeObj.zonas && moldeObj.zonas.cabeza && moldeObj.zonas.cabeza.caja;
+    const pCabTop = zCab ? { x: Math.round(zCab.x + zCab.w / 2), y: zCab.y } : (pCu ? { x: pCu.x, y: Math.max(0, pCu.y - 120) } : null);
+    out.cuello_px = medirPerp(pCu, pCabTop, pCu, 110, 14);
+    out.codo_del_px = medirPerp(pivs.codo_delantero, pivs.hombro_delantero, pivs.mano_delantera || pivs.codo_delantero, 90, 14);
+    out.codo_tras_px = medirPerp(pivs.codo_trasero, pivs.hombro_trasero, pivs.mano_trasera || pivs.codo_trasero, 90, 14);
+    out.muneca_del_px = medirPerp(pivs.mano_delantera, pivs.codo_delantero, pivs.mano_delantera, 75, 10);
+    out.muneca_tras_px = medirPerp(pivs.mano_trasera, pivs.codo_trasero, pivs.mano_trasera, 75, 10);
   } catch (eM) {}
   return out;
 }
@@ -6328,15 +6412,75 @@ function clasificarTipoLienzoMoldeFab(lienzo) {
   if (txt.indexOf('cuerpo') >= 0 || txt.indexOf('torso') >= 0 || txt.indexOf('camisa') >= 0) return 'cuerpo';
   return 'general';
 }
+function detectarLadosRequeridosLienzoFab(lienzo, tipo) {
+  const pzsL = Array.isArray(lienzo && lienzo.piezas) ? lienzo.piezas : [];
+  const txt = (String((lienzo && lienzo.id_lienzo) || '') + ' ' + String((lienzo && lienzo.titulo_boton) || '') + ' ' + String((lienzo && lienzo.prompt_imagen_en) || '')).toLowerCase();
+  let del = false, tras = false;
+  pzsL.forEach(function(pz) {
+    const sk = String((pz && pz.slot_key) || '').toLowerCase();
+    if (sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0 || sk.indexOf('_izq') >= 0) tras = true;
+    else if (sk.indexOf('brazo') >= 0 || sk.indexOf('mano') >= 0) del = true;
+  });
+  if (txt.indexOf('trasero') >= 0 || txt.indexOf('trasera') >= 0 || txt.indexOf('izquierd') >= 0 || txt.indexOf('rear arm') >= 0 || txt.indexOf('left arm') >= 0 || txt.indexOf('both arms') >= 0 || txt.indexOf('mangas') >= 0 || txt.indexOf('ambos brazos') >= 0) tras = true;
+  if (txt.indexOf('delantero') >= 0 || txt.indexOf('delantera') >= 0 || txt.indexOf('derech') >= 0 || txt.indexOf('front arm') >= 0 || txt.indexOf('microfono') >= 0 || txt.indexOf('micrófono') >= 0 || txt.indexOf('microphone') >= 0) del = true;
+  if (!del && !tras) { if (tipo === 'brazo') { del = true; tras = true; } else { del = true; } }
+  return { delantero: del, trasero: tras };
+}
+function puntoDentroCajaTolFab(ptRaw, caja, tol) {
+  const pt = normPtMoldeFab(ptRaw);
+  if (!pt || !caja) return false;
+  const t = Number(tol) || 0;
+  return pt.x >= (caja.x - t) && pt.x <= (caja.x + caja.w + t) && pt.y >= (caja.y - t) && pt.y <= (caja.y + caja.h + t);
+}
+function validarContratoMoldeAntesGenerarFab(m, lienzo) {
+  const motivos = [];
+  if (!m || !m.zonas) return { ok: false, motivos: ['sin molde calibrado'] };
+  const cajas = {}; Object.keys(m.zonas).forEach(function(k) { if (m.zonas[k] && m.zonas[k].caja) cajas[k] = m.zonas[k].caja; });
+  const pivs = m.pivotes || {}, anchos = m.anchos_empalme_px || {}, tipo = clasificarTipoLienzoMoldeFab(lienzo);
+  const lados = detectarLadosRequeridosLienzoFab(lienzo, tipo);
+  const chkPt = function(nom, pt, caja, tol) { if (!caja) return; if (!pt) { motivos.push('falta ancla ' + nom); return; } if (!puntoDentroCajaTolFab(pt, caja, tol)) { const p = normPtMoldeFab(pt); motivos.push('ancla ' + nom + ' (' + (p ? (p.x + ',' + p.y) : '?') + ') fuera de caja'); } };
+  if (tipo === 'cabeza' || tipo === 'cuerpo') {
+    if (!(Number(anchos.cuello_px) > 0)) motivos.push('falta ancho cuello_px medido en maestra (resellar)');
+    const cObj = tipo === 'cabeza' ? cajas.cabeza : cajas.cuerpo;
+    chkPt('cuello', pivs.cuello || m.cuello, cObj, 42);
+  } else if (tipo === 'brazo') {
+    if (lados.delantero) {
+      if (!cajas.brazo) motivos.push('falta caja brazo (delantero)');
+      else { chkPt('hombro_delantero', pivs.hombro_delantero, cajas.brazo, 24); chkPt('codo_delantero', pivs.codo_delantero, cajas.brazo, 24); chkPt('mano_delantera', pivs.mano_delantera, cajas.brazo, 28); }
+      if (!(Number(anchos.codo_del_px) > 0)) motivos.push('falta ancho codo_del_px');
+      if (!(Number(anchos.muneca_del_px) > 0)) motivos.push('falta ancho muneca_del_px');
+    }
+    if (lados.trasero) {
+      if (!cajas.brazo_tras) motivos.push('falta caja brazo_tras (marca Brazo Tras Izq en Calibrador)');
+      else { chkPt('hombro_trasero', pivs.hombro_trasero, cajas.brazo_tras, 24); chkPt('codo_trasero', pivs.codo_trasero, cajas.brazo_tras, 24); chkPt('mano_trasera', pivs.mano_trasera, cajas.brazo_tras, 28); }
+      if (!(Number(anchos.codo_tras_px) > 0)) motivos.push('falta ancho codo_tras_px');
+      if (!(Number(anchos.muneca_tras_px) > 0)) motivos.push('falta ancho muneca_tras_px');
+    }
+  } else if (tipo === 'mano') {
+    if (lados.delantero) {
+      if (!cajas.mano) motivos.push('falta caja mano (delantera)');
+      else chkPt('mano_delantera', pivs.mano_delantera, cajas.mano, 24);
+      if (!(Number(anchos.muneca_del_px) > 0)) motivos.push('falta ancho muneca_del_px');
+    }
+    if (lados.trasero) {
+      if (!cajas.mano_tras) motivos.push('falta caja mano_tras (marca Mano Tras Izq en Calibrador)');
+      else chkPt('mano_trasera', pivs.mano_trasera, cajas.mano_tras, 24);
+      if (!(Number(anchos.muneca_tras_px) > 0)) motivos.push('falta ancho muneca_tras_px');
+    }
+  } else if (tipo === 'boca') {
+    const mM = cajas.mandibula_mascara, tF = cajas.trufa_fija;
+    if (mM && tF && mM.x < (tF.x + tF.w) && (mM.x + mM.w) > tF.x && mM.y < (tF.y + tF.h) && (mM.y + mM.h) > tF.y) motivos.push('mandibula_mascara invade trufa_fija');
+  }
+  return { ok: motivos.length === 0, motivos: motivos };
+}
 function armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj) {
   const sha = verif.hash_imagen || m.hash_imagen || '';
   const pivs = m.pivotes || {};
   const tipo = clasificarTipoLienzoMoldeFab(lienzo);
-  const pzs = (pObj && pObj.piezas) || {};
   const anchosBase = Object.assign({}, m.anchos_empalme_px || {});
-  if (!anchosBase.codo_del_px && pzs.brazo_del_sup && pzs.brazo_del_sup.codo_w_px) anchosBase.codo_del_px = Math.round(pzs.brazo_del_sup.codo_w_px);
-  if (!anchosBase.codo_tras_px && pzs.brazo_tras_sup && pzs.brazo_tras_sup.codo_w_px) anchosBase.codo_tras_px = Math.round(pzs.brazo_tras_sup.codo_w_px);
-  let cajaPx = cajas.cuerpo || null, anclasPx = {}, anchoEmp = {}, zonaEdit = { permitir: 'pieza_solicitada', congelar: ['silueta_base', 'grosor_linea'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
+  const lados = detectarLadosRequeridosLienzoFab(lienzo, tipo);
+  let cajaPx = cajas.cuerpo || null, anclasPx = {}, anchoEmp = {}, cajasPorLado = null, porRanura = {};
+  let zonaEdit = { permitir: 'pieza_solicitada', congelar: ['silueta_base', 'grosor_linea'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
   if (tipo === 'boca') {
     cajaPx = cajas.mandibula_mascara || cajas.boca || null;
     anclasPx = { boca_caja: cajas.boca || null, mandibula_mascara: cajas.mandibula_mascara || null, trufa_fija: cajas.trufa_fija || null, escala_fija_1a1: true };
@@ -6344,64 +6488,75 @@ function armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj) {
   } else if (tipo === 'cabeza') {
     cajaPx = cajas.cabeza || null;
     anclasPx = { cuello: pivs.cuello || (m.cuello ? [m.cuello.x, m.cuello.y] : null), trufa_fija: cajas.trufa_fija || null, regla_cuello: 'punto_union_camisa_y_ancho_bordes' };
-    anchoEmp = { cuello_px: anchosBase.cuello_px || null };
+    anchoEmp = { cuello_px: anchosBase.cuello_px || null, metodo: anchosBase.metodo || 'perpendicular_silueta' };
     zonaEdit = { permitir: 'solo_cabeza_y_cuello_aislados', congelar: ['torso', 'cortavientos', 'brazos', 'microfono'], sin_marcas_x_en_png: true, sin_reencuadre: true };
   } else if (tipo === 'ojos_cejas') {
     cajaPx = { ojos: cajas.ojos || null, cejas: cajas.cejas || null };
     anclasPx = { ojos_caja: cajas.ojos || null, cejas_caja: cajas.cejas || null, trufa_fija: cajas.trufa_fija || null };
     zonaEdit = { permitir: 'solo_ojos_y_cejas', congelar: ['trufa_fija', 'contorno_cabeza', 'orejas', 'hocico'], sin_marcas_x_en_png: true };
   } else if (tipo === 'brazo') {
-    cajaPx = cajas.brazo || null;
-    anclasPx = { hombro_delantero: pivs.hombro_delantero || null, codo_delantero: pivs.codo_delantero || null, mano_delantera: pivs.mano_delantera || null, hombro_trasero: pivs.hombro_trasero || null, codo_trasero: pivs.codo_trasero || null, mano_trasera: pivs.mano_trasera || null, alineacion: '2_puntos_escala_uniforme_y_tercer_control' };
-    anchoEmp = { codo_del_px: anchosBase.codo_del_px || null, codo_tras_px: anchosBase.codo_tras_px || null, muneca_del_px: anchosBase.muneca_del_px || null, muneca_tras_px: anchosBase.muneca_tras_px || null };
-    zonaEdit = { permitir: 'solo_segmento_brazo_manga', congelar: ['contorno_cortavientos', 'torso', 'cabeza', 'costura_hombro'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
+    cajasPorLado = {};
+    if (lados.delantero) cajasPorLado.delantero = { caja_px: cajas.brazo || null, anclas_px: { hombro: pivs.hombro_delantero || null, codo: pivs.codo_delantero || null, muneca: pivs.mano_delantera || null }, ancho_empalme_px: { codo_px: anchosBase.codo_del_px || null, muneca_px: anchosBase.muneca_del_px || null } };
+    if (lados.trasero) cajasPorLado.trasero = { caja_px: cajas.brazo_tras || null, anclas_px: { hombro: pivs.hombro_trasero || null, codo: pivs.codo_trasero || null, muneca: pivs.mano_trasera || null }, ancho_empalme_px: { codo_px: anchosBase.codo_tras_px || null, muneca_px: anchosBase.muneca_tras_px || null } };
+    cajaPx = (lados.delantero && lados.trasero) ? { delantero: cajas.brazo || null, trasero: cajas.brazo_tras || null } : (lados.trasero ? (cajas.brazo_tras || null) : (cajas.brazo || null));
+    anclasPx = { por_lado: cajasPorLado, alineacion: '2_puntos_escala_uniforme_y_tercer_control' };
+    anchoEmp = Object.assign({ metodo: anchosBase.metodo || 'perpendicular_silueta' }, lados.delantero ? { codo_del_px: anchosBase.codo_del_px || null, muneca_del_px: anchosBase.muneca_del_px || null } : {}, lados.trasero ? { codo_tras_px: anchosBase.codo_tras_px || null, muneca_tras_px: anchosBase.muneca_tras_px || null } : {});
+    zonaEdit = { permitir: 'solo_segmento_brazo_en_su_caja_por_lado', congelar: ['contorno_cortavientos', 'torso', 'cabeza', 'costura_hombro'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
   } else if (tipo === 'mano') {
-    cajaPx = cajas.mano || null;
-    anclasPx = { muneca_delantera: pivs.mano_delantera || null, muneca_trasera: pivs.mano_trasera || null, codo_delantero: pivs.codo_delantero || null, codo_trasero: pivs.codo_trasero || null, eje_referencia: 'centro_muneca_a_eje_dedos_no_centro_png' };
-    anchoEmp = { muneca_del_px: anchosBase.muneca_del_px || null, muneca_tras_px: anchosBase.muneca_tras_px || null };
-    zonaEdit = { permitir: 'solo_mano_desde_muneca', congelar: ['antebrazo', 'puno_manga', 'contorno_cortavientos'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
+    cajasPorLado = {};
+    if (lados.delantero) cajasPorLado.delantero = { caja_px: cajas.mano || null, anclas_px: { muneca: pivs.mano_delantera || null }, eje_antebrazo_ref: pivs.codo_delantero || null, ancho_empalme_px: { muneca_px: anchosBase.muneca_del_px || null } };
+    if (lados.trasero) cajasPorLado.trasero = { caja_px: cajas.mano_tras || null, anclas_px: { muneca: pivs.mano_trasera || null }, eje_antebrazo_ref: pivs.codo_trasero || null, ancho_empalme_px: { muneca_px: anchosBase.muneca_tras_px || null } };
+    cajaPx = (lados.delantero && lados.trasero) ? { delantero: cajas.mano || null, trasero: cajas.mano_tras || null } : (lados.trasero ? (cajas.mano_tras || null) : (cajas.mano || null));
+    anclasPx = { por_lado: cajasPorLado, eje_referencia: 'centro_muneca_a_eje_dedos_no_centro_png' };
+    anchoEmp = Object.assign({ metodo: anchosBase.metodo || 'perpendicular_silueta' }, lados.delantero ? { muneca_del_px: anchosBase.muneca_del_px || null } : {}, lados.trasero ? { muneca_tras_px: anchosBase.muneca_tras_px || null } : {});
+    zonaEdit = { permitir: 'solo_mano_en_su_caja_por_lado', congelar: ['antebrazo', 'puno_manga', 'contorno_cortavientos'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
   } else if (tipo === 'cuerpo') {
     cajaPx = cajas.cuerpo || null;
     anclasPx = { cuello: pivs.cuello || (m.cuello ? [m.cuello.x, m.cuello.y] : null), hombro_delantero: pivs.hombro_delantero || null, hombro_trasero: pivs.hombro_trasero || null };
-    anchoEmp = { cuello_px: anchosBase.cuello_px || null };
+    anchoEmp = { cuello_px: anchosBase.cuello_px || null, metodo: anchosBase.metodo || 'perpendicular_silueta' };
     zonaEdit = { permitir: 'torso_y_prenda_sin_cabeza_ni_mangas', congelar: ['borde_cuello', 'silueta_cortavientos', 'borde_hombros'], sin_marcas_x_en_png: true };
   }
-  return { molde_id: m.molde_id, revision: m.revision, ref_slot: m.ref_slot || '', molde_sha: sha, hash_imagen: sha, vista: m.vista, pose: m.pose, encuadre: m.encuadre, lienzo_canonico: '1000x1600', derivado_camara: Boolean(verif.derivadoDeCamara), camara_encuadre: m.camara_encuadre || null, tipo_lamina: tipo, caja_px: cajaPx, anclas_px: anclasPx, ancho_empalme_px: anchoEmp, zona_editable: zonaEdit, cajas: cajas, pivotes: pivs };
+  (Array.isArray(lienzo && lienzo.piezas) ? lienzo.piezas : []).forEach(function(pz) {
+    const sk = String((pz && pz.slot_key) || '').trim(); if (!sk) return;
+    const esTr = sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0;
+    if (cajasPorLado) porRanura[sk] = esTr ? (cajasPorLado.trasero || null) : (cajasPorLado.delantero || null);
+    else porRanura[sk] = { caja_px: cajaPx };
+  });
+  return { molde_id: m.molde_id, revision: m.revision, ref_slot: m.ref_slot || '', molde_sha: sha, hash_imagen: sha, vista: m.vista, pose: m.pose, encuadre: m.encuadre, lienzo_canonico: '1000x1600', derivado_camara: Boolean(verif.derivadoDeCamara), camara_encuadre: m.camara_encuadre || null, tipo_lamina: tipo, caja_px: cajaPx, por_ranura: porRanura, anclas_px: anclasPx, ancho_empalme_px: anchoEmp, zona_editable: zonaEdit, cajas: cajas, pivotes: pivs };
 }
-function evaluarGuiaMoldePng1a1Fab(p, vista, slot, bbox, alphaData) {
-  const out = { ok: true, molde_id: '', molde_sha: '', bbox: bbox || null, caja_esperada: null, motivos: [] };
-  if (!p || !bbox) return out;
+function evaluarGuiaMoldePng1a1Fab(p, fijadoCtx, bbox, alphaData) {
+  const vista = (fijadoCtx && fijadoCtx.vista) || '3_4', pose = (fijadoCtx && fijadoCtx.pose) || calPose || 'pose_a', encuadre = (fijadoCtx && fijadoCtx.encuadre) || calEncuadre || 'cuerpo_entero', slot = (fijadoCtx && fijadoCtx.slot) || '';
+  const out = { ok: false, molde_id: '', molde_sha: '', vista: vista, pose: pose, encuadre: encuadre, slot: slot, bbox: bbox || null, caja_esperada: null, motivos: [], validado_en: new Date().toISOString() };
+  if (!p || !bbox) { out.motivos.push('sin bbox visible'); return out; }
   const pSrc = (esModoBorradorPorRevisar(p) && borradorCalActivo && borradorCalActivo.pivotes_json) ? { pivotes_json: borradorCalActivo.pivotes_json } : p;
   let raw = {}; try { if (pSrc && pSrc.pivotes_json) raw = JSON.parse(pSrc.pivotes_json); } catch (e) {}
-  const estr = raw._moldes_estrictos || {}, moldes = raw._moldes || {};
-  let m = estr[claveCtxMoldeFab(vista || '3_4', calPose, calEncuadre)] || null;
-  if (!m) { const kHit = Object.keys(estr).find(function(k) { return estr[k] && estr[k].vista === (vista || '3_4'); }); if (kHit) m = estr[kHit]; }
-  if (!m) { const vd = CAL_VISTAS_5.find(function(x) { return x.id === (vista || '3_4'); }); if (vd && moldes[vd.mk]) m = moldes[vd.mk]; }
-  if (!m || !m.zonas) return out;
+  const estr = raw._moldes_estrictos || {};
+  const m = estr[claveCtxMoldeFab(vista, pose, encuadre)] || null;
+  if (!m || !m.zonas) { out.motivos.push('sin molde estricto sellado para ' + vista + '/' + pose + '/' + encuadre); return out; }
   out.molde_id = m.molde_id || ''; out.molde_sha = m.hash_imagen || '';
-  const sk = String(slot || '').toLowerCase();
-  const z = m.zonas;
-  let cajaEsp = null, tol = 45;
-  if (sk.indexOf('boca_') === 0) { cajaEsp = (z.mandibula_mascara && z.mandibula_mascara.caja) || (z.boca && z.boca.caja) || null; tol = 32; }
-  else if (sk.indexOf('ojos_') === 0) { cajaEsp = (z.ojos && z.ojos.caja) || null; tol = 28; }
-  else if (sk.indexOf('cejas_') === 0) { cajaEsp = (z.cejas && z.cejas.caja) || null; tol = 28; }
-  else if (sk.indexOf('cabeza_') === 0 || sk === 'cuello') { cajaEsp = (z.cabeza && z.cabeza.caja) || null; tol = 85; }
-  else if (sk.indexOf('mano_') === 0) { cajaEsp = (z.mano && z.mano.caja) || null; tol = 90; }
-  else if (sk.indexOf('brazo') === 0) { cajaEsp = (z.brazo && z.brazo.caja) || null; tol = 95; }
-  else if (sk.indexOf('cuerpo_') === 0 || sk.indexOf('torso_') === 0) { cajaEsp = (z.cuerpo && z.cuerpo.caja) || null; tol = 70; }
+  const hActM = obtenerHashRefVistaFab(p, vista, pose, m.derivado_de_encuadre || encuadre, m.ref_slot || '');
+  if (!esSha256HexValidoFab(out.molde_sha)) out.motivos.push('molde sin SHA-256');
+  else if (hActM && out.molde_sha.toLowerCase() !== hActM.toLowerCase()) out.motivos.push('SHA de maestra cambiado (resellar antes de importar)');
+  const sk = String(slot || '').toLowerCase(), z = m.zonas;
+  const esTras = sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0 || sk.indexOf('_izq') >= 0;
+  let cajaEsp = null, tol = 40;
+  if (sk.indexOf('boca_') === 0) { cajaEsp = (z.mandibula_mascara && z.mandibula_mascara.caja) || (z.boca && z.boca.caja) || null; tol = 28; }
+  else if (sk.indexOf('ojos_') === 0) { cajaEsp = (z.ojos && z.ojos.caja) || null; tol = 24; }
+  else if (sk.indexOf('cejas_') === 0) { cajaEsp = (z.cejas && z.cejas.caja) || null; tol = 24; }
+  else if (sk.indexOf('cabeza_') === 0 || sk === 'cuello') { cajaEsp = (z.cabeza && z.cabeza.caja) || null; tol = 75; }
+  else if (sk.indexOf('mano_') === 0) { cajaEsp = esTras ? (z.mano_tras && z.mano_tras.caja) : (z.mano && z.mano.caja); tol = 60; if (!cajaEsp) out.motivos.push('falta caja ' + (esTras ? 'mano_tras' : 'mano') + ' en molde'); }
+  else if (sk.indexOf('brazo') === 0) { cajaEsp = esTras ? (z.brazo_tras && z.brazo_tras.caja) : (z.brazo && z.brazo.caja); tol = 65; if (!cajaEsp) out.motivos.push('falta caja ' + (esTras ? 'brazo_tras' : 'brazo') + ' en molde'); }
+  else if (sk.indexOf('cuerpo_') === 0 || sk.indexOf('torso_') === 0) { cajaEsp = (z.cuerpo && z.cuerpo.caja) || null; tol = 65; }
   out.caja_esperada = cajaEsp;
   if (cajaEsp) {
     const fueraX = bbox.x < (cajaEsp.x - tol) || (bbox.x + bbox.w) > (cajaEsp.x + cajaEsp.w + tol);
     const fueraY = bbox.y < (cajaEsp.y - tol) || (bbox.y + bbox.h) > (cajaEsp.y + cajaEsp.h + tol);
-    if (fueraX || fueraY) out.motivos.push('contenido fuera de zona (' + bbox.x + ',' + bbox.y + ' ' + bbox.w + 'x' + bbox.h + ' vs caja ' + cajaEsp.x + ',' + cajaEsp.y + ' ' + cajaEsp.w + 'x' + cajaEsp.h + ')');
+    if (fueraX || fueraY) out.motivos.push('fuera de caja (' + bbox.x + ',' + bbox.y + ' ' + bbox.w + 'x' + bbox.h + ' vs ' + cajaEsp.x + ',' + cajaEsp.y + ' ' + cajaEsp.w + 'x' + cajaEsp.h + ')');
   }
   if (sk.indexOf('boca_') === 0 && z.trufa_fija && z.trufa_fija.caja && alphaData) {
-    const tf = z.trufa_fija.caja;
-    let pxT = 0;
+    const tf = z.trufa_fija.caja; let pxT = 0;
     for (let ty = Math.max(0, tf.y); ty < Math.min(1600, tf.y + tf.h); ty++) {
-      for (let tx = Math.max(0, tf.x); tx < Math.min(1000, tf.x + tf.w); tx++) {
-        if (alphaData[(ty * 1000 + tx) * 4 + 3] > 28) { pxT++; if (pxT > 6) break; }
-      }
+      for (let tx = Math.max(0, tf.x); tx < Math.min(1000, tf.x + tf.w); tx++) { if (alphaData[(ty * 1000 + tx) * 4 + 3] > 28) { pxT++; if (pxT > 6) break; } }
       if (pxT > 6) break;
     }
     if (pxT > 6) out.motivos.push('boca invade trufa_fija');
