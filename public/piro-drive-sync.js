@@ -144,6 +144,10 @@ function normalizarItemResumen(raw) {
   const entidad = normalizarSlugBuzon(raw.entidad || raw.personaje || personajeId || raw.entidad_id || parsed.entidad);
   const loteId = normalizarSlugBuzon(raw.loteId || raw.lote_id || 'lote_base');
   const vista = normalizarSlugBuzon(raw.vista || '');
+  const pose = normalizarSlugBuzon(raw.pose || '');
+  const encuadre = normalizarSlugBuzon(raw.encuadre || '');
+  const moldeId = String(raw.molde_id || raw.moldeId || '').trim();
+  const moldeSha = String(raw.molde_sha || raw.moldeSha || raw.hash_molde || '').trim().toLowerCase();
   const slot = normalizarSlugBuzon(raw.ranura || raw.slot || raw.slot_id || parsed.slot);
   const estado = String(raw.estado || raw.status || '').trim().toLowerCase();
   const id = String(raw.id_entrega || raw.entrega_id || raw.id || raw.fileId || raw.archivo_id || nombre).trim();
@@ -162,6 +166,10 @@ function normalizarItemResumen(raw) {
     personajeId: personajeId,
     loteId: loteId,
     vista: vista,
+    pose: pose,
+    encuadre: encuadre,
+    molde_id: moldeId,
+    molde_sha: moldeSha,
     ranura: slot,
     sha256: sha256Rem,
     actualizado_en: String(raw.actualizado_en || raw.updatedAt || raw.modifiedTime || '')
@@ -224,13 +232,16 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         const idLocalPrev = localPrev ? String(localPrev.id_entrega || localPrev.entrega_id || '') : '';
         const shaLocalPrev = localPrev ? String(localPrev.sha256 || '').toLowerCase() : '';
         const shaLocalRem = localPrev ? String(localPrev.sha256_remoto || shaLocalPrev).toLowerCase() : '';
-        const yaMismoId = Boolean(localPrev && idLocalPrev && idLocalPrev === it.id_entrega);
-        const yaMismoHash = Boolean(yaMismoId && it.sha256 && shaLocalRem && shaLocalRem === it.sha256);
-        const yaSinHashRem = Boolean(yaMismoId && !it.sha256 && ((it.bytes > 0 && Number(localPrev.bytes) === it.bytes) || (it.actualizado_en && localPrev.actualizado_en_remoto === it.actualizado_en)));
-        if (yaMismoHash || yaSinHashRem) {
-          omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', ranura: ranuraKey, nombre: it.nombre });
-          continue;
-        }
+        const ctxLocalPrev = localPrev ? [normalizarSlugBuzon(localPrev.vista || ''), normalizarSlugBuzon(localPrev.pose || ''), normalizarSlugBuzon(localPrev.encuadre || '')].join('|') : '';
+      const ctxRemIt = [it.vista || '', it.pose || '', it.encuadre || ''].join('|');
+      const yaMismoId = Boolean(localPrev && idLocalPrev && idLocalPrev === it.id_entrega);
+      const yaMismoCtxSha = Boolean(localPrev && it.sha256 && shaLocalRem && shaLocalRem === it.sha256 && ctxLocalPrev === ctxRemIt);
+      const yaMismoHash = Boolean((yaMismoId || yaMismoCtxSha) && it.sha256 && shaLocalRem && shaLocalRem === it.sha256);
+      const yaSinHashRem = Boolean(yaMismoId && !it.sha256 && ((it.bytes > 0 && Number(localPrev.bytes) === it.bytes) || (it.actualizado_en && localPrev.actualizado_en_remoto === it.actualizado_en)));
+      if (yaMismoHash || yaSinHashRem) {
+        omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', molde_sha: it.molde_sha || '', ranura: ranuraKey, nombre: it.nombre });
+        continue;
+      }
         const rPng = await llamarBuzonAppsScript({
           id_entrega: it.id_entrega,
           proyectoId: it.proyectoId || proyIdNorm,
@@ -256,7 +267,13 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         if (shaEsperado && shaCalc && shaEsperado !== shaCalc) {
           throw new Error('Integridad SHA-256 invalida en ' + it.nombre);
         }
-        if (yaMismoId && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
+        const poseEf = normalizarSlugBuzon(rPng.pose || it.pose || '');
+      const encEf = normalizarSlugBuzon(rPng.encuadre || it.encuadre || '');
+      const vistaEf = normalizarSlugBuzon(rPng.vista || it.vista || '');
+      const moldeIdEf = String(rPng.molde_id || rPng.moldeId || it.molde_id || '').trim();
+      const moldeShaEf = String(rPng.molde_sha || rPng.moldeSha || it.molde_sha || '').trim().toLowerCase();
+      const ctxEf = [vistaEf, poseEf, encEf].join('|');
+      if ((yaMismoId || (localPrev && ctxLocalPrev === ctxEf)) && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
           omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', ranura: ranuraKey, nombre: it.nombre });
           continue;
         }
@@ -282,8 +299,14 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           nombre_archivo: it.nombre,
           entrega_id: it.id,
           drive_file_id: it.fileId || '',
-          estado_revision: 'por_revisar',
-          hidratado_en: new Date().toISOString(),
+          vista: vistaEf,
+        pose: poseEf,
+        encuadre: encEf,
+        molde_id: moldeIdEf,
+        molde_sha: moldeShaEf,
+        estado_revision: 'por_revisar',
+        estado_ajuste: 'pendiente_ajuste',
+        hidratado_en: new Date().toISOString(),
           mime: blob.type || 'image/png'
         });
         if (!saved || !saved.success) {
@@ -330,9 +353,15 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           loteId: loteKey,
           vista: it.vista || '',
           ranura: ranuraKey,
-          id_entrega: it.id_entrega,
-          hashCambio: hashCambio,
-          notificadoDrive: notificado
+          vista: vistaEf,
+        pose: poseEf,
+        encuadre: encEf,
+        molde_id: moldeIdEf,
+        molde_sha: moldeShaEf,
+        estado_ajuste: 'pendiente_ajuste',
+        id_entrega: it.id_entrega,
+        hashCambio: hashCambio,
+        notificadoDrive: notificado
         });
       } catch (errIt) {
         errores.push(it.nombre + ': ' + errIt.message);
@@ -383,6 +412,9 @@ export async function listarBandejaPorRevisar(proyectoId) {
       molde_id: String(r.molde_id || ''),
       molde_sha: String(r.molde_sha || ''),
       validacion_molde: (r.validacion_molde && typeof r.validacion_molde === 'object') ? r.validacion_molde : null,
+      estado_ajuste: String(r.estado_ajuste || ''),
+      calibrado_en: String(r.calibrado_en || ''),
+      origen: String(r.origen || ''),
       hidratado_en: r.hidratado_en || '',
       updatedAt: Number(r.updatedAt) || 0
     };
@@ -395,6 +427,15 @@ export async function listarBandejaPorRevisar(proyectoId) {
   });
   lista.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
   return { por_revisar: porRevisar, por_lote: porLote, lista: lista, total: lista.length };
+}
+
+export async function actualizarMetaActivoPorRevisar(claveOUri, patchMeta) {
+  if (!GeokatuDB || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.leerActivoLocalPiro) return { success: false, error: 'IDB no disponible' };
+  const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(claveOUri);
+  if (!reg || !reg.blob) return { success: false, error: 'Registro no encontrado' };
+  const meta = Object.assign({}, reg, patchMeta || {});
+  delete meta.blob;
+  return await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(reg.key, reg.blob, meta);
 }
 
 export async function descartarPiezaPorRevisar(claveOUri) {
