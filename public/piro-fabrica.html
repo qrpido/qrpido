@@ -401,6 +401,7 @@
           <button type="button" class="btn btn-xs btn-primary" id="btn-crear-siguiente" onclick="window.ejecutarLienzoSeleccionadoAPI()">Crear API</button>
           <button type="button" class="btn btn-xs btn-blue" id="btn-copiar-prompt-lienzo" onclick="window.copiarPromptLienzoActivo()">Copiar Prompt ($0)</button>
           <button type="button" class="btn btn-xs btn-green" id="btn-subir-lienzo-manual" onclick="window.abrirSubidaLienzoManual()">Subir y Recortar ($0)</button>
+        <button type="button" class="btn btn-xs btn-blue" id="btn-importar-png-1a1" onclick="window.abrirImportarPngAlineado1a1()">Importar PNG alineado (1:1)</button>
           <button type="button" class="btn btn-xs btn-purple" id="btn-expandir-9" onclick="window.abrirModalExpandir()">+9 Variantes</button>
         </div>
         <div class="wheel-h-box" id="wheel-h"></div>
@@ -424,6 +425,7 @@
 </div>
 <input type="file" id="inp-foto-ref" accept="image/*" class="hidden" onchange="window.cargarFotoRefFab(this.files[0]); this.value='';">
 <input type="file" id="inp-lienzo-manual" accept="image/*" class="hidden" onchange="window.procesarLienzoManualSubido(this.files[0]); this.value='';">
+<input type="file" id="inp-png-alineado-1a1" accept="image/png,.png" class="hidden" onchange="window.procesarPngAlineado1a1(this.files[0]); this.value='';">
 <input type="file" id="inp-importar-plano" accept=".json,application/json,text/plain" class="hidden" onchange="window.importarArchivoPlanoJSON(this.files[0]); this.value='';">
 
 <!-- MODAL MICRO-EXPANSIÓN +9 VARIANTES -->
@@ -692,7 +694,7 @@ let estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_ba
 let cacheLocalUrls = {};
 let ocupandoApi = false;
 let lienzoSelId = '';
-let bandejaRevMapa = {}, bandejaRevLotes = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, revSlotSel = '', revLoteSel = '', borradorCalActivo = null, borradorHashAviso = '', calEnModoBorrador = false, urlsNubeValidas = {}, usuarioAuthFab = { uid: '', email: '', esPropietario: false };
+let bandejaRevMapa = {}, bandejaRevLotes = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, revSlotSel = '', revLoteSel = '', borradorCalActivo = null, borradorHashAviso = '', calEnModoBorrador = false, urlsNubeValidas = {}, usuarioAuthFab = { uid: '', email: '', esPropietario: false }, destinoPngAlineadoPend = null, previaIdentidadActiva = false;
 
 function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function slug(s, def) { const r = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36); return r || def || 'item'; }
@@ -3051,7 +3053,7 @@ async function ejecutarDibujoOfflineSerial(r) {
   const revMapDraw = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const revKeysDraw = Object.keys(revMapDraw);
   revKeysDraw.forEach(function(rk) { pzsOffline[rk] = Object.assign({}, pzsOffline[rk] || {}, { url: revMapDraw[rk].idbUrl, por_revisar: true }); });
-  const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), revKeysDraw.length > 0 && probarPorRevisarOn);
+  const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), revKeysDraw.length > 0 && probarPorRevisarOn, previaIdentidadActiva);
   const lv = liveCfg || null, an = lv && lv.anim ? lv.anim : null;
   const tBg = (lv && typeof lv.tSeg === 'number') ? lv.tSeg : 0;
   const esc25 = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
@@ -4590,7 +4592,7 @@ window.togglePlayDemoFab = async function(forzarPlay) {
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   const revLiveMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = Object.assign({}, pzsOff[rk] || {}, { url: revLiveMap[rk].idbUrl, por_revisar: true }); });
-  const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), Object.keys(revLiveMap).length > 0 && probarPorRevisarOn);
+  const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), Object.keys(revLiveMap).length > 0 && probarPorRevisarOn, previaIdentidadActiva);
   const extraBg = [];
   const esc25p = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
   const z25p = esc25p && esc25p.zonas && esc25p.zonas[0] ? esc25p.zonas[0] : null;
@@ -5127,23 +5129,23 @@ async function persistirBorradorCalFab(p, brOpt) {
   if (!br || !br.loteId) return { success: false };
   return await guardarBorradorCalibracion(proyectoActivo.id, p.id, br.loteId, br);
 }
-function aplicarBorradorSobreCopiaPerFab(perCopia, activo) {
+function aplicarBorradorSobreCopiaPerFab(perCopia, activo, sinAjusteHeredado) {
   if (!activo || !perCopia) return perCopia;
   const br = borradorCalActivo;
   if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return perCopia;
   const pzsOut = {};
-  Object.keys(perCopia.piezas || {}).forEach(function(k) { pzsOut[k] = Object.assign({}, perCopia.piezas[k]); });
+  Object.keys(perCopia.piezas || {}).forEach(function(k) { pzsOut[k] = Object.assign({}, perCopia.piezas[k]); if (sinAjusteHeredado) { delete pzsOut[k].ajuste; delete pzsOut[k].ajuste_tras; } });
   if (br.ajustes_piezas && typeof br.ajustes_piezas === 'object') {
     Object.keys(br.ajustes_piezas).forEach(function(sk) {
       if (!pzsOut[sk]) pzsOut[sk] = { url: '', etiqueta: sk };
-      if (br.ajustes_piezas[sk].ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
-      if (br.ajustes_piezas[sk].ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
+      if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
+      if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
     });
   }
   return Object.assign({}, perCopia, {
     piezas: pzsOut,
     pivotes_json: br.pivotes_json !== undefined && br.pivotes_json !== '' ? br.pivotes_json : perCopia.pivotes_json,
-    ajustes_capas: br.ajustes_capas ? JSON.parse(JSON.stringify(br.ajustes_capas)) : perCopia.ajustes_capas,
+    ajustes_capas: sinAjusteHeredado ? {} : (br.ajustes_capas ? JSON.parse(JSON.stringify(br.ajustes_capas)) : perCopia.ajustes_capas),
     mano_trasera_ref: br.mano_trasera_ref || perCopia.mano_trasera_ref
   });
 }
@@ -5201,6 +5203,7 @@ function construirControlesBorradorBarraFab(p, revMap, slots) {
   const aviso = borradorHashAviso ? ('<span style="font-size:10px; color:#fca5a5; font-weight:800;">' + esc(borradorHashAviso) + '</span>') : (!metaOk.ok ? ('<span style="font-size:10px; color:#fca5a5; font-weight:800;">' + esc(metaOk.motivo) + '</span>') : '');
   return selLote + aviso +
     '<button type="button" class="btn btn-xs ' + (aprobado ? 'btn-green' : 'btn-purple') + '" ' + (!metaOk.ok ? 'disabled ' : '') + 'onclick="window.aprobarBorradorLoteFab()">' + (aprobado ? 'Borrador Aprobado' : 'Aprobar borrador') + '</button>' +
+    (tieneAjusteHeredadoEnLoteFab(p, revMap) ? ('<button type="button" class="btn btn-xs ' + (previaIdentidadActiva ? 'btn-blue' : '') + '" onclick="window.togglePreviaIdentidadFab()">' + (previaIdentidadActiva ? 'Previa: Identidad (0)' : 'Previa: Con ajuste') + '</button>') : '') +
     '<button type="button" class="btn btn-xs btn-green" ' + ((!aprobado || !metaOk.ok) ? 'disabled ' : '') + 'onclick="window.publicarBorradorAlRigFab()">Publicar al rig (' + slots.length + ')</button>';
 }
 window.selLotePorRevisarFab = async function(loteId) {
@@ -5328,6 +5331,166 @@ window.publicarBorradorAlRigFab = async function() {
   } catch (errPub) {
     toast('Publicacion abortada (rig anterior y borrador intactos): ' + errPub.message, 'error', 6000);
   }
+};
+function tieneAjusteHeredadoEnLoteFab(p, revMap) {
+  if (!p) return false;
+  const slots = Object.keys(revMap || {});
+  const br = borradorCalActivo;
+  for (let i = 0; i < slots.length; i++) {
+    const sk = slots[i];
+    const ajP = p.piezas && p.piezas[sk] && p.piezas[sk].ajuste;
+    const ajB = br && br.ajustes_piezas && br.ajustes_piezas[sk] && br.ajustes_piezas[sk].ajuste;
+    if ((ajP && (ajP.dx || ajP.dy || ajP.rot || (ajP.sc && ajP.sc !== 1) || ajP.flipX)) || (ajB && (ajB.dx || ajB.dy || ajB.rot || (ajB.sc && ajB.sc !== 1) || ajB.flipX))) return true;
+  }
+  const ac = (p.ajustes_capas && typeof p.ajustes_capas === 'object') ? p.ajustes_capas : {};
+  return Object.keys(ac).some(function(ck) { const a = ac[ck]; return a && (a.dx || a.dy || a.rot || (a.sc && a.sc !== 1) || a.flipX); });
+}
+window.togglePreviaIdentidadFab = function() {
+  previaIdentidadActiva = !previaIdentidadActiva;
+  renderBarraPorRevisarFab(); dibujarPersonajeOffline();
+  toast(previaIdentidadActiva ? 'Previa en identidad (0,0) para revisar el PNG real sin borrar ajustes activos.' : 'Previa aplicando ajustes heredados.', 'info', 3200);
+};
+function asegurarModalImportar1a1() {
+  let ov = document.getElementById('modal-importar-1a1');
+  if (ov) return ov;
+  ov = document.createElement('div');
+  ov.id = 'modal-importar-1a1';
+  ov.className = 'modal-ov';
+  ov.onclick = function(ev) { if (ev.target && ev.target.id === 'modal-importar-1a1') window.cerrarModalImportar1a1(); };
+  ov.innerHTML = '<div class="modal-card" style="max-width:420px;">' +
+    '<div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:13.5px; color:var(--azul);">Importar PNG alineado (1:1 · 1000x1600)</strong><button type="button" class="btn btn-xs" onclick="window.cerrarModalImportar1a1()">Cerrar</button></div>' +
+    '<div id="imp1a1-dest-info" style="font-size:11px; color:#cbd5e1; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:rgba(5,8,14,0.85); line-height:1.45;"></div>' +
+    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
+      '<div class="campo-wrap"><span class="campo-lbl">Vista destino</span><select id="imp1a1-vista" class="sel"><option value="3_4">3_4 (45°)</option><option value="frente">frente (0°)</option><option value="perfil">perfil (90°)</option><option value="espalda_3_4">espalda_3_4 (135°)</option><option value="espalda">espalda (180°)</option></select></div>' +
+      '<div class="campo-wrap"><span class="campo-lbl">Ranura exacta</span><select id="imp1a1-slot" class="sel" onchange="window.alCambiarSlotImport1a1(this.value)"><option value="cabeza_base">cabeza_base</option><option value="cuello">cuello</option><option value="boca_cerrada">boca_cerrada</option><option value="boca_mbp">boca_mbp</option><option value="boca_media">boca_media</option><option value="boca_abierta">boca_abierta</option><option value="boca_aa">boca_aa</option><option value="boca_ee">boca_ee</option><option value="boca_oh">boca_oh</option><option value="boca_oo">boca_oo</option><option value="cabeza_frente">cabeza_frente</option><option value="cabeza_perfil">cabeza_perfil</option><option value="cuerpo_base">cuerpo_base</option><option value="ojos_neutro">ojos_neutro</option><option value="cejas_neutro">cejas_neutro</option><option value="__custom__">Otra ranura...</option></select></div>' +
+    '</div>' +
+    '<input id="imp1a1-slot-custom" class="inp hidden" placeholder="Escribe la ranura exacta (ej. boca_sonrisa)">' +
+    '<div style="font-size:10.5px; color:var(--muted);">Conserva los bytes y SHA-256 originales en borrador sin recortar, escalar ni aplicar chroma/soldador.</div>' +
+    '<div style="display:flex; justify-content:flex-end; gap:6px;"><button type="button" class="btn btn-xs" onclick="window.cerrarModalImportar1a1()">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.confirmarDestinoImportar1a1()">Elegir PNG (1000x1600)</button></div>' +
+  '</div>';
+  document.body.appendChild(ov);
+  return ov;
+}
+window.alCambiarSlotImport1a1 = function(val) {
+  const inp = document.getElementById('imp1a1-slot-custom');
+  if (inp) inp.classList.toggle('hidden', val !== '__custom__');
+};
+window.cerrarModalImportar1a1 = function() {
+  const ov = document.getElementById('modal-importar-1a1');
+  if (ov) ov.classList.remove('open');
+};
+async function validarPngAlineado1000x1600(file) {
+  if (!file) throw new Error('No se selecciono ningun archivo PNG.');
+  const esPngTipo = String(file.type || '').toLowerCase() === 'image/png' || /\.png$/i.test(file.name || '');
+  if (!esPngTipo) throw new Error('El archivo debe ser formato PNG (.png).');
+  const ab = await file.arrayBuffer();
+  const sig = new Uint8Array(ab.slice(0, 8));
+  const esFirmaPng = sig.length === 8 && sig[0] === 0x89 && sig[1] === 0x50 && sig[2] === 0x4E && sig[3] === 0x47 && sig[4] === 0x0D && sig[5] === 0x0A && sig[6] === 0x1A && sig[7] === 0x0A;
+  if (!esFirmaPng) throw new Error('Encabezado PNG invalido o archivo corrupto.');
+  const blobOrig = new Blob([ab], { type: 'image/png' });
+  const sha256 = (GeokatuDB && GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.obtenerHashSha256Blob) ? await GeokatuDB.PirobonianosService.obtenerHashSha256Blob(ab) : '';
+  const urlTmp = URL.createObjectURL(blobOrig);
+  try {
+    const im = await new Promise(function(resolve, reject) {
+      const imgEl = new Image();
+      imgEl.onload = function() { resolve(imgEl); };
+      imgEl.onerror = function() { reject(new Error('No se pudo decodificar la imagen PNG.')); };
+      imgEl.src = urlTmp;
+    });
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    if (w !== 1000 || h !== 1600) throw new Error('Dimensiones invalidas (' + w + 'x' + h + '). Se requiere exactamente 1000x1600.');
+    const cvChk = document.createElement('canvas'); cvChk.width = 1000; cvChk.height = 1600;
+    const ctxChk = cvChk.getContext('2d', { willReadFrequently: true });
+    ctxChk.drawImage(im, 0, 0);
+    const data = ctxChk.getImageData(0, 0, 1000, 1600).data;
+    cvChk.width = 1; cvChk.height = 1;
+    let tieneTransp = false, tieneContenido = false;
+    for (let i = 3; i < data.length; i += 4) {
+      const a = data[i];
+      if (a < 255) tieneTransp = true;
+      if (a > 28) tieneContenido = true;
+      if (tieneTransp && tieneContenido) break;
+    }
+    if (!tieneContenido) throw new Error('El PNG esta vacio (sin pixeles visibles).');
+    if (!tieneTransp) throw new Error('El PNG es completamente opaco (se requiere canal transparente).');
+    return { blob: blobOrig, sha256: sha256 };
+  } finally {
+    URL.revokeObjectURL(urlTmp);
+  }
+}
+window.abrirImportarPngAlineado1a1 = function() {
+  const p = obtenerPersonajeActual();
+  if (!p) { toast('Selecciona primero un personaje.', 'error'); return; }
+  const ov = asegurarModalImportar1a1();
+  const proyId = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
+  const infoEl = document.getElementById('imp1a1-dest-info');
+  if (infoEl) infoEl.innerHTML = 'Proyecto: <b style="color:#fff;">' + esc((proyectoActivo && proyectoActivo.nombre) || proyId) + '</b> (<code>' + esc(proyId) + '</code>)<br>Personaje: <b style="color:#86efac;">' + esc(p.nombre || p.id) + '</b> (ID: <code>' + esc(p.id) + '</code>)';
+  const vSel = document.getElementById('imp1a1-vista');
+  if (vSel) {
+    const ag = String(estadoRueda.angulo || '3_4_der');
+    vSel.value = ag === 'frente' ? 'frente' : (ag.indexOf('perfil') === 0 ? 'perfil' : (ag.indexOf('espalda_3_4') === 0 ? 'espalda_3_4' : (ag === 'espalda' ? 'espalda' : '3_4')));
+  }
+  const sSel = document.getElementById('imp1a1-slot'), sCus = document.getElementById('imp1a1-slot-custom');
+  if (sSel && sCus) {
+    const sug = revSlotSel || (CATS_RUEDA[catIdxRueda] && CATS_RUEDA[catIdxRueda].id === 'boca' ? (estadoRueda.boca || 'boca_cerrada') : 'cabeza_base');
+    const tieneOpt = Array.from(sSel.options).some(function(o) { return o.value === sug; });
+    sSel.value = tieneOpt ? sug : 'cabeza_base';
+    sCus.value = ''; sCus.classList.add('hidden');
+  }
+  ov.classList.add('open');
+};
+window.confirmarDestinoImportar1a1 = function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const vSel = document.getElementById('imp1a1-vista'), sSel = document.getElementById('imp1a1-slot'), sCus = document.getElementById('imp1a1-slot-custom');
+  const rawSlot = (sSel && sSel.value === '__custom__') ? (sCus ? sCus.value : '') : (sSel ? sSel.value : '');
+  const slot = normalizarSlugBuzon(rawSlot);
+  if (!slot) { toast('Indica una ranura valida (ej. cabeza_base, cuello, boca_cerrada).', 'error'); return; }
+  destinoPngAlineadoPend = { proyectoId: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), personajeId: p.id, personajeNombre: p.nombre || p.id, vista: (vSel && vSel.value) || '3_4', slot: slot };
+  window.cerrarModalImportar1a1();
+  toast('Destino fijado: ' + destinoPngAlineadoPend.personajeNombre + ' (' + destinoPngAlineadoPend.personajeId + ') · ' + destinoPngAlineadoPend.vista + ' · ' + destinoPngAlineadoPend.slot, 'info', 3800);
+  document.getElementById('inp-png-alineado-1a1').click();
+};
+window.procesarPngAlineado1a1 = async function(file) {
+  const fijado = destinoPngAlineadoPend;
+  destinoPngAlineadoPend = null;
+  if (!file) return;
+  if (!fijado || !fijado.personajeId || !fijado.slot) { toast('Destino no fijado. Pulsa Importar PNG alineado (1:1) nuevamente.', 'error'); return; }
+  const pAct = obtenerPersonajeActual();
+  const proyActSlug = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
+  if (!pAct || pAct.id !== fijado.personajeId || proyActSlug !== fijado.proyectoId) {
+    toast('Importacion cancelada: el personaje o proyecto activo cambio mientras se elegia el archivo.', 'error', 4800);
+    return;
+  }
+  try {
+    const valid = await validarPngAlineado1000x1600(file);
+    const loteId = obtenerLoteActivoIdFab(pAct) || 'lote_1a1';
+    if (!revLoteSel) revLoteSel = loteId;
+    const idEntrega = '1a1_' + fijado.slot + '_' + (valid.sha256 ? valid.sha256.slice(0, 12) : Date.now());
+    const claveIdb = 'por_revisar/' + fijado.proyectoId + '/' + fijado.personajeId + '/' + loteId + '/' + fijado.slot;
+    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, { origen: 'import_1a1', bandeja: 'por_revisar', proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), id_entrega: idEntrega, entrega_id: idEntrega, sha256: valid.sha256, sha256_remoto: valid.sha256, mime: 'image/png' });
+    if (!saved || !saved.success) throw new Error((saved && saved.error) || 'No se pudo guardar en borrador IndexedDB.');
+    if (!bandejaRevLotes[fijado.personajeId]) bandejaRevLotes[fijado.personajeId] = {};
+    if (!bandejaRevLotes[fijado.personajeId][loteId]) bandejaRevLotes[fijado.personajeId][loteId] = {};
+    bandejaRevLotes[fijado.personajeId][loteId][fijado.slot] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: fijado.proyectoId, proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), bytes: saved.bytes, sha256: saved.sha256, sha256_remoto: valid.sha256, id_entrega: idEntrega, entrega_id: idEntrega, updatedAt: Date.now() };
+    if (!bandejaRevMapa[fijado.personajeId]) bandejaRevMapa[fijado.personajeId] = {};
+    bandejaRevMapa[fijado.personajeId][fijado.slot] = bandejaRevLotes[fijado.personajeId][loteId][fijado.slot];
+    const br = await asegurarBorradorCalCargadoFab(pAct);
+    const revMapAct = obtenerPiezasLoteActivoDePerFab(pAct);
+    const tieneAjustePrev = tieneAjusteHeredadoEnLoteFab(pAct, revMapAct);
+    if (tieneAjustePrev) previaIdentidadActiva = true;
+    borradorHashAviso = '';
+    if (br) { br.hashesPiezas = capturarHashesLoteFab(revMapAct); br.aprobado = false; await persistirBorradorCalFab(pAct, br); }
+    probarPorRevisarOn = true; revSlotSel = fijado.slot;
+    if (fijado.slot.indexOf('cabeza_') === 0) estadoRueda.cabeza = fijado.slot;
+    else if (fijado.slot.indexOf('boca_') === 0) estadoRueda.boca = fijado.slot;
+    else if (fijado.slot.indexOf('ojos_') === 0) estadoRueda.ojos = fijado.slot;
+    else if (fijado.slot.indexOf('cejas_') === 0) estadoRueda.cejas = fijado.slot;
+    else if (fijado.slot.indexOf('mano_') === 0) estadoRueda.mano = fijado.slot;
+    else if (fijado.slot.indexOf('cuerpo_') === 0) estadoRueda.cuerpo = fijado.slot;
+    invalidarImagenCachePiro(saved.idbUrl); limpiarCacheCompositor();
+    await cargarBandejaPorRevisarFab(); renderConsolaRueda();
+    toast('PNG 1:1 en borrador (' + fijado.slot + ') · SHA-256: ' + String(valid.sha256 || '').slice(0, 12) + (tieneAjustePrev ? ' · Previa en identidad (0,0)' : ''), 'exito', 5200);
+  } catch (err) { toast('Rechazado PNG 1:1: ' + err.message, 'error', 5200); }
 };
 if (GeokatuDB && GeokatuDB.SecurityService && GeokatuDB.SecurityService.observarEstadoSesion) {
   GeokatuDB.SecurityService.observarEstadoSesion(function(u) { if (u && u.uid) usuarioAuthFab.uid = u.uid; if (u && u.email) usuarioAuthFab.email = u.email; });
