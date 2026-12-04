@@ -468,6 +468,7 @@
       <button type="button" class="btn btn-xs" onclick="window.calPzContZoom(0.4)">+</button>
       <button type="button" class="btn btn-xs btn-blue" onclick="window.calPzContAbrirEstudioPng()">Editar PNG</button>
     </div>
+    <div id="cal-pz-diag-bar" style="font-size:10px; font-weight:800; padding:4px 8px; border-radius:8px; border:1px solid rgba(56,189,248,0.4); background:rgba(8,13,24,0.92); color:#bae6fd; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; flex-shrink:0;"><span id="cal-pz-diag-txt">Ranura efectiva: —</span><div id="cal-pz-visemas-rap" class="hidden" style="display:flex; gap:4px;"><button type="button" class="btn btn-xs" onclick="window.calPzContCambiarVisema('boca_cerrada')">Cerrada</button><button type="button" class="btn btn-xs" onclick="window.calPzContCambiarVisema('boca_aa')">A</button><button type="button" class="btn btn-xs" onclick="window.calPzContCambiarVisema('boca_oh')">O</button></div></div>
     <div id="cal-pz-stage-cont" class="cal-pz-stage checker-bg">
       <canvas id="cv-cal-pieza-cont" width="1000" height="1600"></canvas>
     </div>
@@ -493,7 +494,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, obtenerPerspectivaCabeza, resolverPiezaPerspectiva, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, obtenerPerspectivaCabeza, resolverPiezaPerspectiva, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 function normalizarDocBibId(id, proyId) {
@@ -4029,6 +4030,7 @@ function dibujarCalPzCont() {
         if (imC) { ctx.save(); ctx.globalAlpha = 0.35; ctx.drawImage(imC, 0, 0, 1000, 1600); ctx.restore(); }
       }
       await dibujarMarionetaPiro(ctx, pack.perUse, pack.cfg);
+      await actualizarDiagCalPzCont(p, st, pack);
       if (mySeq !== calPzSeq || !calPzCont) return;
       const cVis = cv.getContext('2d'); cVis.clearRect(0, 0, 1000, 1600); cVis.drawImage(cvCalPzBuf, 0, 0);
     } finally {
@@ -4159,6 +4161,59 @@ window.calPzContToggleGuias = function() { if (!calPzCont) return; calPzCont.gui
 window.calPzContToggleLadoMano = function() { if (!calPzCont) return; calPzCont.ladoMano = calPzCont.ladoMano === 'trasera' ? 'delantera' : 'trasera'; refrescarUICalPzCont(); dibujarCalPzCont(); };
 window.calPzContZoom = function(delta) { if (!calPzCont) return; calPzCont.zoom = Math.max(1, Math.min(4.5, Number((calPzCont.zoom + delta).toFixed(2)))); if (calPzCont.zoom <= 1.01) { calPzCont.zoom = 1; calPzCont.panX = 0; calPzCont.panY = 0; } aplicarTransformCalPzCont(); };
 window.calPzContResetZoom = function() { if (!calPzCont) return; calPzCont.zoom = 1; calPzCont.panX = 0; calPzCont.panY = 0; aplicarTransformCalPzCont(); };
+window.calPzContCambiarVisema = function(targetKey) {
+  const p = obtenerPersonajeActual(); if (!p || !calPzCont) return;
+  const altMap = { boca_aa: ['boca_aa', 'boca_abierta', 'boca_media'], boca_oh: ['boca_oh', 'boca_o_u', 'boca_oo'], boca_cerrada: ['boca_cerrada', 'boca_mbp'] };
+  const cands = altMap[targetKey] || [targetKey];
+  const hit = cands.find(function(k) { return p.piezas && p.piezas[k] && p.piezas[k].url; });
+  if (!hit) { toast('No existe visema guardado para ' + targetKey, 'info'); return; }
+  calPzCont.slotKey = hit;
+  const sp = buscarSpecSlot(p, hit, false);
+  if (sp) calPzCont.titulo = sp.titulo || hit;
+  calPzCont.snapPz = JSON.parse(JSON.stringify(p.piezas[hit]));
+  refrescarUICalPzCont(); dibujarCalPzCont();
+};
+async function actualizarDiagCalPzCont(p, st, pack) {
+  const bar = document.getElementById('cal-pz-diag-bar'), txt = document.getElementById('cal-pz-diag-txt'), vRap = document.getElementById('cal-pz-visemas-rap');
+  if (!bar || !txt || !p || !st) return;
+  const sk = st.slotKey;
+  if (vRap) vRap.classList.toggle('hidden', sk.indexOf('boca_') !== 0);
+  const avisos = [], okTags = [];
+  const cap = resolverCapacidadesRigPiro(pack.perUse);
+  let ranuraEf = sk;
+  if (sk.indexOf('torso_') === 0 && !cap.piernasArtDel) { ranuraEf = pack.cfg.cuerpo || 'cuerpo_base'; avisos.push('sin piernas articuladas → mostrando ' + ranuraEf); }
+  if (sk.indexOf('boca_') === 0) {
+    const mAll = parsearMoldes(p);
+    const mCab = mAll[pack.cfg.cabeza || 'cabeza_base'] || mAll.cabeza_base || {};
+    const cM = mCab.zonas && mCab.zonas.mandibula_mascara && mCab.zonas.mandibula_mascara.caja;
+    const cT = mCab.zonas && mCab.zonas.trufa_fija && mCab.zonas.trufa_fija.caja;
+    if (!cM) avisos.push('falta mandibula_mascara en molde');
+    else if (cT && cM.x < (cT.x + cT.w) && (cM.x + cM.w) > cT.x && cM.y < (cT.y + cT.h) && (cM.y + cM.h) > cT.y) avisos.push('ALERTA: mandibula_mascara invade trufa_fija');
+    else okTags.push('Máscara mandíbula OK (trufa protegida · 1 boca)');
+  } else if (sk.indexOf('cabeza_') === 0) {
+    const pzC = p.piezas && p.piezas[sk];
+    if (pzC && pzC.url) {
+      try {
+        const imH = await cargarImagenPiro(pzC.url);
+        if (imH) {
+          const cvH = document.createElement('canvas'); cvH.width = 250; cvH.height = 400;
+          const cxH = cvH.getContext('2d', { willReadFrequently: true }); cxH.drawImage(imH, 0, 0, 250, 400);
+          const dH = cxH.getImageData(0, 0, 250, 400).data;
+          let lx = 250, rx = -1, ty = 400, by = -1;
+          for (let y = 0; y < 400; y++) for (let x = 0; x < 250; x++) if (dH[(y * 250 + x) * 4 + 3] > 28) { if (x < lx) lx = x; if (x > rx) rx = x; if (y < ty) ty = y; if (y > by) by = y; }
+          if (lx <= 1 || rx >= 248 || ty <= 1) avisos.push('silueta pelo/orejas/nuca toca borde del lienzo');
+          const mAll = parsearMoldes(p), mV = mAll[sk] || mAll.cabeza_base || {};
+          const yCu = (mV.cuello && Number(mV.cuello.y)) || 0;
+          if (yCu > 0 && by * 4 < yCu - 12) avisos.push('base cuello (' + (by * 4) + ') no solapa cuello chaqueta (' + yCu + ')');
+          else if (!avisos.length) okTags.push('Silueta 360° y solape cuello OK');
+        }
+      } catch (eH) {}
+    }
+  }
+  txt.textContent = 'Ranura efectiva: ' + ranuraEf + (avisos.length ? (' · ' + avisos.join(' | ')) : (okTags.length ? (' · ' + okTags.join(' · ')) : ' · OK'));
+  bar.style.borderColor = avisos.length ? 'rgba(239,68,68,0.65)' : 'rgba(34,197,94,0.5)';
+  txt.style.color = avisos.length ? '#fca5a5' : '#86efac';
+}
 window.calPzContAbrirEstudioPng = function() { if (!calPzCont) return; const sk = calPzCont.slotKey, esV = calPzCont.esVariante; window.cerrarCalibradorPiezaUnicaCont(false); window.editarImagenSlotEstudio(sk, esV); };
 GeokatuDB.SecurityService.observarEstadoSesion(function(user) {
   if (user) { cargarBiblioteca(); sincronizarEstadoBovedaCont(); }
