@@ -544,7 +544,7 @@
       <button type="button" class="btn btn-xs btn-danger" onclick="window.limpiarPasoCalRig()">Borrar Paso</button>
       <button type="button" class="btn btn-xs btn-blue" onclick="window.siguientePasoCalRig()">Siguiente Paso →</button>
       <button type="button" class="btn btn-xs btn-purple hidden" id="btn-cal-promediar" onclick="window.promediarCabezaSolaConCuerpo()">Promediar con Cuerpo</button>
-      <button type="button" class="btn btn-xs btn-green" style="flex:1;" onclick="window.guardarCalibracionRig()">Guardar Calibración Maestra</button>
+      <button type="button" id="btn-guardar-cal-rig" class="btn btn-xs btn-green" style="flex:1;" onclick="window.guardarCalibracionRig()">Guardar Calibración Maestra</button>
     </div>
   </div>
 </div>
@@ -554,7 +554,7 @@
 <script type="module">
 import GeokatuDB from './core-db.js';
 import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -692,7 +692,7 @@ let estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_ba
 let cacheLocalUrls = {};
 let ocupandoApi = false;
 let lienzoSelId = '';
-let bandejaRevMapa = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, revSlotSel = '';
+let bandejaRevMapa = {}, bandejaRevLotes = {}, bandejaRevTotal = 0, probarPorRevisarOn = true, revSlotSel = '', revLoteSel = '', borradorCalActivo = null, borradorHashAviso = '', calEnModoBorrador = false, urlsNubeValidas = {}, usuarioAuthFab = { uid: '', email: '', esPropietario: false };
 
 function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function slug(s, def) { const r = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36); return r || def || 'item'; }
@@ -834,6 +834,7 @@ async function cargarBiblioteca() {
       if (res && res.success && res.data && Array.isArray(res.data.personajes)) {
         if (!biblioteca.fecha_actualizacion || String(res.data.fecha_actualizacion || '') >= String(biblioteca.fecha_actualizacion)) {
           biblioteca = res.data;
+        registrarUrlsNubeValidasFab(biblioteca);
           try { const sB = JSON.stringify(biblioteca); if (sB.length < 300000) localStorage.setItem(kLoc, sB); else localStorage.removeItem(kLoc); } catch (e) {}
         }
       }
@@ -893,10 +894,11 @@ async function guardarBiblioteca(notificar) {
         if (!pe || !pe.piezas) return;
         Object.keys(pe.piezas).forEach(function(sk) {
           const u = pe.piezas[sk] && pe.piezas[sk].url;
-          if (typeof u === 'string' && u.indexOf('data:') === 0) { pe.piezas[sk].url = ''; pe.piezas[sk].soloLocal = true; }
+          if (esUrlNoCompartibleFab(u)) { const uPrev = obtenerUrlNubeValidaFab(pe.id, sk); if (uPrev) { pe.piezas[sk].url = uPrev; pe.piezas[sk].soloLocal = false; } else { pe.piezas[sk].url = ''; pe.piezas[sk].soloLocal = true; } }
         });
       });
       const resSave = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, copiaNube, { seccion: 'fabrica' });
+      if (resSave && resSave.success && !resSave.offline) registrarUrlsNubeValidasFab(copiaNube);
       if (resSave && resSave.success && resSave.data && proyectoActivo.id === snapProyId) {
         if (resSave.data._doc_rev) biblioteca._doc_rev = resSave.data._doc_rev;
         if (resSave.data._storage_rev) biblioteca._storage_rev = resSave.data._storage_rev;
@@ -3049,7 +3051,7 @@ async function ejecutarDibujoOfflineSerial(r) {
   const revMapDraw = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const revKeysDraw = Object.keys(revMapDraw);
   revKeysDraw.forEach(function(rk) { pzsOffline[rk] = Object.assign({}, pzsOffline[rk] || {}, { url: revMapDraw[rk].idbUrl, por_revisar: true }); });
-  const perLocal = Object.assign({}, p, { piezas: pzsOffline });
+  const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), revKeysDraw.length > 0 && probarPorRevisarOn);
   const lv = liveCfg || null, an = lv && lv.anim ? lv.anim : null;
   const tBg = (lv && typeof lv.tSeg === 'number') ? lv.tSeg : 0;
   const esc25 = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
@@ -3298,6 +3300,11 @@ function renderBarraCascada() {
 }
 
 window.toggleAsistenteCascada = function(forzar, etapaIdOpcional) {
+  const nextOnCasc = typeof forzar === 'boolean' ? forzar : !cascadaActiva;
+  if (!nextOnCasc && esModoBorradorPorRevisar(obtenerPersonajeActual())) {
+    cascadaActiva = false; cascPivoteActivo = ''; if (ajGestoModo === 'pivote') ajGestoModo = 'paneo';
+    renderBarraCascada(); aplicarEstadoMenuTopEncuadre(); persistirBorradorCalFab(obtenerPersonajeActual()); return;
+  }
   cascadaActiva = typeof forzar === 'boolean' ? forzar : !cascadaActiva;
   if (cascadaActiva) {
     if (etapaIdOpcional) {
@@ -3321,6 +3328,16 @@ window.irEtapaCascada = function(idx) {
 };
 
 window.moverPasoCascada = function(delta) {
+  const pC = obtenerPersonajeActual();
+  if (esModoBorradorPorRevisar(pC)) {
+    const etB = CASCADA_ETAPAS[cascEtapaIdx] || CASCADA_ETAPAS[1];
+    const itemsB = obtenerItemsEtapaCascada(aplicarBorradorSobreCopiaPerFab(pC, true), etB.id);
+    persistirBorradorCalFab(pC);
+    if (cascItemIdx + delta >= itemsB.length) { if (cascEtapaIdx + 1 < CASCADA_ETAPAS.length) { cascEtapaIdx++; cascItemIdx = 0; } else { toast('Calibración del borrador guardada en IndexedDB.', 'exito', 3600); return; } }
+    else if (cascItemIdx + delta < 0) { if (cascEtapaIdx > 0) { cascEtapaIdx--; const prevB = obtenerItemsEtapaCascada(aplicarBorradorSobreCopiaPerFab(pC, true), CASCADA_ETAPAS[cascEtapaIdx].id); cascItemIdx = Math.max(0, prevB.length - 1); } else cascItemIdx = 0; }
+    else { cascItemIdx += delta; }
+    aplicarPasoCascadaActual(); return;
+  }
   const p = obtenerPersonajeActual();
   const et = CASCADA_ETAPAS[cascEtapaIdx] || CASCADA_ETAPAS[1];
   const items = obtenerItemsEtapaCascada(p, et.id);
@@ -3358,6 +3375,24 @@ window.toggleFijarXPivoteCascada = function() {
 };
 
 function fijarPivoteVivoDesdeToque(pivKey, pt1000) {
+  const pTmpB = obtenerPersonajeActual();
+  if (pTmpB && pivKey && pt1000 && esModoBorradorPorRevisar(pTmpB)) {
+    asegurarBorradorSyncEnMemoriaFab(pTmpB);
+    let rawB = {}; try { if (borradorCalActivo && borradorCalActivo.pivotes_json) rawB = JSON.parse(borradorCalActivo.pivotes_json); } catch (eB) { rawB = {}; }
+    const mkV = (ANGULOS_360_PIRO[estadoRueda.angulo] && ANGULOS_360_PIRO[estadoRueda.angulo].cabeza) || 'cabeza_base';
+    if (mkV === 'cabeza_base') rawB[pivKey] = [pt1000.x, pt1000.y];
+    if (!rawB._moldes) rawB._moldes = {};
+    if (!rawB._moldes[mkV]) rawB._moldes[mkV] = { angulo: estadoRueda.angulo, zonas: {}, pivotes: {} };
+    if (!rawB._moldes[mkV].pivotes) rawB._moldes[mkV].pivotes = {};
+    rawB._moldes[mkV].pivotes[pivKey] = [pt1000.x, pt1000.y];
+    if (pivKey === 'cuello') { if (!rawB._moldes.cabeza_base) rawB._moldes.cabeza_base = { angulo: '3_4', zonas: {}, calibrado: true }; rawB._moldes.cabeza_base.cuello = { x: pt1000.x, y: pt1000.y }; }
+    rawB._moldes_ts = Date.now();
+    borradorCalActivo.pivotes_json = JSON.stringify(rawB, null, 2);
+    borradorCalActivo.aprobado = false;
+    persistirBorradorCalFab(pTmpB); renderBarraPorRevisarFab(); dibujarPersonajeOffline();
+    toast('X ' + pivKey + ' fijada en borrador [' + pt1000.x + ', ' + pt1000.y + '] (rig activo intacto)', 'exito', 2800);
+    return;
+  }
   const p = obtenerPersonajeActual(); if (!p || !pivKey || !pt1000) return;
   let raw = {}; try { if (p.pivotes_json) raw = JSON.parse(p.pivotes_json); } catch (e) { raw = {}; }
   const mkActV = (ANGULOS_360_PIRO[estadoRueda.angulo] && ANGULOS_360_PIRO[estadoRueda.angulo].cabeza) || 'cabeza_base';
@@ -3471,6 +3506,15 @@ window.abrirCalibradorRig = async function(vistaIni) {
   const p = obtenerPersonajeActual(); if (!p) return;
   let raw = {};
   try { if (p.pivotes_json) raw = JSON.parse(p.pivotes_json); } catch (e) { raw = {}; }
+  calEnModoBorrador = esModoBorradorPorRevisar(p);
+  const btnGC = document.getElementById('btn-guardar-cal-rig');
+  if (btnGC) btnGC.textContent = calEnModoBorrador ? 'Guardar calibración del borrador' : 'Guardar Calibración Maestra';
+  if (calEnModoBorrador) {
+    await asegurarBorradorCalCargadoFab(p);
+    if (borradorCalActivo && borradorCalActivo.pivotes_json) {
+      try { raw = JSON.parse(borradorCalActivo.pivotes_json); } catch (eB) {}
+    }
+  }
   calDatos = { moldes: JSON.parse(JSON.stringify(raw._moldes || {})), pivotes: Object.assign({}, raw) };
   delete calDatos.pivotes._moldes; delete calDatos.pivotes._cajas;
   const estIni = evaluarEstadoCalibracionRig(calDatos.moldes, calDatos.pivotes, p);
@@ -3689,6 +3733,21 @@ window.guardarCalibracionRig = async function() {
   });
   if (calDatos.moldes.cabeza_base) calDatos.moldes.cabeza_base.calibracion_resumen = estG.resumen;
   const out = Object.assign({}, calDatos.pivotes, { _moldes: calDatos.moldes, _moldes_ts: Date.now() });
+  if (calEnModoBorrador && esModoBorradorPorRevisar(p)) {
+    const brC = await asegurarBorradorCalCargadoFab(p);
+    if (brC) {
+      brC.pivotes_json = JSON.stringify(out, null, 2);
+      brC.hashesPiezas = capturarHashesLoteFab(obtenerPiezasPorRevisarDePer(p));
+      brC.aprobado = false;
+      borradorHashAviso = '';
+      await persistirBorradorCalFab(p, brC);
+    }
+    window.cerrarModalFab('modal-calibrar-rig');
+    renderBarraPorRevisarFab();
+    dibujarPersonajeOffline();
+    toast('Calibración del borrador guardada en IndexedDB (rig activo intacto).', 'exito', 4200);
+    return;
+  }
   p.pivotes_json = JSON.stringify(out, null, 2);
   await guardarBiblioteca(true);
   if (!estG.completo && estG.primeraFaltante && estG.primeraFaltante !== calVista) {
@@ -3726,7 +3785,8 @@ function obtenerSlotActivoAjusteFab(p) {
   return '';
 }
 
-function leerAjusteActivoFab(p) {
+function leerAjusteActivoFab(pRaw) {
+  const p = esModoBorradorPorRevisar(pRaw) ? aplicarBorradorSobreCopiaPerFab(pRaw, true) : pRaw;
   if (!p) return normalizarAjusteObjPiro(null);
   if (ajScope === 'capa') return parsearAjustesCapas(p)[ajCapaActiva] || normalizarAjusteObjPiro(null);
   const sk = obtenerSlotActivoAjusteFab(p);
@@ -3766,7 +3826,7 @@ window.toggleCalibrarManoTraseraFab = function() {
   else {
     ajScope = 'trasera';
     const sk = obtenerSlotActivoAjusteFab(p);
-    if (sk) p.mano_trasera_ref = sk;
+    if (sk) { if (esModoBorradorPorRevisar(p)) { asegurarBorradorSyncEnMemoriaFab(p); borradorCalActivo.mano_trasera_ref = sk; borradorCalActivo.aprobado = false; persistirBorradorCalFab(p); } else p.mano_trasera_ref = sk; }
     if (resolverCapacidadesRigPiro(p).artDelCompleto) estadoRueda.brazo = 'articulado';
     toast('Calibrando ' + (sk || 'mano') + ' sobre el antebrazo trasero.', 'info', 2600);
   }
@@ -3886,6 +3946,7 @@ window.pasoAjusteActivoFab = function(delta) {
   else if (ajCtrlActivo === 'dy') window.editarAjusteCapaFab('dy', Math.max(-240, Math.min(240, Math.round(aj.dy) + delta)));
   else if (ajCtrlActivo === 'sc') window.editarAjusteCapaFab('sc', Math.max(0.35, Math.min(1.9, (Math.round(aj.sc * 100) + delta) / 100)));
   else if (ajCtrlActivo === 'rot') window.editarAjusteCapaFab('rot', Math.max(-180, Math.min(180, Number((Number(aj.rot || 0) + delta).toFixed(1)))));
+  if (esModoBorradorPorRevisar(p)) { persistirBorradorCalFab(p); return; }
   guardarBiblioteca(false);
 };
 window.setGestoAjusteFab = function(m) { ajGestoModo = m || 'paneo'; if (ajGestoModo !== 'pivote') cascPivoteActivo = ''; if (ajGestoModo !== 'palanca' && ajCtrlActivo === 'rot') ajCtrlActivo = ''; refrescarPanelAjusteFab(); if (cascadaActiva) renderBarraCascada(); };
@@ -4148,10 +4209,12 @@ window.toggleAjusteCapaFab = function(forzar) {
   if (pnl) pnl.classList.toggle('hidden', !ajusteCapaAbierto);
   const stF = document.getElementById('stage-fab'); if (stF) stF.style.touchAction = ajusteCapaAbierto ? 'none' : '';
     if (ajusteCapaAbierto) { const cIdOp = CATS_RUEDA[catIdxRueda].id; ajCapaActiva = mapearCatAAjuste(cIdOp); ajScope = cIdOp === 'manoTras' ? 'trasera' : 'pieza'; if (cIdOp === 'brazoTras') ajBrazoSeg = (estadoRueda.brazoTras === 'brazo_trasero_reposo') ? 'brazo_trasero_reposo' : 'brazo_tras_sup'; ajCtrlActivo = ''; ajGestoModo = 'paneo'; menuTopColapsado = true; ruedasOcultasEncuadre = true; refrescarPanelAjusteFab(); }
-  else { ajCtrlActivo = ''; ajGestoModo = 'paneo'; if (!cascadaActiva) { menuTopColapsado = false; ruedasOcultasEncuadre = false; } aplicarEstadoMenuTopEncuadre(); window.resetZoomStageFab(); guardarBiblioteca(true); }
+  else { ajCtrlActivo = ''; ajGestoModo = 'paneo'; if (!cascadaActiva) { menuTopColapsado = false; ruedasOcultasEncuadre = false; } aplicarEstadoMenuTopEncuadre(); window.resetZoomStageFab(); if (esModoBorradorPorRevisar(obtenerPersonajeActual())) persistirBorradorCalFab(obtenerPersonajeActual()); else guardarBiblioteca(true); }
 };
 window.selCapaAjusteFab = function(k) { ajCapaActiva = k || 'ojos'; if (ajCapaActiva !== 'mano' && ajScope === 'trasera') ajScope = 'pieza'; refrescarPanelAjusteFab(); };
 window.editarAjusteCapaFab = function(campo, val) {
+  const pBor = obtenerPersonajeActual();
+  if (pBor && esModoBorradorPorRevisar(pBor)) { editarAjusteEnBorradorFab(pBor, campo, val); refrescarPanelAjusteFab(); dibujarPersonajeOffline(); return; }
   const p = obtenerPersonajeActual(); if (!p) return;
   if (ajScope === 'capa') {
     if (!p.ajustes_capas || typeof p.ajustes_capas !== 'object') p.ajustes_capas = {};
@@ -4177,6 +4240,8 @@ window.editarAjusteCapaFab = function(campo, val) {
   refrescarPanelAjusteFab(); dibujarPersonajeOffline();
 };
 window.resetAjusteCapaFab = function() {
+  const pBorR = obtenerPersonajeActual();
+  if (pBorR && esModoBorradorPorRevisar(pBorR)) { resetAjusteEnBorradorFab(pBorR); refrescarPanelAjusteFab(); dibujarPersonajeOffline(); return; }
   const p = obtenerPersonajeActual(); if (!p) return;
   const cero = { dx: 0, dy: 0, sc: 1, rot: 0, flipX: false };
   if (ajScope === 'capa') { if (!p.ajustes_capas) p.ajustes_capas = {}; p.ajustes_capas[ajCapaActiva] = cero; }
@@ -4305,7 +4370,7 @@ window.resetAjusteCapaFab = function() {
     if (ptrs.size === 0 && dragAct) {
       const fueEdit = dragAct.tipo === 'palanca' || dragAct.tipo === 'mover';
       dragAct = null; dibujarPalanca(null);
-      if (fueEdit) guardarBiblioteca(false);
+      if (fueEdit) { if (esModoBorradorPorRevisar(obtenerPersonajeActual())) persistirBorradorCalFab(obtenerPersonajeActual()); else guardarBiblioteca(false); }
     }
   };
   st.addEventListener('pointerup', fin); st.addEventListener('pointercancel', fin);
@@ -4523,7 +4588,9 @@ window.togglePlayDemoFab = async function(forzarPlay) {
   const pzsOff = {};
   Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
-  const perPre = Object.assign({}, p, { piezas: pzsOff });
+  const revLiveMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
+  Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = Object.assign({}, pzsOff[rk] || {}, { url: revLiveMap[rk].idbUrl, por_revisar: true }); });
+  const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), Object.keys(revLiveMap).length > 0 && probarPorRevisarOn);
   const extraBg = [];
   const esc25p = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
   const z25p = esc25p && esc25p.zonas && esc25p.zonas[0] ? esc25p.zonas[0] : null;
@@ -4746,6 +4813,7 @@ window.enviarAEditor6Clips = async function() {
 window.addEventListener('message', function(e) {
   if (!e.data || !e.data.tipo) return;
   if (e.data.tipo === 'PIRO_SHELL_AUTH' || e.data.tipo === 'PIRO_SHELL_CAMBIAR_PROYECTO') {
+    if (e.data.uid) usuarioAuthFab = { uid: String(e.data.uid), email: String(e.data.email || ''), esPropietario: true };
     const cambioProy = Boolean(e.data.proyecto && e.data.proyecto.id && e.data.proyecto.id !== proyectoActivo.id);
     if (cambioProy) {
       if (playLiveOn) window.detenerPlayDemoFab();
@@ -4790,6 +4858,7 @@ window.addEventListener('message', function(e) {
 });
 
 function obtenerPiezasPorRevisarDePer(p) {
+  return obtenerPiezasLoteActivoDePerFab(p);
   if (!p || !bandejaRevMapa) return {};
   const cands = [p.id, p.nombre, (p.encuesta_v2 && p.encuesta_v2.nombre_personaje) || ''].map(function(x) { return claveCompactaBuzon(x); }).filter(Boolean);
   const primNom = claveCompactaBuzon(String(p.nombre || '').trim().split(/\s+/)[0] || '');
@@ -4805,6 +4874,8 @@ async function cargarBandejaPorRevisarFab() {
   try {
     const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     bandejaRevMapa = res.por_revisar || {};
+    bandejaRevLotes = res.por_lote || {};
+    await asegurarBorradorCalCargadoFab(obtenerPersonajeActual());
     bandejaRevTotal = res.total || 0;
   } catch (e) { bandejaRevMapa = {}; bandejaRevTotal = 0; }
   const btnB = document.getElementById('btn-buzon-fab');
@@ -4838,7 +4909,7 @@ function renderBarraPorRevisarFab() {
         '<button type="button" class="btn btn-xs ' + (probarPorRevisarOn ? 'btn-primary' : '') + '" onclick="window.toggleProbarPorRevisarFab()">Sándwich: ' + (probarPorRevisarOn ? 'Por revisar' : 'Rig activo') + '</button>' +
         '<button type="button" class="btn btn-xs btn-blue" onclick="window.limpiarChromaPorRevisarFab(\'' + esc(revSlotSel) + '\')">Chroma</button>' +
         '<button type="button" class="btn btn-xs btn-danger" onclick="window.descartarPorRevisarFab(\'' + esc(revSlotSel) + '\')">Descartar</button>' +
-        '<button type="button" class="btn btn-xs btn-green" onclick="window.aprobarPorRevisarAlRigFab()">Aprobar y pasar al rig activo (' + slots.length + ')</button>' +
+        construirControlesBorradorBarraFab(p, revMap, slots) +
       '</div>' +
     '</div>' +
     '<div class="casc-row">' + chips + '</div>';
@@ -4848,6 +4919,12 @@ window.abrirBuzonDriveDesdeFab = function() {
   else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
 };
 window.toggleProbarPorRevisarFab = function() {
+  probarPorRevisarOn = !probarPorRevisarOn;
+  limpiarCacheCompositor();
+  if (ajusteCapaAbierto) refrescarPanelAjusteFab();
+  renderBarraPorRevisarFab(); renderRuedas2D(); dibujarPersonajeOffline();
+  toast(probarPorRevisarOn ? 'Modo borrador: combinando piezas y calibración del lote (rig activo intacto).' : 'Modo Rig activo: leyendo únicamente piezas y pivotes publicados.', 'info');
+  return;
   probarPorRevisarOn = !probarPorRevisarOn;
   renderBarraPorRevisarFab(); renderRuedas2D(); dibujarPersonajeOffline();
   toast(probarPorRevisarOn ? 'Probando piezas "Por revisar" en Sándwich (rig activo intacto).' : 'Mostrando solo rig activo actual.', 'info');
@@ -4883,7 +4960,8 @@ window.descartarPorRevisarFab = async function(sk) {
   if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
   toast('Pieza descartada de "Por revisar": ' + sk, 'info');
 };
-window.aprobarPorRevisarAlRigFab = async function(skUnico) {
+window.aprobarPorRevisarAlRigFab = async function() {
+  return await window.aprobarBorradorLoteFab();
   const p = obtenerPersonajeActual(); if (!p) return;
   const revMap = obtenerPiezasPorRevisarDePer(p);
   const lista = skUnico ? (revMap[skUnico] ? [skUnico] : []) : Object.keys(revMap);
@@ -4924,6 +5002,336 @@ window.aprobarPorRevisarAlRigFab = async function(skUnico) {
     toast(aprobadas + ' pieza(s) aprobadas en el rig activo local de ' + (p.nombre || p.id) + '.', 'exito', 4200);
   }
 };
+function esUrlNoCompartibleFab(u) {
+  if (typeof u !== 'string') return false;
+  const s = u.trim().toLowerCase();
+  return s.indexOf('piro-idb://') === 0 || s.indexOf('blob:') === 0 || s.indexOf('data:') === 0;
+}
+function registrarUrlsNubeValidasFab(bib) {
+  if (!bib || !Array.isArray(bib.personajes)) return;
+  bib.personajes.forEach(function(pe) {
+    if (!pe || !pe.id || !pe.piezas) return;
+    if (!urlsNubeValidas[pe.id]) urlsNubeValidas[pe.id] = {};
+    Object.keys(pe.piezas).forEach(function(sk) {
+      const u = pe.piezas[sk] && pe.piezas[sk].url;
+      if (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) urlsNubeValidas[pe.id][sk] = u.trim();
+    });
+  });
+}
+function obtenerUrlNubeValidaFab(perId, sk) {
+  return (urlsNubeValidas[perId] && urlsNubeValidas[perId][sk]) || '';
+}
+function obtenerRevisionBaseRigFab(p) {
+  if (!p) return 'rev_0';
+  if (p.rig_rev) return String(p.rig_rev);
+  let ts = 0; try { const r = p.pivotes_json ? JSON.parse(p.pivotes_json) : null; ts = Number(r && r._moldes_ts) || 0; } catch (e) {}
+  return 'rev_' + (ts || Number(p.updatedAt) || Number(biblioteca._doc_rev) || 0);
+}
+function capturarHashesLoteFab(revMap) {
+  const out = {};
+  Object.keys(revMap || {}).forEach(function(k) { out[k] = String((revMap[k] && revMap[k].sha256) || ''); });
+  return out;
+}
+function obtenerLotesMapaDePerFab(p) {
+  if (!p || !bandejaRevLotes) return { lotes: {}, explicito: false };
+  const idNorm = normalizarSlugBuzon(p.id || '');
+  if (idNorm && bandejaRevLotes[idNorm]) return { lotes: bandejaRevLotes[idNorm], explicito: true };
+  const cands = [p.id, p.nombre, (p.encuesta_v2 && p.encuesta_v2.nombre_personaje) || ''].map(function(x) { return claveCompactaBuzon(x); }).filter(Boolean);
+  const primNom = claveCompactaBuzon(String(p.nombre || '').trim().split(/\s+/)[0] || '');
+  if (primNom && cands.indexOf(primNom) < 0) cands.push(primNom);
+  const ents = Object.keys(bandejaRevLotes);
+  for (let i = 0; i < ents.length; i++) {
+    const k = ents[i];
+    const mapL = bandejaRevLotes[k] || {};
+    const todos = []; Object.keys(mapL).forEach(function(lk) { Object.keys(mapL[lk] || {}).forEach(function(rk) { todos.push(mapL[lk][rk]); }); });
+    if (todos.some(function(it) { return it && it.personajeId === p.id; })) return { lotes: mapL, explicito: true };
+    if (cands.indexOf(claveCompactaBuzon(k)) >= 0) return { lotes: mapL, explicito: false };
+  }
+  return { lotes: {}, explicito: false };
+}
+function obtenerLoteActivoIdFab(p) {
+  const info = obtenerLotesMapaDePerFab(p);
+  const ids = Object.keys(info.lotes || {});
+  if (!ids.length) return '';
+  if (revLoteSel && info.lotes[revLoteSel]) return revLoteSel;
+  revLoteSel = ids[0];
+  return revLoteSel;
+}
+function obtenerPiezasLoteActivoDePerFab(p) {
+  const info = obtenerLotesMapaDePerFab(p);
+  const lid = obtenerLoteActivoIdFab(p);
+  return (lid && info.lotes[lid]) ? info.lotes[lid] : {};
+}
+function esModoBorradorPorRevisar(p) {
+  if (!probarPorRevisarOn || !p) return false;
+  return Object.keys(obtenerPiezasLoteActivoDePerFab(p)).length > 0;
+}
+function validarMetadatosExplicitosLoteFab(p, revMap) {
+  const slots = Object.keys(revMap || {});
+  if (!slots.length) return { ok: false, motivo: 'Lote vacio.' };
+  const proyComp = claveCompactaBuzon(proyectoActivo.id || '');
+  for (let i = 0; i < slots.length; i++) {
+    const it = revMap[slots[i]];
+    if (!it) return { ok: false, motivo: 'Item invalido.' };
+    if (!it.personajeId || it.personajeId !== p.id) return { ok: false, motivo: 'Falta personajeId explicito=' + p.id + ' en ' + slots[i] + ' (no se promociona por nombre).' };
+    if (!it.proyectoId || claveCompactaBuzon(it.proyectoId) !== proyComp) return { ok: false, motivo: 'proyectoId no coincide en ' + slots[i] };
+    if (!it.loteId || !it.ranura || !it.id_entrega || !it.sha256) return { ok: false, motivo: 'Faltan metadatos loteId/ranura/id_entrega/sha256 en ' + slots[i] };
+  }
+  return { ok: true, motivo: '' };
+}
+function crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap) {
+  return {
+    proyectoId: normalizarSlugBuzon(proyectoActivo.id || 'pirobonianos'),
+    personajeId: p.id,
+    loteId: loteId,
+    revisionBaseRig: obtenerRevisionBaseRigFab(p),
+    hashesPiezas: capturarHashesLoteFab(revMap),
+    pivotes_json: p.pivotes_json ? String(p.pivotes_json) : '',
+    ajustes_capas: JSON.parse(JSON.stringify(p.ajustes_capas || {})),
+    ajustes_piezas: {},
+    mano_trasera_ref: p.mano_trasera_ref || '',
+    aprobado: false
+  };
+}
+function asegurarBorradorSyncEnMemoriaFab(p) {
+  const loteId = obtenerLoteActivoIdFab(p);
+  const revMap = obtenerPiezasLoteActivoDePerFab(p);
+  if (!borradorCalActivo || borradorCalActivo.personajeId !== p.id || borradorCalActivo.loteId !== loteId) {
+    borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
+  }
+  return borradorCalActivo;
+}
+async function asegurarBorradorCalCargadoFab(p) {
+  borradorHashAviso = '';
+  if (!p) { borradorCalActivo = null; return null; }
+  const loteId = obtenerLoteActivoIdFab(p);
+  const revMap = obtenerPiezasLoteActivoDePerFab(p);
+  if (!loteId || !Object.keys(revMap).length) { borradorCalActivo = null; return null; }
+  const guardado = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteId);
+  if (guardado) {
+    const chkH = validarHashesBorradorCalibracion(guardado, revMap);
+    if (!chkH.valido) {
+      borradorHashAviso = 'Hash cambiado en: ' + chkH.cambiadas.join(', ') + ' (calibración previa invalidada)';
+      borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
+      return borradorCalActivo;
+    }
+    borradorCalActivo = guardado;
+    return borradorCalActivo;
+  }
+  borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
+  return borradorCalActivo;
+}
+async function persistirBorradorCalFab(p, brOpt) {
+  if (!p) return { success: false };
+  const br = brOpt || asegurarBorradorSyncEnMemoriaFab(p);
+  if (!br || !br.loteId) return { success: false };
+  return await guardarBorradorCalibracion(proyectoActivo.id, p.id, br.loteId, br);
+}
+function aplicarBorradorSobreCopiaPerFab(perCopia, activo) {
+  if (!activo || !perCopia) return perCopia;
+  const br = borradorCalActivo;
+  if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return perCopia;
+  const pzsOut = {};
+  Object.keys(perCopia.piezas || {}).forEach(function(k) { pzsOut[k] = Object.assign({}, perCopia.piezas[k]); });
+  if (br.ajustes_piezas && typeof br.ajustes_piezas === 'object') {
+    Object.keys(br.ajustes_piezas).forEach(function(sk) {
+      if (!pzsOut[sk]) pzsOut[sk] = { url: '', etiqueta: sk };
+      if (br.ajustes_piezas[sk].ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
+      if (br.ajustes_piezas[sk].ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
+    });
+  }
+  return Object.assign({}, perCopia, {
+    piezas: pzsOut,
+    pivotes_json: br.pivotes_json !== undefined && br.pivotes_json !== '' ? br.pivotes_json : perCopia.pivotes_json,
+    ajustes_capas: br.ajustes_capas ? JSON.parse(JSON.stringify(br.ajustes_capas)) : perCopia.ajustes_capas,
+    mano_trasera_ref: br.mano_trasera_ref || perCopia.mano_trasera_ref
+  });
+}
+function editarAjusteEnBorradorFab(p, campo, val) {
+  const br = asegurarBorradorSyncEnMemoriaFab(p);
+  br.aprobado = false;
+  if (ajScope === 'capa') {
+    if (!br.ajustes_capas || typeof br.ajustes_capas !== 'object') br.ajustes_capas = {};
+    const cur = normalizarAjusteObjPiro(br.ajustes_capas[ajCapaActiva]);
+    cur[campo] = val; br.ajustes_capas[ajCapaActiva] = cur;
+  } else {
+    const sk = obtenerSlotActivoAjusteFab(p);
+    if (!sk) {
+      if (!br.ajustes_capas) br.ajustes_capas = {};
+      const c0 = normalizarAjusteObjPiro(br.ajustes_capas[ajCapaActiva]);
+      c0[campo] = val; br.ajustes_capas[ajCapaActiva] = c0;
+    } else {
+      if (!br.ajustes_piezas) br.ajustes_piezas = {};
+      if (!br.ajustes_piezas[sk]) br.ajustes_piezas[sk] = {};
+      if (ajScope === 'trasera' && ajCapaActiva === 'mano') {
+        br.mano_trasera_ref = sk;
+        const baseT = br.ajustes_piezas[sk].ajuste_tras || (p.piezas && p.piezas[sk] && p.piezas[sk].ajuste_tras) || { flipX: true };
+        const curT = normalizarAjusteObjPiro(baseT); curT[campo] = val; br.ajustes_piezas[sk].ajuste_tras = curT;
+      } else {
+        const baseP = br.ajustes_piezas[sk].ajuste || (p.piezas && p.piezas[sk] && p.piezas[sk].ajuste);
+        const curP = normalizarAjusteObjPiro(baseP); curP[campo] = val; br.ajustes_piezas[sk].ajuste = curP;
+      }
+    }
+  }
+  persistirBorradorCalFab(p, br);
+}
+function resetAjusteEnBorradorFab(p) {
+  const br = asegurarBorradorSyncEnMemoriaFab(p);
+  const cero = { dx: 0, dy: 0, sc: 1, rot: 0, flipX: false };
+  br.aprobado = false;
+  if (ajScope === 'capa') { if (!br.ajustes_capas) br.ajustes_capas = {}; br.ajustes_capas[ajCapaActiva] = cero; }
+  else {
+    const sk = obtenerSlotActivoAjusteFab(p);
+    if (sk) {
+      if (!br.ajustes_piezas) br.ajustes_piezas = {};
+      if (!br.ajustes_piezas[sk]) br.ajustes_piezas[sk] = {};
+      if (ajScope === 'trasera' && ajCapaActiva === 'mano') br.ajustes_piezas[sk].ajuste_tras = { dx: 0, dy: 0, sc: 1, rot: 0, flipX: sk !== 'mano_trasera' };
+      else br.ajustes_piezas[sk].ajuste = cero;
+    }
+  }
+  persistirBorradorCalFab(p, br);
+}
+function construirControlesBorradorBarraFab(p, revMap, slots) {
+  const infoL = obtenerLotesMapaDePerFab(p);
+  const loteIds = Object.keys(infoL.lotes || {});
+  const lid = obtenerLoteActivoIdFab(p);
+  const metaOk = validarMetadatosExplicitosLoteFab(p, revMap);
+  const aprobado = Boolean(borradorCalActivo && borradorCalActivo.aprobado && !borradorHashAviso);
+  const selLote = loteIds.length > 1 ? ('<select class="sel-top" style="font-size:10px; padding:3px 5px;" onchange="window.selLotePorRevisarFab(this.value)">' + loteIds.map(function(l) { return '<option value="' + esc(l) + '"' + (l === lid ? ' selected' : '') + '>Lote: ' + esc(l) + '</option>'; }).join('') + '</select>') : ('<span style="font-size:10px; color:#7dd3fc; font-weight:800;">[' + esc(lid) + ']</span>');
+  const aviso = borradorHashAviso ? ('<span style="font-size:10px; color:#fca5a5; font-weight:800;">' + esc(borradorHashAviso) + '</span>') : (!metaOk.ok ? ('<span style="font-size:10px; color:#fca5a5; font-weight:800;">' + esc(metaOk.motivo) + '</span>') : '');
+  return selLote + aviso +
+    '<button type="button" class="btn btn-xs ' + (aprobado ? 'btn-green' : 'btn-purple') + '" ' + (!metaOk.ok ? 'disabled ' : '') + 'onclick="window.aprobarBorradorLoteFab()">' + (aprobado ? 'Borrador Aprobado' : 'Aprobar borrador') + '</button>' +
+    '<button type="button" class="btn btn-xs btn-green" ' + ((!aprobado || !metaOk.ok) ? 'disabled ' : '') + 'onclick="window.publicarBorradorAlRigFab()">Publicar al rig (' + slots.length + ')</button>';
+}
+window.selLotePorRevisarFab = async function(loteId) {
+  revLoteSel = loteId || ''; revSlotSel = '';
+  await asegurarBorradorCalCargadoFab(obtenerPersonajeActual());
+  limpiarCacheCompositor(); renderConsolaRueda();
+};
+window.aprobarBorradorLoteFab = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const revMap = obtenerPiezasLoteActivoDePerFab(p);
+  const metaOk = validarMetadatosExplicitosLoteFab(p, revMap);
+  if (!metaOk.ok) { toast(metaOk.motivo, 'error', 4600); return; }
+  if (borradorHashAviso) { toast('Recalibra y guarda el borrador tras el cambio de hash antes de aprobar.', 'error', 4600); return; }
+  const br = await asegurarBorradorCalCargadoFab(p);
+  br.hashesPiezas = capturarHashesLoteFab(revMap);
+  br.revisionBaseRig = br.revisionBaseRig || obtenerRevisionBaseRigFab(p);
+  br.aprobado = true;
+  br.aprobado_en = new Date().toISOString();
+  await persistirBorradorCalFab(p, br);
+  renderBarraPorRevisarFab();
+  toast('Borrador aprobado localmente. Pulsa "Publicar al rig" para promoverlo a la nube.', 'exito', 4200);
+};
+window.publicarBorradorAlRigFab = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const revMap = obtenerPiezasLoteActivoDePerFab(p);
+  const slots = Object.keys(revMap);
+  const lid = obtenerLoteActivoIdFab(p);
+  const metaOk = validarMetadatosExplicitosLoteFab(p, revMap);
+  if (!metaOk.ok) { toast(metaOk.motivo, 'error', 4600); return; }
+  const br = await asegurarBorradorCalCargadoFab(p);
+  if (!br || !br.aprobado || borradorHashAviso) { toast('Debes aprobar el borrador vigente antes de publicar al rig.', 'error', 4200); return; }
+  if (!navigator.onLine) { toast('Se requiere conexion a internet para publicar al rig compartido.', 'error'); return; }
+  let esOwner = false;
+  try {
+    const uidChk = usuarioAuthFab.uid;
+    if (uidChk && GeokatuDB.SecurityService && GeokatuDB.SecurityService.obtenerRolAdmin) {
+      const rAdm = await GeokatuDB.SecurityService.obtenerRolAdmin(uidChk);
+      esOwner = Boolean(rAdm && rAdm.success && rAdm.data && String(rAdm.data.rol || '').toLowerCase() === 'superadmin');
+    }
+  } catch (eAuth) { esOwner = false; }
+  if (!esOwner) { toast('Accion reservada al propietario autenticado (Superadmin).', 'error', 4500); return; }
+  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.confirmarAccionSegura) {
+    const okPub = await GeokatuDB.PirobonianosService.confirmarAccionSegura({
+      titulo: 'Publicar al rig compartido (' + slots.length + ' piezas)',
+      badge: 'STORAGE + FIRESTORE ATOMICO',
+      mensaje: 'Se subiran ' + slots.join(', ') + ' a Firebase Storage (versionado) y se actualizara el rig activo de "' + (p.nombre || p.id) + '" junto con pivotes/cajas/ajustes del borrador.',
+      textoConfirmar: 'Sí, publicar al rig',
+      peligro: false
+    });
+    if (!okPub) return;
+  }
+  const docId = normalizarDocBibIdFab(proyectoActivo.docBibId, proyectoActivo.id);
+  const revBaseEsp = String(br.revisionBaseRig || obtenerRevisionBaseRigFab(p));
+  const revPubTs = Date.now();
+  const nuevaRigRev = 'rev_' + revPubTs;
+  const bucket = proyectoActivo.storageDir || ('bib_' + normalizarSlugBuzon(proyectoActivo.id));
+  toast('Verificando revision y subiendo ' + slots.length + ' PNG(s) a Storage...', 'info', 3200);
+  try {
+    const checkRem1 = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(docId, { soloMaestro: true });
+    if (!checkRem1 || !checkRem1.success || !checkRem1.data) throw new Error('No se pudo leer la revision remota actual.');
+    const pRem1 = (checkRem1.data.personajes || []).find(function(x) { return x && x.id === p.id; });
+    if (!pRem1) throw new Error('El personaje no existe en la biblioteca remota.');
+    if (obtenerRevisionBaseRigFab(pRem1) !== revBaseEsp) throw new Error('La revision base del rig cambio en la nube. Recarga antes de publicar.');
+    const subidas = [];
+    for (let i = 0; i < slots.length; i++) {
+      const sk = slots[i], it = revMap[sk];
+      const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(it.idbUrl);
+      if (!reg || !reg.blob || !reg.blob.size) throw new Error('Falta binario local en IndexedDB para ' + sk);
+      const sha8 = String(it.sha256 || '00000000').slice(0, 8);
+      const rutaSt = 'personajes/' + p.id + '/lotes/' + lid + '_v' + revPubTs + '/' + sk + '_' + sha8 + '.png';
+      const up = await GeokatuDB.PirobonianosService.subirActivoPirobonianos(bucket, rutaSt, new File([reg.blob], sk + '.png', { type: reg.mime || 'image/png' }));
+      if (!up || !up.success || !up.url || !/^https:\/\//i.test(up.url)) throw new Error('Fallo subida a Storage de ' + sk + ': ' + ((up && up.error) || 'sin URL'));
+      subidas.push({ sk: sk, it: it, url: up.url, rutaStorage: up.rutaStorage || rutaSt });
+    }
+    toast('Verificando accesibilidad de las ' + subidas.length + ' URLs publicadas...', 'info', 2600);
+    for (let j = 0; j < subidas.length; j++) {
+      const rVer = await fetch(subidas[j].url, { method: 'GET', cache: 'no-store' });
+      if (!rVer.ok) throw new Error('Verificacion HTTP ' + rVer.status + ' fallida para ' + subidas[j].sk);
+      const bVer = await rVer.blob();
+      if (!bVer || bVer.size <= 0) throw new Error('Archivo vacio al verificar ' + subidas[j].sk);
+    }
+    const checkRem2 = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(docId, { soloMaestro: true });
+    if (!checkRem2 || !checkRem2.success || !checkRem2.data) throw new Error('No se pudo revalidar la revision remota.');
+    const copiaPub = JSON.parse(JSON.stringify(checkRem2.data));
+    const pPub = (copiaPub.personajes || []).find(function(x) { return x && x.id === p.id; });
+    if (!pPub || obtenerRevisionBaseRigFab(pPub) !== revBaseEsp) throw new Error('Conflicto de revision al publicar: el rig cambio durante la subida.');
+    if (!pPub.piezas) pPub.piezas = {};
+    subidas.forEach(function(sb) {
+      const prev = (pPub.piezas[sb.sk] && typeof pPub.piezas[sb.sk] === 'object') ? pPub.piezas[sb.sk] : {};
+      pPub.piezas[sb.sk] = Object.assign({}, prev, { url: sb.url, rutaStorage: sb.rutaStorage, etiqueta: prev.etiqueta || sb.sk, soloLocal: false, origen_agente: true, sha256: sb.it.sha256, lote_id: lid, id_entrega: sb.it.id_entrega, rig_rev: nuevaRigRev, updatedAt: revPubTs, assetRevision: revPubTs });
+    });
+    if (br.pivotes_json) pPub.pivotes_json = br.pivotes_json;
+    if (br.ajustes_capas && typeof br.ajustes_capas === 'object') pPub.ajustes_capas = JSON.parse(JSON.stringify(br.ajustes_capas));
+    if (br.mano_trasera_ref) pPub.mano_trasera_ref = br.mano_trasera_ref;
+    if (br.ajustes_piezas && typeof br.ajustes_piezas === 'object') {
+      Object.keys(br.ajustes_piezas).forEach(function(skAj) {
+        if (!pPub.piezas[skAj]) return;
+        if (br.ajustes_piezas[skAj].ajuste) pPub.piezas[skAj].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[skAj].ajuste));
+        if (br.ajustes_piezas[skAj].ajuste_tras) pPub.piezas[skAj].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[skAj].ajuste_tras));
+      });
+    }
+    pPub.rig_rev = nuevaRigRev; pPub.updatedAt = revPubTs; pPub.ultimo_lote_publicado = lid;
+    copiaPub.fecha_actualizacion = new Date().toISOString();
+    const resPub = await GeokatuDB.PirobonianosService.guardarProyectoEDT(docId, copiaPub, { seccion: 'fabrica' });
+    if (!resPub || !resPub.success || resPub.offline) throw new Error((resPub && resPub.error) || 'No se confirmo escritura atomica en Firestore.');
+    biblioteca = copiaPub;
+    if (resPub.data && resPub.data._doc_rev) biblioteca._doc_rev = resPub.data._doc_rev;
+    registrarUrlsNubeValidasFab(biblioteca);
+    for (let k = 0; k < subidas.length; k++) {
+      delete cacheLocalUrls[subidas[k].sk];
+      invalidarImagenCachePiro(subidas[k].it.idbUrl);
+      await descartarPiezaPorRevisar(subidas[k].it.key);
+      await archivarEntregaBuzon(subidas[k].it, 'publicado').catch(function() {});
+    }
+    await borrarBorradorCalibracion(proyectoActivo.id, p.id, lid);
+    borradorCalActivo = null; borradorHashAviso = '';
+    limpiarCacheCompositor();
+    await cargarBandejaPorRevisarFab();
+    renderConsolaRueda();
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ tipo: 'PIRO_BIBLIOTECA_ACTUALIZADA', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
+      window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
+    }
+    toast('Rig publicado (' + subidas.length + ' piezas · ' + nuevaRigRev + '). Ya sincronizado para Redmi y Editor.', 'exito', 5200);
+  } catch (errPub) {
+    toast('Publicacion abortada (rig anterior y borrador intactos): ' + errPub.message, 'error', 6000);
+  }
+};
+if (GeokatuDB && GeokatuDB.SecurityService && GeokatuDB.SecurityService.observarEstadoSesion) {
+  GeokatuDB.SecurityService.observarEstadoSesion(function(u) { if (u && u.uid) usuarioAuthFab.uid = u.uid; if (u && u.email) usuarioAuthFab.email = u.email; });
+}
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
 cargarBiblioteca();
