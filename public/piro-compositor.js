@@ -2462,7 +2462,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     'brazo_trasero_reposo', brazoTrasKey, 'brazo_tras_sup', 'brazo_tras_ant',
         'pierna_trasera', 'pierna_delantera', piernaTrasKey, piernaDelKey, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf', 'torso_base', 'torso_frente', 'torso_perfil', 'torso_espalda_3_4', 'torso_espalda',
     'cuerpo_base', cuerpoKey, 'maestro_cuerpo', 'maestro_perfil',
-    'cabeza_base', cabezaKey, ojosKey, cejasKey, bocaKey, 'cuerpo_frente', 'cuerpo_perfil', 'cuerpo_espalda', 'cuerpo_espalda_3_4',
+    'cuello', 'cuello_frente', 'cuello_perfil', 'cuello_espalda_3_4', 'cuello_espalda', 'cabeza_base', cabezaKey, ojosKey, cejasKey, bocaKey, 'cuerpo_frente', 'cuerpo_perfil', 'cuerpo_espalda', 'cuerpo_espalda_3_4',
             'brazo_delantero_reposo', brazoDelKey, 'brazo_del_sup', 'brazo_del_ant', manoKey, 'mano_relajada', 'mano_trasera', manoTrasKey, personaje.mano_trasera_ref || '', accKey
   ];
   const imgs = {};
@@ -2473,6 +2473,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   }));
 
     const cuerpoImg = imgs[cuerpoKey] || ((ang360 && ang360.cuerpo && imgs[ang360.cuerpo]) || imgs.cuerpo_base);
+  const cuelloCandKey = cabezaKey === 'cabeza_frente' ? 'cuello_frente' : (cabezaKey === 'cabeza_perfil' ? 'cuello_perfil' : (cabezaKey === 'cabeza_espalda' ? 'cuello_espalda' : (cabezaKey === 'cabeza_espalda_3_4' ? 'cuello_espalda_3_4' : 'cuello')));
+  const cuelloImg = imgs[cuelloCandKey] || imgs.cuello || null;
   const cabezaImg = imgs[cabezaKey] || (cfg.soloPerspectiva ? null : imgs.cabeza_base);
   const ojosImg = (!ocultarCara360 && resOjos.url) ? imgs[resOjos.key] : null;
   const cejasImg = (!ocultarCara360 && resCejas.url) ? imgs[resCejas.key] : null;
@@ -2480,7 +2482,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const tieneArtDel = Boolean(imgs.brazo_del_sup && imgs.brazo_del_ant);
   const tieneArtTras = Boolean(imgs.brazo_tras_sup && imgs.brazo_tras_ant);
   const tieneModulares = Boolean(
-    cuerpoImg || cabezaImg || ojosImg || bocaImg || tieneArtDel || tieneArtTras ||
+    cuerpoImg || cuelloImg || cabezaImg || ojosImg || bocaImg || tieneArtDel || tieneArtTras ||
     imgs.brazo_trasero_reposo || (brazoDelKey !== 'ninguno' && imgs[brazoDelKey])
   );
 
@@ -2690,6 +2692,16 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         const moldeCab = moldes[cabezaKey] || null;
     const ptCuelloBase = (moldeCab && moldeCab.cuello && typeof moldeCab.cuello.x === 'number') ? moldeCab.cuello : piv.cuello;
       const ptCuello = moverPorSpine(ptCuelloBase);
+      if (cuelloImg) {
+        const ajCuelloPz = parsearAjustePiezaPiro(personaje, imgs[cuelloCandKey] ? cuelloCandKey : 'cuello');
+        ctx.save();
+        aplicarTransformAjuste(ctx, ajCuelloPz, ptCuello.x, ptCuello.y);
+        ctx.translate(ptCuello.x, ptCuello.y);
+        ctx.rotate((((rotCab * 0.35) + rotTorsoSpine) * Math.PI) / 180);
+        ctx.translate(-ptCuelloBase.x, -ptCuelloBase.y);
+        drawP(cuelloImg);
+        ctx.restore();
+      }
     const zOjosC = moldeCab && moldeCab.zonas && moldeCab.zonas.ojos && moldeCab.zonas.ojos.caja;
     const zBocaC = moldeCab && moldeCab.zonas && moldeCab.zonas.boca && moldeCab.zonas.boca.caja;
     const ptOjos = zOjosC ? { x: zOjosC.x + zOjosC.w / 2, y: zOjosC.y + zOjosC.h / 2 } : { x: 500, y: 350 };
@@ -3071,7 +3083,7 @@ export async function precargarRecursosEpisodioPiro(episodio, biblioteca, opts) 
         const ang = resolverAngulo360Piro(a.angulo || sc.angulo);
         const cabK = (ang && ang.cabeza) ? ang.cabeza : (a.cabeza || 'cabeza_base');
         const cueK = resolverCuerpoPiro(per, a.cuerpo, ang);
-        addPz(cabK, true); addPz(cueK, true); addPz('cabeza_base', false); addPz('cuerpo_base', false); addPz('pierna_del_sup', false); addPz('pierna_del_inf', false); addPz('pierna_tras_sup', false); addPz('pierna_tras_inf', false); addPz(resolverTorsoArtPiro(per, cueK, ang), false);
+        addPz(cabK, true); addPz(cueK, true); addPz('cuello', false); addPz('cabeza_base', false); addPz('cuerpo_base', false); addPz('pierna_del_sup', false); addPz('pierna_del_inf', false); addPz('pierna_tras_sup', false); addPz('pierna_tras_inf', false); addPz(resolverTorsoArtPiro(per, cueK, ang), false);
         const modBr = resolverModoBrazosPiro(per, a.brazo, a.brazoTras, Boolean(a.prop));
         if (modBr.brazoDel === 'articulado') { addPz('brazo_del_sup', true); addPz('brazo_del_ant', true); addPz('mano_relajada', false); }
         else if (modBr.brazoDel !== 'ninguno') { addPz(modBr.brazoDel, true); }
