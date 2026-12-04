@@ -344,7 +344,7 @@
 <div id="piro-shell">
   <div id="barra-contexto-estudio">
     <span style="color:var(--azul);" id="txt-contexto-estudio">Editando pieza...</span>
-    <button type="button" onclick="window.PiroShell.cancelarContextoEstudio()" style="background:rgba(239,68,68,0.2); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; border-radius:99px; padding:3px 9px; font-size:11px; font-weight:700; cursor:pointer;">Volver</button>
+    <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;"><button type="button" id="btn-ctx-volver-shell" onclick="window.PiroShell.cancelarContextoEstudio()" style="background:rgba(239,68,68,0.2); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; border-radius:99px; padding:3px 9px; font-size:11px; font-weight:700; cursor:pointer;">Volver</button><button type="button" id="btn-ctx-cerrar-shell" onclick="window.PiroShell.volverAClipCorreccion(true)" style="display:none; background:rgba(255,255,255,0.08); border:1px solid var(--border); color:#94a3b8; border-radius:99px; padding:3px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">X</button></div>
   </div>
 
   <main id="piro-stage">
@@ -772,13 +772,33 @@ const pendientes = { tickets: [], contenido: [], estudio: [], editor: [], fabric
 const timersHibernar = {};
 let vistaActiva = 'resumen';
 let contextoEstudio = null;
+let contextoCorreccion = null;
+function resolverEstadoBarraContextoShell(v) {
+  const txt = document.getElementById('txt-contexto-estudio');
+  const btnV = document.getElementById('btn-ctx-volver-shell');
+  const btnX = document.getElementById('btn-ctx-cerrar-shell');
+  if (contextoCorreccion && v === contextoCorreccion.destino) {
+    if (txt) { txt.textContent = 'Corrigiendo: ' + (contextoCorreccion.etiqueta || 'Pieza del clip'); txt.style.color = '#fde68a'; }
+    if (btnV) { btnV.textContent = 'Guardar y volver al clip'; btnV.style.background = 'rgba(34,197,94,0.22)'; btnV.style.borderColor = 'rgba(34,197,94,0.6)'; btnV.style.color = '#86efac'; }
+    if (btnX) btnX.style.display = 'inline-block';
+    return true;
+  }
+  if (contextoEstudio && v === 'estudio') {
+    if (txt) { txt.textContent = 'Editando: ' + (contextoEstudio.etiqueta || 'Activo'); txt.style.color = 'var(--azul)'; }
+    if (btnV) { btnV.textContent = 'Volver'; btnV.style.background = 'rgba(239,68,68,0.2)'; btnV.style.borderColor = 'rgba(239,68,68,0.45)'; btnV.style.color = '#fca5a5'; }
+    if (btnX) btnX.style.display = 'none';
+    return true;
+  }
+  return false;
+}
 let usuarioActual = null;
 const CLAVE_SESION_SHELL = 'piro_shell_sesion_v1';
 function guardarSesionShell() {
   try {
     localStorage.setItem(CLAVE_SESION_SHELL, JSON.stringify({
       vistaActiva: vistaActiva,
-      contextoEstudio: contextoEstudio
+      contextoEstudio: contextoEstudio,
+      contextoCorreccion: contextoCorreccion
     }));
   } catch (e) {}
 }
@@ -931,6 +951,7 @@ function asegurarFrame(nombre) {
       cargados[nombre] = true;
             if (usuarioActual && frame.contentWindow) {
         frame.contentWindow.postMessage({ tipo: 'PIRO_SHELL_AUTH', email: usuarioActual.email, uid: usuarioActual.uid, proyecto: proyectoActivo }, '*');
+          if (nombre === 'editor') actualizarBadgeBuzonShell();
       }
       const cola = pendientes[nombre].splice(0);
       cola.forEach(function(fn) { try { fn(frame.contentWindow); } catch (e) {} });
@@ -976,7 +997,7 @@ window.PiroShell = {
     });
     if (timersHibernar[v]) { clearTimeout(timersHibernar[v]); delete timersHibernar[v]; }
     if (v !== 'resumen') asegurarFrame(v);
-            const showCtx = Boolean(contextoEstudio && v === 'estudio');
+            const showCtx = resolverEstadoBarraContextoShell(v);
     document.getElementById('barra-contexto-estudio').classList.toggle('visible', showCtx);
     document.getElementById('piro-stage').classList.toggle('con-barra-ctx', showCtx);
     guardarSesionShell();
@@ -1008,7 +1029,22 @@ window.PiroShell = {
       enviarAFrame('contenido', { tipo: 'PIRO_SHELL_ABRIR_CREAR', entidad: tipo });
     }
   },
-    cancelarContextoEstudio: function() {
+    volverAClipCorreccion: function(descartar) {
+    const ctx = contextoCorreccion;
+    contextoCorreccion = null;
+    guardarSesionShell();
+    document.getElementById('barra-contexto-estudio').classList.remove('visible');
+    document.getElementById('piro-stage').classList.remove('con-barra-ctx');
+    if (descartar || !ctx) return;
+    if (ctx.destino === 'fabrica' && cargados.fabrica) enviarAFrame('fabrica', { tipo: 'PIRO_FABRICA_GUARDAR_ANTES_VOLVER' });
+    const orig = ctx.origen || 'editor';
+    setTimeout(function() {
+      window.PiroShell.irA(orig);
+      if (orig === 'editor' && ctx.retorno) enviarAFrame('editor', { tipo: 'PIRO_EDITOR_RESTAURAR_CONTEXTO', retorno: ctx.retorno, refrescar: true });
+    }, ctx.destino === 'fabrica' ? 140 : 0);
+  },
+  cancelarContextoEstudio: function() {
+    if (contextoCorreccion && vistaActiva === contextoCorreccion.destino) { this.volverAClipCorreccion(false); return; }
     const destino = (contextoEstudio && contextoEstudio.origen) ? contextoEstudio.origen : 'contenido';
     contextoEstudio = null;
     document.getElementById('barra-contexto-estudio').classList.remove('visible');
@@ -1018,6 +1054,7 @@ window.PiroShell = {
     const p = listaProyectosStudio.find(function(x) { return x.id === idProy; });
     if (!p) return;
     proyectoActivo = p;
+    if (contextoCorreccion) { contextoCorreccion = null; document.getElementById('barra-contexto-estudio').classList.remove('visible'); document.getElementById('piro-stage').classList.remove('con-barra-ctx'); guardarSesionShell(); }
     if (contextoEstudio) {
       contextoEstudio = null;
       document.getElementById('barra-contexto-estudio').classList.remove('visible');
@@ -1283,7 +1320,19 @@ window.addEventListener('message', function(e) {
       tipo: 'PIRO_EDITOR_ABRIR_EPISODIO',
       episodioId: d.episodioId || null
     });
-      } else if (d.tipo === 'PIRO_ABRIR_BUZON_DRIVE') {
+      } else if (d.tipo === 'PIRO_IR_A_CORREGIR') {
+    const destC = (d.destino === 'estudio') ? 'estudio' : 'fabrica';
+    contextoCorreccion = { origen: d.origen || 'editor', destino: destC, proyectoId: proyectoActivo.id, etiqueta: d.etiqueta || 'Pieza del clip', retorno: d.retorno || null };
+    guardarSesionShell();
+    window.PiroShell.irA(destC);
+    if (destC === 'fabrica') {
+      enviarAFrame('fabrica', { tipo: 'PIRO_FABRICA_ENFOCAR_PIEZA', proyectoId: proyectoActivo.id, personajeId: d.personajeId || '', lotePrueba: d.lotePrueba || '', loteModo: d.loteModo || 'mezcla', vista: d.vista || '', angulo: d.angulo || '', slot: d.slot || '', capa: d.capa || '', accion: d.accion || 'ajustar', pasoCal: d.pasoCal || '', pose: d.pose || '', encuadre: d.encuadre || '' });
+    } else {
+      enviarAFrame('estudio', { tipo: 'PIRO_ESTUDIO_CONFIG', operationId: 'cor_' + Date.now(), proyectoId: proyectoActivo.id, presetId: d.presetId || 'per_cuerpo', entidadId: d.personajeId || 'per_001', archivoNombre: d.slot || 'pieza', dataUrl: d.dataUrl || null, calcoUrl: d.calcoUrl || null, modoCalco1a1: true, slotMeta: d.slotMeta || null });
+    }
+  } else if (d.tipo === 'PIRO_VOLVER_A_CLIP') {
+    window.PiroShell.volverAClipCorreccion(false);
+  } else if (d.tipo === 'PIRO_ABRIR_BUZON_DRIVE') {
     window.PiroShell.abrirBuzonDrive();
   } else if (d.tipo === 'PIRO_SOLICITAR_HIDRATAR_BUZON') {
     window.PiroShell.hidratarBuzonAhora(true);
@@ -1292,6 +1341,7 @@ window.addEventListener('message', function(e) {
     if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
     const msgB = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: d.proyectoId || proyectoActivo.id, refrescar: true };
     if (cargados.fabrica && d.origen !== 'fabrica') enviarAFrame('fabrica', msgB);
+    if (cargados.editor && d.origen !== 'editor') enviarAFrame('editor', msgB);
     if (cargados.tickets && d.origen !== 'tickets') enviarAFrame('tickets', msgB);
   } else if (d.tipo === 'PIRO_ABRIR_BOVEDA_APIS') {
     window.PiroShell.abrirBovedaApis(d.tab || 'llm');
@@ -1579,6 +1629,8 @@ async function actualizarBadgeBuzonShell() {
     btn.style.borderColor = tot > 0 ? 'rgba(255,107,0,0.75)' : (est.configurado ? 'rgba(34,197,94,0.55)' : 'rgba(56,189,248,0.5)');
     btn.style.color = tot > 0 ? '#fdba74' : (est.configurado ? '#86efac' : '#7dd3fc');
   }
+  const msgEstBz = { tipo: 'PIRO_BUZON_ESTADO', proyectoId: proyectoActivo ? proyectoActivo.id : 'pirobonianos', total: tot, configurado: Boolean(est.configurado) };
+  if (cargados.editor) enviarAFrame('editor', msgEstBz);
   const shB = document.getElementById('sheet-buzon-badge');
   if (shB) shB.textContent = tot + ' por rev';
 }
@@ -1606,6 +1658,7 @@ function notificarHidratacionShell(res) {
   if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
   const payload = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: proyectoActivo.id, hidratadas: (res && res.hidratadas) || [], total: n };
   if (cargados.fabrica) enviarAFrame('fabrica', payload);
+  if (cargados.editor) enviarAFrame('editor', payload);
   if (cargados.tickets) enviarAFrame('tickets', payload);
   if (n > 0) mostrarToastShell('Buzón Drive: ' + n + ' pieza(s) hidratadas en "Por revisar".', 'exito', 3800);
 }
@@ -1726,6 +1779,7 @@ GeokatuDB.SecurityService.observarEstadoSesion(async function(user) {
           const rawS = localStorage.getItem(CLAVE_SESION_SHELL);
           if (rawS) {
             const ses = JSON.parse(rawS);
+            if (ses && ses.contextoCorreccion) contextoCorreccion = ses.contextoCorreccion;
             if (ses && ses.contextoEstudio) {
               contextoEstudio = ses.contextoEstudio;
               document.getElementById('txt-contexto-estudio').textContent = 'Editando: ' + (contextoEstudio.etiqueta || 'Activo');
