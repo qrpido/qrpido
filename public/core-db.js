@@ -5597,17 +5597,20 @@ esperarResolucionFiscal: (idNegocio, ticketFirestoreId, timeoutMs = 4000) => {
 // =========================================================================
 const DB_NAME_PIRO_EDT = 'GeokatuPiroEdtDB';
 const STORE_PIRO_EDT = 'proyectos_edt';
+const STORE_PIRO_ACTIVOS = 'activos_blob';
+const _piroBlobUrlCache = new Map();
 const _piroEpHashes = {};
 
 function _abrirDBPiroEdt() {
   return new Promise(function(resolve) {
     try {
-      const req = indexedDB.open(DB_NAME_PIRO_EDT, 1);
+      const req = indexedDB.open(DB_NAME_PIRO_EDT, 2);
       req.onupgradeneeded = function(e) {
         const dbI = e.target.result;
         if (!dbI.objectStoreNames.contains(STORE_PIRO_EDT)) dbI.createObjectStore(STORE_PIRO_EDT);
+      if (!dbI.objectStoreNames.contains(STORE_PIRO_ACTIVOS)) dbI.createObjectStore(STORE_PIRO_ACTIVOS);
       };
-      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onsuccess = function(e) { const dbRes = e.target.result; dbRes.onversionchange = function() { try { dbRes.close(); } catch (eVc) {} }; resolve(dbRes); };
       req.onerror = function() { resolve(null); };
     } catch (err) { resolve(null); }
   });
@@ -5722,7 +5725,133 @@ function _fusionarSeccionBibliotecaPiro(remoto, local, seccion) {
 }
 
 Object.assign(GeokatuDB.PirobonianosService, {
-    obtenerCacheLocalEDT: async (idProyecto) => {
+    obtenerHashSha256Blob: async (blobOAb) => {
+    try {
+      const ab = (blobOAb instanceof ArrayBuffer) ? blobOAb : (ArrayBuffer.isView(blobOAb) ? blobOAb.buffer.slice(blobOAb.byteOffset, blobOAb.byteOffset + blobOAb.byteLength) : (blobOAb && typeof blobOAb.arrayBuffer === 'function' ? await blobOAb.arrayBuffer() : new TextEncoder().encode(String(blobOAb || '')).buffer));
+      if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+        const hashBuf = await crypto.subtle.digest('SHA-256', ab);
+        return Array.from(new Uint8Array(hashBuf)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+      }
+      const u8 = new Uint8Array(ab);
+      let h1 = 2166136261, h2 = 1099511627;
+      for (let i = 0; i < u8.length; i++) { h1 = Math.imul(h1 ^ u8[i], 16777619); h2 = Math.imul(h2 ^ u8[i], 2654435761); }
+      return ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0') + '_' + u8.length);
+    } catch (eH) { return ''; }
+  },
+  guardarActivoLocalPiro: async (claveRuta, blob, meta = {}) => {
+    let k = String(claveRuta || '').trim();
+    if (k.indexOf('piro-idb://') === 0) k = k.slice(11);
+    while (k.charAt(0) === '/') k = k.slice(1);
+    if (!k || !blob) return { success: false, error: 'Clave y blob requeridos.' };
+    const dbI = await _abrirDBPiroEdt();
+    if (!dbI) return { success: false, error: 'IndexedDB no disponible.' };
+    const sha256 = (meta && meta.sha256) ? String(meta.sha256) : await GeokatuDB.PirobonianosService.obtenerHashSha256Blob(blob);
+    const reg = Object.assign({}, meta || {}, { key: k, blob: blob, sha256: sha256, mime: (meta && meta.mime) || blob.type || 'application/octet-stream', bytes: Number(blob.size) || 0, updatedAt: Date.now() });
+    const ok = await new Promise(function(res) {
+      try {
+        const tx = dbI.transaction(STORE_PIRO_ACTIVOS, 'readwrite');
+        tx.objectStore(STORE_PIRO_ACTIVOS).put(reg, k);
+        tx.oncomplete = function() { res(true); };
+        tx.onerror = function() { res(false); };
+      } catch (e) { res(false); }
+    });
+    if (!ok) return { success: false, error: 'No se pudo guardar blob en IndexedDB.' };
+    if (_piroBlobUrlCache.has(k)) {
+      try { URL.revokeObjectURL(_piroBlobUrlCache.get(k)); } catch (eR) {}
+      _piroBlobUrlCache.delete(k);
+    }
+    return { success: true, key: k, idbUrl: 'piro-idb://' + k, sha256: sha256, bytes: reg.bytes };
+  },
+  leerActivoLocalPiro: async (claveRuta) => {
+    let k = String(claveRuta || '').trim();
+    if (k.indexOf('piro-idb://') === 0) k = k.slice(11);
+    while (k.charAt(0) === '/') k = k.slice(1);
+    if (!k) return null;
+    const dbI = await _abrirDBPiroEdt();
+    if (!dbI) return null;
+    return await new Promise(function(res) {
+      try {
+        const tx = dbI.transaction(STORE_PIRO_ACTIVOS, 'readonly');
+        const rq = tx.objectStore(STORE_PIRO_ACTIVOS).get(k);
+        rq.onsuccess = function() { res(rq.result || null); };
+        rq.onerror = function() { res(null); };
+      } catch (e) { res(null); }
+    });
+  },
+  listarActivosLocalesPiro: async (prefijo = '', incluirBlob = false) => {
+    const dbI = await _abrirDBPiroEdt();
+    if (!dbI) return [];
+    let pref = String(prefijo || '').trim();
+    if (pref.indexOf('piro-idb://') === 0) pref = pref.slice(11);
+    while (pref.charAt(0) === '/') pref = pref.slice(1);
+    return await new Promise(function(res) {
+      const lista = [];
+      try {
+        const tx = dbI.transaction(STORE_PIRO_ACTIVOS, 'readonly');
+        const rq = tx.objectStore(STORE_PIRO_ACTIVOS).openCursor();
+        rq.onsuccess = function(ev) {
+          const cur = ev.target.result;
+          if (!cur) { res(lista); return; }
+          const k = String(cur.key || '');
+          if (!pref || k.indexOf(pref) === 0) {
+            const v = cur.value || {};
+            if (incluirBlob) lista.push(Object.assign({ key: k }, v));
+            else { const cp = Object.assign({ key: k }, v); delete cp.blob; lista.push(cp); }
+          }
+          cur.continue();
+        };
+        rq.onerror = function() { res(lista); };
+      } catch (e) { res(lista); }
+    });
+  },
+  borrarActivoLocalPiro: async (claveRuta) => {
+    let k = String(claveRuta || '').trim();
+    if (k.indexOf('piro-idb://') === 0) k = k.slice(11);
+    while (k.charAt(0) === '/') k = k.slice(1);
+    if (!k) return false;
+    if (_piroBlobUrlCache.has(k)) {
+      try { URL.revokeObjectURL(_piroBlobUrlCache.get(k)); } catch (eR) {}
+      _piroBlobUrlCache.delete(k);
+    }
+    const dbI = await _abrirDBPiroEdt();
+    if (!dbI) return false;
+    return await new Promise(function(res) {
+      try {
+        const tx = dbI.transaction(STORE_PIRO_ACTIVOS, 'readwrite');
+        tx.objectStore(STORE_PIRO_ACTIVOS).delete(k);
+        tx.oncomplete = function() { res(true); };
+        tx.onerror = function() { res(false); };
+      } catch (e) { res(false); }
+    });
+  },
+  resolverUrlActivoLocalPiro: async (claveOUri) => {
+    let k = String(claveOUri || '').trim();
+    if (k.indexOf('piro-idb://') === 0) k = k.slice(11);
+    while (k.charAt(0) === '/') k = k.slice(1);
+    if (!k) return null;
+    if (_piroBlobUrlCache.has(k)) {
+      const u = _piroBlobUrlCache.get(k);
+      _piroBlobUrlCache.delete(k);
+      _piroBlobUrlCache.set(k, u);
+      return u;
+    }
+    const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(k);
+    if (!reg || !reg.blob) return null;
+    const urlObj = URL.createObjectURL(reg.blob);
+    while (_piroBlobUrlCache.size >= 110) {
+      const oldK = _piroBlobUrlCache.keys().next().value;
+      const oldU = _piroBlobUrlCache.get(oldK);
+      _piroBlobUrlCache.delete(oldK);
+      try { URL.revokeObjectURL(oldU); } catch (eRev) {}
+    }
+    _piroBlobUrlCache.set(k, urlObj);
+    return urlObj;
+  },
+  liberarUrlsActivosLocalesPiro: () => {
+    _piroBlobUrlCache.forEach(function(u) { try { URL.revokeObjectURL(u); } catch (eR) {} });
+    _piroBlobUrlCache.clear();
+  },
+  obtenerCacheLocalEDT: async (idProyecto) => {
       const idLimpio = String(idProyecto || '').trim();
       if (!idLimpio) return null;
       return await _piroIdbLeer('piro_edt_cache_' + idLimpio);
