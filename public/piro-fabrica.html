@@ -5951,30 +5951,7 @@ function conectarRibbonDelegacionFab() {
     const id = btn.getAttribute('data-lienzo-id');
     if (id) window.seleccionarLienzoChip(id);
   });
-  return;
-  if (ribbonDelegadoOn) return;
-  const rib = document.getElementById('ribbon-pasos'); if (!rib) return;
-  ribbonDelegadoOn = true;
-  let ptrIni = null;
-  rib.addEventListener('pointerdown', function(ev) {
-    const btn = ev.target && ev.target.closest ? ev.target.closest('.paso-chip[data-lienzo-id]') : null;
-    ptrIni = btn ? { x: ev.clientX, y: ev.clientY, id: btn.getAttribute('data-lienzo-id') } : null;
-  });
-  rib.addEventListener('pointerup', function(ev) {
-    if (!ptrIni) return;
-    const d = Math.hypot(ev.clientX - ptrIni.x, ev.clientY - ptrIni.y), id = ptrIni.id;
-    ptrIni = null;
-    if (d < 12 && id && lienzoSelId !== id) window.seleccionarLienzoChip(id);
-  });
-  rib.addEventListener('keydown', function(ev) {
-    if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    const btn = ev.target && ev.target.closest ? ev.target.closest('.paso-chip[data-lienzo-id]') : null;
-    if (!btn) return;
-    ev.preventDefault();
-    const id = btn.getAttribute('data-lienzo-id');
-    if (id) window.seleccionarLienzoChip(id);
-  });
-}
+  }
 function esSha256HexValidoFab(h) {
   return /^[a-f0-9]{64}$/i.test(String(h || '').trim());
 }
