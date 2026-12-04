@@ -378,6 +378,11 @@ export async function listarBandejaPorRevisar(proyectoId) {
       id_entrega: String(r.id_entrega || r.entrega_id || ''),
       entrega_id: String(r.id_entrega || r.entrega_id || ''),
       sha256_remoto: String(r.sha256_remoto || r.sha256 || ''),
+      pose: normalizarSlugBuzon(r.pose || ''),
+      encuadre: normalizarSlugBuzon(r.encuadre || ''),
+      molde_id: String(r.molde_id || ''),
+      molde_sha: String(r.molde_sha || ''),
+      validacion_molde: (r.validacion_molde && typeof r.validacion_molde === 'object') ? r.validacion_molde : null,
       hidratado_en: r.hidratado_en || '',
       updatedAt: Number(r.updatedAt) || 0
     };
