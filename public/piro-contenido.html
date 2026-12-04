@@ -285,6 +285,12 @@
   }
   .modal-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 9px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
   .modal-head h3 { margin: 0; font-size: 13.5px; font-weight: 800; }
+  .cal-pz-card { width: 100%; max-width: 520px; height: 92dvh; max-height: 92dvh; overflow: hidden; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(155deg, #161d2e, #0a0d15); border: 1px solid rgba(56, 189, 248, 0.48); border-radius: 16px; }
+  .cal-pz-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; border-radius: 12px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; touch-action: none; }
+  .cal-pz-stage canvas { max-width: 100%; max-height: 100%; width: auto; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+  .cal-pz-bar { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+  .cal-pz-bar::-webkit-scrollbar { display: none; }
+  .cal-pz-step { min-width: 30px; height: 28px; padding: 0 7px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: #f8fafc; font-size: 13px; font-weight: 900; cursor: pointer; flex-shrink: 0; }
 
   #toasts-cont { position: fixed; top: 50px; left: 50%; transform: translateX(-50%); z-index: 95000; display: flex; flex-direction: column; gap: 5px; pointer-events: none; max-width: 92vw; }
   .toast-c { padding: 8px 13px; border-radius: 99px; font-size: 11.5px; font-weight: 800; background: rgba(12, 16, 25, 0.96); border: 1px solid var(--border); text-align: center; }
@@ -440,11 +446,54 @@
   </div>
 </div>
 
+<div class="modal-ov" id="modal-cal-pieza-cont" style="z-index:88000; padding:8px;" onclick="if(event.target.id==='modal-cal-pieza-cont') window.cerrarCalibradorPiezaUnicaCont(false)">
+  <div class="cal-pz-card">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-shrink:0;">
+      <div style="min-width:0; display:flex; align-items:center; gap:6px;">
+        <strong id="cal-pz-tit" style="font-size:12.5px; color:var(--miel); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Calibrar Pieza</strong>
+        <span id="cal-pz-slot-badge" class="sync-pill" style="font-family:monospace;"></span>
+      </div>
+      <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button type="button" class="btn btn-xs btn-danger" onclick="window.cerrarCalibradorPiezaUnicaCont(false)">Cancelar</button>
+        <button type="button" class="btn btn-xs btn-green" onclick="window.cerrarCalibradorPiezaUnicaCont(true)">Guardar</button>
+      </div>
+    </div>
+    <div class="cal-pz-bar">
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-bg" onclick="window.calPzContCiclarFondo()">Fondo: Grid</button>
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-calco" onclick="window.calPzContToggleCalco()">Calco: OFF</button>
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-guias" onclick="window.calPzContToggleGuias()">Guías</button>
+      <button type="button" class="btn btn-xs btn-purple hidden" id="btn-cal-pz-lado" onclick="window.calPzContToggleLadoMano()">Mano: Der</button>
+      <button type="button" class="btn btn-xs" onclick="window.calPzContZoom(-0.4)">-</button>
+      <button type="button" class="btn btn-xs btn-blue" id="btn-cal-pz-zoom" onclick="window.calPzContResetZoom()">1.0x</button>
+      <button type="button" class="btn btn-xs" onclick="window.calPzContZoom(0.4)">+</button>
+      <button type="button" class="btn btn-xs btn-blue" onclick="window.calPzContAbrirEstudioPng()">Editar PNG</button>
+    </div>
+    <div id="cal-pz-stage-cont" class="cal-pz-stage checker-bg">
+      <canvas id="cv-cal-pieza-cont" width="1000" height="1600"></canvas>
+    </div>
+    <div class="cal-pz-bar">
+      <button type="button" class="btn btn-xs btn-primary" id="btn-cal-pz-dx" onclick="window.calPzContActivarCtrl('dx')">X: 0</button>
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-dy" onclick="window.calPzContActivarCtrl('dy')">Y: 0</button>
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-sc" onclick="window.calPzContActivarCtrl('sc')">100%</button>
+      <button type="button" class="btn btn-xs" id="btn-cal-pz-rot" onclick="window.calPzContActivarCtrl('rot')">0°</button>
+      <button type="button" class="btn btn-xs btn-primary" id="btn-cal-pz-gesto" onclick="window.calPzContToggleGesto()">Mover ON</button>
+      <button type="button" class="btn btn-xs btn-purple" id="btn-cal-pz-flip" onclick="window.calPzContToggleFlip()">Espejo</button>
+      <button type="button" class="btn btn-xs" onclick="window.calPzContResetAjuste()">0</button>
+    </div>
+    <div class="sw-aj-row" style="flex-shrink:0;">
+      <span id="cal-pz-sl-lbl" style="min-width:40px; color:var(--miel);">Pos X</span>
+      <button type="button" class="cal-pz-step" onclick="window.calPzContPaso(-1)">-</button>
+      <input type="range" id="rng-cal-pz-cont" min="-220" max="220" step="1" value="0" oninput="window.calPzContSlider(this.value)">
+      <button type="button" class="cal-pz-step" onclick="window.calPzContPaso(1)">+</button>
+      <b id="val-cal-pz-cont">0</b>
+    </div>
+  </div>
+</div>
 <div id="toasts-cont"></div>
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearAjustesCapas, resolverCapacidadesRigPiro, resolverModoBrazosPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, obtenerPerspectivaCabeza, resolverPiezaPerspectiva, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, obtenerPerspectivaCabeza, resolverPiezaPerspectiva, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 function normalizarDocBibId(id, proyId) {
@@ -1911,7 +1960,8 @@ function construirSlideSlot(personaje, spec, datoGuardado) {
     '</div>' +
     '<div class="slot-actions">' +
             (tieneImg && spec.key !== 'maestro_cuerpo' && spec.key !== 'maestro_perfil'
-        ? ('<button type="button" class="btn btn-xs btn-blue" onclick="window.editarImagenSlotEstudio(\'' + esc(spec.key) + '\',' + (spec.esVariante ? 'true' : 'false') + ')">Editar PNG</button>' +
+        ? ('<button type="button" class="btn btn-xs btn-green" style="grid-column:1 / -1;" onclick="window.abrirCalibradorPiezaUnicaCont(\'' + esc(spec.key) + '\',' + (spec.esVariante ? 'true' : 'false') + ')">Calibrar Pieza (En Personaje)</button>' +
+      '<button type="button" class="btn btn-xs btn-blue" onclick="window.editarImagenSlotEstudio(\'' + esc(spec.key) + '\',' + (spec.esVariante ? 'true' : 'false') + ')">Editar PNG</button>' +
            '<button type="button" class="btn btn-xs btn-green" onclick="window.extraerDesdeBaseEstudio(\'' + esc(spec.key) + '\',' + (spec.esVariante ? 'true' : 'false') + ')">Extraer Base ($0)</button>')
         : (tieneImg
           ? '<button type="button" class="btn btn-xs btn-blue" style="grid-column:1 / -1;" onclick="window.editarImagenSlotEstudio(\'' + esc(spec.key) + '\',' + (spec.esVariante ? 'true' : 'false') + ')">Editar PNG en Estudio (1:1)</button>'
@@ -3839,6 +3889,277 @@ window.addEventListener('pagehide', function() {
   if (hayCambiosPendientes && biblioteca && Array.isArray(biblioteca.personajes) && biblioteca.personajes.length > 0) guardarBiblioteca(true);
 });
 
+let calPzCont = null, cvCalPzBuf = null, calPzSeq = 0, calPzBusy = false, calPzQueued = false;
+function leerAjusteCalPzCont(p, st) {
+  if (!p || !st) return normalizarAjusteObjPiro(null);
+  if (st.esVariante) {
+    const v = (p.variantes || []).find(function(x) { return x && x.id === st.slotKey; });
+    return normalizarAjusteObjPiro(v && v.ajuste);
+  }
+  const pz = p.piezas && p.piezas[st.slotKey];
+  if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
+    if (pz && pz.ajuste_tras) return normalizarAjusteObjPiro(pz.ajuste_tras);
+    return normalizarAjusteObjPiro(st.slotKey === 'mano_trasera' ? (pz && pz.ajuste) : { flipX: true });
+  }
+  return parsearAjustePiezaPiro(p, st.slotKey);
+}
+function escribirAjusteCalPzCont(p, st, campo, val) {
+  if (!p || !st) return;
+  if (st.esVariante) {
+    const v = (p.variantes || []).find(function(x) { return x && x.id === st.slotKey; });
+    if (!v) return;
+    const curV = normalizarAjusteObjPiro(v.ajuste);
+    curV[campo] = val;
+    v.ajuste = curV;
+    return;
+  }
+  if (!p.piezas) p.piezas = {};
+  if (!p.piezas[st.slotKey]) p.piezas[st.slotKey] = { url: '', etiqueta: st.titulo };
+  if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
+    p.mano_trasera_ref = st.slotKey;
+    const baseT = p.piezas[st.slotKey].ajuste_tras ? p.piezas[st.slotKey].ajuste_tras : (st.slotKey === 'mano_trasera' ? p.piezas[st.slotKey].ajuste : { flipX: true });
+    const curT = normalizarAjusteObjPiro(baseT);
+    curT[campo] = val;
+    p.piezas[st.slotKey].ajuste_tras = curT;
+  } else {
+    const curP = normalizarAjusteObjPiro(p.piezas[st.slotKey].ajuste);
+    curP[campo] = val;
+    p.piezas[st.slotKey].ajuste = curP;
+  }
+}
+function construirPerYCfgCalPzCont(p, st) {
+  let perUse = p;
+  let sk = st.slotKey;
+  if (st.esVariante) {
+    const v = (p.variantes || []).find(function(x) { return x && x.id === st.slotKey; });
+    const mapPr = { per_cabeza: 'cabeza_base', per_ojos: 'ojos_neutro', per_boca: 'boca_cerrada', per_brazo: 'brazo_delantero_reposo', per_mano: 'mano_relajada' };
+    sk = mapPr[st.preset] || 'cuerpo_base';
+    const pzsC = Object.assign({}, p.piezas || {});
+    if (v && v.url) pzsC[sk] = Object.assign({}, pzsC[sk] || {}, { url: v.url, ajuste: normalizarAjusteObjPiro(v.ajuste) });
+    perUse = Object.assign({}, p, { piezas: pzsC });
+  }
+  const esFrente = sk.indexOf('_frente') >= 0;
+  const esPerfil = sk.indexOf('_perfil') >= 0;
+  const esEsp34 = sk.indexOf('_espalda_3_4') >= 0;
+  const esEsp = !esEsp34 && sk.indexOf('_espalda') >= 0;
+  const ang360 = esFrente ? 'frente' : (esPerfil ? 'perfil_der' : (esEsp34 ? 'espalda_3_4_der' : (esEsp ? 'espalda' : '3_4_der')));
+  const angObj = ANGULOS_360_PIRO[ang360] || ANGULOS_360_PIRO['3_4_der'];
+  const modBr = resolverModoBrazosPiro(perUse, 'auto', 'auto', false);
+  const cfg = {
+    modoLienzoCompleto: true, angulo360: ang360,
+    cabeza: angObj.cabeza || 'cabeza_base', cuerpo: angObj.cuerpo || 'cuerpo_base',
+    ojos: esFrente ? 'ojos_frente_neutro' : 'ojos_neutro', cejas: '', boca: 'boca_cerrada',
+    brazoDel: modBr.brazoDel, brazoTras: modBr.brazoTras,
+    mano: '', manoTras: '', forzarManoSuelta: false, forzarManoTrasSuelta: false,
+    acc: '', piernas: true, modoPiernas: 'auto', mostrarGuias: Boolean(st.guias),
+    soloPerspectiva: true, adaptarBocas: true, miradaVec: MIRADAS_PIRO.frente
+  };
+  if (sk.indexOf('cabeza_') === 0) cfg.cabeza = sk;
+  else if (sk.indexOf('cuerpo_') === 0) cfg.cuerpo = sk;
+  else if (sk.indexOf('torso_') === 0) cfg.modoPiernas = 'auto';
+  else if (sk.indexOf('ojos_') === 0) cfg.ojos = sk;
+  else if (sk.indexOf('cejas_') === 0) cfg.cejas = sk;
+  else if (sk.indexOf('boca_') === 0) cfg.boca = sk;
+  else if (sk === 'brazo_del_sup' || sk === 'brazo_del_ant') cfg.brazoDel = 'articulado';
+  else if (sk === 'brazo_tras_sup' || sk === 'brazo_tras_ant') cfg.brazoTras = 'articulado';
+  else if (sk === 'brazo_trasero_reposo') cfg.brazoTras = sk;
+  else if (sk.indexOf('brazo_delantero_') === 0 || sk === 'brazos_cruzados' || sk === 'manos_cintura') cfg.brazoDel = sk;
+  else if (sk.indexOf('mano_') === 0) {
+    const cap = resolverCapacidadesRigPiro(perUse);
+    if (st.ladoMano === 'trasera') { cfg.manoTras = sk; cfg.forzarManoTrasSuelta = true; if (cap.artTrasCompleto) cfg.brazoTras = 'articulado'; }
+    else { cfg.mano = sk; cfg.forzarManoSuelta = true; if (cap.artDelCompleto) cfg.brazoDel = 'articulado'; }
+  } else if (sk.indexOf('acc_') === 0) cfg.acc = sk;
+  const calcoSlot = esFrente ? 'maestro_frente' : (esPerfil ? 'maestro_perfil' : (esEsp34 ? 'maestro_espalda_3_4' : (esEsp ? 'maestro_espalda' : 'maestro_cuerpo')));
+  const pzsR = (perUse && perUse.piezas) || {};
+  const calcoUrl = (pzsR[calcoSlot] && pzsR[calcoSlot].url) || (pzsR.maestro_perfil && pzsR.maestro_perfil.url) || (pzsR.maestro_cuerpo && pzsR.maestro_cuerpo.url) || '';
+  return { perUse: perUse, cfg: cfg, calcoUrl: calcoUrl };
+}
+function aplicarTransformCalPzCont() {
+  if (!calPzCont) return;
+  const cv = document.getElementById('cv-cal-pieza-cont');
+  if (cv) { cv.style.transformOrigin = 'center center'; cv.style.transform = 'translate(' + Math.round(calPzCont.panX) + 'px,' + Math.round(calPzCont.panY) + 'px) scale(' + calPzCont.zoom.toFixed(2) + ')'; }
+  const bz = document.getElementById('btn-cal-pz-zoom'); if (bz) bz.textContent = calPzCont.zoom.toFixed(1) + 'x';
+}
+function refrescarUICalPzCont() {
+  const p = obtenerPersonajeActual(), st = calPzCont; if (!p || !st) return;
+  const aj = leerAjusteCalPzCont(p, st);
+  const dxI = Math.round(aj.dx), dyI = Math.round(aj.dy), scI = Math.round(aj.sc * 100), rotV = Number(aj.rot || 0);
+  const tit = document.getElementById('cal-pz-tit'), bdg = document.getElementById('cal-pz-slot-badge');
+  if (tit) tit.textContent = 'Calibrar: ' + st.titulo;
+  if (bdg) bdg.textContent = st.slotKey + (st.slotKey.indexOf('mano_') === 0 ? (st.ladoMano === 'trasera' ? ' (Izq)' : ' (Der)') : '');
+  const stg = document.getElementById('cal-pz-stage-cont'), bBg = document.getElementById('btn-cal-pz-bg');
+  if (stg) stg.className = 'cal-pz-stage ' + (st.bg === 'dark' ? 'dark-bg' : (st.bg === 'green' ? 'green-bg' : 'checker-bg'));
+  if (bBg) bBg.textContent = 'Fondo: ' + (st.bg === 'dark' ? 'Oscuro' : (st.bg === 'green' ? 'Verde' : 'Grid'));
+  const bCal = document.getElementById('btn-cal-pz-calco');
+  if (bCal) { bCal.textContent = st.verCalco ? 'Calco: ON' : 'Calco: OFF'; bCal.className = 'btn btn-xs ' + (st.verCalco ? 'btn-primary' : ''); }
+  const bGui = document.getElementById('btn-cal-pz-guias');
+  if (bGui) bGui.className = 'btn btn-xs ' + (st.guias ? 'btn-blue' : '');
+  const bLad = document.getElementById('btn-cal-pz-lado');
+  if (bLad) { bLad.classList.toggle('hidden', st.slotKey.indexOf('mano_') !== 0); bLad.textContent = st.ladoMano === 'trasera' ? 'Mano: Izq (Tras)' : 'Mano: Der (Del)'; }
+  const bDx = document.getElementById('btn-cal-pz-dx'), bDy = document.getElementById('btn-cal-pz-dy'), bSc = document.getElementById('btn-cal-pz-sc'), bRt = document.getElementById('btn-cal-pz-rot');
+  if (bDx) { bDx.textContent = 'X: ' + dxI; bDx.className = 'btn btn-xs ' + (st.ctrl === 'dx' ? 'btn-primary' : ''); }
+  if (bDy) { bDy.textContent = 'Y: ' + dyI; bDy.className = 'btn btn-xs ' + (st.ctrl === 'dy' ? 'btn-primary' : ''); }
+  if (bSc) { bSc.textContent = scI + '%'; bSc.className = 'btn btn-xs ' + (st.ctrl === 'sc' ? 'btn-primary' : ''); }
+  if (bRt) { bRt.textContent = rotV.toFixed(1) + '°'; bRt.className = 'btn btn-xs ' + (st.ctrl === 'rot' ? 'btn-primary' : ''); }
+  const bGs = document.getElementById('btn-cal-pz-gesto'), bFl = document.getElementById('btn-cal-pz-flip');
+  if (bGs) { bGs.textContent = st.gesto === 'mover' ? 'Mover ON' : 'Paneo'; bGs.className = 'btn btn-xs ' + (st.gesto === 'mover' ? 'btn-primary' : ''); }
+  if (bFl) { bFl.textContent = aj.flipX ? 'Espejo ON' : 'Espejo'; bFl.className = 'btn btn-xs ' + (aj.flipX ? 'btn-primary' : 'btn-purple'); }
+  const rng = document.getElementById('rng-cal-pz-cont'), lbl = document.getElementById('cal-pz-sl-lbl'), valE = document.getElementById('val-cal-pz-cont');
+  if (rng && lbl && valE) {
+    if (st.ctrl === 'dx') { lbl.textContent = 'Pos X'; rng.min = -220; rng.max = 220; rng.step = 1; rng.value = dxI; valE.textContent = dxI; }
+    else if (st.ctrl === 'dy') { lbl.textContent = 'Pos Y'; rng.min = -240; rng.max = 240; rng.step = 1; rng.value = dyI; valE.textContent = dyI; }
+    else if (st.ctrl === 'sc') { lbl.textContent = 'Escala'; rng.min = 35; rng.max = 190; rng.step = 1; rng.value = scI; valE.textContent = scI + '%'; }
+    else { lbl.textContent = 'Giro °'; rng.min = -180; rng.max = 180; rng.step = 0.5; rng.value = rotV.toFixed(1); valE.textContent = rotV.toFixed(1) + '°'; }
+  }
+  aplicarTransformCalPzCont();
+}
+function dibujarCalPzCont() {
+  const seq = ++calPzSeq;
+  if (calPzBusy) { calPzQueued = true; return; }
+  const run = async function(mySeq) {
+    calPzBusy = true;
+    try {
+      const st = calPzCont, p = obtenerPersonajeActual(), cv = document.getElementById('cv-cal-pieza-cont');
+      if (!st || !p || !cv || p.id !== st.perId) return;
+      if (!cvCalPzBuf) { cvCalPzBuf = document.createElement('canvas'); cvCalPzBuf.width = 1000; cvCalPzBuf.height = 1600; }
+      const ctx = cvCalPzBuf.getContext('2d'); ctx.clearRect(0, 0, 1000, 1600);
+      const pack = construirPerYCfgCalPzCont(p, st);
+      if (st.verCalco && pack.calcoUrl) {
+        const imC = await cargarImagenPiro(pack.calcoUrl);
+        if (imC) { ctx.save(); ctx.globalAlpha = 0.35; ctx.drawImage(imC, 0, 0, 1000, 1600); ctx.restore(); }
+      }
+      await dibujarMarionetaPiro(ctx, pack.perUse, pack.cfg);
+      if (mySeq !== calPzSeq || !calPzCont) return;
+      const cVis = cv.getContext('2d'); cVis.clearRect(0, 0, 1000, 1600); cVis.drawImage(cvCalPzBuf, 0, 0);
+    } finally {
+      calPzBusy = false;
+      if (calPzQueued) { calPzQueued = false; run(calPzSeq); }
+    }
+  };
+  run(seq);
+}
+function conectarGestosCalPzCont() {
+  const stg = document.getElementById('cal-pz-stage-cont'); if (!stg || stg._wired) return;
+  stg._wired = true;
+  const ptrs = new Map(); let pinchIni = null, dragAct = null;
+  stg.addEventListener('pointerdown', function(ev) {
+    if (!calPzCont) return;
+    ev.preventDefault();
+    ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (ptrs.size === 2) {
+      dragAct = null;
+      const arr = Array.from(ptrs.values());
+      pinchIni = { dist: Math.max(10, Math.hypot(arr[1].x - arr[0].x, arr[1].y - arr[0].y)), mx: (arr[0].x + arr[1].x) / 2, my: (arr[0].y + arr[1].y) / 2, z: calPzCont.zoom, px: calPzCont.panX, py: calPzCont.panY };
+      return;
+    }
+    if (ptrs.size !== 1) return;
+    if (calPzCont.gesto === 'mover') {
+      const p = obtenerPersonajeActual(); if (!p) return;
+      const aj = leerAjusteCalPzCont(p, calPzCont);
+      const cvR = document.getElementById('cv-cal-pieza-cont').getBoundingClientRect();
+      dragAct = { tipo: 'mover', x0: ev.clientX, y0: ev.clientY, dx0: aj.dx, dy0: aj.dy, kx: 1000 / Math.max(40, cvR.width), ky: 1600 / Math.max(60, cvR.height) };
+    } else {
+      dragAct = { tipo: 'paneo', x0: ev.clientX, y0: ev.clientY, px: calPzCont.panX, py: calPzCont.panY };
+    }
+  });
+  stg.addEventListener('pointermove', function(ev) {
+    if (!calPzCont || !ptrs.has(ev.pointerId)) return;
+    ev.preventDefault();
+    ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (ptrs.size === 2 && pinchIni) {
+      const arr = Array.from(ptrs.values());
+      const d = Math.max(10, Math.hypot(arr[1].x - arr[0].x, arr[1].y - arr[0].y));
+      const mx = (arr[0].x + arr[1].x) / 2, my = (arr[0].y + arr[1].y) / 2;
+      calPzCont.zoom = Math.max(1, Math.min(4.5, Number((pinchIni.z * (d / pinchIni.dist)).toFixed(2))));
+      calPzCont.panX = pinchIni.px + (mx - pinchIni.mx); calPzCont.panY = pinchIni.py + (my - pinchIni.my);
+      aplicarTransformCalPzCont(); return;
+    }
+    if (!dragAct || ptrs.size !== 1) return;
+    if (dragAct.tipo === 'paneo') {
+      calPzCont.panX = dragAct.px + (ev.clientX - dragAct.x0); calPzCont.panY = dragAct.py + (ev.clientY - dragAct.y0);
+      aplicarTransformCalPzCont();
+    } else if (dragAct.tipo === 'mover') {
+      const p = obtenerPersonajeActual(); if (!p) return;
+      escribirAjusteCalPzCont(p, calPzCont, 'dx', Math.max(-220, Math.min(220, Math.round(dragAct.dx0 + (ev.clientX - dragAct.x0) * dragAct.kx))));
+      escribirAjusteCalPzCont(p, calPzCont, 'dy', Math.max(-240, Math.min(240, Math.round(dragAct.dy0 + (ev.clientY - dragAct.y0) * dragAct.ky))));
+      refrescarUICalPzCont(); dibujarCalPzCont();
+    }
+  });
+  const finP = function(ev) {
+    if (ev && ev.pointerId !== undefined) ptrs.delete(ev.pointerId);
+    if (ptrs.size < 2) pinchIni = null;
+    if (ptrs.size === 0) dragAct = null;
+  };
+  stg.addEventListener('pointerup', finP); stg.addEventListener('pointercancel', finP);
+  stg.addEventListener('wheel', function(ev) { if (!calPzCont) return; ev.preventDefault(); window.calPzContZoom(ev.deltaY < 0 ? 0.35 : -0.35); }, { passive: false });
+}
+window.abrirCalibradorPiezaUnicaCont = function(slotKey, esVariante) {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const spec = buscarSpecSlot(p, slotKey, esVariante); if (!spec) return;
+  const dato = esVariante ? spec : (p.piezas && p.piezas[slotKey]);
+  if (!dato || !dato.url) { toast('Esta pieza aún no tiene imagen guardada.', 'info'); return; }
+  calPzCont = {
+    perId: p.id, slotKey: slotKey, esVariante: Boolean(esVariante), titulo: spec.titulo || slotKey, preset: spec.preset || 'per_cuerpo',
+    ladoMano: slotKey === 'mano_trasera' ? 'trasera' : 'delantera', ctrl: 'dx', gesto: 'mover', bg: 'checker', verCalco: false, guias: false,
+    zoom: 1, panX: 0, panY: 0,
+    snapPz: JSON.parse(JSON.stringify(dato)), snapManoTrasRef: p.mano_trasera_ref || ''
+  };
+  conectarGestosCalPzCont();
+  document.getElementById('modal-cal-pieza-cont').classList.add('open');
+  refrescarUICalPzCont();
+  dibujarCalPzCont();
+};
+window.cerrarCalibradorPiezaUnicaCont = function(guardar) {
+  const st = calPzCont, p = obtenerPersonajeActual();
+  calPzCont = null;
+  const m = document.getElementById('modal-cal-pieza-cont'); if (m) m.classList.remove('open');
+  if (!st || !p || p.id !== st.perId) return;
+  if (!guardar) {
+    if (st.esVariante) {
+      const idxV = (p.variantes || []).findIndex(function(x) { return x && x.id === st.slotKey; });
+      if (idxV >= 0) p.variantes[idxV] = JSON.parse(JSON.stringify(st.snapPz));
+    } else {
+      if (!p.piezas) p.piezas = {};
+      p.piezas[st.slotKey] = JSON.parse(JSON.stringify(st.snapPz));
+      p.mano_trasera_ref = st.snapManoTrasRef;
+    }
+    toast('Calibración cancelada sin cambios.', 'info');
+    return;
+  }
+  limpiarCacheCompositor();
+  guardarBiblioteca(true);
+  toast('Ajuste guardado exclusivamente en ' + st.slotKey + '.', 'exito');
+};
+window.calPzContActivarCtrl = function(c) { if (!calPzCont) return; calPzCont.ctrl = c || 'dx'; refrescarUICalPzCont(); };
+window.calPzContSlider = function(vStr) {
+  const p = obtenerPersonajeActual(), v = Number(vStr); if (!p || !calPzCont || !Number.isFinite(v)) return;
+  escribirAjusteCalPzCont(p, calPzCont, calPzCont.ctrl, calPzCont.ctrl === 'sc' ? Math.max(0.35, Math.min(1.9, v / 100)) : v);
+  refrescarUICalPzCont(); dibujarCalPzCont();
+};
+window.calPzContPaso = function(d) {
+  const p = obtenerPersonajeActual(); if (!p || !calPzCont) return;
+  const aj = leerAjusteCalPzCont(p, calPzCont), c = calPzCont.ctrl;
+  if (c === 'dx') escribirAjusteCalPzCont(p, calPzCont, 'dx', Math.max(-220, Math.min(220, Math.round(aj.dx) + d)));
+  else if (c === 'dy') escribirAjusteCalPzCont(p, calPzCont, 'dy', Math.max(-240, Math.min(240, Math.round(aj.dy) + d)));
+  else if (c === 'sc') escribirAjusteCalPzCont(p, calPzCont, 'sc', Math.max(0.35, Math.min(1.9, (Math.round(aj.sc * 100) + d) / 100)));
+  else escribirAjusteCalPzCont(p, calPzCont, 'rot', Math.max(-180, Math.min(180, Number((Number(aj.rot || 0) + d * 0.5).toFixed(1)))));
+  refrescarUICalPzCont(); dibujarCalPzCont();
+};
+window.calPzContToggleGesto = function() { if (!calPzCont) return; calPzCont.gesto = calPzCont.gesto === 'mover' ? 'paneo' : 'mover'; refrescarUICalPzCont(); };
+window.calPzContToggleFlip = function() { const p = obtenerPersonajeActual(); if (!p || !calPzCont) return; escribirAjusteCalPzCont(p, calPzCont, 'flipX', !leerAjusteCalPzCont(p, calPzCont).flipX); refrescarUICalPzCont(); dibujarCalPzCont(); };
+window.calPzContResetAjuste = function() {
+  const p = obtenerPersonajeActual(); if (!p || !calPzCont) return;
+  const esMT = calPzCont.slotKey.indexOf('mano_') === 0 && calPzCont.ladoMano === 'trasera';
+  escribirAjusteCalPzCont(p, calPzCont, 'dx', 0); escribirAjusteCalPzCont(p, calPzCont, 'dy', 0); escribirAjusteCalPzCont(p, calPzCont, 'sc', 1); escribirAjusteCalPzCont(p, calPzCont, 'rot', 0); escribirAjusteCalPzCont(p, calPzCont, 'flipX', esMT && calPzCont.slotKey !== 'mano_trasera');
+  refrescarUICalPzCont(); dibujarCalPzCont();
+};
+window.calPzContCiclarFondo = function() { if (!calPzCont) return; calPzCont.bg = calPzCont.bg === 'checker' ? 'dark' : (calPzCont.bg === 'dark' ? 'green' : 'checker'); refrescarUICalPzCont(); };
+window.calPzContToggleCalco = function() { if (!calPzCont) return; calPzCont.verCalco = !calPzCont.verCalco; refrescarUICalPzCont(); dibujarCalPzCont(); };
+window.calPzContToggleGuias = function() { if (!calPzCont) return; calPzCont.guias = !calPzCont.guias; refrescarUICalPzCont(); dibujarCalPzCont(); };
+window.calPzContToggleLadoMano = function() { if (!calPzCont) return; calPzCont.ladoMano = calPzCont.ladoMano === 'trasera' ? 'delantera' : 'trasera'; refrescarUICalPzCont(); dibujarCalPzCont(); };
+window.calPzContZoom = function(delta) { if (!calPzCont) return; calPzCont.zoom = Math.max(1, Math.min(4.5, Number((calPzCont.zoom + delta).toFixed(2)))); if (calPzCont.zoom <= 1.01) { calPzCont.zoom = 1; calPzCont.panX = 0; calPzCont.panY = 0; } aplicarTransformCalPzCont(); };
+window.calPzContResetZoom = function() { if (!calPzCont) return; calPzCont.zoom = 1; calPzCont.panX = 0; calPzCont.panY = 0; aplicarTransformCalPzCont(); };
+window.calPzContAbrirEstudioPng = function() { if (!calPzCont) return; const sk = calPzCont.slotKey, esV = calPzCont.esVariante; window.cerrarCalibradorPiezaUnicaCont(false); window.editarImagenSlotEstudio(sk, esV); };
 GeokatuDB.SecurityService.observarEstadoSesion(function(user) {
   if (user) { cargarBiblioteca(); sincronizarEstadoBovedaCont(); }
 });
