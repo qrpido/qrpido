@@ -7,6 +7,17 @@ import GeokatuDB from './core-db.js';
 
 const CLAVE_CFG_BUZON = 'piro_buzon_drive_cfg_v1';
 const PREF_POR_REVISAR = 'por_revisar/';
+const PREF_BORRADOR_CAL = 'borrador_cal/';
+const CLAVE_DEV_ID_BUZON = 'piro_buzon_device_id_v1';
+const ESTADOS_EXCLUIDOS_BUZON = { descartado: 1, archivado: 1, publicado: 1, error: 1 };
+
+function obtenerDeviceIdBuzon() {
+  try {
+    let id = localStorage.getItem(CLAVE_DEV_ID_BUZON);
+    if (!id) { id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); localStorage.setItem(CLAVE_DEV_ID_BUZON, id); }
+    return id;
+  } catch (e) { return 'dev_tmp'; }
+}
 let _pollingTimer = null;
 let _hidratandoAhora = false;
 let _visListenerActivo = false;
@@ -128,13 +139,18 @@ function normalizarItemResumen(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const nombre = String(raw.nombre || raw.archivo || raw.filename || raw.name || '').trim();
   const parsed = parsearNombreEntregaBuzon(nombre);
-  const proyecto = normalizarSlugBuzon(raw.proyecto || raw.proyecto_id || parsed.proyecto);
-  const entidad = normalizarSlugBuzon(raw.entidad || raw.personaje || raw.entidad_id || parsed.entidad);
-  const slot = normalizarSlugBuzon(raw.slot || raw.slot_id || parsed.slot);
+  const proyecto = normalizarSlugBuzon(raw.proyectoId || raw.proyecto_id || raw.proyecto || parsed.proyecto);
+  const personajeId = String(raw.personajeId || raw.personaje_id || '').trim();
+  const entidad = normalizarSlugBuzon(raw.entidad || raw.personaje || personajeId || raw.entidad_id || parsed.entidad);
+  const loteId = normalizarSlugBuzon(raw.loteId || raw.lote_id || 'lote_base');
+  const vista = normalizarSlugBuzon(raw.vista || '');
+  const slot = normalizarSlugBuzon(raw.ranura || raw.slot || raw.slot_id || parsed.slot);
   const estado = String(raw.estado || raw.status || '').trim().toLowerCase();
-  const id = String(raw.id || raw.entrega_id || raw.fileId || raw.archivo_id || nombre).trim();
+  const id = String(raw.id_entrega || raw.entrega_id || raw.id || raw.fileId || raw.archivo_id || nombre).trim();
+  const sha256Rem = String(raw.sha256 || raw.hash || '').trim().toLowerCase();
   return {
     id: id,
+    id_entrega: id,
     fileId: String(raw.fileId || raw.archivo_id || raw.drive_id || raw.id || '').trim(),
     nombre: nombre || (proyecto + '__' + entidad + '__' + slot + '.png'),
     proyecto: proyecto,
@@ -142,24 +158,32 @@ function normalizarItemResumen(raw) {
     slot: slot,
     estado: estado,
     bytes: Number(raw.bytes || raw.size) || 0,
+    proyectoId: proyecto,
+    personajeId: personajeId,
+    loteId: loteId,
+    vista: vista,
+    ranura: slot,
+    sha256: sha256Rem,
     actualizado_en: String(raw.actualizado_en || raw.updatedAt || raw.modifiedTime || '')
   };
 }
 
 export async function consultarResumenBuzonDrive(proyectoObj) {
   const proySlug = normalizarSlugBuzon((proyectoObj && proyectoObj.id) || '');
-  const res = await llamarBuzonAppsScript({ accion: 'resumen', proyecto: proySlug });
+  const res = await llamarBuzonAppsScript({ accion: 'resumen', proyecto: proySlug, proyectoId: proySlug, incluir_hidratados: true, dispositivo_id: obtenerDeviceIdBuzon() });
   const listaRaw = Array.isArray(res.entregas) ? res.entregas
     : (Array.isArray(res.items) ? res.items
       : (Array.isArray(res.archivos) ? res.archivos
         : (Array.isArray(res.data) ? res.data : [])));
   const todas = listaRaw.map(normalizarItemResumen).filter(Boolean);
   const delProyecto = todas.filter(function(it) { return coincideProyectoEntrega(it.proyecto, proyectoObj); });
-  const listasParaHtml = delProyecto.filter(function(it) { return it.estado === 'listo_para_html'; });
+  const vigentes = delProyecto.filter(function(it) { return !it.estado || !ESTADOS_EXCLUIDOS_BUZON[it.estado]; });
+  const listasParaHtml = vigentes;
   return {
     raw: res,
     totalRemoto: todas.length,
     delProyecto: delProyecto,
+    vigentes: vigentes,
     listasParaHtml: listasParaHtml
   };
 }
@@ -177,22 +201,43 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
     const proyIdNorm = normalizarSlugBuzon((proyectoObj && proyectoObj.id) || 'pirobonianos');
     prog(5, 'Consultando resumen en Buzon Drive...');
     const resumen = await consultarResumenBuzonDrive(proyectoObj);
-    const pendientes = resumen.listasParaHtml || [];
+    const pendientes = resumen.vigentes || resumen.listasParaHtml || [];
     if (!pendientes.length) {
-      prog(100, 'Sin entregas nuevas en estado listo_para_html para ' + ((proyectoObj && proyectoObj.nombre) || proyIdNorm) + '.');
-      return { ocupado: false, totalPendientes: 0, hidratadas: [], errores: [], resumen: resumen };
+      prog(100, 'Sin entregas vigentes en Buzon Drive para ' + ((proyectoObj && proyectoObj.nombre) || proyIdNorm) + '.');
+      return { ocupado: false, totalPendientes: 0, hidratadas: [], omitidas: [], errores: [], resumen: resumen };
     }
-    const hidratadas = [];
+    const hidratadas = [], omitidas = [];
     const errores = [];
     for (let i = 0; i < pendientes.length; i++) {
       const it = pendientes[i];
       const pct = 10 + Math.round(((i + 1) / pendientes.length) * 84);
       prog(pct, 'Hidratando ' + (i + 1) + '/' + pendientes.length + ': ' + it.entidad + ' / ' + it.slot);
       try {
-        if (!it.entidad || !it.slot) {
+        const entKey = normalizarSlugBuzon(it.personajeId || it.entidad);
+        const loteKey = normalizarSlugBuzon(it.loteId || 'lote_base');
+        const ranuraKey = normalizarSlugBuzon(it.ranura || it.slot);
+        if (!entKey || !ranuraKey) {
           throw new Error('Nombre no cumple proyecto__entidad__slot.png (' + it.nombre + ')');
         }
+        const claveIdbPre = PREF_POR_REVISAR + proyIdNorm + '/' + entKey + '/' + loteKey + '/' + ranuraKey;
+        const localPrev = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(claveIdbPre);
+        const idLocalPrev = localPrev ? String(localPrev.id_entrega || localPrev.entrega_id || '') : '';
+        const shaLocalPrev = localPrev ? String(localPrev.sha256 || '').toLowerCase() : '';
+        const shaLocalRem = localPrev ? String(localPrev.sha256_remoto || shaLocalPrev).toLowerCase() : '';
+        const yaMismoId = Boolean(localPrev && idLocalPrev && idLocalPrev === it.id_entrega);
+        const yaMismoHash = Boolean(yaMismoId && it.sha256 && shaLocalRem && shaLocalRem === it.sha256);
+        const yaSinHashRem = Boolean(yaMismoId && !it.sha256 && ((it.bytes > 0 && Number(localPrev.bytes) === it.bytes) || (it.actualizado_en && localPrev.actualizado_en_remoto === it.actualizado_en)));
+        if (yaMismoHash || yaSinHashRem) {
+          omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', ranura: ranuraKey, nombre: it.nombre });
+          continue;
+        }
         const rPng = await llamarBuzonAppsScript({
+          id_entrega: it.id_entrega,
+          proyectoId: it.proyectoId || proyIdNorm,
+          personajeId: it.personajeId || '',
+          loteId: loteKey,
+          vista: it.vista || '',
+          ranura: ranuraKey,
           accion: 'traer_png',
           proyecto: it.proyecto || proyIdNorm,
           entidad: it.entidad,
@@ -206,10 +251,30 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         const dataUrl = rPng.dataUrl || rPng.data_url || (rPng.base64 ? ('data:' + (rPng.mime || 'image/png') + ';base64,' + rPng.base64) : (rPng.b64 ? ('data:' + (rPng.mime || 'image/png') + ';base64,' + rPng.b64) : ''));
         if (!dataUrl) throw new Error('El Apps Script no devolvio dataUrl para ' + it.nombre);
         const blob = dataUrlABlobBinario(dataUrl, rPng.mime || 'image/png');
-        const claveIdb = PREF_POR_REVISAR + proyIdNorm + '/' + it.entidad + '/' + it.slot;
+        const shaCalc = await GeokatuDB.PirobonianosService.obtenerHashSha256Blob(blob);
+        const shaEsperado = String(rPng.sha256 || it.sha256 || '').trim().toLowerCase();
+        if (shaEsperado && shaCalc && shaEsperado !== shaCalc) {
+          throw new Error('Integridad SHA-256 invalida en ' + it.nombre);
+        }
+        if (yaMismoId && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
+          omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', ranura: ranuraKey, nombre: it.nombre });
+          continue;
+        }
+        const hashCambio = Boolean(localPrev && shaLocalPrev && shaCalc && shaLocalPrev !== shaCalc);
+        const claveIdb = claveIdbPre;
         const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blob, {
           origen: 'buzon_drive',
           bandeja: 'por_revisar',
+          proyectoId: proyIdNorm,
+          personajeId: it.personajeId || '',
+          loteId: loteKey,
+          vista: it.vista || '',
+          ranura: ranuraKey,
+          id_entrega: it.id_entrega,
+          sha256: shaCalc,
+          sha256_remoto: shaCalc,
+          actualizado_en_remoto: it.actualizado_en || '',
+          hash_cambio: hashCambio,
           proyecto: proyIdNorm,
           proyecto_archivo: it.proyecto || proyIdNorm,
           entidad: it.entidad,
@@ -236,7 +301,15 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
             entrega_id: it.id,
             archivo_id: it.fileId || it.id,
             fileId: it.fileId || it.id,
+            id_entrega: it.id_entrega,
+            proyectoId: it.proyectoId || proyIdNorm,
+            personajeId: it.personajeId || '',
+            loteId: loteKey,
+            vista: it.vista || '',
+            ranura: ranuraKey,
             estado: 'hidratado',
+            acuse_solo: true,
+            dispositivo_id: obtenerDeviceIdBuzon(),
             sha256: saved.sha256
           });
         } catch (eAct) {
@@ -252,14 +325,21 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           nombre: it.nombre,
           bytes: saved.bytes,
           sha256: saved.sha256,
+          proyectoId: proyIdNorm,
+          personajeId: it.personajeId || '',
+          loteId: loteKey,
+          vista: it.vista || '',
+          ranura: ranuraKey,
+          id_entrega: it.id_entrega,
+          hashCambio: hashCambio,
           notificadoDrive: notificado
         });
       } catch (errIt) {
         errores.push(it.nombre + ': ' + errIt.message);
       }
     }
-    prog(100, 'Hidratadas ' + hidratadas.length + '/' + pendientes.length + ' piezas en bandeja Por revisar.');
-    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, errores: errores, resumen: resumen };
+    prog(100, 'Hidratadas ' + hidratadas.length + ' · Omitidas (mismo ID+hash local): ' + omitidas.length + ' / ' + pendientes.length + '.');
+    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, omitidas: omitidas, errores: errores, resumen: resumen };
   } finally {
     _hidratandoAhora = false;
   }
@@ -272,13 +352,14 @@ export async function listarBandejaPorRevisar(proyectoId) {
   const proyNorm = normalizarSlugBuzon(proyectoId || 'pirobonianos');
   const pref = PREF_POR_REVISAR + proyNorm + '/';
   const regs = await GeokatuDB.PirobonianosService.listarActivosLocalesPiro(pref, false);
-  const porRevisar = {};
+  const porRevisar = {}, porLote = {};
   const lista = [];
   (regs || []).forEach(function(r) {
     if (!r || !r.key) return;
     const resto = String(r.key).slice(pref.length).split('/');
-    const ent = normalizarSlugBuzon(r.entidad || resto[0] || '');
-    const sl = normalizarSlugBuzon(r.slot || resto[1] || '');
+    const ent = normalizarSlugBuzon(r.personajeId || r.entidad || resto[0] || '');
+    const lote = normalizarSlugBuzon(r.loteId || (resto.length >= 3 ? resto[1] : 'lote_base'));
+    const sl = normalizarSlugBuzon(r.ranura || r.slot || (resto.length >= 3 ? resto[2] : resto[1]) || '');
     if (!ent || !sl) return;
     const item = {
       key: r.key,
@@ -289,16 +370,26 @@ export async function listarBandejaPorRevisar(proyectoId) {
       nombre_archivo: r.nombre_archivo || (proyNorm + '__' + ent + '__' + sl + '.png'),
       bytes: Number(r.bytes) || 0,
       sha256: r.sha256 || '',
-      entrega_id: r.entrega_id || '',
+      proyectoId: normalizarSlugBuzon(r.proyectoId || proyNorm),
+      personajeId: String(r.personajeId || '').trim(),
+      loteId: lote,
+      vista: normalizarSlugBuzon(r.vista || ''),
+      ranura: sl,
+      id_entrega: String(r.id_entrega || r.entrega_id || ''),
+      entrega_id: String(r.id_entrega || r.entrega_id || ''),
+      sha256_remoto: String(r.sha256_remoto || r.sha256 || ''),
       hidratado_en: r.hidratado_en || '',
       updatedAt: Number(r.updatedAt) || 0
     };
+    if (!porLote[ent]) porLote[ent] = {};
+    if (!porLote[ent][lote]) porLote[ent][lote] = {};
+    porLote[ent][lote][sl] = item;
     if (!porRevisar[ent]) porRevisar[ent] = {};
     porRevisar[ent][sl] = item;
     lista.push(item);
   });
   lista.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
-  return { por_revisar: porRevisar, lista: lista, total: lista.length };
+  return { por_revisar: porRevisar, por_lote: porLote, lista: lista, total: lista.length };
 }
 
 export async function descartarPiezaPorRevisar(claveOUri) {
@@ -355,8 +446,87 @@ export async function limpiarChromaPiezaPorRevisar(claveOUri) {
   if (!blobLimpio) return { success: false, error: 'Fallo al generar PNG limpio.' };
   const metaCopia = Object.assign({}, reg);
   delete metaCopia.blob;
+  if (metaCopia.sha256 && !metaCopia.sha256_remoto) metaCopia.sha256_remoto = metaCopia.sha256;
+  delete metaCopia.sha256;
   metaCopia.chroma_limpio = true;
   return await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(reg.key, blobLimpio, metaCopia);
+}
+
+export function claveBorradorCalibracion(proyectoId, personajeId, loteId) {
+  return PREF_BORRADOR_CAL + normalizarSlugBuzon(proyectoId || 'pirobonianos') + '/' + normalizarSlugBuzon(personajeId || 'sin_per') + '/' + normalizarSlugBuzon(loteId || 'lote_base');
+}
+
+export async function leerBorradorCalibracion(proyectoId, personajeId, loteId) {
+  if (!GeokatuDB || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.leerActivoLocalPiro) return null;
+  const clave = claveBorradorCalibracion(proyectoId, personajeId, loteId);
+  const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(clave);
+  if (!reg || !reg.blob) return null;
+  try {
+    const txt = await reg.blob.text();
+    return JSON.parse(txt);
+  } catch (e) { return null; }
+}
+
+export async function guardarBorradorCalibracion(proyectoId, personajeId, loteId, datos) {
+  if (!GeokatuDB || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.guardarActivoLocalPiro) {
+    return { success: false, error: 'IndexedDB no disponible.' };
+  }
+  const clave = claveBorradorCalibracion(proyectoId, personajeId, loteId);
+  const payload = Object.assign({}, datos || {}, {
+    proyectoId: normalizarSlugBuzon(proyectoId || 'pirobonianos'),
+    personajeId: String(personajeId || '').trim(),
+    loteId: normalizarSlugBuzon(loteId || 'lote_base'),
+    actualizado_en: new Date().toISOString()
+  });
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  return await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(clave, blob, {
+    origen: 'borrador_calibracion',
+    proyectoId: payload.proyectoId,
+    personajeId: payload.personajeId,
+    loteId: payload.loteId,
+    mime: 'application/json'
+  });
+}
+
+export async function borrarBorradorCalibracion(proyectoId, personajeId, loteId) {
+  if (!GeokatuDB || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.borrarActivoLocalPiro) return false;
+  return await GeokatuDB.PirobonianosService.borrarActivoLocalPiro(claveBorradorCalibracion(proyectoId, personajeId, loteId));
+}
+
+export function validarHashesBorradorCalibracion(borrador, loteMap) {
+  if (!borrador || typeof borrador !== 'object') return { valido: true, cambiadas: [] };
+  const guardados = (borrador.hashesPiezas && typeof borrador.hashesPiezas === 'object') ? borrador.hashesPiezas : {};
+  const cambiadas = [];
+  const actuales = loteMap || {};
+  Object.keys(actuales).forEach(function(ran) {
+    const it = actuales[ran];
+    const hAct = String((it && it.sha256) || '').toLowerCase();
+    const hPrev = String(guardados[ran] || '').toLowerCase();
+    if (hPrev && hAct && hPrev !== hAct) cambiadas.push(ran);
+  });
+  return { valido: cambiadas.length === 0, cambiadas: cambiadas };
+}
+
+export async function archivarEntregaBuzon(item, estadoFinal) {
+  if (!item || !estadoConfigBuzonDrive().configurado || !navigator.onLine) return { ok: false, omitido: true };
+  const est = String(estadoFinal || 'archivado').trim().toLowerCase();
+  return await llamarBuzonAppsScript({
+    accion: 'actualizar_entrega',
+    id: item.id_entrega || item.entrega_id || item.nombre_archivo,
+    id_entrega: item.id_entrega || item.entrega_id || '',
+    entrega_id: item.id_entrega || item.entrega_id || '',
+    proyectoId: item.proyectoId || item.proyecto || '',
+    personajeId: item.personajeId || '',
+    entidad: item.entidad || '',
+    loteId: item.loteId || 'lote_base',
+    vista: item.vista || '',
+    ranura: item.ranura || item.slot || '',
+    slot: item.ranura || item.slot || '',
+    nombre: item.nombre_archivo || '',
+    sha256: item.sha256_remoto || item.sha256 || '',
+    estado: est,
+    dispositivo_id: obtenerDeviceIdBuzon()
+  });
 }
 
 export function detenerPollingBuzonDrive() {
