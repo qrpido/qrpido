@@ -1694,15 +1694,18 @@ async function renderListaPorRevisarShell() {
       '<button type="button" onclick="window.PiroShell.descartarPiezaBuzonShell(\'' + escShell(it.key) + '\')" style="background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; border-radius:7px; padding:4px 7px; font-size:10px; font-weight:800; cursor:pointer;">X</button></div>';
   }).join('');
 }
-function notificarHidratacionShell(res) {
+function notificarHidratacionShell(res, abrirFabSiNuevas) {
   const n = (res && Array.isArray(res.hidratadas)) ? res.hidratadas.length : 0;
   actualizarBadgeBuzonShell();
   if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
   const payload = { tipo: 'PIRO_BUZON_HIDRATADO', proyectoId: proyectoActivo.id, hidratadas: (res && res.hidratadas) || [], total: n };
-  if (cargados.fabrica) enviarAFrame('fabrica', payload);
+  if (n > 0) {
+    if (abrirFabSiNuevas) { window.PiroShell.cerrarBuzonDrive(); window.PiroShell.irA('fabrica'); }
+    enviarAFrame('fabrica', payload);
+  } else if (cargados.fabrica) { enviarAFrame('fabrica', payload); }
   if (cargados.editor) enviarAFrame('editor', payload);
   if (cargados.tickets) enviarAFrame('tickets', payload);
-  if (n > 0) mostrarToastShell('Buzón Drive: ' + n + ' pieza(s) hidratadas en "Por revisar".', 'exito', 3800);
+  if (n > 0) mostrarToastShell('Buzón Drive: ' + n + ' pieza(s) hidratadas · abriendo Ajuste Obligatorio.', 'exito', 3800);
 }
 window.PiroShell.abrirBuzonDrive = function() {
   const cfg = obtenerConfigBuzonDrive();
@@ -1750,7 +1753,7 @@ window.PiroShell.hidratarBuzonAhora = async function(silenciosoSiVacio) {
   try {
     const res = await hidratarDesdeBuzonDrive(proyectoActivo, {}, function(pct, msg) { setEstadoBuzonUI(msg, '#7dd3fc', pct); });
     if (res.ocupado) { setEstadoBuzonUI('Ya hay una hidratación en curso.', '#fcd34d'); return; }
-    notificarHidratacionShell(res);
+    notificarHidratacionShell(res, !silenciosoSiVacio);
     if (res.errores && res.errores.length) {
       setEstadoBuzonUI('Hidratadas ' + res.hidratadas.length + ' · Avisos: ' + res.errores.slice(0, 2).join(' | '), '#fcd34d', 100);
     } else if (!res.hidratadas.length) {
