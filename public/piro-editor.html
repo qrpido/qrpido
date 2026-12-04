@@ -2321,7 +2321,7 @@ let poseEdId = '', poseEdActor = 0, poseEdKfIdx = 1, poseEdParam = 'rotCuerpo', 
 let posePlayOn = false, posePlayRaf = null, posePlayT0 = 0, poseRenderSeq = 0;
 
 function crearKfVacioPose(p) {
-  return { p: Number(p) || 0, dx: 0, dy: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotManoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, ojos: '', boca: '', mano: '', manoTras: '' };
+  return { p: Number(p) || 0, dx: 0, dy: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotManoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, rotCadenas: {}, ojos: '', boca: '', mano: '', manoTras: '' };
 }
 function asegurarPosesCustomBib() {
   if (!Array.isArray(biblioteca.poses_custom)) biblioteca.poses_custom = [];
@@ -2476,16 +2476,45 @@ window.copiarKfPrevPoseStudio = function() {
   guardarBiblioteca(false); renderEstudioPosesUI(); renderPreviewPoseStudio();
 };
 window.selParamPoseStudio = function(pid) { poseEdParam = pid || 'rotCuerpo'; renderEstudioPosesUI(); };
+function obtenerParamsPoseActivosEd() {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
+  const acts = sc ? normalizarActoresEscena(sc) : [];
+  const aObj = acts[poseEdActor] || acts[0];
+  const per = aObj ? resolverPersonajeEfectivoActorEd(aObj) : ((biblioteca.personajes || [])[poseEdActor] || (biblioteca.personajes || [])[0]);
+  const cads = (per && Array.isArray(per.cadenas_extra)) ? per.cadenas_extra : [];
+  if (!cads.length) return POSE_PARAMS_DEF;
+  const extra = [];
+  cads.forEach(function(cd) {
+    if (!cd || !cd.id) return;
+    const nm = String(cd.nombre || cd.id).slice(0, 9);
+    extra.push({ id: 'cad_b:' + cd.id, lbl: nm + ' B°', min: -165, max: 165, step: 2, suf: '°', cadId: cd.id, cadParte: 'base' });
+    extra.push({ id: 'cad_p:' + cd.id, lbl: nm + ' P°', min: -165, max: 165, step: 2, suf: '°', cadId: cd.id, cadParte: 'punta' });
+  });
+  return POSE_PARAMS_DEF.concat(extra);
+}
+function leerValorParamPoseKfEd(kf, pid) {
+  if (!kf || !pid) return 0;
+  if (pid.indexOf('cad_b:') === 0) return Number(kf.rotCadenas && kf.rotCadenas[pid.slice(6)] && kf.rotCadenas[pid.slice(6)].base) || 0;
+  if (pid.indexOf('cad_p:') === 0) return Number(kf.rotCadenas && kf.rotCadenas[pid.slice(6)] && kf.rotCadenas[pid.slice(6)].punta) || 0;
+  return Number(kf[pid]) || 0;
+}
 window.setParamPoseStudio = function(val) {
   const kf = obtenerKfActivoPose(); if (!kf) return;
-  kf[poseEdParam] = Number(val) || 0;
+  const v = Number(val) || 0;
+  if (poseEdParam.indexOf('cad_b:') === 0 || poseEdParam.indexOf('cad_p:') === 0) {
+    const esB = poseEdParam.indexOf('cad_b:') === 0, cid = poseEdParam.slice(6);
+    if (!kf.rotCadenas || typeof kf.rotCadenas !== 'object') kf.rotCadenas = {};
+    if (!kf.rotCadenas[cid]) kf.rotCadenas[cid] = { base: 0, punta: 0 };
+    kf.rotCadenas[cid][esB ? 'base' : 'punta'] = v;
+  } else { kf[poseEdParam] = v; }
   poseEdPct = Math.round((Number(kf.p) || 0) * 100);
   guardarBiblioteca(false); renderEstudioPosesUI(); renderPreviewPoseStudio();
 };
 window.pasoParamPoseStudio = function(signo) {
   const kf = obtenerKfActivoPose(); if (!kf) return;
-  const def = POSE_PARAMS_DEF.find(function(x) { return x.id === poseEdParam; }) || POSE_PARAMS_DEF[0];
-  const cur = Number(kf[poseEdParam]) || 0;
+  const listP = obtenerParamsPoseActivosEd();
+  const def = listP.find(function(x) { return x.id === poseEdParam; }) || listP[0];
+  const cur = leerValorParamPoseKfEd(kf, def.id);
   const nv = Math.max(def.min, Math.min(def.max, cur + signo * def.step));
   window.setParamPoseStudio(nv);
 };
@@ -2550,15 +2579,16 @@ function renderEstudioPosesUI() {
     }).join('');
     rowAK.innerHTML = actBtns + '<span style="color:var(--muted); font-size:10px;">|</span>' + kfBtns + '<button type="button" class="btn btn-xs btn-green" onclick="window.agregarKfPoseStudio()">+ KF</button>' + (poseEdKfIdx > 0 ? '<button type="button" class="btn btn-xs" onclick="window.copiarKfPrevPoseStudio()">Copiar Ant</button>' : '');
   }
+  const listParamsP = obtenerParamsPoseActivosEd();
   const rowP = document.getElementById('row-pose-params');
   if (rowP) {
-    rowP.innerHTML = POSE_PARAMS_DEF.map(function(d) {
-      const v = Math.round(Number(kf[d.id]) || 0);
-      return '<button type="button" class="btn btn-xs ' + (poseEdParam === d.id ? 'btn-primary' : '') + '" onclick="window.selParamPoseStudio(\'' + d.id + '\')">' + d.lbl.replace(' °', '') + ': ' + v + d.suf + '</button>';
+    rowP.innerHTML = listParamsP.map(function(d) {
+      const v = Math.round(leerValorParamPoseKfEd(kf, d.id));
+      return '<button type="button" class="btn btn-xs ' + (poseEdParam === d.id ? 'btn-primary' : (d.cadId ? 'btn-blue' : '')) + '" onclick="window.selParamPoseStudio(\'' + d.id + '\')">' + esc(d.lbl.replace(' °', '')) + ': ' + v + d.suf + '</button>';
     }).join('');
   }
-  const def = POSE_PARAMS_DEF.find(function(x) { return x.id === poseEdParam; }) || POSE_PARAMS_DEF[0];
-  const valAct = Math.round(Number(kf[def.id]) || 0);
+  const def = listParamsP.find(function(x) { return x.id === poseEdParam; }) || listParamsP[0];
+  const valAct = Math.round(leerValorParamPoseKfEd(kf, def.id));
   const lblP = document.getElementById('pose-param-lbl'), rngP = document.getElementById('rng-pose-param'), valP = document.getElementById('val-pose-param');
   if (lblP) lblP.textContent = def.lbl;
   if (rngP) { rngP.min = def.min; rngP.max = def.max; rngP.step = def.step; rngP.value = valAct; }
@@ -3962,6 +3992,11 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
     evsAct.forEach(function(ev) { if (ev && (!ev.actorId || ev.actorId === a.id)) { addM(ev.mano); addM(ev.manoTras); } });
     manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk, Object.assign({}, mBaseA, { slot: mk, capa: mk === 'mano_trasera' ? 'manoTras' : 'mano', accion: 'importar_1a1' })); });
     if (a.acc && !tiene(a.acc)) addF(nom + ': falta accesorio ' + a.acc);
+    if (Array.isArray(per.cadenas_extra) && per.cadenas_extra.length) {
+      per.cadenas_extra.forEach(function(cd) {
+        if (cd && cd.slot_key && !tiene(cd.slot_key)) addF(nom + ': falta cadena ' + (cd.nombre || cd.slot_key), Object.assign({}, mBaseA, { slot: cd.slot_key, capa: 'brazo', accion: 'prompt' }));
+      });
+    }
     if (a.prop) { const pr = (biblioteca.props || []).find(function(x) { return x.id === a.prop; }); if (!pr || !pr.archivo || !pr.archivo.url) addF(nom + ': falta prop ' + a.prop); }
     if (sc.vida_auto !== false) { const rC = resolverPiezaPerspectiva(per, 'ojos', 'ojos_cerrados', cabK, { soloPerspectiva: true, sinFallbackDefault: true }); if (!rC || !rC.url) addA(nom + ': sin ojos_cerrados (parpadeo)', Object.assign({}, mBaseA, { slot: vistaNomA === 'frente' ? 'ojos_frente_cerrados' : 'ojos_cerrados', capa: 'ojos', accion: 'importar_1a1' })); }
     const habId = sc.hablante !== undefined ? sc.hablante : sc.actor;
