@@ -3461,12 +3461,14 @@ const CAL_VISTAS_5 = [
   { id: 'espalda_3_4', mk: 'cabeza_espalda_3_4', nom: '135° Esp 3/4', maestros: ['maestro_espalda_3_4', 'cuerpo_espalda_3_4', 'cabeza_espalda_3_4'], tieneCara: false, dosLados: true },
   { id: 'espalda', mk: 'cabeza_espalda', nom: '180° Espalda', maestros: ['maestro_espalda', 'cuerpo_espalda', 'cabeza_espalda'], tieneCara: false, dosLados: true }
 ];
-function pasosParaVistaCal(vId) {
+const PASOS_OCULTOS_PLANO_MEDIO = { cadera_delantera: 1, rodilla_delantera: 1, cadera_trasera: 1, rodilla_trasera: 1 };
+function pasosParaVistaCal(vId, encuadreOpt) {
   if (vId === 'cabeza_sola') return PASOS_CAL_CAB_SOLA;
   const def = CAL_VISTAS_5.find(function(x) { return x.id === vId; }) || CAL_VISTAS_5[1];
   return PASOS_CAL_34.filter(function(ps) {
     if (!def.tieneCara && (ps.id === 'ojos' || ps.id === 'cejas' || ps.id === 'boca' || ps.id === 'mandibula_mascara' || ps.id === 'trufa_fija')) return false;
     if (!def.dosLados && (ps.id.indexOf('_trasero') >= 0 || ps.id.indexOf('_trasera') >= 0)) return false;
+    if (slug(encuadreOpt || 'cuerpo_entero', 'cuerpo_entero') === 'plano_medio' && PASOS_OCULTOS_PLANO_MEDIO[ps.id]) return false;
     return true;
   });
 }
@@ -3483,6 +3485,16 @@ function leerPivoteEnCalVista(pivId, vId) {
   if (pivId === 'cuello' && mObj && mObj.cuello) return mObj.cuello;
   if (mObj && mObj.pivotes && mObj.pivotes[pivId]) return mObj.pivotes[pivId];
   if (vId === '3_4' && esCtxCalBaseFab() && calDatos.pivotes && calDatos.pivotes[pivId]) return calDatos.pivotes[pivId];
+  if (calEncuadre === 'medio_muslo' && !(mObj && mObj.zonas && Object.keys(mObj.zonas).length > 0)) {
+    const vDefL = CAL_VISTAS_5.find(function(x) { return x.id === vId; });
+    if (vDefL) {
+      const mkFL = esCtxCalBaseFab(calPose, 'cuerpo_entero') ? vDefL.mk : (vDefL.mk + '__' + slug(calPose, 'pose_a') + '__cuerpo_entero');
+      const mFL = calDatos.moldes && calDatos.moldes[mkFL];
+      if (pivId === 'cuello' && mFL && mFL.cuello) return mFL.cuello;
+      if (mFL && mFL.pivotes && mFL.pivotes[pivId]) return mFL.pivotes[pivId];
+      if (vId === '3_4' && esCtxCalBaseFab(calPose, 'cuerpo_entero') && calDatos.pivotes && calDatos.pivotes[pivId]) return calDatos.pivotes[pivId];
+    }
+  }
   return null;
 }
 function guardarPivoteEnCalVista(pivId, pt, vId) {
@@ -3498,9 +3510,13 @@ function evaluarVistaCalRig(vDef, moldes, pivotes34, ctxOpt) {
   const esBaseE = esCtxCalBaseFab(poseE, encE);
   const mkE = esBaseE ? vDef.mk : (vDef.mk + '__' + poseE + '__' + encE);
   const m = (moldes && moldes[mkE]) || {};
+  if (encE === 'medio_muslo' && !(m.zonas && Object.keys(m.zonas).length > 0)) {
+    const evFull = evaluarVistaCalRig(vDef, moldes, pivotes34, Object.assign({}, ctxOpt || {}, { encuadre: 'cuerpo_entero' }));
+    return Object.assign({}, evFull, { derivadoDeEntero: true });
+  }
   const zs = m.zonas || {};
   const pvs = (vDef.id === '3_4' && esBaseE) ? Object.assign({}, pivotes34 || {}, m.pivotes || {}) : (m.pivotes || {});
-  const pasosV = pasosParaVistaCal(vDef.id);
+  const pasosV = pasosParaVistaCal(vDef.id, m.derivado_de_encuadre || encE);
   const faltan = [];
   pasosV.forEach(function(ps) {
     if (ps.opcional) return;
@@ -3549,7 +3565,7 @@ function verificarCalibracionObligatoriaFab(p, motivoBloqueo) {
   return false;
 }
 
-function pasosCalActuales() { return pasosParaVistaCal(calVista); }
+function pasosCalActuales() { return pasosParaVistaCal(calVista, calEncuadre); }
 function mkCalActual() { return mkParaVistaCal(calVista); }
 
 window.abrirCalibradorRig = async function(vistaIni) {
@@ -3620,7 +3636,13 @@ function evaluarEstadoCalibracionRig(moldes, pivotes, pObj, ctxOpt) {
 
 function renderCalibradorRig() {
   const pasos = pasosCalActuales(), mk = mkCalActual();
-  const mObj = calDatos.moldes[mk] || { angulo: calVista, zonas: {}, calibrado: true };
+  if (calPasoIdx >= pasos.length) calPasoIdx = 0;
+  let mObj = calDatos.moldes[mk] || { angulo: calVista, zonas: {}, calibrado: true };
+  if (calEncuadre === 'medio_muslo' && !(mObj.zonas && Object.keys(mObj.zonas).length > 0)) {
+    const vDefR = CAL_VISTAS_5.find(function(x) { return x.id === calVista; });
+    const mkFR = vDefR ? (esCtxCalBaseFab(calPose, 'cuerpo_entero') ? vDefR.mk : (vDefR.mk + '__' + slug(calPose, 'pose_a') + '__cuerpo_entero')) : '';
+    if (mkFR && calDatos.moldes[mkFR]) mObj = calDatos.moldes[mkFR];
+  }
   const pAct = pasos[calPasoIdx] || pasos[0];
   const ay = document.getElementById('cal-ayuda-txt');
     const ctxActCal = { pose: calPose, encuadre: calEncuadre, estricto: calModoEstricto };
@@ -3635,7 +3657,8 @@ function renderCalibradorRig() {
   if (bMapCalR[calVista] && vDefActCal) { const bVEl = document.getElementById(bMapCalR[calVista]); if (bVEl) bVEl.textContent = vDefActCal.nom + ((imgEstrOkCal && evAct && evAct.completo) ? ' OK' : ''); }
   sincronizarControlesCtxCalUI();
   if (ay && pAct) {
-    const estTxtCal = (calModoEstricto && calVista !== 'cabeza_sola' && !calImgCache) ? ('Falta maestra (' + calVista + '/' + calPose + '/' + calEncuadre + ') · Guardar bloqueado') : ((calModoEstricto && calVista !== 'cabeza_sola' && !esSha256HexValidoFab(calRefHashCargado)) ? ('Sin SHA-256 válido en ' + (calRefSlotCargado || 'maestra') + ' · Guardar bloqueado') : (evAct ? (evAct.completo ? ('Vista OK (' + evAct.hechos + '/' + evAct.total + ')') : ('Falta: ' + evAct.faltan.slice(0, 3).join(', ') + ' (' + evAct.hechos + '/' + evAct.total + ')')) : estC.resumen));
+    const prefDerCal = (evAct && evAct.derivadoDeEntero) ? 'Derivado de cuerpo_entero · ' : '';
+    const estTxtCal = (calModoEstricto && calVista !== 'cabeza_sola' && !calImgCache) ? ('Falta maestra (' + calVista + '/' + calPose + '/' + calEncuadre + ') · Guardar bloqueado') : ((calModoEstricto && calVista !== 'cabeza_sola' && !esSha256HexValidoFab(calRefHashCargado)) ? ('Sin SHA-256 válido en ' + (calRefSlotCargado || 'maestra') + ' · Guardar bloqueado') : (evAct ? (evAct.completo ? (prefDerCal + 'Vista OK (' + evAct.hechos + '/' + evAct.total + ')') : (prefDerCal + 'Falta: ' + evAct.faltan.slice(0, 3).join(', ') + ' (' + evAct.hechos + '/' + evAct.total + ')')) : estC.resumen));
     ay.textContent = (calPasoIdx + 1) + '/' + pasos.length + ' · ' + pAct.nom + ' · ' + estTxtCal;
   }
   const boxC = document.getElementById('cal-chips-pasos');
@@ -3684,7 +3707,13 @@ function dibujarCanvasCalRig() {
     ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 22px system-ui'; ctx.fillText('Cámara medio_muslo (derivada)', calCamDerivada.x + 12, Math.max(30, calCamDerivada.y + 28)); ctx.restore();
   }
   ctx.save(); ctx.strokeStyle = 'rgba(34,197,94,0.8)'; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(0, 1480); ctx.lineTo(1000, 1480); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
-  const mk = mkCalActual(), mObj = calDatos.moldes[mk] || { zonas: {} }, pasos = pasosCalActuales();
+  const mk = mkCalActual(), pasos = pasosCalActuales();
+  let mObj = calDatos.moldes[mk] || { zonas: {} };
+  if (calEncuadre === 'medio_muslo' && !(mObj.zonas && Object.keys(mObj.zonas).length > 0)) {
+    const vDefD = CAL_VISTAS_5.find(function(x) { return x.id === calVista; });
+    const mkFD = vDefD ? (esCtxCalBaseFab(calPose, 'cuerpo_entero') ? vDefD.mk : (vDefD.mk + '__' + slug(calPose, 'pose_a') + '__cuerpo_entero')) : '';
+    if (mkFD && calDatos.moldes[mkFD]) mObj = calDatos.moldes[mkFD];
+  }
   pasos.forEach(function(ps, idx) {
     if (ps.tipo === 'box' && mObj.zonas && mObj.zonas[ps.id] && mObj.zonas[ps.id].caja) {
       const c = mObj.zonas[ps.id].caja;
@@ -4149,8 +4178,15 @@ window.toggleBarraLienzoFab = function() {
   if (btn) btn.textContent = hid ? 'Lienzo ▸' : 'Lienzo ▾';
 };
 
-function construirPromptVisionCalibracion(vista) {
+function construirPromptVisionCalibracion(vista, encuadreOpt) {
   const vNom = String(vista || '3_4');
+  if (slug(encuadreOpt || 'cuerpo_entero', 'cuerpo_entero') === 'plano_medio') {
+    return [
+      'You are a precision 2D Cut-Out Rigging Vision Calibrator. Analyze the attached 1000x1600 MEDIUM-SHOT (plano_medio) character image (0..1000 X, 0..1600 Y). Hips and knees are off-frame: DO NOT invent cadera or rodilla pivots.',
+      'Return ONLY valid JSON (no markdown fences) with exact pixel coordinates in 1000x1600 space:',
+      '{ "vista": "' + vNom + '", "encuadre": "plano_medio", "cajas": { "cuerpo": {"x":0,"y":0,"w":0,"h":0}, "cabeza": {"x":0,"y":0,"w":0,"h":0}, "ojos": {"x":0,"y":0,"w":0,"h":0}, "cejas": {"x":0,"y":0,"w":0,"h":0}, "boca": {"x":0,"y":0,"w":0,"h":0}, "brazo": {"x":0,"y":0,"w":0,"h":0}, "mano": {"x":0,"y":0,"w":0,"h":0} }, "pivotes": { "cuello": [500,480], "hombro_delantero": [440,560], "codo_delantero": [420,720], "mano_delantera": [430,880], "hombro_trasero": [560,560], "codo_trasero": [605,710], "mano_trasera": [635,880] } }'
+    ].join('\n');
+  }
   return [
     'You are a precision 2D Cut-Out Rigging Vision Calibrator. Analyze the attached 1000x1600 character image (vertical canvas 0..1000 X, 0..1600 Y, floor line at Y=1480).',
     'Return ONLY valid JSON (no markdown fences) with exact pixel coordinates in 1000x1600 space:',
@@ -4255,7 +4291,7 @@ async function autoCalibrarSilenciosoPostTurnaround(p) {
 }
 
 window.copiarPromptCalibracionIA = function() {
-  const txt = construirPromptVisionCalibracion(calVista);
+  const txt = construirPromptVisionCalibracion(calVista, calEncuadre);
   if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function() { toast('Prompt Visión copiado ($0). Pásalo junto a tu Turnaround en el chat y pega el JSON.', 'exito', 4400); });
 };
 
@@ -4285,7 +4321,7 @@ window.autoCalibrarRigConIA = async function() {
     cTmp.drawImage(calImgCache, 0, 0, 500, 800);
     const b64 = cvTmp.toDataURL('image/jpeg', 0.86).split(',')[1];
     const prefs = leerPrefsVault();
-    const inst = construirPromptVisionCalibracion(calVista);
+    const inst = construirPromptVisionCalibracion(calVista, calEncuadre);
     const res = await GeokatuDB.PirobonianosService.llamarProxyIA({ proveedorId: 'gemini', accion: 'texto', tipoCobro: 'plano_personaje', modoPago: prefs.modoPago || 'auto', modelo: 'gemini-2.5-flash', payload: { parts: [{ inlineData: { mimeType: 'image/jpeg', data: b64 } }, { text: inst }], responseMimeType: 'application/json', maxOutputTokens: 2048 } });
     if (!res || !res.success) throw new Error((res && res.error) || 'Error Visión IA');
     const obj = extraerJsonSeguro(res.texto);
@@ -4977,6 +5013,7 @@ async function cargarBandejaPorRevisarFab() {
   if (btnB) {
     btnB.textContent = bandejaRevTotal > 0 ? ('Buzón (' + bandejaRevTotal + ')') : 'Buzón Drive';
     btnB.className = 'btn btn-xs ' + (bandejaRevTotal > 0 ? 'btn-primary' : 'btn-blue');
+    const pBdg = obtenerPersonajeActual(); actualizarEstadoPromptLienzoUI(pBdg, obtenerLienzoActivoObj(pBdg));
   }
   renderBarraPorRevisarFab();
 }
@@ -5238,6 +5275,8 @@ async function asegurarBorradorCalCargadoFab(p) {
     const chkH = validarHashesBorradorCalibracion(guardado, revMap);
     if (!chkH.valido) {
       borradorHashAviso = 'Hash cambiado en: ' + chkH.cambiadas.join(', ') + ' (calibración previa invalidada)';
+      borradorCalActivo = Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap), { pivotes_json: guardado.pivotes_json || (p.pivotes_json ? String(p.pivotes_json) : '') });
+      return borradorCalActivo;
       borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
       return borradorCalActivo;
     }
@@ -5715,12 +5754,23 @@ function sellarMoldeEstrictoActualFab(p, dObj) {
   const refSlotSello = calRefSlotCargado || (dObj.moldes[mk] && dObj.moldes[mk].ref_slot) || '';
   const hImg = (calRefSlotCargado && esSha256HexValidoFab(calRefHashCargado)) ? calRefHashCargado.toLowerCase() : obtenerHashRefVistaFab(p, calVista, pS, eS, refSlotSello);
   const m = dObj.moldes[mk];
+  if (eS === 'medio_muslo' && !(m.zonas && Object.keys(m.zonas).length > 0)) {
+    const mkFullS = esCtxCalBaseFab(pS, 'cuerpo_entero') ? vDef.mk : (vDef.mk + '__' + pS + '__cuerpo_entero');
+    const mFullS = dObj.moldes && dObj.moldes[mkFullS];
+    if (mFullS && mFullS.zonas && Object.keys(mFullS.zonas).length > 0) {
+      const pivFullS = (calVista === '3_4' && esCtxCalBaseFab(pS, 'cuerpo_entero')) ? Object.assign({}, dObj.pivotes || {}, mFullS.pivotes || {}) : Object.assign({}, mFullS.pivotes || {});
+      const camS = calCamDerivada || mFullS.camara_encuadre || { x: 100, y: 40, w: 800, h: 1280 };
+      const trS = transformarMoldePorCamaraFab({ zonas: mFullS.zonas, pivotes: pivFullS, cuello: mFullS.cuello || null }, camS);
+      m.zonas = trS.zonas || {}; m.pivotes = trS.pivotes || {}; m.cuello = trS.cuello || null;
+      m.camara_encuadre = Object.assign({}, camS); m.derivado_de_encuadre = 'cuerpo_entero';
+    }
+  }
   m.molde_id = mId; m.personaje_id = (p && p.id) || ''; m.vista = calVista; m.pose = pS; m.encuadre = eS; m.revision = rev; m.ref_slot = refSlotSello; m.hash_imagen = hImg; m.aprobado_en = new Date().toISOString();
   if (calCamDerivada) m.camara_encuadre = Object.assign({}, calCamDerivada);
   const pivC = esCtxCalBaseFab() && calVista === '3_4' ? Object.assign({}, dObj.pivotes || {}, m.pivotes || {}) : Object.assign({}, m.pivotes || {});
   if (m.cuello && !pivC.cuello) pivC.cuello = [m.cuello.x, m.cuello.y];
   const clave = claveCtxMoldeFab(calVista, pS, eS);
-  dObj.moldesEstrictos[clave] = { molde_id: mId, personaje_id: m.personaje_id, vista: calVista, pose: pS, encuadre: eS, revision: rev, ref_slot: refSlotSello, hash_imagen: hImg, camara_encuadre: m.camara_encuadre || null, zonas: JSON.parse(JSON.stringify(m.zonas || {})), pivotes: JSON.parse(JSON.stringify(pivC)), cuello: m.cuello ? Object.assign({}, m.cuello) : null, aprobado_en: m.aprobado_en };
+  dObj.moldesEstrictos[clave] = { molde_id: mId, personaje_id: m.personaje_id, vista: calVista, pose: pS, encuadre: eS, derivado_de_encuadre: m.derivado_de_encuadre || '', revision: rev, ref_slot: refSlotSello, hash_imagen: hImg, camara_encuadre: m.camara_encuadre || null, zonas: JSON.parse(JSON.stringify(m.zonas || {})), pivotes: JSON.parse(JSON.stringify(pivC)), cuello: m.cuello ? Object.assign({}, m.cuello) : null, aprobado_en: m.aprobado_en };
   sincronizarControlesCtxCalUI();
   return dObj.moldesEstrictos[clave];
 }
@@ -5786,7 +5836,7 @@ function resolverYValidarMoldeLienzoFab(p, lienzo) {
     }
   }
   if (!match && esp.encuadre === 'medio_muslo') {
-    const baseFull = estr[claveCtxMoldeFab(esp.vista, esp.pose, 'cuerpo_entero')] || (esp.pose === 'pose_a' && moldeActivoRef && moldeActivoRef.vista === esp.vista ? moldeActivoRef : null);
+    const baseFull = estr[claveCtxMoldeFab(esp.vista, esp.pose, 'cuerpo_entero')] || (esp.pose === 'pose_a' && moldeActivoRef && moldeActivoRef.vista === esp.vista && moldeActivoRef.encuadre === 'cuerpo_entero' ? moldeActivoRef : null);
     if (baseFull && baseFull.zonas && Object.keys(baseFull.zonas).length > 0) {
       const camD = baseFull.camara_encuadre || { x: 100, y: 40, w: 800, h: 1280 };
       match = transformarMoldePorCamaraFab(baseFull, camD);
@@ -5813,9 +5863,10 @@ function resolverYValidarMoldeLienzoFab(p, lienzo) {
     else if (match.hash_imagen.toLowerCase() !== hAct.toLowerCase()) diffs.push('hash_imagen cambiado en ' + (match.ref_slot || esp.vista) + ' (recalibrar/aprobar nueva maestra)');
     const vDefChkM = CAL_VISTAS_5.find(function(x) { return x.id === esp.vista; });
     if (vDefChkM) {
-      const mTmpE = {}, mkTmpE = esCtxCalBaseFab(match.pose, match.encuadre) ? vDefChkM.mk : (vDefChkM.mk + '__' + slug(match.pose, 'pose_a') + '__' + slug(match.encuadre, 'cuerpo_entero'));
+      const encEvalM = match.derivado_de_encuadre || match.encuadre;
+      const mTmpE = {}, mkTmpE = esCtxCalBaseFab(match.pose, encEvalM) ? vDefChkM.mk : (vDefChkM.mk + '__' + slug(match.pose, 'pose_a') + '__' + slug(encEvalM, 'cuerpo_entero'));
       mTmpE[mkTmpE] = match;
-      const evMChk = evaluarVistaCalRig(vDefChkM, mTmpE, esCtxCalBaseFab(match.pose, match.encuadre) ? (match.pivotes || {}) : {}, { pose: match.pose, encuadre: match.encuadre });
+      const evMChk = evaluarVistaCalRig(vDefChkM, mTmpE, esCtxCalBaseFab(match.pose, encEvalM) ? (match.pivotes || {}) : {}, { pose: match.pose, encuadre: encEvalM });
       if (!evMChk.completo) diffs.push('molde incompleto (faltan: ' + evMChk.faltan.slice(0, 3).join(', ') + ')');
     }
   } else {
@@ -5938,7 +5989,13 @@ function obtenerCandidatosRefVistaCtxFab(p, vista, pose, encuadre, refSlotExplic
       return true;
     };
     allK.filter(function(k) { return /^(maestr|calco)_/i.test(k) && k.toLowerCase().indexOf(pS) >= 0 && k.toLowerCase().indexOf(eS) >= 0 && esVistaOk(k); }).forEach(addC);
-    allK.filter(function(k) { return /^(maestr|calco)_/i.test(k) && k.toLowerCase().indexOf(pS) >= 0 && esVistaOk(k); }).forEach(addC);
+    allK.filter(function(k) { const kl = k.toLowerCase(); const otroEnc = (eS !== 'plano_medio' && kl.indexOf('plano_medio') >= 0) || (eS !== 'medio_muslo' && kl.indexOf('medio_muslo') >= 0) || (eS !== 'cuerpo_entero' && kl.indexOf('cuerpo_entero') >= 0); return /^(maestr|calco)_/i.test(k) && kl.indexOf(pS) >= 0 && !otroEnc && esVistaOk(k); }).forEach(addC);
+    if (eS === 'medio_muslo') {
+      if (permitirCamDerivada) { const mkC = mkParaVistaCal(vS), mObj = calDatos.moldes && calDatos.moldes[mkC]; calCamDerivada = (mObj && mObj.camara_encuadre) || { x: 100, y: 40, w: 800, h: 1280 }; }
+      if (pS === 'pose_a') baseList.forEach(addC);
+      else obtenerCandidatosRefVistaCtxFab(p, vista, pS, 'cuerpo_entero', '', vObj, false).forEach(addC);
+      return cand;
+    }
   }
   if (pS === 'pose_a' && eS === 'medio_muslo') {
     if (permitirCamDerivada) { const mkC = mkParaVistaCal(vS), mObj = calDatos.moldes && calDatos.moldes[mkC]; calCamDerivada = (mObj && mObj.camara_encuadre) || { x: 100, y: 40, w: 800, h: 1280 }; }
