@@ -216,6 +216,7 @@
     </div>
     <div class="top-grp">
       <button type="button" class="btn btn-primary btn-xs" onclick="window.abrirModal('modal-ingesta')">+ EDT</button>
+      <button type="button" id="btn-edt-rev" class="btn btn-xs" style="border-color:rgba(255,179,0,0.45); color:#fde68a;" onclick="window.abrirBuzonDriveDesdeEdt()">Rev (<span id="cnt-rev-edt">0</span>)</button>
       <button type="button" class="btn btn-blue btn-xs" onclick="window.abrirBoveda()">Bóveda (<span id="cnt-boveda">0</span>)</button>
       <button type="button" class="btn btn-xs" onclick="window.abrirModal('modal-opciones')">Más</button>
     </div>
@@ -375,6 +376,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
+import { listarBandejaPorRevisar } from './piro-drive-sync.js';
 
 const CLAVE_LOCAL_TAB = 'piro_edt_tableros_v2';
 const CLAVE_UI_EDT = 'piro_edt_ui_sesion_v1';
@@ -791,6 +793,7 @@ function actualizarUIProyecto() {
   }).join('');
 
   document.getElementById('badge-prog').textContent = pct + '%';
+  actualizarContadorPorRevisarEdt();
 
   const misiones = [];
   tks.forEach(function(t) { if (t.mision && misiones.indexOf(t.mision) === -1) misiones.push(t.mision); });
@@ -1116,16 +1119,37 @@ window.borrarAdjuntoTicket = function(idx) {
   });
 };
 
-window.abrirBoveda = function() {
+async function actualizarContadorPorRevisarEdt() {
+  let tot = 0;
+  try { const b = await listarBandejaPorRevisar((proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos'); tot = b.total || 0; } catch (e) {}
+  const el = document.getElementById('cnt-rev-edt');
+  if (el) el.textContent = String(tot);
+}
+window.abrirBuzonDriveDesdeEdt = function() {
+  if (ES_EMBEBIDO) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE' }, '*');
+  else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
+};
+window.abrirBoveda = async function() {
   const box = document.getElementById('lista-boveda');
   const todos = [];
   (proyectoActual && proyectoActual.tickets ? proyectoActual.tickets : []).forEach(function(t) {
     (t.adjuntos || []).forEach(function(a) { todos.push({ cod: t.codigo, adj: a }); });
   });
+  let htmlRev = '';
+  try {
+    const bRev = await listarBandejaPorRevisar((proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos');
+    if (bRev.lista && bRev.lista.length) {
+      htmlRev = '<div style="font-size:10px; font-weight:900; color:#fde68a; text-transform:uppercase; margin-bottom:2px;">Bandeja local "Por revisar" (Buzón Drive · ' + bRev.lista.length + ')</div>' +
+        bRev.lista.map(function(it) {
+          return '<div class="adj-item" style="border-color:rgba(255,179,0,0.45);"><div class="adj-meta"><strong>' + esc(it.entidad + ' · ' + it.slot) + '</strong><small>' + esc(it.nombre_archivo) + ' · ' + Math.max(1, Math.round((it.bytes || 0) / 1024)) + ' KB · IndexedDB</small></div><span class="pill warn">Por revisar</span></div>';
+        }).join('') +
+        '<div style="border-top:1px solid var(--border); margin:4px 0;"></div>';
+    }
+  } catch (eR) {}
   if (todos.length === 0) {
-    box.innerHTML = '<div style="text-align:center; padding:18px; color:var(--muted);">No hay archivos subidos en este tablero.</div>';
+    box.innerHTML = htmlRev + '<div style="text-align:center; padding:18px; color:var(--muted);">No hay archivos subidos en este tablero.</div>';
   } else {
-    box.innerHTML = todos.map(function(it) {
+    box.innerHTML = htmlRev + todos.map(function(it) {
       return '<div class="adj-item"><div class="adj-meta"><strong>[' + esc(it.cod) + '] ' + esc(it.adj.nombre) + '</strong><small>' + Math.round((it.adj.bytes || 0) / 1024) + ' KB</small></div>' +
         '<a href="' + esc(it.adj.url) + '" target="_blank" rel="noopener" class="btn btn-xs btn-blue" style="text-decoration:none;">Abrir</a></div>';
     }).join('');
@@ -1180,6 +1204,12 @@ window.addEventListener('message', async function(e) {
       if (cambioP) { detenerTimer(); await vaciarGuardadoPendienteEdt(); proyectoActual = null; ticketActivoId = null; filtroBusquedaTk = ''; const ib = document.getElementById('inp-buscar-tk'); if (ib) ib.value = ''; }
     }
     cargarTableros();
+  } else if (d.tipo === 'PIRO_BUZON_HIDRATADO') {
+    if (d.proyectoId && proyectoActivoEdt && d.proyectoId !== proyectoActivoEdt.id) return;
+    actualizarContadorPorRevisarEdt();
+    const mBov = document.getElementById('modal-boveda');
+    if (mBov && mBov.classList.contains('open')) window.abrirBoveda();
+    if (Number(d.total) > 0) toast('Buzón Drive: ' + d.total + ' pieza(s) en bandeja "Por revisar".', 'exito');
   } else if (d.tipo === 'PIRO_SHELL_ABRIR_INGESTA') {
     window.abrirModal('modal-ingesta');
   } else if (d.tipo === 'PIRO_EXPORTAR_PNG' && d.blob) {
