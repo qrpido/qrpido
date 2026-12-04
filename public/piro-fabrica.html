@@ -4978,7 +4978,12 @@ window.selSlotPorRevisarFab = function(sk) {
   else if (sk.indexOf('boca_') === 0) { estadoRueda.boca = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'boca'; }); }
   else if (sk.indexOf('ojos_') === 0) { estadoRueda.ojos = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'ojos'; }); }
   else if (sk.indexOf('cejas_') === 0) { estadoRueda.cejas = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'cejas'; }); }
+  else if (sk === 'mano_trasera') { estadoRueda.manoTras = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'manoTras'; }); }
   else if (sk.indexOf('mano_') === 0) { estadoRueda.mano = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'mano'; }); }
+  else if (sk === 'brazo_tras_sup' || sk === 'brazo_tras_ant') { const revBrT = obtenerPiezasPorRevisarDePer(obtenerPersonajeActual()); if (revBrT && revBrT.brazo_tras_sup && revBrT.brazo_tras_ant) estadoRueda.brazoTras = 'articulado'; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'brazoTras'; }); }
+  else if (sk === 'brazo_trasero_reposo') { estadoRueda.brazoTras = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'brazoTras'; }); }
+  else if (sk === 'brazo_del_sup' || sk === 'brazo_del_ant') { const revBrD = obtenerPiezasPorRevisarDePer(obtenerPersonajeActual()); if (revBrD && revBrD.brazo_del_sup && revBrD.brazo_del_ant) estadoRueda.brazo = 'articulado'; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'brazo'; }); }
+  else if (sk.indexOf('brazo_delantero_') === 0) { estadoRueda.brazo = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'brazo'; }); }
   else if (sk.indexOf('cuerpo_') === 0) { estadoRueda.cuerpo = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'cuerpo'; }); }
   else if (sk.indexOf('acc_') === 0) { estadoRueda.acc = sk; catIdxRueda = CATS_RUEDA.findIndex(function(c) { return c.id === 'acc'; }); }
   if (catIdxRueda < 0) catIdxRueda = 1;
