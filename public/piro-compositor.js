@@ -4,6 +4,8 @@
  * múltiples actores simultáneos en plano, L-cuts y lip-sync por envolvente real.
  */
 
+import GeokatuDB from './core-db.js';
+
 const MAX_IMG_CACHE = 90;
 const MAX_ENV_CACHE = 24;
 const MAX_WELD_CACHE = 24;
@@ -72,6 +74,9 @@ export function hibernarCompositorPiro() {
   _limpiarRecursosCinePiro(true);
   if (_headTmpCv) { _headTmpCv.width = 1; _headTmpCv.height = 1; _headTmpCv = null; }
   if (_jawTmpCv) { _jawTmpCv.width = 1; _jawTmpCv.height = 1; _jawTmpCv = null; }
+  if (GeokatuDB && GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.liberarUrlsActivosLocalesPiro) {
+    try { GeokatuDB.PirobonianosService.liberarUrlsActivosLocalesPiro(); } catch (eLib) {}
+  }
   _corsBloqueadas.clear();
 }
 
@@ -1207,6 +1212,21 @@ export const PIVOTES_DEFAULT = {
 
 const _imgInFlight = new Map();
 
+export async function resolverUrlRecursoPiro(url) {
+  const s = String(url || '').trim();
+  if (!s || s.indexOf('piro-idb://') !== 0) return s;
+  if (GeokatuDB && GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.resolverUrlActivoLocalPiro) {
+    try { return (await GeokatuDB.PirobonianosService.resolverUrlActivoLocalPiro(s)) || ''; } catch (eIdb) { return ''; }
+  }
+  return '';
+}
+
+export function invalidarImagenCachePiro(url) {
+  if (!url) return;
+  _imgCache.delete(url);
+  _corsBloqueadas.delete(url);
+}
+
 export function cargarImagenPiro(url, opts) {
   const strictCors = Boolean(opts === true || (opts && opts.strictCors));
   if (!url) return Promise.resolve(null);
@@ -1214,6 +1234,26 @@ export function cargarImagenPiro(url, opts) {
   if (hit && (!strictCors || hit._corsOk === true)) return Promise.resolve(hit);
   const fKey = url + (strictCors ? '|strict' : '');
   if (_imgInFlight.has(fKey)) return _imgInFlight.get(fKey);
+  if (String(url).indexOf('piro-idb://') === 0) {
+    const promIdb = resolverUrlRecursoPiro(url).then(function(blobUrl) {
+      if (!blobUrl) { _imgInFlight.delete(fKey); return null; }
+      return new Promise(function(resolve) {
+        const finIdb = function(res) { _imgInFlight.delete(fKey); resolve(res); };
+        const imIdb = new Image();
+        imIdb.onload = function() {
+          imIdb._corsOk = true;
+          imIdb._idbKey = url;
+          _corsBloqueadas.delete(url);
+          lruSet(_imgCache, url, imIdb, MAX_IMG_CACHE);
+          finIdb(imIdb);
+        };
+        imIdb.onerror = function() { finIdb(null); };
+        imIdb.src = blobUrl;
+      });
+    });
+    _imgInFlight.set(fKey, promIdb);
+    return promIdb;
+  }
   const prom = new Promise(function(resolve) {
     const fin = function(res) { _imgInFlight.delete(fKey); resolve(res); };
     const im = new Image();
@@ -1581,7 +1621,9 @@ export async function extraerEnvolventeAudio(url, fps) {
       for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
       buf = u8.buffer;
     } else {
-      const resp = await fetch(url);
+      const urlAudReal = (String(url).indexOf('piro-idb://') === 0) ? await resolverUrlRecursoPiro(url) : url;
+      if (!urlAudReal) return null;
+      const resp = await fetch(urlAudReal);
       if (!resp.ok) return null;
       buf = await resp.arrayBuffer();
     }
