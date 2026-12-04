@@ -793,7 +793,7 @@ function resolverEstadoBarraContextoShell(v) {
     const carg = contextoCorreccion.estado === 'cargando';
     const fin = contextoCorreccion.estado === 'guardando' || contextoCorreccion.estado === 'cancelando';
     if (txt) { txt.textContent = (carg ? 'Cargando: ' : (fin ? 'Volviendo: ' : 'Corrigiendo: ')) + (contextoCorreccion.etiqueta || 'Pieza'); txt.style.color = carg ? '#7dd3fc' : '#fde68a'; }
-    if (btnG) { btnG.style.display = 'inline-block'; btnG.disabled = carg || fin; btnG.textContent = contextoCorreccion.modoBorrador ? 'Guardar borrador y volver' : 'Guardar y volver'; }
+    if (btnG) { btnG.style.display = 'inline-block'; btnG.disabled = carg || fin; btnG.textContent = 'Guardar borrador y volver'; }
     if (btnV) { btnV.disabled = fin; btnV.textContent = 'Volver sin guardar'; }
     return true;
   }
@@ -1355,10 +1355,10 @@ window.addEventListener('message', function(e) {
     if (d.proyectoId && d.proyectoId !== proyectoActivo.id) { mostrarToastShell('El proyecto del mensaje no coincide con el activo.', 'error'); return; }
     const cid = d.corrId || ('cor_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
     if (timerFinalizarCorr) { clearTimeout(timerFinalizarCorr); timerFinalizarCorr = null; }
-    contextoCorreccion = { corrId: cid, origen: origC, destino: destC, proyectoId: proyectoActivo.id, etiqueta: d.etiqueta || 'Pieza del clip', retorno: d.retorno || null, estado: 'cargando', modoBorrador: Boolean(d.lotePrueba) };
+    contextoCorreccion = { corrId: cid, origen: origC, destino: destC, proyectoId: proyectoActivo.id, etiqueta: d.etiqueta || 'Pieza del clip', retorno: d.retorno || null, estado: 'cargando', modoBorrador: true, lotePrueba: d.lotePrueba || d.borradorDestino || '' };
     window.PiroShell.irA(destC);
     if (destC === 'fabrica') {
-      enviarSeguroAFrame('fabrica', { tipo: 'PIRO_FABRICA_ENFOCAR_PIEZA', corrId: cid, proyectoId: proyectoActivo.id, personajeId: d.personajeId || '', lotePrueba: d.lotePrueba || '', loteModo: d.loteModo || 'mezcla', vista: d.vista || '', angulo: d.angulo || '', pose: d.pose || '', encuadre: d.encuadre || '', slot: d.slot || '', capa: d.capa || '', accion: d.accion || 'ajustar', pasoCal: d.pasoCal || '' });
+      enviarSeguroAFrame('fabrica', { tipo: 'PIRO_FABRICA_ENFOCAR_PIEZA', corrId: cid, proyectoId: proyectoActivo.id, personajeId: d.personajeId || '', lotePrueba: d.lotePrueba || '', borradorDestino: d.borradorDestino || '', loteModo: d.loteModo || 'mezcla', vista: d.vista || '', angulo: d.angulo || '', pose: d.pose || '', encuadre: d.encuadre || '', slot: d.slot || '', capa: d.capa || '', accion: d.accion || 'ajustar', pasoCal: d.pasoCal || '', etiqueta: d.etiqueta || '' });
     } else {
       contextoCorreccion.estado = 'abierta'; resolverEstadoBarraContextoShell(vistaActiva);
       enviarSeguroAFrame('estudio', { tipo: 'PIRO_ESTUDIO_CONFIG', operationId: cid, proyectoId: proyectoActivo.id, presetId: d.presetId || 'per_cuerpo', entidadId: d.personajeId || 'per_001', archivoNombre: d.slot || 'pieza', dataUrl: d.dataUrl || null, calcoUrl: d.calcoUrl || null, modoCalco1a1: true, slotMeta: d.slotMeta || null });
@@ -1367,7 +1367,8 @@ window.addEventListener('message', function(e) {
     if (!contextoCorreccion || !esOrigenFrameValidoShell(e, contextoCorreccion.destino) || d.corrId !== contextoCorreccion.corrId) return;
     if (!d.ok) { completarRetornoCorreccionShell(d.corrId, false, null, d.error || 'No se pudo abrir la pieza solicitada.'); return; }
     contextoCorreccion.estado = 'abierta';
-    contextoCorreccion.modoBorrador = Boolean(d.modoBorrador);
+    contextoCorreccion.modoBorrador = d.modoBorrador !== false;
+    if (d.lotePrueba) contextoCorreccion.lotePrueba = String(d.lotePrueba);
     if (d.etiqueta) contextoCorreccion.etiqueta = d.etiqueta;
     resolverEstadoBarraContextoShell(vistaActiva);
   } else if (d.tipo === 'PIRO_CORRECCION_FINALIZADA') {
