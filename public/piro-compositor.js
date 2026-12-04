@@ -83,6 +83,35 @@ export function hibernarCompositorPiro() {
 const _weldCache = new Map();
 let _headTmpCv = null;
 let _jawTmpCv = null;
+let _ultimoDiagHocicoPiro = null;
+
+export function obtenerUltimoDiagnosticoHocicoPiro() {
+  return _ultimoDiagHocicoPiro;
+}
+
+function cajasSeSuperponenPiro(a, b) {
+  if (!a || !b) return false;
+  return a.x < (b.x + b.w) && (a.x + a.w) > b.x && a.y < (b.y + b.h) && (a.y + a.h) > b.y;
+}
+
+function puntoEnCajaPiro(pt, c) {
+  if (!pt || !c) return false;
+  const px = Array.isArray(pt) ? Number(pt[0]) : Number(pt.x);
+  const py = Array.isArray(pt) ? Number(pt[1]) : Number(pt.y);
+  if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
+  return px >= c.x && px <= (c.x + c.w) && py >= c.y && py <= (c.y + c.h);
+}
+
+function obtenerZonasHocicoMoldePiro(moldeCab) {
+  if (!moldeCab || typeof moldeCab !== 'object') return { mascara: null, trufa: null, marcaTrufa: null };
+  const zs = moldeCab.zonas || {};
+  const mRaw = moldeCab.mascara_mandibula || (zs.mandibula_mascara && zs.mandibula_mascara.caja) || null;
+  const tRaw = moldeCab.zona_trufa_fija || (zs.trufa_fija && zs.trufa_fija.caja) || null;
+  const mascara = (mRaw && mRaw.w > 4 && mRaw.h > 4) ? mRaw : null;
+  const trufa = (tRaw && tRaw.w > 4 && tRaw.h > 4) ? tRaw : null;
+  const marcaTrufa = moldeCab.marca_trufa || (zs.trufa_fija && Array.isArray(zs.trufa_fija.puntos) && zs.trufa_fija.puntos[0]) || null;
+  return { mascara: mascara, trufa: trufa, marcaTrufa: marcaTrufa };
+}
 
 export function esModoBocaHocicoPiro(personaje, bocaPzObj) {
   if (!personaje) return false;
@@ -176,12 +205,72 @@ function obtenerPiezaSoldadaPiro(im, ptPivot, codoWHint) {
   } catch (eW) { return im; }
 }
 
-function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaKey, zBocaC, cabezaKey, resBocaTf, ajBocaTot, ptBoca, drawFacialFn, usarHocico) {
+function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaKey, zBocaC, cabezaKey, resBocaTf, ajBocaTot, ptBoca, drawFacialFn, usarHocico, moldeCab, diagOut) {
   if (!cabezaImg) { drawFacialFn(bocaImg, resBocaTf, ajBocaTot, ptBoca); return 0; }
   if (!usarHocico || !bocaImg || typeof document === 'undefined') {
     ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
     return 1;
   }
+  const zh = obtenerZonasHocicoMoldePiro(moldeCab);
+  const esFrenteP = cabezaKey === 'cabeza_frente';
+  const esAlineadaP = Boolean(bocaPzObj && (bocaPzObj.es_hocico || bocaPzObj.alineado_1a1 || bocaPzObj.por_revisar || bocaPzObj.origen_agente || bocaPzObj.lote_id));
+  if (!zh.mascara) {
+    if (diagOut) { diagOut.estado = 'falta_mascara'; diagOut.mensaje = 'Hocico: falta mascara_mandibula en molde (' + cabezaKey + ') · cabeza conservada visible'; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+    ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    return 1;
+  }
+  const invadeTrufa = Boolean((zh.trufa && cajasSeSuperponenPiro(zh.mascara, zh.trufa)) || (zh.marcaTrufa && puntoEnCajaPiro(zh.marcaTrufa, zh.mascara)));
+  if (invadeTrufa) {
+    if (diagOut) { diagOut.estado = 'invade_trufa'; diagOut.mensaje = 'Hocico: mascara_mandibula invade zona fija de trufa · recorte bloqueado'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+    ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    return 1;
+  }
+  if (diagOut) { diagOut.estado = 'ok'; diagOut.mensaje = 'Hocico OK: mascara aislada fuera de trufa fija'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+  const dropP = esAlineadaP ? 0 : calcularDropMandibulaVisema(bocaKey);
+  if (!esAlineadaP && dropP <= 0) {
+    ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    return 1;
+  }
+  if (!_headTmpCv) { _headTmpCv = document.createElement('canvas'); _headTmpCv.width = 1000; _headTmpCv.height = 1600; }
+  const hcP = _headTmpCv.getContext('2d');
+  hcP.clearRect(0, 0, 1000, 1600);
+  hcP.globalCompositeOperation = 'source-over';
+  hcP.drawImage(cabezaImg, 0, 0, 1000, 1600);
+  hcP.save();
+  if (zh.trufa) {
+    hcP.beginPath();
+    hcP.rect(0, 0, 1000, 1600);
+    hcP.rect(zh.trufa.x, zh.trufa.y, zh.trufa.w, zh.trufa.h);
+    hcP.clip('evenodd');
+  }
+  hcP.globalCompositeOperation = 'destination-out';
+  hcP.beginPath();
+  if (hcP.roundRect) hcP.roundRect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h, Math.round(Math.min(zh.mascara.w, zh.mascara.h) * 0.18));
+  else hcP.rect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h);
+  hcP.fill();
+  hcP.restore();
+  ctx.drawImage(_headTmpCv, 0, 0, 1000, 1600);
+  if (!esAlineadaP && dropP > 0) {
+    if (!_jawTmpCv) { _jawTmpCv = document.createElement('canvas'); _jawTmpCv.width = 1000; _jawTmpCv.height = 1600; }
+    const jcP = _jawTmpCv.getContext('2d');
+    jcP.clearRect(0, 0, 1000, 1600);
+    jcP.save();
+    jcP.beginPath();
+    if (jcP.roundRect) jcP.roundRect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h, Math.round(Math.min(zh.mascara.w, zh.mascara.h) * 0.16));
+    else jcP.rect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h);
+    jcP.clip();
+    jcP.drawImage(cabezaImg, 0, 0, 1000, 1600);
+    jcP.restore();
+    ctx.save();
+    if (zh.trufa) { ctx.beginPath(); ctx.rect(0, 0, 1000, 1600); ctx.rect(zh.trufa.x, zh.trufa.y, zh.trufa.w, zh.trufa.h); ctx.clip('evenodd'); }
+    const hxP = esFrenteP ? (zh.mascara.x + zh.mascara.w / 2) : (zh.mascara.x + 10);
+    ctx.translate(hxP, zh.mascara.y + dropP);
+    if (!esFrenteP) ctx.rotate(((dropP * 0.28) * Math.PI) / 180);
+    ctx.translate(-hxP, -zh.mascara.y);
+    ctx.drawImage(_jawTmpCv, 0, 0, 1000, 1600);
+    ctx.restore();
+  }
+  return 1;
   const zb = zBocaC || { x: 455, y: 400, w: 96, h: 62 };
   const esFrente = cabezaKey === 'cabeza_frente';
   const esSwapCompleto = Boolean(bocaPzObj && bocaPzObj.es_hocico);
@@ -2726,30 +2815,54 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.rotate(((rotCab + rotTorsoSpine) * Math.PI) / 180);
     ctx.translate(-ptCuelloBase.x, -ptCuelloBase.y);
     const pzBocaObj = (resBoca && resBoca.key && piezas[resBoca.key]) ? piezas[resBoca.key] : null;
-        const p25Fac = (personaje && personaje.paralaje_25d !== false && !ocultarCara360) ? calcularParalajeFacial25DPiro(rotCab, cfg.miradaVec, cabezaKey, Number(cfg.ampHabla) || 0, esModoBocaHocicoPiro(personaje, pzBocaObj)) : null;
+        const p25Fac = (!cfg.hocicoIdentidad && personaje && personaje.paralaje_25d !== false && !ocultarCara360) ? calcularParalajeFacial25DPiro(rotCab, cfg.miradaVec, cabezaKey, Number(cfg.ampHabla) || 0, esModoBocaHocicoPiro(personaje, pzBocaObj)) : null;
         if (p25Fac) {
           ctx.translate(ptOjos.x, ptOjos.y);
           ctx.transform(p25Fac.cabScX, 0, p25Fac.cabSkewX, p25Fac.cabScY, 0, 0);
           ctx.translate(-ptOjos.x, -ptOjos.y);
         }
         const usarHocicoCab = (!ocultarCara360 && Boolean(bocaImg) && esModoBocaHocicoPiro(personaje, pzBocaObj));
-        const baseDropJ = (usarHocicoCab && !(pzBocaObj && pzBocaObj.es_hocico)) ? calcularDropMandibulaVisema(resBoca.key) : 0;
+        const zhCab = usarHocicoCab ? obtenerZonasHocicoMoldePiro(moldeCab) : null;
+  const esBocaAlineadaHoc = Boolean(usarHocicoCab && pzBocaObj && (pzBocaObj.es_hocico || pzBocaObj.alineado_1a1 || pzBocaObj.por_revisar || pzBocaObj.origen_agente || pzBocaObj.lote_id));
+  const baseDropJ = (usarHocicoCab && !esBocaAlineadaHoc && zhCab && zhCab.mascara) ? calcularDropMandibulaVisema(resBoca.key) : 0;
+  const diagHoc = usarHocicoCab ? { estado: 'pendiente', mensaje: '', cabezaKey: cabezaKey, bocaKey: resBoca.key, esAlineada: esBocaAlineadaHoc } : null;
         const ampJ = Math.max(0, Math.min(1, Number(cfg.ampHabla) || 0));
         const dropJawPx = baseDropJ > 0 ? Math.round(ampJ > 0.05 ? (baseDropJ * 0.65 + ampJ * 10) : baseDropJ) : 0;
-        if (cabezaImg) { ctx.save(); if (p25Fac) ctx.translate(p25Fac.dxCab, p25Fac.dyCab); capasDibujadas += dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, pzBocaObj, resBoca.key, zBocaC, cabezaKey, resBoca.transform, ajBocaTot, ptBoca, drawFacialEnCab, usarHocicoCab); ctx.restore(); }
+        if (cabezaImg) {
+    ctx.save();
+    if (p25Fac) ctx.translate(p25Fac.dxCab, p25Fac.dyCab);
+    if (cfg.soloCabezaDiag) { ctx.drawImage(cabezaImg, 0, 0, 1000, 1600); capasDibujadas++; }
+    else { capasDibujadas += dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, pzBocaObj, resBoca.key, zBocaC, cabezaKey, resBoca.transform, ajBocaTot, ptBoca, drawFacialEnCab, usarHocicoCab, moldeCab, diagHoc); }
+    ctx.restore();
+  }
+  _ultimoDiagHocicoPiro = diagHoc;
     const ajOjos25 = p25Fac ? Object.assign({}, ajOjosTot, { dx: ajOjosTot.dx + p25Fac.dxOjos, dy: ajOjosTot.dy + p25Fac.dyOjos }) : ajOjosTot;
-        drawFacialEnCab(ojosImg, resOjos.transform, ajOjos25, ptOjos);
-    if (!ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && piezas[resOjos.key] && piezas[resOjos.key].pupila_dinamica) {
+        if (!cfg.soloCabezaDiag) drawFacialEnCab(ojosImg, resOjos.transform, ajOjos25, ptOjos);
+    if (!cfg.soloCabezaDiag && !ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && piezas[resOjos.key] && piezas[resOjos.key].pupila_dinamica) {
       dibujarPupilasDinamicasPiro(ctx, piezas[resOjos.key], cfg.miradaVec || null, resOjos.transform, personaje, ajOjos25, ptOjos);
     }
-    if (cejasImg) {
+    if (cejasImg && !cfg.soloCabezaDiag) {
       const cOffY = Number(cfg.cejasOffsetY) || 0;
       const ajCej = Object.assign({}, ajCejBase, { dx: ajCejBase.dx + (p25Fac ? p25Fac.dxCejas : 0), dy: ajCejBase.dy + cOffY + (p25Fac ? p25Fac.dyCejas : 0) });
       drawFacialEnCab(cejasImg, resCejas.transform, ajCej, ptCejas);
     }
-    const ajBoca25 = p25Fac ? Object.assign({}, ajBocaTot, { dx: ajBocaTot.dx + p25Fac.dxBoca, dy: ajBocaTot.dy + p25Fac.dyBoca }) : ajBocaTot;
+    const ajBocaBaseEf = (cfg.hocicoIdentidad && usarHocicoCab) ? normalizarAjusteObjPiro(null) : ajBocaTot;
+  const ajBoca25 = p25Fac ? Object.assign({}, ajBocaBaseEf, { dx: ajBocaBaseEf.dx + (esBocaAlineadaHoc ? p25Fac.dxCab : p25Fac.dxBoca), dy: ajBocaBaseEf.dy + (esBocaAlineadaHoc ? p25Fac.dyCab : p25Fac.dyBoca) }) : ajBocaBaseEf;
         const ajBocaDin = dropJawPx > 0 ? Object.assign({}, ajBoca25, { dy: ajBoca25.dy + Math.round(dropJawPx * 0.36), sc: Number((ajBoca25.sc * (1 + dropJawPx * 0.008)).toFixed(4)) }) : ajBoca25;
-        drawFacialEnCab(bocaImg, resBoca.transform, ajBocaDin, ptBoca);
+        if (!cfg.soloCabezaDiag && bocaImg) {
+    const tfBocaEf = esBocaAlineadaHoc ? null : resBoca.transform;
+    if (usarHocicoCab && zhCab && zhCab.trufa) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, 1000, 1600);
+      ctx.rect(zhCab.trufa.x, zhCab.trufa.y, zhCab.trufa.w, zhCab.trufa.h);
+      ctx.clip('evenodd');
+      drawFacialEnCab(bocaImg, tfBocaEf, ajBocaDin, ptBoca);
+      ctx.restore();
+    } else {
+      drawFacialEnCab(bocaImg, tfBocaEf, ajBocaDin, ptBoca);
+    }
+  }
     if (accZona === 'cabeza' && imgs[accKey]) {
       const ajAccCab25 = Object.assign({}, ajAccTot, { dx: ajAccTot.dx + (p25Fac ? p25Fac.dxAcc : 0), dy: ajAccTot.dy + (p25Fac ? p25Fac.dyAcc : 0), rot: ajAccTot.rot + (Number(cfg.lagAccCab) || 0) });
           ctx.save(); aplicarTransformAjuste(ctx, ajAccCab25, ptOjos.x, ptOjos.y); ctx.drawImage(imgs[accKey], 0, 0, 1000, 1600); ctx.restore(); capasDibujadas++;
@@ -2862,6 +2975,17 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     drawP(imgs.maestro_perfil);
   }
 
+  if (cfg.modoLienzoCompleto && !cfg.modoExportacion && !cfg.soloCabezaDiag && _ultimoDiagHocicoPiro && _ultimoDiagHocicoPiro.estado && _ultimoDiagHocicoPiro.estado !== 'ok') {
+    ctx.save();
+    if (_ultimoDiagHocicoPiro.trufa) { ctx.strokeStyle = 'rgba(6,182,212,0.95)'; ctx.lineWidth = 4; ctx.strokeRect(_ultimoDiagHocicoPiro.trufa.x, _ultimoDiagHocicoPiro.trufa.y, _ultimoDiagHocicoPiro.trufa.w, _ultimoDiagHocicoPiro.trufa.h); }
+    if (_ultimoDiagHocicoPiro.mascara) { ctx.strokeStyle = 'rgba(239,68,68,0.95)'; ctx.lineWidth = 4; ctx.setLineDash([10, 6]); ctx.strokeRect(_ultimoDiagHocicoPiro.mascara.x, _ultimoDiagHocicoPiro.mascara.y, _ultimoDiagHocicoPiro.mascara.w, _ultimoDiagHocicoPiro.mascara.h); ctx.setLineDash([]); }
+    ctx.fillStyle = 'rgba(127,29,29,0.92)';
+    ctx.fillRect(24, 24, 952, 54);
+    ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 2; ctx.strokeRect(24, 24, 952, 54);
+    ctx.fillStyle = '#fef08a'; ctx.font = '800 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(_ultimoDiagHocicoPiro.mensaje || 'Alerta hocico').slice(0, 74), 500, 51);
+    ctx.restore();
+  }
   if (cfg.mostrarGuias) {
     ctx.save();
     ctx.strokeStyle = 'rgba(34,197,94,0.75)';
@@ -2881,7 +3005,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         const z = mCabG.zonas[zk];
         if (!z) return;
         if (z.caja && z.caja.w > 4 && z.caja.h > 4) {
-          ctx.strokeStyle = zk === 'ojos' ? 'rgba(56,189,248,0.85)' : (zk === 'boca' ? 'rgba(250,204,21,0.85)' : 'rgba(192,132,252,0.85)');
+          ctx.strokeStyle = zk === 'ojos' ? 'rgba(56,189,248,0.85)' : (zk === 'boca' ? 'rgba(250,204,21,0.85)' : (zk === 'trufa_fija' ? 'rgba(6,182,212,0.95)' : (zk === 'mandibula_mascara' ? 'rgba(249,115,22,0.95)' : 'rgba(192,132,252,0.85)')));
           ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
           ctx.strokeRect(z.caja.x, z.caja.y, z.caja.w, z.caja.h);
           ctx.setLineDash([]);
