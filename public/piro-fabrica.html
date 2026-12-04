@@ -603,6 +603,7 @@
     <div class="ajob-bar">
       <button type="button" class="btn btn-xs" id="btn-ajob-bg" onclick="window.ajObCiclarFondoFab()">Fondo: Grid</button>
       <button type="button" class="btn btn-xs" id="btn-ajob-calco" onclick="window.ajObToggleCalcoFab()">Calco: OFF</button>
+      <button type="button" class="btn btn-xs hidden" id="btn-ajob-mezcla" onclick="window.ajObToggleMezclaFab()">Vista: Solo lote</button>
       <button type="button" class="btn btn-xs" id="btn-ajob-guias" onclick="window.ajObToggleGuiasFab()">Guías</button>
       <button type="button" class="btn btn-xs" id="btn-ajob-solocab" onclick="window.ajObToggleSoloCabFab()">Solo Cab</button>
       <button type="button" class="btn btn-xs btn-purple hidden" id="btn-ajob-lado" onclick="window.ajObToggleLadoManoFab()">Mano: Der</button>
@@ -2847,26 +2848,47 @@ function armarPromptFinalLienzo(p, lienzo, moldeRes) {
     } else if (esAccL) {
     pref = 'STYLE BIBLE: ' + estilo + '. ';
     extra = REGLA_ACC_LIMPIOS_EN;
-  } else if (esBrazoBaseL) {
-    pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas, enc.guantes_manos].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 relaxed straight vertical FULL ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
+    } else if (esBrazoBaseL) {
+    const pvB = resolverPrendaVisibleFab(p, lienzo);
+    if (pvB.mangaLarga) {
+      pref = 'STYLE BIBLE: ' + estilo + '. VISIBLE OUTER SLEEVE (FULL ARM TO CUFF): ' + pvB.capaBrazo + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 relaxed straight vertical FULL LONG-SLEEVE ARMS ONLY using the exact visible outer garment sleeve down to the wrist cuff (ZERO bare forearm skin/fur).' + detallesExtra;
+    } else {
+      pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + pvB.capaBrazo + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas, enc.guantes_manos].filter(Boolean).join(', ') + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 relaxed straight vertical FULL ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
+    }
     extra = REGLA_BRAZOS_BASE_EN;
-    } else if (esCabezaL) {
+  } else if (esCabezaL) {
     pref = 'STYLE BIBLE: ' + estilo + '. HEAD TRAITS ONLY: ' + rasgos + '. ';
     extra = ' FLOATING DETACHED HEADS ONLY: ZERO shoulders, ZERO collar, ZERO shirt, ZERO torso, ZERO arms. Smooth featureless blank face (ZERO eyes, ZERO eyebrows, ZERO mouth line) with short rounded neck stub at bottom.';
-    } else if (esCuerpoL) {
-    const vestCuerpo = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
-    pref = 'STYLE BIBLE: ' + estilo + '. BODY OUTFIT (CUT STRICTLY SLEEVELESS): ' + (vestCuerpo || (p && p.vestuario) || 'base outfit cut sleeveless') + '. ';
-    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS body views matching the reference turnaround in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
+  } else if (esCuerpoL) {
+    const pvC = resolverPrendaVisibleFab(p, lienzo);
+    const extC = [enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
+    pref = 'STYLE BIBLE: ' + estilo + '. VISIBLE BODY OUTFIT (CUT STRICTLY SLEEVELESS): ' + pvC.etiquetaTorso + (extC ? (', ' + extC) : '') + '. ';
+    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS body views preserving the visible outer garment (zipper, patch and collar, with inner shirt visible ONLY inside neck opening; DO NOT replace the outer layer with the inner shirt) in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
     extra = REGLA_CUERPO_SIN_MANGAS_EN;
   } else if (esBrazoSupL) {
-    pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
-    extra = REGLA_BRAZOS_SUP_EN;
-    } else if (esAntebrazoL) {
-    pref = 'STYLE BIBLE: ' + estilo + '. BARE FOREARM FUR/SKIN ONLY: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY matching the fur/skin markings above.' + detallesExtra;
-    extra = REGLA_ANTEBRAZOS_EN;
+    const pvS = resolverPrendaVisibleFab(p, lienzo);
+    if (pvS.mangaLarga) {
+      pref = 'STYLE BIBLE: ' + estilo + '. VISIBLE OUTER SLEEVE (UPPER ARM): ' + pvS.capaBrazo + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical LONG-SLEEVE UPPER ARMS ONLY using the exact visible outer garment sleeve from shoulder cap to smooth rounded elbow contour (ZERO bare skin/fur, ZERO forearms, ZERO hands).' + detallesExtra;
+      extra = ' STRICT LONG-SLEEVE UPPER-ARM RULE: Keep the exact visible outer garment fabric, color and thin #000000 ink line weight from rounded shoulder seam to smooth rounded elbow contour; ZERO exposed bare skin/fur, ZERO transverse seam artifacts.';
+    } else {
+      pref = 'STYLE BIBLE: ' + estilo + '. SLEEVE: ' + pvS.capaBrazo + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY matching the sleeve and arm fur/skin above.' + detallesExtra;
+      extra = REGLA_BRAZOS_SUP_EN;
+    }
+  } else if (esAntebrazoL) {
+    const pvA = resolverPrendaVisibleFab(p, lienzo);
+    if (pvA.mangaLarga) {
+      pref = 'STYLE BIBLE: ' + estilo + '. VISIBLE OUTER SLEEVE (LOWER ARM TO CUFF): ' + pvA.capaBrazo + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical LONG-SLEEVE FOREARMS TO WRIST CUFF ONLY using the exact same visible outer garment sleeve (' + pvA.capaBrazo + ').' + detallesExtra;
+      extra = ' STRICT LONG-SLEEVE FOREARM RULE: Draw ONLY the 2 lower sleeves from elbow down to clean wrist cuff matching the exact visible outer garment fabric and thin #000000 side outlines. Leave the top semicircular elbow dome OPEN / BORDERLESS (NO transverse black ink line across the elbow seam). ZERO bare forearm skin/fur, ZERO exposed skin, ZERO upper arms, ZERO hands.';
+    } else {
+      pref = 'STYLE BIBLE: ' + estilo + '. BARE FOREARM FUR/SKIN ONLY: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
+      cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY matching the fur/skin markings above.' + detallesExtra;
+      extra = REGLA_ANTEBRAZOS_EN;
+    }
   } else if (esMuslosL) {
     pref = 'STYLE BIBLE: ' + estilo + '. PANTS / THIGH FABRIC: ' + (enc.prenda_inferior || 'base pants') + '. ';
     cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical UPPER LEGS / THIGHS ONLY matching the pants above.' + detallesExtra;
@@ -2876,9 +2898,10 @@ function armarPromptFinalLienzo(p, lienzo, moldeRes) {
     cuerpoPrompt = 'STRICT 2D CUT-OUT PUPPET SHEET (2x1 side-by-side on 1:1 canvas): 2 isolated vertical LOWER LEGS WITH SHOES ONLY matching the pants and footwear above.' + detallesExtra;
     extra = REGLA_PANTORRILLAS_SIN_BORDE_EN;
   } else if (esTorsoArtL) {
-    const topT = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
-    pref = 'STYLE BIBLE: ' + estilo + '. UPPER TORSO SHIRT (SLEEVELESS & LEGLESS): ' + (topT || 'base sleeveless top') + '. ';
-    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS upper torso views in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
+    const pvT = resolverPrendaVisibleFab(p, lienzo);
+    const extT = [enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
+    pref = 'STYLE BIBLE: ' + estilo + '. VISIBLE UPPER TORSO OUTER GARMENT (SLEEVELESS & LEGLESS): ' + pvT.etiquetaTorso + (extT ? (', ' + extT) : '') + '. ';
+    cuerpoPrompt = '2D cut-out animation puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS upper torso views preserving the visible outer garment (zipper, patch, collar and inner shirt visible ONLY inside neck opening; DO NOT replace the outer layer with the inner shirt) in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back.' + detallesExtra;
     extra = REGLA_TORSO_SIN_PIERNAS_EN;
   } else {
     const fullBib = (p && p.blueprint_v2 && p.blueprint_v2.identidad_canonica_en) ? p.blueprint_v2.identidad_canonica_en : (estilo + '. ' + rasgos);
@@ -6768,16 +6791,18 @@ function resolverGeometriaRanuraMoldeFab(m, slotKey, opts) {
     out.empalmes_requeridos = ['cuello'];
     out.zona_editable = { permitir: 'solo_cabeza_y_cuello_aislados', congelar: ['torso', 'hombros', 'brazos', 'microfono'], sin_marcas_x_en_png: true, sin_reencuadre: true };
     out.instruccion_arte_en = 'Keep the exact head, hair, ears, nape silhouette and neck seam width from the approved master (molde_sha); change ONLY the detached blank head inside zona_editable; ZERO torso, ZERO shirt, ZERO arms, ZERO X marks.';
-  } else if (sk.indexOf('cuerpo_') === 0 || sk.indexOf('torso_') === 0) {
+    } else if (sk.indexOf('cuerpo_') === 0 || sk.indexOf('torso_') === 0) {
+    const pvG = (opts && opts.prendaVisible) || resolverPrendaVisibleFab((opts && opts.personaje) || obtenerPersonajeActual(), opts && opts.lienzo);
     out.tipo = 'cuerpo'; out.caja_key = 'cuerpo'; out.caja_px = cajas.cuerpo || null; out.tol_bbox = 65;
     const ptCu2 = pivs.cuello || (m && m.cuello ? [m.cuello.x, m.cuello.y] : null);
     out.anclas_px = { cuello: ptCu2, hombro_delantero: pivs.hombro_delantero || null, hombro_trasero: pivs.hombro_trasero || null };
     out.anclas_requeridas = [{ nom: 'cuello', pt: ptCu2, tol: 42 }];
     out.ancho_empalme_px = { cuello: leerMedidaEmpalmeMoldeFab(anchos, 'cuello') };
     out.empalmes_requeridos = ['cuello'];
-    out.zona_editable = { permitir: 'torso_y_prenda_sin_cabeza_ni_mangas', congelar: ['borde_cuello', 'silueta_prenda', 'borde_hombros'], sin_marcas_x_en_png: true };
-    out.instruccion_arte_en = 'Keep the exact torso/garment outline, collar rim and shoulder seam edges from the approved master (molde_sha); change ONLY this sleeveless body/torso inside zona_editable; DO NOT redesign sleeves or re-center.';
+    out.zona_editable = { permitir: 'torso_y_capa_exterior_sin_cabeza_ni_mangas', capa_visible: pvG.capaVisible, capa_interna_cuello: pvG.capaInterna || null, congelar: ['borde_cuello', 'silueta_capa_exterior', 'cremallera_y_parche', 'borde_hombros'], sin_marcas_x_en_png: true };
+    out.instruccion_arte_en = pvG.tieneCapaExterior ? ('Keep the exact visible outer garment (' + pvG.capaVisible + ', preserving zipper, patch and collar rim, with inner layer visible ONLY inside neck opening: ' + (pvG.capaInterna || 'none') + ') from the approved master (molde_sha); cut strictly sleeveless inside zona_editable; DO NOT replace the outer layer with the inner shirt, DO NOT re-center or paint X marks.') : 'Keep the exact torso/garment outline, collar rim and shoulder seam edges from the approved master (molde_sha); change ONLY this sleeveless body/torso inside zona_editable; DO NOT redesign sleeves or re-center.';
   } else if (sk.indexOf('brazo') === 0) {
+    const pvB = (opts && opts.prendaVisible) || resolverPrendaVisibleFab((opts && opts.personaje) || obtenerPersonajeActual(), opts && opts.lienzo);
     out.tipo = 'brazo'; out.caja_key = esTras ? 'brazo_tras' : 'brazo'; out.caja_px = esTras ? (cajas.brazo_tras || null) : (cajas.brazo || null); out.tol_bbox = 65;
     const hPt = esTras ? pivs.hombro_trasero : pivs.hombro_delantero;
     const cPt = esTras ? pivs.codo_trasero : pivs.codo_delantero;
@@ -6789,8 +6814,8 @@ function resolverGeometriaRanuraMoldeFab(m, slotKey, opts) {
     const kCod = esTras ? 'codo_tras' : 'codo_del', kMun = esTras ? 'muneca_tras' : 'muneca_del';
     out.ancho_empalme_px = esSup ? { codo: leerMedidaEmpalmeMoldeFab(anchos, kCod) } : { codo: leerMedidaEmpalmeMoldeFab(anchos, kCod), muneca: leerMedidaEmpalmeMoldeFab(anchos, kMun) };
     out.empalmes_requeridos = esSup ? ['codo'] : ['codo', 'muneca'];
-    out.zona_editable = { permitir: 'solo_segmento_brazo_en_caja_' + out.caja_key, congelar: ['torso', 'cabeza', 'costura_hombro', 'grosor_puno'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
-    out.instruccion_arte_en = 'Keep the exact sleeve/forearm line weight and seam width from the approved master (molde_sha); change ONLY this ' + (esTras ? 'rear/left' : 'front/right') + ' arm piece inside ' + out.caja_key + '; DO NOT redesign the sleeve, DO NOT stretch X/Y independently, DO NOT paint X marks.';
+    out.zona_editable = { permitir: 'solo_segmento_brazo_en_caja_' + out.caja_key, capa_visible: pvB.mangaLarga ? pvB.capaBrazo : 'brazo_descubierto', manga_larga: pvB.mangaLarga, congelar: ['torso', 'cabeza', 'costura_hombro', 'grosor_puno'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
+    out.instruccion_arte_en = pvB.mangaLarga ? ('Keep the exact visible outer sleeve (' + pvB.capaBrazo + ') color, line weight and seam width all the way to the wrist cuff from the approved master (molde_sha); change ONLY this ' + (esTras ? 'rear/left' : 'front/right') + ' sleeved arm piece inside ' + out.caja_key + '; NO transverse black line across the elbow seam, ZERO bare skin/fur, DO NOT stretch X/Y independently, DO NOT paint X marks.') : ('Keep the exact sleeve/forearm line weight and seam width from the approved master (molde_sha); change ONLY this ' + (esTras ? 'rear/left' : 'front/right') + ' arm piece inside ' + out.caja_key + '; DO NOT redesign the sleeve, DO NOT stretch X/Y independently, DO NOT paint X marks.');
   } else if (sk.indexOf('mano_') === 0) {
     out.tipo = 'mano'; out.caja_key = esTras ? 'mano_tras' : 'mano'; out.caja_px = esTras ? (cajas.mano_tras || null) : (cajas.mano || null); out.tol_bbox = 60;
     const mPt2 = esTras ? pivs.mano_trasera : pivs.mano_delantera;
@@ -6877,7 +6902,7 @@ function armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj) {
   const geos = [];
   pzsL.forEach(function(pz) {
     const sk = String((pz && pz.slot_key) || '').trim(); if (!sk) return;
-    const optL = (sk.indexOf('mano_') === 0 && !/tras|izq|libre/i.test(sk) && ladosL.trasero && !ladosL.delantero) ? { lado: 'trasero' } : null;
+        const optL = { lado: (sk.indexOf('mano_') === 0 && !/tras|izq|libre/i.test(sk) && ladosL.trasero && !ladosL.delantero) ? 'trasero' : '', personaje: pObj, lienzo: lienzo };
     const g = resolverGeometriaRanuraMoldeFab(m, sk, optL);
     geos.push(g);
     porRanura[sk] = { tipo: g.tipo, lado: g.lado, caja_key: g.caja_key, caja_px: g.caja_px, anclas_px: g.anclas_px, ancho_empalme_px: g.ancho_empalme_px, zona_editable: g.zona_editable };
@@ -7021,14 +7046,16 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
   if (sk.indexOf('maestro_') === 0) {
     pref = 'CHARACTER BIBLE: ' + fullBib + '. ';
     cuerpo = 'SINGLE FULL-BODY MASTER REFERENCE (' + angEn + '): Full standing character in relaxed soft A-pose (arms slightly away from torso), centered on 1:1 canvas, filling 78-84% height with clean floor line.';
-  } else if (sk.indexOf('cuerpo_') === 0) {
-    const vest = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
-    pref += 'OUTFIT (STRICTLY SLEEVELESS): ' + (vest || (p && p.vestuario) || 'base outfit') + '. ';
-    cuerpo = 'SINGLE HEADLESS, ARMLESS, STRICTLY SLEEVELESS BODY (' + angEn + ', slot=' + sk + ', ' + etq + '): Cut top garment strictly sleeveless with closed vertical shoulder edges and clean open collar rim. ZERO head, ZERO neck, ZERO arms, ZERO sleeves.';
+    } else if (sk.indexOf('cuerpo_') === 0) {
+    const pvC = resolverPrendaVisibleFab(p, lienzo);
+    const extC = [enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
+    pref += 'VISIBLE OUTER OUTFIT (STRICTLY SLEEVELESS): ' + pvC.etiquetaTorso + (extC ? (', ' + extC) : '') + '. ';
+    cuerpo = 'SINGLE HEADLESS, ARMLESS, STRICTLY SLEEVELESS BODY (' + angEn + ', slot=' + sk + ', ' + etq + '): ' + (pvC.tieneCapaExterior ? 'Keep the exact visible outer garment from the approved master (zipper, patch, collar and silhouette, with inner shirt visible ONLY inside the neck opening; DO NOT convert the outer layer into the inner shirt), cut strictly sleeveless with closed vertical shoulder edges.' : 'Cut top garment strictly sleeveless with closed vertical shoulder edges and clean open collar rim.') + ' ZERO head, ZERO neck, ZERO arms, ZERO sleeves.';
   } else if (sk.indexOf('torso_') === 0) {
-    const topT = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
-    pref += 'UPPER TORSO (SLEEVELESS & LEGLESS): ' + (topT || 'base sleeveless top') + '. ';
-    cuerpo = 'SINGLE HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO (' + angEn + ', slot=' + sk + '): Clean closed bottom shirt/waist hem. ZERO head, ZERO arms, ZERO sleeves, ZERO legs, ZERO pants.';
+    const pvT = resolverPrendaVisibleFab(p, lienzo);
+    const extT = [enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ');
+    pref += 'VISIBLE UPPER TORSO OUTER GARMENT (SLEEVELESS & LEGLESS): ' + pvT.etiquetaTorso + (extT ? (', ' + extT) : '') + '. ';
+    cuerpo = 'SINGLE HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO (' + angEn + ', slot=' + sk + '): ' + (pvT.tieneCapaExterior ? 'Keep the exact visible outer garment from the approved master (zipper, patch, collar and silhouette, with inner shirt visible ONLY inside the neck opening; DO NOT convert the outer layer into the inner shirt) with clean closed bottom hem.' : 'Clean closed bottom shirt/waist hem.') + ' ZERO head, ZERO arms, ZERO sleeves, ZERO legs, ZERO pants.';
   } else if (sk.indexOf('cabeza_') === 0 || sk === 'cuello') {
     pref += 'HEAD TRAITS ONLY: ' + rasgos + '. ';
     cuerpo = 'SINGLE FLOATING DETACHED BLANK HEAD ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Smooth featureless blank face (ZERO eyes, ZERO eyebrows, ZERO mouth line) with short rounded neck stub at bottom. ZERO torso, ZERO shoulders, ZERO shirt, ZERO collar, ZERO arms, ZERO microphone.';
@@ -7047,15 +7074,33 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
   } else if (sk.indexOf('mano_') === 0 || tipo === 'mano') {
     pref += 'HAND FUR/SKIN: ' + (enc.guantes_manos || rasgos || 'clean cartoon hand') + '. ';
     cuerpo = 'SINGLE ISOLATED HAND CUT CLEANLY AT THE WRIST (' + angEn + ', gesture="' + etq + '", slot=' + sk + '): Closed wrist cut at top/top-left, fingers pointing down/right. ZERO forearm, ZERO sleeve, ZERO props.';
-  } else if (sk === 'brazo_del_sup' || sk === 'brazo_tras_sup') {
-    pref += 'SLEEVE: ' + (enc.prenda_superior || 'base shirt sleeve') + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpo = 'SINGLE VERTICAL UPPER ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Rounded shoulder sleeve cap + slim anatomical bicep ending in smooth rounded elbow contour. ZERO forearm, ZERO hand, ZERO torso.';
+    } else if (sk === 'brazo_del_sup' || sk === 'brazo_tras_sup') {
+    const pvBs = resolverPrendaVisibleFab(p, lienzo);
+    if (pvBs.mangaLarga) {
+      pref += 'VISIBLE OUTER SLEEVE (UPPER ARM): ' + pvBs.capaBrazo + '. ';
+      cuerpo = 'SINGLE VERTICAL LONG-SLEEVE UPPER ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Same visible outer garment sleeve (' + pvBs.capaBrazo + ') from rounded shoulder cap down to smooth rounded elbow contour, NO transverse black line across elbow seam. ZERO bare skin, ZERO bare fur, ZERO forearm, ZERO hand, ZERO torso.';
+    } else {
+      pref += 'SLEEVE: ' + pvBs.capaBrazo + '. ARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
+      cuerpo = 'SINGLE VERTICAL UPPER ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Rounded shoulder sleeve cap + slim anatomical bicep ending in smooth rounded elbow contour. ZERO forearm, ZERO hand, ZERO torso.';
+    }
   } else if (sk === 'brazo_del_ant' || sk === 'brazo_tras_ant') {
-    pref += 'BARE FOREARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpo = 'SINGLE VERTICAL SLIM BARE FOREARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Open borderless top semicircular elbow dome (NO black ink across top arc) with thin #000000 side outlines tapering to clean slim wrist. ZERO sleeve, ZERO upper arm, ZERO hand.';
+    const pvBa = resolverPrendaVisibleFab(p, lienzo);
+    if (pvBa.mangaLarga) {
+      pref += 'VISIBLE OUTER SLEEVE (LOWER ARM TO CUFF): ' + pvBa.capaBrazo + '. ';
+      cuerpo = 'SINGLE VERTICAL LONG-SLEEVE FOREARM TO WRIST CUFF ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Same visible outer garment sleeve (' + pvBa.capaBrazo + ') continuing down to clean wrist cuff. Open borderless top semicircular elbow dome (NO transverse black ink line across the elbow seam) with thin #000000 side outlines down to cuff. ZERO bare skin, ZERO bare fur, ZERO upper arm, ZERO hand.';
+    } else {
+      pref += 'BARE FOREARM FUR/SKIN: ' + [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
+      cuerpo = 'SINGLE VERTICAL SLIM BARE FOREARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Open borderless top semicircular elbow dome (NO black ink across top arc) with thin #000000 side outlines tapering to clean slim wrist. ZERO sleeve, ZERO upper arm, ZERO hand.';
+    }
   } else if (sk.indexOf('brazo') === 0 || tipo === 'brazo') {
-    pref += 'SLEEVE & ARM: ' + [enc.prenda_superior, enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
-    cuerpo = 'SINGLE VERTICAL FULL ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Rounded shoulder sleeve cap down to wrist/hand. ZERO torso, ZERO head.';
+    const pvBf = resolverPrendaVisibleFab(p, lienzo);
+    if (pvBf.mangaLarga) {
+      pref += 'VISIBLE OUTER SLEEVE (FULL ARM TO CUFF): ' + pvBf.capaBrazo + '. ';
+      cuerpo = 'SINGLE VERTICAL FULL LONG-SLEEVE ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Same visible outer garment sleeve (' + pvBf.capaBrazo + ') from rounded shoulder cap down to clean wrist cuff. ZERO bare skin, ZERO bare fur, ZERO torso, ZERO head.';
+    } else {
+      pref += 'SLEEVE & ARM: ' + [pvBf.capaBrazo, enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') + '. ';
+      cuerpo = 'SINGLE VERTICAL FULL ARM ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Rounded shoulder sleeve cap down to wrist/hand. ZERO torso, ZERO head.';
+    }
   } else if (sk === 'pierna_del_sup' || sk === 'pierna_tras_sup') {
     pref += 'PANTS FABRIC: ' + (enc.prenda_inferior || 'base pants') + '. ';
     cuerpo = 'SINGLE VERTICAL UPPER LEG / THIGH ONLY (' + angEn + ', slot=' + sk + ', ' + etq + '): Smooth rounded semicircular hip cap at top AND knee cap at bottom. ZERO torso, ZERO lower leg, ZERO shoe.';
@@ -7181,7 +7226,7 @@ window.minimizarColaAjusteObligatorioFab = function() {
   actualizarBarraModoCreacionFab(obtenerPersonajeActual());
   toast('Ajuste obligatorio minimizado (' + colaRevisionPngFab.length + ' pendiente(s)). No podrás generar otro PNG hasta completarlo.', 'info', 4200);
 };
-function cargarSiguienteItemAjusteObligatorioFab() {
+async function cargarSiguienteItemAjusteObligatorioFab() {
   const p = obtenerPersonajeActual();
   if (!p || !colaRevisionPngFab.length) {
     const metaFin = colaRevisionMetaFab;
@@ -7197,11 +7242,18 @@ function cargarSiguienteItemAjusteObligatorioFab() {
     return;
   }
   const it = colaRevisionPngFab[0];
+  const enBor = Boolean(colaRevisionMetaFab && colaRevisionMetaFab.enBorrador);
+  const loteIt = it.loteId || (enBor ? obtenerLoteActivoIdFab(p) : '');
+  if (enBor && loteIt) {
+    revLoteSel = loteIt;
+    if (!borradorCalActivo || borradorCalActivo.personajeId !== p.id || borradorCalActivo.loteId !== loteIt) await asegurarBorradorCalCargadoFab(p);
+  }
   const tot = (colaRevisionMetaFab && colaRevisionMetaFab.totalInicial) || colaRevisionPngFab.length;
   const idxAct = Math.max(1, tot - colaRevisionPngFab.length + 1);
   ajObStateFab = {
     perId: p.id, item: it, slotKey: it.slotKey, etiqueta: it.etiqueta || it.slotKey, vista: it.vista || inferirVistaDesdeSlotFab(it.slotKey),
-    enBorrador: Boolean(colaRevisionMetaFab && colaRevisionMetaFab.enBorrador), idx: idxAct, total: tot,
+    pose: it.pose || '', encuadre: it.encuadre || '', loteId: loteIt, sha256: String(it.sha256 || '').toLowerCase(), moldeSha: String(it.molde_sha || '').toLowerCase(),
+    enBorrador: enBor, modoMezcla: false, calcoInfo: null, idx: idxAct, total: tot,
     ladoMano: it.slotKey === 'mano_trasera' ? 'trasera' : 'delantera', ctrl: 'dx', gesto: 'mover', bg: 'grid', verCalco: false, guias: false, soloCab: false, zoom: 1, panX: 0, panY: 0, modificado: false
   };
   conectarGestosAjObFab();
@@ -7209,60 +7261,114 @@ function cargarSiguienteItemAjusteObligatorioFab() {
   refrescarUIAjObFab();
   dibujarAjObFab();
 }
+function obtenerLoteMapDeAjObFab(p, st) {
+  const infoL = obtenerLotesMapaDePerFab(p);
+  const lid = (st && st.loteId) || obtenerLoteActivoIdFab(p);
+  if (lid && infoL.lotes && infoL.lotes[lid]) return infoL.lotes[lid];
+  return obtenerPiezasPorRevisarDePer(p) || {};
+}
 function leerAjusteAjObFab(p, st) {
   if (!p || !st) return normalizarAjusteObjPiro(null);
-  const pEf = st.enBorrador ? aplicarBorradorSobreCopiaPerFab(p, true, false, false) : p;
-  const pz = pEf && pEf.piezas && pEf.piezas[st.slotKey];
+  if (st.enBorrador) {
+    const br = (borradorCalActivo && borradorCalActivo.personajeId === p.id && (!st.loteId || borradorCalActivo.loteId === st.loteId)) ? borradorCalActivo : null;
+    const regAj = br && br.ajustes_piezas && br.ajustes_piezas[st.slotKey];
+    const shaOk = Boolean(regAj && (st.modificado || !st.sha256 || String(regAj.sha256 || '').toLowerCase() === st.sha256));
+    if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
+      if (shaOk && regAj.ajuste_tras) return normalizarAjusteObjPiro(regAj.ajuste_tras);
+      return normalizarAjusteObjPiro(st.slotKey === 'mano_trasera' ? null : { flipX: true });
+    }
+    if (shaOk && regAj.ajuste) return normalizarAjusteObjPiro(regAj.ajuste);
+    return normalizarAjusteObjPiro(null);
+  }
+  const pz = p.piezas && p.piezas[st.slotKey];
   if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
     if (pz && pz.ajuste_tras) return normalizarAjusteObjPiro(pz.ajuste_tras);
     return normalizarAjusteObjPiro(st.slotKey === 'mano_trasera' ? (pz && pz.ajuste) : { flipX: true });
   }
-  return parsearAjustePiezaPiro(pEf, st.slotKey);
+  return parsearAjustePiezaPiro(p, st.slotKey);
 }
 function escribirAjusteAjObFab(p, st, campo, val) {
   if (!p || !st) return;
+  const baseActual = leerAjusteAjObFab(p, st);
   st.modificado = true;
   if (st.enBorrador) {
+    if (st.loteId && revLoteSel !== st.loteId) revLoteSel = st.loteId;
     const br = asegurarBorradorSyncEnMemoriaFab(p);
     br.aprobado = false;
     if (!br.ajustes_piezas) br.ajustes_piezas = {};
     if (!br.ajustes_piezas[st.slotKey]) br.ajustes_piezas[st.slotKey] = {};
+    if (st.sha256) br.ajustes_piezas[st.slotKey].sha256 = st.sha256;
+    const cur = normalizarAjusteObjPiro(baseActual);
+    cur[campo] = val;
     if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
       br.mano_trasera_ref = st.slotKey;
-      const curT = normalizarAjusteObjPiro(br.ajustes_piezas[st.slotKey].ajuste_tras || (st.slotKey === 'mano_trasera' ? null : { flipX: true }));
-      curT[campo] = val; br.ajustes_piezas[st.slotKey].ajuste_tras = curT;
+      br.ajustes_piezas[st.slotKey].ajuste_tras = cur;
     } else {
-      const curP = normalizarAjusteObjPiro(br.ajustes_piezas[st.slotKey].ajuste);
-      curP[campo] = val; br.ajustes_piezas[st.slotKey].ajuste = curP;
+      br.ajustes_piezas[st.slotKey].ajuste = cur;
     }
     return;
   }
   if (!p.piezas) p.piezas = {};
   if (!p.piezas[st.slotKey]) p.piezas[st.slotKey] = { url: cacheLocalUrls[st.slotKey] || '', etiqueta: st.etiqueta };
+  const curN = normalizarAjusteObjPiro(baseActual);
+  curN[campo] = val;
   if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') {
     p.mano_trasera_ref = st.slotKey;
-    const curT = normalizarAjusteObjPiro(p.piezas[st.slotKey].ajuste_tras || (st.slotKey === 'mano_trasera' ? p.piezas[st.slotKey].ajuste : { flipX: true }));
-    curT[campo] = val; p.piezas[st.slotKey].ajuste_tras = curT;
+    p.piezas[st.slotKey].ajuste_tras = curN;
   } else {
-    const curP = normalizarAjusteObjPiro(p.piezas[st.slotKey].ajuste);
-    curP[campo] = val; p.piezas[st.slotKey].ajuste = curP;
+    p.piezas[st.slotKey].ajuste = curN;
   }
 }
 function construirPerYCfgAjObFab(p, st) {
-  const pzs = {};
-  Object.keys(p.piezas || {}).forEach(function(k) { pzs[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
-  Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzs[k]) pzs[k] = { url: cacheLocalUrls[k] }; });
-  if (st.enBorrador) {
-    const revM = obtenerPiezasPorRevisarDePer(p);
-    Object.keys(revM).forEach(function(rk) { pzs[rk] = Object.assign({}, pzs[rk] || {}, { url: revM[rk].idbUrl, por_revisar: true, alineado_1a1: true }); });
-  }
-  let perUse = st.enBorrador ? aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzs }), true, false, false) : Object.assign({}, p, { piezas: pzs });
   const sk = st.slotKey;
   const v = st.vista || inferirVistaDesdeSlotFab(sk);
   const ang360 = v === 'frente' ? 'frente' : (v === 'perfil' ? 'perfil_der' : (v === 'espalda_3_4' ? 'espalda_3_4_der' : (v === 'espalda' ? 'espalda' : '3_4_der')));
   const angObj = ANGULOS_360_PIRO[ang360] || ANGULOS_360_PIRO['3_4_der'];
+  let perUse = null, calcoInfo = { ok: false, url: '', slot: '', sha: '', aviso: '' };
+  if (st.enBorrador) {
+    const loteMap = obtenerLoteMapDeAjObFab(p, st);
+    const br = (borradorCalActivo && borradorCalActivo.personajeId === p.id && (!st.loteId || borradorCalActivo.loteId === st.loteId)) ? borradorCalActivo : null;
+    const pivJsonUse = (br && br.pivotes_json) ? br.pivotes_json : p.pivotes_json;
+    const pzs = {};
+    if (st.modoMezcla) {
+      Object.keys(p.piezas || {}).forEach(function(k) { pzs[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+      Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzs[k]) pzs[k] = { url: cacheLocalUrls[k] }; });
+    }
+    Object.keys(loteMap).forEach(function(rk) {
+      const itL = loteMap[rk]; if (!itL) return;
+      const pzNew = { url: itL.idbUrl, etiqueta: rk, por_revisar: true, alineado_1a1: true, sha256: String(itL.sha256 || '').toLowerCase() };
+      const regA = br && br.ajustes_piezas && br.ajustes_piezas[rk];
+      const shaOkR = Boolean(regA && ((rk === sk && st.modificado) || !pzNew.sha256 || String(regA.sha256 || '').toLowerCase() === pzNew.sha256));
+      if (shaOkR && regA.ajuste) pzNew.ajuste = JSON.parse(JSON.stringify(regA.ajuste));
+      if (shaOkR && regA.ajuste_tras) pzNew.ajuste_tras = JSON.parse(JSON.stringify(regA.ajuste_tras));
+      pzs[rk] = pzNew;
+    });
+    if (!pzs[sk] && st.item && st.item.idbUrl) pzs[sk] = { url: st.item.idbUrl, etiqueta: st.etiqueta || sk, por_revisar: true, alineado_1a1: true, sha256: st.sha256 || '' };
+    if (pzs[sk]) {
+      const ajAct = leerAjusteAjObFab(p, st);
+      if (sk.indexOf('mano_') === 0 && st.ladoMano === 'trasera') pzs[sk].ajuste_tras = ajAct;
+      else pzs[sk].ajuste = ajAct;
+    }
+    perUse = Object.assign({}, p, {
+      piezas: pzs,
+      pivotes_json: pivJsonUse,
+      ajustes_capas: st.modoMezcla ? ((br && br.ajustes_capas) ? JSON.parse(JSON.stringify(br.ajustes_capas)) : p.ajustes_capas) : {},
+      mano_trasera_ref: (br && br.mano_trasera_ref) || (st.modoMezcla ? p.mano_trasera_ref : '')
+    });
+    calcoInfo = resolverCalcoEstrictoAjObFab(p, st, loteMap, pivJsonUse);
+  } else {
+    const pzsN = {};
+    Object.keys(p.piezas || {}).forEach(function(k) { pzsN[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+    Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsN[k]) pzsN[k] = { url: cacheLocalUrls[k] }; });
+    perUse = Object.assign({}, p, { piezas: pzsN });
+    const calSlotN = v === 'frente' ? 'maestro_frente' : (v === 'perfil' ? 'maestro_perfil' : (v === 'espalda_3_4' ? 'maestro_espalda_3_4' : (v === 'espalda' ? 'maestro_espalda' : 'maestro_cuerpo')));
+    const uN = (perUse.piezas[calSlotN] && perUse.piezas[calSlotN].url) || (perUse.piezas.maestro_cuerpo && perUse.piezas.maestro_cuerpo.url) || '';
+    calcoInfo = { ok: Boolean(uN), url: uN, slot: calSlotN, sha: '', aviso: uN ? '' : 'Sin maestra para calco' };
+  }
+  st.calcoInfo = calcoInfo;
   const modBr = resolverModoBrazosPiro(perUse, 'auto', 'auto', false);
-  const cfg = { modoLienzoCompleto: true, angulo360: ang360, cabeza: angObj.cabeza || 'cabeza_base', cuerpo: angObj.cuerpo || 'cuerpo_base', ojos: v === 'frente' ? 'ojos_frente_neutro' : 'ojos_neutro', cejas: '', boca: 'boca_cerrada', brazoDel: modBr.brazoDel, brazoTras: modBr.brazoTras, mano: '', manoTras: '', forzarManoSuelta: false, forzarManoTrasSuelta: false, acc: '', piernas: true, modoPiernas: 'auto', mostrarGuias: Boolean(st.guias), soloCabezaDiag: Boolean(st.soloCab), soloPerspectiva: true, adaptarBocas: true, miradaVec: MIRADAS_PIRO.frente };
+  const soloLoteEst = Boolean(st.enBorrador && !st.modoMezcla);
+  const cfg = { modoLienzoCompleto: true, angulo360: ang360, cabeza: angObj.cabeza || 'cabeza_base', cuerpo: angObj.cuerpo || 'cuerpo_base', ojos: v === 'frente' ? 'ojos_frente_neutro' : 'ojos_neutro', cejas: '', boca: 'boca_cerrada', brazoDel: modBr.brazoDel, brazoTras: modBr.brazoTras, mano: '', manoTras: '', forzarManoSuelta: false, forzarManoTrasSuelta: false, acc: '', piernas: true, modoPiernas: (soloLoteEst && !perUse.piezas.pierna_del_sup) ? 'fijas' : 'auto', mostrarGuias: Boolean(st.guias), soloCabezaDiag: Boolean(st.soloCab), soloPerspectiva: true, adaptarBocas: true, miradaVec: MIRADAS_PIRO.frente };
   if (sk.indexOf('cabeza_') === 0) cfg.cabeza = sk;
   else if (sk.indexOf('cuerpo_') === 0) { cfg.cuerpo = sk; cfg.modoPiernas = 'fijas'; const pNoT = Object.assign({}, perUse.piezas || {}); Object.keys(pNoT).forEach(function(k) { if (k.indexOf('torso_') === 0) delete pNoT[k]; }); perUse = Object.assign({}, perUse, { piezas: pNoT }); }
   else if (sk.indexOf('ojos_') === 0) cfg.ojos = sk;
@@ -7274,9 +7380,7 @@ function construirPerYCfgAjObFab(p, st) {
   else if (sk.indexOf('brazo_delantero_') === 0) cfg.brazoDel = sk;
   else if (sk.indexOf('mano_') === 0) { const cap = resolverCapacidadesRigPiro(perUse); if (st.ladoMano === 'trasera') { cfg.manoTras = sk; cfg.forzarManoTrasSuelta = true; if (cap.artTrasCompleto) cfg.brazoTras = 'articulado'; } else { cfg.mano = sk; cfg.forzarManoSuelta = true; if (cap.artDelCompleto) cfg.brazoDel = 'articulado'; } }
   else if (sk.indexOf('acc_') === 0) cfg.acc = sk;
-  const calSlot = v === 'frente' ? 'maestro_frente' : (v === 'perfil' ? 'maestro_perfil' : (v === 'espalda_3_4' ? 'maestro_espalda_3_4' : (v === 'espalda' ? 'maestro_espalda' : 'maestro_cuerpo')));
-  const calcoUrl = (perUse.piezas[calSlot] && perUse.piezas[calSlot].url) || (perUse.piezas.maestro_cuerpo && perUse.piezas.maestro_cuerpo.url) || '';
-  return { perUse: perUse, cfg: cfg, calcoUrl: calcoUrl, esMaestra: sk.indexOf('maestro_') === 0 };
+  return { perUse: perUse, cfg: cfg, calcoUrl: calcoInfo.ok ? calcoInfo.url : '', calcoInfo: calcoInfo, esMaestra: sk.indexOf('maestro_') === 0 };
 }
 function aplicarTransformAjObFab() {
   if (!ajObStateFab) return;
@@ -7291,16 +7395,19 @@ function refrescarUIAjObFab() {
   if (tit) tit.textContent = 'Ajuste Obligatorio ' + st.idx + '/' + st.total;
   if (bdg) bdg.textContent = st.slotKey + ' (' + st.vista + ')';
     if (mb) mb.textContent = (st.enBorrador ? ('Borrador 1:1' + (st.item && st.item.id_entrega ? (' · ' + String(st.item.id_entrega).slice(-22)) : '') + (st.item && st.item.molde_sha ? (' · M:' + String(st.item.molde_sha).slice(0, 8)) : '')) : (modoCreacionFab === 'minucioso' ? 'Minucioso 1×1' : 'Rápido'));
+    const bMz = document.getElementById('btn-ajob-mezcla');
+  if (bMz) { bMz.classList.toggle('hidden', !st.enBorrador); bMz.textContent = st.modoMezcla ? 'Vista: Mezcla' : 'Vista: Solo lote'; bMz.className = 'btn btn-xs ' + (st.modoMezcla ? 'btn-blue' : 'btn-green') + (!st.enBorrador ? ' hidden' : ''); }
   if (av) {
     const msgs = [];
     if (st.item && st.item.avisoEmpalme) msgs.push('Empalme: ' + st.item.avisoEmpalme.medido + 'px vs ' + st.item.avisoEmpalme.esperado + 'px');
-    if (st.enBorrador) { const revM = obtenerPiezasPorRevisarDePer(p); const vm = revM && revM[st.slotKey] && revM[st.slotKey].validacion_molde; if (vm && vm.ok === false && Array.isArray(vm.motivos)) msgs.push('Guía: ' + vm.motivos.join(' | ')); }
+    if (st.enBorrador) { const revM = obtenerLoteMapDeAjObFab(p, st); const vm = revM && revM[st.slotKey] && revM[st.slotKey].validacion_molde; if (vm && vm.ok === false && Array.isArray(vm.motivos)) msgs.push('Guía: ' + vm.motivos.join(' | ')); }
+    if (st.verCalco && st.calcoInfo && !st.calcoInfo.ok && st.calcoInfo.aviso) msgs.push(st.calcoInfo.aviso);
     av.classList.toggle('hidden', !msgs.length); av.textContent = msgs.join(' · ');
   }
   const stg = document.getElementById('ajob-stage-wrap'), bBg = document.getElementById('btn-ajob-bg');
   if (stg) stg.className = 'ajob-stage stage-wrap' + (st.bg === 'grid' ? ' bg-grid' : (st.bg === 'green' ? ' bg-green' : ''));
   if (bBg) bBg.textContent = 'Fondo: ' + (st.bg === 'dark' ? 'Oscuro' : (st.bg === 'green' ? 'Verde' : 'Grid'));
-  const bCal = document.getElementById('btn-ajob-calco'); if (bCal) { bCal.textContent = st.verCalco ? 'Calco: ON' : 'Calco: OFF'; bCal.className = 'btn btn-xs ' + (st.verCalco ? 'btn-primary' : ''); }
+  const bCal = document.getElementById('btn-ajob-calco'); if (bCal) { const shaC8 = (st.calcoInfo && st.calcoInfo.ok && st.calcoInfo.sha) ? (' [' + st.calcoInfo.sha.slice(0, 8) + ']') : ''; bCal.textContent = st.verCalco ? ('Calco: ON' + shaC8) : 'Calco: OFF'; bCal.className = 'btn btn-xs ' + (st.verCalco ? 'btn-primary' : ''); }
   const bGui = document.getElementById('btn-ajob-guias'); if (bGui) bGui.className = 'btn btn-xs ' + (st.guias ? 'btn-blue' : '');
   const bScab = document.getElementById('btn-ajob-solocab'); if (bScab) { bScab.className = 'btn btn-xs ' + (st.soloCab ? 'btn-purple' : ''); bScab.textContent = st.soloCab ? 'Solo Cab: ON' : 'Solo Cab'; }
   const bLad = document.getElementById('btn-ajob-lado'); if (bLad) { bLad.classList.toggle('hidden', st.slotKey.indexOf('mano_') !== 0); bLad.textContent = st.ladoMano === 'trasera' ? 'Mano: Izq' : 'Mano: Der'; }
@@ -7342,8 +7449,9 @@ function dibujarAjObFab() {
         }
         ctx.save(); ctx.strokeStyle = 'rgba(34,197,94,0.85)'; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(0, 1480); ctx.lineTo(1000, 1480); ctx.stroke(); ctx.restore();
       } else {
-        if (st.verCalco && pack.calcoUrl) { const imC = await cargarImagenPiro(pack.calcoUrl); if (imC) { ctx.save(); ctx.globalAlpha = 0.35; ctx.drawImage(imC, 0, 0, 1000, 1600); ctx.restore(); } }
+              if (st.verCalco && pack.calcoUrl) { const imC = await cargarImagenPiro(pack.calcoUrl); if (imC) { ctx.save(); ctx.globalAlpha = 0.42; ctx.drawImage(imC, 0, 0, 1000, 1600); ctx.restore(); } }
         await dibujarMarionetaPiro(ctx, pack.perUse, pack.cfg);
+        refrescarUIAjObFab();
       }
       if (mySeq !== ajObSeq || !ajObStateFab) return;
       const cVis = cv.getContext('2d'); cVis.clearRect(0, 0, 1000, 1600); cVis.drawImage(cvAjObBuf, 0, 0);
@@ -7399,6 +7507,7 @@ window.ajObToggleFlipFab = function() { const p = obtenerPersonajeActual(); if (
 window.ajObResetAjusteFab = function() { const p = obtenerPersonajeActual(); if (!p || !ajObStateFab) return; const esMT = ajObStateFab.slotKey.indexOf('mano_') === 0 && ajObStateFab.ladoMano === 'trasera'; escribirAjusteAjObFab(p, ajObStateFab, 'dx', 0); escribirAjusteAjObFab(p, ajObStateFab, 'dy', 0); escribirAjusteAjObFab(p, ajObStateFab, 'sc', 1); escribirAjusteAjObFab(p, ajObStateFab, 'rot', 0); escribirAjusteAjObFab(p, ajObStateFab, 'flipX', esMT && ajObStateFab.slotKey !== 'mano_trasera'); refrescarUIAjObFab(); dibujarAjObFab(); };
 window.ajObCiclarFondoFab = function() { if (!ajObStateFab) return; ajObStateFab.bg = ajObStateFab.bg === 'grid' ? 'dark' : (ajObStateFab.bg === 'dark' ? 'green' : 'grid'); refrescarUIAjObFab(); };
 window.ajObToggleCalcoFab = function() { if (!ajObStateFab) return; ajObStateFab.verCalco = !ajObStateFab.verCalco; refrescarUIAjObFab(); dibujarAjObFab(); };
+window.ajObToggleMezclaFab = function() { if (!ajObStateFab || !ajObStateFab.enBorrador) return; ajObStateFab.modoMezcla = !ajObStateFab.modoMezcla; refrescarUIAjObFab(); dibujarAjObFab(); };
 window.ajObToggleGuiasFab = function() { if (!ajObStateFab) return; ajObStateFab.guias = !ajObStateFab.guias; refrescarUIAjObFab(); dibujarAjObFab(); };
 window.ajObToggleSoloCabFab = function() { if (!ajObStateFab) return; ajObStateFab.soloCab = !ajObStateFab.soloCab; refrescarUIAjObFab(); dibujarAjObFab(); };
 window.ajObToggleLadoManoFab = function() { if (!ajObStateFab) return; ajObStateFab.ladoMano = ajObStateFab.ladoMano === 'trasera' ? 'delantera' : 'trasera'; refrescarUIAjObFab(); dibujarAjObFab(); };
@@ -7406,8 +7515,15 @@ window.ajObZoomFab = function(delta) { if (!ajObStateFab) return; ajObStateFab.z
 window.ajObResetZoomFab = function() { if (!ajObStateFab) return; ajObStateFab.zoom = 1; ajObStateFab.panX = 0; ajObStateFab.panY = 0; aplicarTransformAjObFab(); };
 window.ajObAceptarYContinuarFab = async function() {
   const p = obtenerPersonajeActual(), st = ajObStateFab; if (!p || !st) return;
-  if (st.enBorrador) {
+    if (st.enBorrador) {
+    if (st.loteId && revLoteSel !== st.loteId) revLoteSel = st.loteId;
     const br = asegurarBorradorSyncEnMemoriaFab(p);
+    if (!br.ajustes_piezas) br.ajustes_piezas = {};
+    if (!br.ajustes_piezas[st.slotKey]) br.ajustes_piezas[st.slotKey] = {};
+    const ajFinal = leerAjusteAjObFab(p, st);
+    if (st.sha256) br.ajustes_piezas[st.slotKey].sha256 = st.sha256;
+    if (st.slotKey.indexOf('mano_') === 0 && st.ladoMano === 'trasera') br.ajustes_piezas[st.slotKey].ajuste_tras = ajFinal;
+    else br.ajustes_piezas[st.slotKey].ajuste = ajFinal;
     if (!br.calibradas) br.calibradas = {};
     br.calibradas[st.slotKey] = (st.item && st.item.sha256) || new Date().toISOString();
     await persistirBorradorCalFab(p, br);
@@ -7824,6 +7940,78 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
   if (eventoFresco && window.parent && window.parent !== window) {
     window.parent.postMessage({ tipo: 'PIRO_BUZON_COLA_CONFIRMADA', hidrId: hidrId, proyectoId: proyectoActivo.id, encoladas: porEncolar.map(function(x) { return { id_entrega: x.id_entrega, ranura: x.slotKey, loteId: x.loteId, vista: x.vista, pose: x.pose, encuadre: x.encuadre, molde_sha: x.molde_sha }; }), bloqueadas: bloqueadas, reparadasMaestras: reparadasMaestras }, window.location.origin);
   }
+}
+function resolverPrendaVisibleFab(p, lienzo) {
+  const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const prendaSup = String(enc.prenda_superior || '').trim();
+  const bibEn = String((p && p.blueprint_v2 && p.blueprint_v2.identidad_canonica_en) || '').trim();
+  const lPr = String((lienzo && lienzo.prompt_imagen_en) || '').trim();
+  const vestP = String((p && p.vestuario) || '').trim();
+  const reOuter = /cortavientos|windbreaker|chaqueta|jacket|hoodie|blazer|abrigo|chamarra|buzo|saco|su[eé]ter|sweater|cardigan|cremallera|zipper/i;
+  const reVacio = /^(ningun[ao]?|none|no|sin\b|n\/a|-)$/i;
+  let capaExt = String(enc.capa_exterior || '').trim();
+  if (reVacio.test(capaExt)) capaExt = '';
+  if (capaExt && /\bopcional\b/i.test(capaExt) && !reOuter.test(bibEn) && !reOuter.test(lPr)) capaExt = '';
+  if (!capaExt && Array.isArray(enc._campos_personalizados)) {
+    const hitExt = enc._campos_personalizados.find(function(x) { return x && (reOuter.test(String(x.etiqueta || '')) || reOuter.test(String(x.valor || ''))) && !/\bopcional\b/i.test(String(x.valor || '')); });
+    if (hitExt && String(hitExt.valor || '').trim()) capaExt = String(hitExt.valor).trim();
+  }
+  if (!capaExt) {
+    const fuentes = [vestP, bibEn].filter(Boolean).join('; ').split(/[.;\n]+/);
+    const hitBib = fuentes.find(function(cl) { const s = cl.trim(); return s && reOuter.test(s) && !/^(zero|no|sin|without)\b/i.test(s) && !/\bopcional\b/i.test(s); });
+    if (hitBib) capaExt = hitBib.trim();
+  }
+  const tieneCapaExterior = Boolean(capaExt);
+  const esChaleco = Boolean(capaExt && /\b(chaleco|vest|sin\s+mangas?|sleeveless|tank\s*top|tirantes?)\b/i.test(capaExt));
+  const reCorta = /\b(manga\s+corta|short[\s-]sleeve|remangad[ao]s?|arremangad[ao]s?|rolled[\s-]up|t-?shirt|camiseta|polo|sin\s+mangas?|sleeveless)\b/i;
+  const reLarga = /\b(manga\s+larga|long[\s-]sleeve|cortavientos|windbreaker|chaqueta|jacket|hoodie|blazer|saco|abrigo|su[eé]ter|sweater|cardigan|buzo|chamarra|pu[nñ]o|cuff)\b/i;
+  const capaVisible = tieneCapaExterior ? capaExt : (prendaSup || vestP || 'base top garment');
+  const capaInterna = (tieneCapaExterior && prendaSup && prendaSup.toLowerCase() !== capaExt.toLowerCase()) ? prendaSup : '';
+  const capaBrazo = (tieneCapaExterior && !esChaleco) ? capaExt : (prendaSup || capaVisible);
+  const mangaLarga = (tieneCapaExterior && !esChaleco) ? !reCorta.test(capaExt) : (reLarga.test(capaBrazo) && !reCorta.test(capaBrazo));
+  const etiquetaTorso = tieneCapaExterior ? (capaVisible + (capaInterna ? (' (inner layer visible ONLY inside collar/neck opening: ' + capaInterna + ')') : '')) : capaVisible;
+  return { tieneCapaExterior: tieneCapaExterior, esChaleco: esChaleco, capaVisible: capaVisible, capaInterna: capaInterna, capaBrazo: capaBrazo, mangaLarga: mangaLarga, etiquetaTorso: etiquetaTorso };
+}
+function resolverCalcoEstrictoAjObFab(p, st, loteMap, pivJsonStr) {
+  const out = { ok: false, url: '', slot: '', sha: '', aviso: '' };
+  const v = slug((st && st.vista) || inferirVistaDesdeSlotFab(st && st.slotKey), '3_4');
+  const pose = slug((st && st.pose) || calPose || 'pose_a', 'pose_a');
+  const enc = slug((st && st.encuadre) || calEncuadre || 'cuerpo_entero', 'cuerpo_entero');
+  const shaReq = String((st && st.moldeSha) || '').trim().toLowerCase();
+  let raw = {}; try { if (pivJsonStr) raw = JSON.parse(pivJsonStr); } catch (e) {}
+  const estr = raw._moldes_estrictos || {};
+  let m = estr[claveCtxMoldeFab(v, pose, enc)] || null;
+  if (shaReq && (!m || String(m.hash_imagen || '').toLowerCase() !== shaReq)) {
+    const vals = Object.keys(estr).map(function(k) { return estr[k]; }).filter(Boolean);
+    const hitExact = vals.find(function(x) { return String(x.hash_imagen || '').toLowerCase() === shaReq && slug(x.vista, '') === v && slug(x.pose, '') === pose && slug(x.encuadre, '') === enc; });
+    const hitSha = hitExact || vals.find(function(x) { return String(x.hash_imagen || '').toLowerCase() === shaReq && slug(x.vista, '') === v; }) || vals.find(function(x) { return String(x.hash_imagen || '').toLowerCase() === shaReq; });
+    if (hitSha) m = hitSha;
+  }
+  const refSlot = String((m && m.ref_slot) || '').trim();
+  const shaEsp = shaReq || String((m && m.hash_imagen) || '').trim().toLowerCase();
+  const lm = loteMap || {};
+  let hitIt = (refSlot && lm[refSlot]) ? lm[refSlot] : null;
+  let slotUsado = refSlot;
+  if (!hitIt && esSha256HexValidoFab(shaEsp)) {
+    const kSha = Object.keys(lm).find(function(k) { return lm[k] && String(lm[k].sha256 || '').toLowerCase() === shaEsp; });
+    if (kSha) { hitIt = lm[kSha]; slotUsado = kSha; }
+  }
+  if (!hitIt) {
+    out.slot = refSlot; out.sha = shaEsp;
+    out.aviso = 'Calco del molde no hallado en el lote (' + (refSlot || (v + '/' + pose + '/' + enc)) + (shaEsp ? (' · SHA ' + shaEsp.slice(0, 8)) : '') + ')';
+    return out;
+  }
+  const shaFound = String(hitIt.sha256 || '').trim().toLowerCase();
+  if (esSha256HexValidoFab(shaEsp) && esSha256HexValidoFab(shaFound) && shaFound !== shaEsp) {
+    out.slot = slotUsado; out.sha = shaFound;
+    out.aviso = 'SHA de maestra en lote (' + shaFound.slice(0, 8) + ') no coincide con el molde (' + shaEsp.slice(0, 8) + ')';
+    return out;
+  }
+  out.ok = Boolean(hitIt.idbUrl);
+  out.url = hitIt.idbUrl || '';
+  out.slot = slotUsado;
+  out.sha = shaFound || shaEsp;
+  return out;
 }
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
