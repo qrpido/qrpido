@@ -214,7 +214,7 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       prog(100, 'Sin entregas vigentes en Buzon Drive para ' + ((proyectoObj && proyectoObj.nombre) || proyIdNorm) + '.');
       return { ocupado: false, totalPendientes: 0, hidratadas: [], omitidas: [], errores: [], resumen: resumen };
     }
-    const hidratadas = [], omitidas = [];
+    const hidratadas = [], reparadas = [], omitidas = [], diagnostico = [];
     const errores = [];
     for (let i = 0; i < pendientes.length; i++) {
       const it = pendientes[i];
@@ -232,14 +232,43 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         const idLocalPrev = localPrev ? String(localPrev.id_entrega || localPrev.entrega_id || '') : '';
         const shaLocalPrev = localPrev ? String(localPrev.sha256 || '').toLowerCase() : '';
         const shaLocalRem = localPrev ? String(localPrev.sha256_remoto || shaLocalPrev).toLowerCase() : '';
-        const ctxLocalPrev = localPrev ? [normalizarSlugBuzon(localPrev.vista || ''), normalizarSlugBuzon(localPrev.pose || ''), normalizarSlugBuzon(localPrev.encuadre || '')].join('|') : '';
+              const vistaLoc = localPrev ? normalizarSlugBuzon(localPrev.vista || '') : '';
+      const poseLoc = localPrev ? normalizarSlugBuzon(localPrev.pose || '') : '';
+      const encLoc = localPrev ? normalizarSlugBuzon(localPrev.encuadre || '') : '';
+      const mIdLoc = localPrev ? String(localPrev.molde_id || '').trim() : '';
+      const mShaLoc = localPrev ? String(localPrev.molde_sha || '').trim().toLowerCase() : '';
+      const ctxLocalPrev = localPrev ? [vistaLoc, poseLoc, encLoc].join('|') : '';
       const ctxRemIt = [it.vista || '', it.pose || '', it.encuadre || ''].join('|');
+      const esMaestraIt = ranuraKey.indexOf('maestro_') === 0;
+      const diagIt = { id_entrega: it.id_entrega, ranura: ranuraKey, loteId: loteKey, resumen: { vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', molde_id: it.molde_id || '', molde_sha: it.molde_sha ? it.molde_sha.slice(0, 8) : '' }, traer_png: null, idb: null, paso: '', origen_perdida: '' };
       const yaMismoId = Boolean(localPrev && idLocalPrev && idLocalPrev === it.id_entrega);
       const yaMismoCtxSha = Boolean(localPrev && it.sha256 && shaLocalRem && shaLocalRem === it.sha256 && ctxLocalPrev === ctxRemIt);
       const yaMismoHash = Boolean((yaMismoId || yaMismoCtxSha) && it.sha256 && shaLocalRem && shaLocalRem === it.sha256);
       const yaSinHashRem = Boolean(yaMismoId && !it.sha256 && ((it.bytes > 0 && Number(localPrev.bytes) === it.bytes) || (it.actualizado_en && localPrev.actualizado_en_remoto === it.actualizado_en)));
       if (yaMismoHash || yaSinHashRem) {
-        omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', molde_sha: it.molde_sha || '', ranura: ranuraKey, nombre: it.nombre });
+        const vistaRep = it.vista || vistaLoc, poseRep = it.pose || poseLoc, encRep = it.encuadre || encLoc;
+        const mIdRep = it.molde_id || mIdLoc, mShaRep = it.molde_sha || mShaLoc;
+        const cambioMeta = (vistaRep !== vistaLoc) || (poseRep !== poseLoc) || (encRep !== encLoc) || (mIdRep !== mIdLoc) || (mShaRep !== mShaLoc);
+        const maestraConAvisoViejo = Boolean(esMaestraIt && vistaRep && poseRep && encRep && (localPrev.estado_ajuste === 'contexto_incompleto' || (localPrev.validacion_molde && localPrev.validacion_molde.contexto_incompleto)));
+        if (cambioMeta || maestraConAvisoViejo) {
+          const patchMeta = { vista: vistaRep, pose: poseRep, encuadre: encRep, molde_id: mIdRep, molde_sha: mShaRep, actualizado_en_remoto: it.actualizado_en || localPrev.actualizado_en_remoto || '' };
+          if (esMaestraIt) {
+            if (vistaRep && poseRep && encRep) { patchMeta.estado_ajuste = 'referencia_maestra'; patchMeta.validacion_molde = null; }
+          } else if (localPrev.estado_ajuste !== 'aceptado' && vistaRep && poseRep && encRep && mShaRep) {
+            patchMeta.estado_ajuste = 'pendiente_ajuste'; patchMeta.validacion_molde = null;
+          }
+          await actualizarMetaActivoPorRevisar(claveIdbPre, patchMeta);
+          diagIt.paso = 'reparada_metadatos';
+          diagIt.idb = { vista: vistaRep, pose: poseRep, encuadre: encRep, molde_id: mIdRep, molde_sha: mShaRep ? mShaRep.slice(0, 8) : '' };
+          diagnostico.push(diagIt);
+          reparadas.push({ key: claveIdbPre, idbUrl: 'piro-idb://' + claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || localPrev.personajeId || '', entidad: entKey, loteId: loteKey, vista: vistaRep, pose: poseRep, encuadre: encRep, molde_id: mIdRep, molde_sha: mShaRep, ranura: ranuraKey, slot: ranuraKey, nombre: it.nombre, estado_ajuste: patchMeta.estado_ajuste || localPrev.estado_ajuste || '', esMaestra: esMaestraIt, soloMetadatos: true });
+          continue;
+        }
+        diagIt.paso = 'omitida_igual';
+        diagIt.idb = { vista: vistaLoc, pose: poseLoc, encuadre: encLoc, molde_id: mIdLoc, molde_sha: mShaLoc ? mShaLoc.slice(0, 8) : '' };
+        if (!poseLoc || !encLoc || (!mShaLoc && !esMaestraIt)) diagIt.origen_perdida = (!it.pose && !it.encuadre) ? 'apps_script_resumen' : 'idb_sin_contexto';
+        diagnostico.push(diagIt);
+        omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: vistaLoc || it.vista || '', pose: poseLoc || it.pose || '', encuadre: encLoc || it.encuadre || '', molde_sha: mShaLoc || it.molde_sha || '', ranura: ranuraKey, nombre: it.nombre });
         continue;
       }
         const rPng = await llamarBuzonAppsScript({
@@ -267,16 +296,34 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         if (shaEsperado && shaCalc && shaEsperado !== shaCalc) {
           throw new Error('Integridad SHA-256 invalida en ' + it.nombre);
         }
-        const poseEf = normalizarSlugBuzon(rPng.pose || it.pose || '');
-      const encEf = normalizarSlugBuzon(rPng.encuadre || it.encuadre || '');
-      const vistaEf = normalizarSlugBuzon(rPng.vista || it.vista || '');
-      const moldeIdEf = String(rPng.molde_id || rPng.moldeId || it.molde_id || '').trim();
-      const moldeShaEf = String(rPng.molde_sha || rPng.moldeSha || it.molde_sha || '').trim().toLowerCase();
+              const posePng = normalizarSlugBuzon(rPng.pose || '');
+      const encPng = normalizarSlugBuzon(rPng.encuadre || '');
+      const vistaPng = normalizarSlugBuzon(rPng.vista || '');
+      const mIdPng = String(rPng.molde_id || rPng.moldeId || '').trim();
+      const mShaPng = String(rPng.molde_sha || rPng.moldeSha || rPng.hash_molde || '').trim().toLowerCase();
+      diagIt.traer_png = { vista: vistaPng, pose: posePng, encuadre: encPng, molde_id: mIdPng, molde_sha: mShaPng ? mShaPng.slice(0, 8) : '' };
+      const poseEf = posePng || it.pose || '';
+      const encEf = encPng || it.encuadre || '';
+      const vistaEf = vistaPng || it.vista || '';
+      const moldeIdEf = mIdPng || it.molde_id || '';
+      const moldeShaEf = mShaPng || it.molde_sha || '';
       const ctxEf = [vistaEf, poseEf, encEf].join('|');
+      const estadoAjInit = esMaestraIt ? ((vistaEf && poseEf && encEf) ? 'referencia_maestra' : 'contexto_incompleto') : 'pendiente_ajuste';
       if ((yaMismoId || (localPrev && ctxLocalPrev === ctxEf)) && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
-          omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: it.vista || '', ranura: ranuraKey, nombre: it.nombre });
+        const cambioMeta2 = (vistaEf !== vistaLoc) || (poseEf !== poseLoc) || (encEf !== encLoc) || (moldeIdEf !== mIdLoc) || (moldeShaEf !== mShaLoc);
+        if (cambioMeta2) {
+          const patch2 = { vista: vistaEf || vistaLoc, pose: poseEf || poseLoc, encuadre: encEf || encLoc, molde_id: moldeIdEf || mIdLoc, molde_sha: moldeShaEf || mShaLoc };
+          if (esMaestraIt && patch2.vista && patch2.pose && patch2.encuadre) { patch2.estado_ajuste = 'referencia_maestra'; patch2.validacion_molde = null; }
+          else if (!esMaestraIt && localPrev.estado_ajuste !== 'aceptado' && patch2.vista && patch2.pose && patch2.encuadre && patch2.molde_sha) { patch2.estado_ajuste = 'pendiente_ajuste'; patch2.validacion_molde = null; }
+          await actualizarMetaActivoPorRevisar(claveIdbPre, patch2);
+          diagIt.paso = 'reparada_metadatos'; diagIt.idb = { vista: patch2.vista, pose: patch2.pose, encuadre: patch2.encuadre, molde_id: patch2.molde_id, molde_sha: patch2.molde_sha ? patch2.molde_sha.slice(0, 8) : '' }; diagnostico.push(diagIt);
+          reparadas.push({ key: claveIdbPre, idbUrl: 'piro-idb://' + claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: patch2.vista, pose: patch2.pose, encuadre: patch2.encuadre, molde_id: patch2.molde_id, molde_sha: patch2.molde_sha, ranura: ranuraKey, slot: ranuraKey, nombre: it.nombre, estado_ajuste: patch2.estado_ajuste || localPrev.estado_ajuste || '', esMaestra: esMaestraIt, soloMetadatos: true });
           continue;
         }
+        diagIt.paso = 'omitida_igual'; diagIt.idb = { vista: vistaLoc, pose: poseLoc, encuadre: encLoc, molde_id: mIdLoc, molde_sha: mShaLoc ? mShaLoc.slice(0, 8) : '' }; diagnostico.push(diagIt);
+        omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: vistaEf, pose: poseEf, encuadre: encEf, molde_sha: moldeShaEf, ranura: ranuraKey, nombre: it.nombre });
+        continue;
+      }
         const hashCambio = Boolean(localPrev && shaLocalPrev && shaCalc && shaLocalPrev !== shaCalc);
         const claveIdb = claveIdbPre;
         const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blob, {
@@ -284,11 +331,10 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           bandeja: 'por_revisar',
           proyectoId: proyIdNorm,
           personajeId: it.personajeId || '',
-          loteId: loteKey,
-          vista: it.vista || '',
-          ranura: ranuraKey,
-          id_entrega: it.id_entrega,
-          sha256: shaCalc,
+                  loteId: loteKey,
+        ranura: ranuraKey,
+        id_entrega: it.id_entrega,
+        sha256: shaCalc,
           sha256_remoto: shaCalc,
           actualizado_en_remoto: it.actualizado_en || '',
           hash_cambio: hashCambio,
@@ -304,8 +350,8 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         encuadre: encEf,
         molde_id: moldeIdEf,
         molde_sha: moldeShaEf,
-        estado_revision: 'por_revisar',
-        estado_ajuste: 'pendiente_ajuste',
+                estado_revision: 'por_revisar',
+        estado_ajuste: estadoAjInit,
         hidratado_en: new Date().toISOString(),
           mime: blob.type || 'image/png'
         });
@@ -339,36 +385,40 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           notificado = false;
           errores.push('Aviso estado en Drive (' + it.slot + '): ' + eAct.message);
         }
-        hidratadas.push({
-          key: saved.key,
-          idbUrl: saved.idbUrl,
-          proyecto: proyIdNorm,
-          entidad: it.entidad,
-          slot: it.slot,
-          nombre: it.nombre,
-          bytes: saved.bytes,
-          sha256: saved.sha256,
-          proyectoId: proyIdNorm,
-          personajeId: it.personajeId || '',
-          loteId: loteKey,
-          vista: it.vista || '',
-          ranura: ranuraKey,
-          vista: vistaEf,
+              diagIt.paso = 'hidratada';
+      diagIt.idb = { vista: vistaEf, pose: poseEf, encuadre: encEf, molde_id: moldeIdEf, molde_sha: moldeShaEf ? moldeShaEf.slice(0, 8) : '' };
+      if (!poseEf || !encEf || (!moldeShaEf && !esMaestraIt)) diagIt.origen_perdida = (!it.pose && !posePng) ? 'apps_script_resumen_y_traer_png' : 'respuesta_incompleta';
+      diagnostico.push(diagIt);
+      hidratadas.push({
+        key: saved.key,
+        idbUrl: saved.idbUrl,
+        proyecto: proyIdNorm,
+        entidad: it.entidad,
+        slot: it.slot,
+        nombre: it.nombre,
+        bytes: saved.bytes,
+        sha256: saved.sha256,
+        proyectoId: proyIdNorm,
+        personajeId: it.personajeId || '',
+        loteId: loteKey,
+        ranura: ranuraKey,
+        vista: vistaEf,
         pose: poseEf,
         encuadre: encEf,
         molde_id: moldeIdEf,
         molde_sha: moldeShaEf,
-        estado_ajuste: 'pendiente_ajuste',
+        estado_ajuste: estadoAjInit,
+        esMaestra: esMaestraIt,
         id_entrega: it.id_entrega,
         hashCambio: hashCambio,
         notificadoDrive: notificado
-        });
+      });
       } catch (errIt) {
         errores.push(it.nombre + ': ' + errIt.message);
       }
     }
-    prog(100, 'Hidratadas ' + hidratadas.length + ' · Omitidas (mismo ID+hash local): ' + omitidas.length + ' / ' + pendientes.length + '.');
-    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, omitidas: omitidas, errores: errores, resumen: resumen };
+        prog(100, 'Hidratadas ' + hidratadas.length + (reparadas.length ? (' · Reparadas ' + reparadas.length) : '') + ' · Omitidas ' + omitidas.length + ' / ' + pendientes.length + '.');
+    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, reparadas: reparadas, omitidas: omitidas, errores: errores, diagnostico: diagnostico, resumen: resumen };
   } finally {
     _hidratandoAhora = false;
   }
