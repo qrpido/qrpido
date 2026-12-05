@@ -389,7 +389,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { listarBandejaPorRevisar, estadoConfigBuzonDrive, subirReporteEdtADrive } from './piro-drive-sync.js';
+import { listarBandejaPorRevisar, estadoConfigBuzonDrive, subirReporteEdtADrive } from './piro-drive-sync.js?v=319';
 
 const CLAVE_LOCAL_TAB = 'piro_edt_tableros_v2';
 const CLAVE_UI_EDT = 'piro_edt_ui_sesion_v1';
@@ -1264,7 +1264,7 @@ async function construirReporteProcesoMdEdt(opts) {
     }
   } catch (eB) {}
   const slugTab = (o.todosTableros ? 'todos' : String((proyectoActual && proyectoActual.nombre) || 'edt')).toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'edt';
-  const nombreArchivo = 'REPORTE_EDT_' + proyId + '_' + slugTab + '_' + fechaDia + '.md';
+  const nombreArchivo = 'REPORTE_EDT_' + proyId + '_' + slugTab + '.md';
   return { nombreArchivo: nombreArchivo, markdown: L.join('\n'), totTk: totTk, totConNotas: totConNotas, totAdj: totAdj };
 }
 
