@@ -217,9 +217,10 @@ function normalizarItemResumen(raw) {
   const id = String(raw.id_entrega || raw.entrega_id || raw.id || raw.fileId || raw.archivo_id || nombre).trim();
   const sha256Rem = String(raw.sha256 || raw.hash || '').trim().toLowerCase();
   return {
-    id: id,
+        id: id,
     id_entrega: id,
-    fileId: String(raw.fileId || raw.archivo_id || raw.drive_id || raw.id || '').trim(),
+    fileId: String(raw.driveFileId || raw.fileId || raw.archivo_id || raw.drive_id || raw.id || '').trim(),
+    driveFileId: String(raw.driveFileId || raw.fileId || raw.archivo_id || raw.drive_id || '').trim(),
     nombre: nombre || (proyecto + '__' + entidad + '__' + slot + '.png'),
     proyecto: proyecto,
     entidad: entidad,
@@ -275,14 +276,28 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
   try {
     const proyIdNorm = normalizarSlugBuzon((proyectoObj && proyectoObj.id) || 'pirobonianos');
     prog(5, 'Consultando resumen en Buzon Drive...');
+        const filtroTipo = String((opts && opts.soloTipoEntidad) || '').toLowerCase().trim();
+    const filtroEsc = normalizarSlugBuzon((opts && opts.escenarioId) || '');
+    const filtroPer = normalizarSlugBuzon((opts && opts.personajeId) || '');
+    const soloEscModo = filtroTipo === 'escenario' || Boolean(filtroEsc);
     const resumen = await consultarResumenBuzonDrive(proyectoObj);
-    const pendientes = resumen.vigentes || resumen.listasParaHtml || [];
+    const pendientesAll = resumen.vigentes || resumen.listasParaHtml || [];
+    const pendientes = pendientesAll.filter(function(it) {
+      if (!it) return false;
+      const esEscF = Boolean(it.tipo_entidad === 'escenario' || it.escenarioId || String(it.entidad || '').indexOf('esc_') === 0);
+      if (filtroTipo === 'escenario' && !esEscF) return false;
+      if (filtroTipo === 'personaje' && esEscF) return false;
+      if (filtroEsc && normalizarSlugBuzon(it.escenarioId || it.entidad) !== filtroEsc) return false;
+      if (filtroPer && normalizarSlugBuzon(it.personajeId || it.entidad) !== filtroPer) return false;
+      return true;
+    });
     if (!pendientes.length) {
-      prog(100, 'Sin entregas vigentes en Buzon Drive para ' + ((proyectoObj && proyectoObj.nombre) || proyIdNorm) + '.');
-      return { ocupado: false, totalPendientes: 0, hidratadas: [], omitidas: [], errores: [], resumen: resumen };
+      const tagF = filtroEsc ? ('escenario ' + filtroEsc) : (soloEscModo ? 'escenarios' : ((proyectoObj && proyectoObj.nombre) || proyIdNorm));
+      prog(100, 'Sin entregas vigentes en Buzon Drive para ' + tagF + '.');
+      return { ocupado: false, totalPendientes: 0, hidratadas: [], reparadas: [], omitidas: [], errores: [], erroresDet: [], soloEscenario: soloEscModo, escenarioId: filtroEsc, resumen: resumen };
     }
     const hidratadas = [], reparadas = [], omitidas = [], diagnostico = [];
-    const errores = [];
+    const errores = [], erroresDet = [];
     for (let i = 0; i < pendientes.length; i++) {
       const it = pendientes[i];
       const pct = 10 + Math.round(((i + 1) / pendientes.length) * 84);
@@ -339,23 +354,27 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || it.sha256, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: vistaLoc || it.vista || '', pose: poseLoc || it.pose || '', encuadre: encLoc || it.encuadre || '', molde_sha: mShaLoc || it.molde_sha || '', ranura: ranuraKey, nombre: it.nombre });
         continue;
       }
-        const rPng = await llamarBuzonAppsScript({
-          id_entrega: it.id_entrega,
-          proyectoId: it.proyectoId || proyIdNorm,
-          personajeId: it.personajeId || '',
-          loteId: loteKey,
-          vista: it.vista || '',
-          ranura: ranuraKey,
-          accion: 'traer_png',
-          proyecto: it.proyecto || proyIdNorm,
-          entidad: it.entidad,
-          slot: it.slot,
-          nombre: it.nombre,
-          id: it.id,
-          entrega_id: it.id,
-          archivo_id: it.fileId || it.id,
-          fileId: it.fileId || it.id
-        });
+              const rPng = await llamarBuzonAppsScript({
+        id_entrega: it.id_entrega,
+        proyectoId: it.proyectoId || proyIdNorm,
+        personajeId: it.personajeId || '',
+        escenarioId: it.escenarioId || (esEscenarioIt ? entKey : ''),
+        zonaId: it.zonaId || '',
+        tipo_entidad: esEscenarioIt ? 'escenario' : 'personaje',
+        loteId: loteKey,
+        vista: it.vista || '',
+        ranura: ranuraKey,
+        accion: 'traer_png',
+        proyecto: it.proyecto || proyIdNorm,
+        entidad: it.entidad,
+        slot: it.slot,
+        nombre: it.nombre,
+        id: it.id,
+        entrega_id: it.id,
+        driveFileId: it.driveFileId || it.fileId || '',
+        archivo_id: it.driveFileId || it.fileId || it.id,
+        fileId: it.driveFileId || it.fileId || it.id
+      });
         const dataUrl = rPng.dataUrl || rPng.data_url || (rPng.base64 ? ('data:' + (rPng.mime || 'image/png') + ';base64,' + rPng.base64) : (rPng.b64 ? ('data:' + (rPng.mime || 'image/png') + ';base64,' + rPng.b64) : ''));
         if (!dataUrl) throw new Error('El Apps Script no devolvio dataUrl para ' + it.nombre);
         const blob = dataUrlABlobBinario(dataUrl, rPng.mime || 'image/png');
@@ -376,7 +395,10 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       const moldeIdEf = mIdPng || it.molde_id || '';
       const moldeShaEf = mShaPng || it.molde_sha || '';
       const ctxEf = [vistaEf, poseEf, encEf].join('|');
-            const estadoAjInit = esEscenarioIt ? 'capa_escenario' : (esMaestraIt ? ((vistaEf && poseEf && encEf) ? 'referencia_maestra' : 'contexto_incompleto') : 'pendiente_ajuste');
+                  const escIdEf = String(rPng.escenarioId || rPng.escenario_id || it.escenarioId || (esEscenarioIt ? entKey : '')).trim();
+      const zonaIdEf = normalizarSlugBuzon(rPng.zonaId || rPng.zona_id || it.zonaId || '');
+      const esEscEf = Boolean(esEscenarioIt || String(rPng.tipo_entidad || '').toLowerCase() === 'escenario' || escIdEf);
+      const estadoAjInit = esEscEf ? 'capa_escenario' : (esMaestraIt ? ((vistaEf && poseEf && encEf) ? 'referencia_maestra' : 'contexto_incompleto') : 'pendiente_ajuste');
       if ((yaMismoId || (localPrev && ctxLocalPrev === ctxEf)) && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
         const cambioMeta2 = (vistaEf !== vistaLoc) || (poseEf !== poseLoc) || (encEf !== encLoc) || (moldeIdEf !== mIdLoc) || (moldeShaEf !== mShaLoc);
         if (cambioMeta2) {
@@ -401,12 +423,12 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       }
         const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blob, {
           origen: 'buzon_drive',
-                  bandeja: 'por_revisar',
+                          bandeja: 'por_revisar',
         proyectoId: proyIdNorm,
         personajeId: it.personajeId || '',
-        escenarioId: it.escenarioId || (esEscenarioIt ? entKey : ''),
-        zonaId: it.zonaId || '',
-        tipo_entidad: esEscenarioIt ? 'escenario' : 'personaje',
+        escenarioId: escIdEf,
+        zonaId: zonaIdEf,
+        tipo_entidad: esEscEf ? 'escenario' : 'personaje',
         loteId: loteKey,
         ranura: ranuraKey,
         id_entrega: it.id_entrega,
@@ -439,27 +461,31 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         }
         let notificado = true;
         try {
-          await llamarBuzonAppsScript({
-            accion: 'actualizar_entrega',
-            proyecto: it.proyecto || proyIdNorm,
-            entidad: it.entidad,
-            slot: it.slot,
-            nombre: it.nombre,
-            id: it.id,
-            entrega_id: it.id,
-            archivo_id: it.fileId || it.id,
-            fileId: it.fileId || it.id,
-            id_entrega: it.id_entrega,
-            proyectoId: it.proyectoId || proyIdNorm,
-            personajeId: it.personajeId || '',
-            loteId: loteKey,
-            vista: it.vista || '',
-            ranura: ranuraKey,
-            estado: 'hidratado',
-            acuse_solo: true,
-            dispositivo_id: obtenerDeviceIdBuzon(),
-            sha256: saved.sha256
-          });
+                  await llamarBuzonAppsScript({
+          accion: 'actualizar_entrega',
+          proyecto: it.proyecto || proyIdNorm,
+          entidad: it.entidad,
+          slot: it.slot,
+          nombre: it.nombre,
+          id: it.id,
+          entrega_id: it.id,
+          driveFileId: it.driveFileId || it.fileId || '',
+          archivo_id: it.driveFileId || it.fileId || it.id,
+          fileId: it.driveFileId || it.fileId || it.id,
+          id_entrega: it.id_entrega,
+          proyectoId: it.proyectoId || proyIdNorm,
+          personajeId: it.personajeId || '',
+          escenarioId: escIdEf,
+          zonaId: zonaIdEf,
+          tipo_entidad: esEscEf ? 'escenario' : 'personaje',
+          loteId: loteKey,
+          vista: it.vista || '',
+          ranura: ranuraKey,
+          estado: 'hidratado',
+          acuse_solo: true,
+          dispositivo_id: obtenerDeviceIdBuzon(),
+          sha256: saved.sha256
+        });
         } catch (eAct) {
           notificado = false;
           errores.push('Aviso estado en Drive (' + it.slot + '): ' + eAct.message);
@@ -476,12 +502,12 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         slot: it.slot,
         nombre: it.nombre,
         bytes: saved.bytes,
-                sha256: saved.sha256,
+                        sha256: saved.sha256,
         proyectoId: proyIdNorm,
         personajeId: it.personajeId || '',
-        escenarioId: it.escenarioId || (esEscenarioIt ? entKey : ''),
-        zonaId: it.zonaId || '',
-        tipo_entidad: esEscenarioIt ? 'escenario' : 'personaje',
+        escenarioId: escIdEf,
+        zonaId: zonaIdEf,
+        tipo_entidad: esEscEf ? 'escenario' : 'personaje',
         loteId: loteKey,
         ranura: ranuraKey,
         vista: vistaEf,
@@ -498,12 +524,14 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         hashCambio: hashCambio,
         notificadoDrive: notificado
       });
-      } catch (errIt) {
-        errores.push(it.nombre + ': ' + errIt.message);
+            } catch (errIt) {
+        const msgErr = (it.id_entrega || it.nombre) + ' (' + (it.ranura || it.slot || '') + '): ' + errIt.message;
+        errores.push(msgErr);
+        erroresDet.push({ id_entrega: it.id_entrega || '', entidad: it.escenarioId || it.personajeId || it.entidad || '', ranura: it.ranura || it.slot || '', tipo_entidad: it.tipo_entidad || 'personaje', error: String(errIt.message || errIt) });
       }
     }
-        prog(100, 'Hidratadas ' + hidratadas.length + (reparadas.length ? (' · Reparadas ' + reparadas.length) : '') + ' · Omitidas ' + omitidas.length + ' / ' + pendientes.length + '.');
-    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, reparadas: reparadas, omitidas: omitidas, errores: errores, diagnostico: diagnostico, resumen: resumen };
+    prog(100, 'Hidratadas ' + hidratadas.length + (reparadas.length ? (' · Reparadas ' + reparadas.length) : '') + ' · Omitidas ' + omitidas.length + (errores.length ? (' · Errores ' + errores.length) : '') + ' / ' + pendientes.length + '.');
+    return { ocupado: false, totalPendientes: pendientes.length, hidratadas: hidratadas, reparadas: reparadas, omitidas: omitidas, errores: errores, erroresDet: erroresDet, soloEscenario: soloEscModo, escenarioId: filtroEsc, diagnostico: diagnostico, resumen: resumen };
   } finally {
     _hidratandoAhora = false;
   }
