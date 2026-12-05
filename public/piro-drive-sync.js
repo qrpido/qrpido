@@ -201,8 +201,11 @@ function normalizarItemResumen(raw) {
   const nombre = String(raw.nombre || raw.archivo || raw.filename || raw.name || '').trim();
   const parsed = parsearNombreEntregaBuzon(nombre);
   const proyecto = normalizarSlugBuzon(raw.proyectoId || raw.proyecto_id || raw.proyecto || parsed.proyecto);
-  const personajeId = String(raw.personajeId || raw.personaje_id || '').trim();
-  const entidad = normalizarSlugBuzon(raw.entidad || raw.personaje || personajeId || raw.entidad_id || parsed.entidad);
+    const personajeId = String(raw.personajeId || raw.personaje_id || '').trim();
+  const escenarioId = String(raw.escenarioId || raw.escenario_id || '').trim();
+  const zonaId = normalizarSlugBuzon(raw.zonaId || raw.zona_id || raw.zona || '');
+  const entidad = normalizarSlugBuzon(raw.entidad || raw.personaje || raw.escenario || personajeId || escenarioId || raw.entidad_id || parsed.entidad);
+  const esEscenario = Boolean(escenarioId || String(raw.tipo_entidad || '').toLowerCase() === 'escenario' || entidad.indexOf('esc_') === 0);
   const loteId = normalizarSlugBuzon(raw.loteId || raw.lote_id || 'lote_base');
   const vista = normalizarSlugBuzon(raw.vista || '');
   const pose = normalizarSlugBuzon(raw.pose || '');
@@ -223,8 +226,11 @@ function normalizarItemResumen(raw) {
     slot: slot,
     estado: estado,
     bytes: Number(raw.bytes || raw.size) || 0,
-    proyectoId: proyecto,
+        proyectoId: proyecto,
     personajeId: personajeId,
+    escenarioId: escenarioId || (esEscenario ? entidad : ''),
+    zonaId: zonaId,
+    tipo_entidad: esEscenario ? 'escenario' : 'personaje',
     loteId: loteId,
     vista: vista,
     pose: pose,
@@ -282,8 +288,9 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       const pct = 10 + Math.round(((i + 1) / pendientes.length) * 84);
       prog(pct, 'Hidratando ' + (i + 1) + '/' + pendientes.length + ': ' + it.entidad + ' / ' + it.slot);
       try {
-        const entKey = normalizarSlugBuzon(it.personajeId || it.entidad);
-        const loteKey = normalizarSlugBuzon(it.loteId || 'lote_base');
+              const entKey = normalizarSlugBuzon(it.personajeId || it.escenarioId || it.entidad);
+      const esEscenarioIt = Boolean(it.tipo_entidad === 'escenario' || it.escenarioId || entKey.indexOf('esc_') === 0);
+      const loteKey = normalizarSlugBuzon(it.loteId || 'lote_base');
         const ranuraKey = normalizarSlugBuzon(it.ranura || it.slot);
         if (!entKey || !ranuraKey) {
           throw new Error('Nombre no cumple proyecto__entidad__slot.png (' + it.nombre + ')');
@@ -369,7 +376,7 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       const moldeIdEf = mIdPng || it.molde_id || '';
       const moldeShaEf = mShaPng || it.molde_sha || '';
       const ctxEf = [vistaEf, poseEf, encEf].join('|');
-      const estadoAjInit = esMaestraIt ? ((vistaEf && poseEf && encEf) ? 'referencia_maestra' : 'contexto_incompleto') : 'pendiente_ajuste';
+            const estadoAjInit = esEscenarioIt ? 'capa_escenario' : (esMaestraIt ? ((vistaEf && poseEf && encEf) ? 'referencia_maestra' : 'contexto_incompleto') : 'pendiente_ajuste');
       if ((yaMismoId || (localPrev && ctxLocalPrev === ctxEf)) && shaLocalRem && shaCalc && shaLocalRem === shaCalc) {
         const cambioMeta2 = (vistaEf !== vistaLoc) || (poseEf !== poseLoc) || (encEf !== encLoc) || (moldeIdEf !== mIdLoc) || (moldeShaEf !== mShaLoc);
         if (cambioMeta2) {
@@ -394,10 +401,13 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
       }
         const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blob, {
           origen: 'buzon_drive',
-          bandeja: 'por_revisar',
-          proyectoId: proyIdNorm,
-          personajeId: it.personajeId || '',
-                  loteId: loteKey,
+                  bandeja: 'por_revisar',
+        proyectoId: proyIdNorm,
+        personajeId: it.personajeId || '',
+        escenarioId: it.escenarioId || (esEscenarioIt ? entKey : ''),
+        zonaId: it.zonaId || '',
+        tipo_entidad: esEscenarioIt ? 'escenario' : 'personaje',
+        loteId: loteKey,
         ranura: ranuraKey,
         id_entrega: it.id_entrega,
         sha256: shaCalc,
@@ -466,9 +476,12 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         slot: it.slot,
         nombre: it.nombre,
         bytes: saved.bytes,
-        sha256: saved.sha256,
+                sha256: saved.sha256,
         proyectoId: proyIdNorm,
         personajeId: it.personajeId || '',
+        escenarioId: it.escenarioId || (esEscenarioIt ? entKey : ''),
+        zonaId: it.zonaId || '',
+        tipo_entidad: esEscenarioIt ? 'escenario' : 'personaje',
         loteId: loteKey,
         ranura: ranuraKey,
         vista: vistaEf,
@@ -508,7 +521,8 @@ export async function listarBandejaPorRevisar(proyectoId) {
   (regs || []).forEach(function(r) {
     if (!r || !r.key) return;
     const resto = String(r.key).slice(pref.length).split('/');
-    const ent = normalizarSlugBuzon(r.personajeId || r.entidad || resto[0] || '');
+        const ent = normalizarSlugBuzon(r.personajeId || r.escenarioId || r.entidad || resto[0] || '');
+    const esEscR = Boolean(r.tipo_entidad === 'escenario' || r.escenarioId || ent.indexOf('esc_') === 0);
     const lote = normalizarSlugBuzon(r.loteId || (resto.length >= 3 ? resto[1] : 'lote_base'));
     const sl = normalizarSlugBuzon(r.ranura || r.slot || (resto.length >= 3 ? resto[2] : resto[1]) || '');
     if (!ent || !sl) return;
@@ -521,8 +535,11 @@ export async function listarBandejaPorRevisar(proyectoId) {
       nombre_archivo: r.nombre_archivo || (proyNorm + '__' + ent + '__' + sl + '.png'),
       bytes: Number(r.bytes) || 0,
       sha256: r.sha256 || '',
-      proyectoId: normalizarSlugBuzon(r.proyectoId || proyNorm),
+            proyectoId: normalizarSlugBuzon(r.proyectoId || proyNorm),
       personajeId: String(r.personajeId || '').trim(),
+      escenarioId: String(r.escenarioId || (esEscR ? ent : '')).trim(),
+      zonaId: normalizarSlugBuzon(r.zonaId || ''),
+      tipo_entidad: esEscR ? 'escenario' : 'personaje',
       loteId: lote,
       vista: normalizarSlugBuzon(r.vista || ''),
       ranura: sl,
