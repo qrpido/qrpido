@@ -679,10 +679,31 @@
 </div>
 <div id="toasts"></div>
 
+<script>
+window.__PIRO_FAB_READY = false;
+window.__PIRO_FAB_ERRS = [];
+window.addEventListener('error', function(ev) {
+  var msg = (ev && ev.message) || 'Error de carga de modulo en Fabrica';
+  window.__PIRO_FAB_ERRS.push(msg);
+});
+window.addEventListener('unhandledrejection', function(ev) {
+  var r = ev && ev.reason;
+  window.__PIRO_FAB_ERRS.push(String((r && r.message) || r || 'Promesa rechazada en Fabrica'));
+});
+window.setVistaFab = function(v) {
+  var c = document.getElementById('toasts');
+  if (c) {
+    var d = document.createElement('div');
+    d.className = 'toast error';
+    d.textContent = 'Fabrica aun inicializando o fallo carga de modulo (' + (window.__PIRO_FAB_ERRS[0] || ('vista=' + v)) + '). Recarga con Ctrl+Shift+R.';
+    c.appendChild(d);
+  }
+};
+</script>
 <script type="module">
-import GeokatuDB from './core-db.js';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js';
+import GeokatuDB from './core-db.js?v=324';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js?v=324';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=324';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -1246,7 +1267,7 @@ window.setVistaFab = function(v) {
   document.getElementById('vista-ambientes').classList.toggle('hidden', vistaActual !== 'amb');
   document.getElementById('tab-v-amb').classList.toggle('activo', vistaActual === 'amb');
   if (vistaActual === 'rueda') renderConsolaRueda();
-  if (vistaActual === 'amb') { renderSelectorAmbientes(); renderEncuestaAmb(); if (subVistaAmb === 'visor') renderVisorAmb25D(); }
+  if (vistaActual === 'amb') { renderSelectorAmbientes(); const eAmbAct = obtenerAmbienteActual(); if (eAmbAct && eAmbAct.encuesta_25d && Object.keys(eAmbAct.encuesta_25d).length) datosAmb = Object.assign({}, eAmbAct.encuesta_25d); renderEncuestaAmb(); if (eAmbAct && eAmbAct.blueprint_amb && Array.isArray(eAmbAct.blueprint_amb.capas) && eAmbAct.blueprint_amb.capas.length && subVistaAmb !== 'visor') { window.setSubVistaAmb('visor'); } else if (subVistaAmb === 'visor') { renderVisorAmb25D(); } cargarBandejaPorRevisarFab(); }
 };
 
 window.setModoEncuesta = function(m) {
@@ -1798,7 +1819,7 @@ function renderSelectorAmbientes() {
   const arr = biblioteca.escenarios || [];
   if (!arr.length) { sel.innerHTML = '<option value="">(Sin ambiente)</option>'; return; }
   if (!ambIdActual || !arr.some(function(x) { return x.id === ambIdActual; })) ambIdActual = arr[0].id;
-  sel.innerHTML = arr.map(function(e) { return '<option value="' + esc(e.id) + '"' + (e.id === ambIdActual ? ' selected' : '') + '>' + esc(e.nombre || e.id) + '</option>'; }).join('');
+  sel.innerHTML = arr.map(function(e) { return '<option value="' + esc(e.id) + '"' + (e.id === ambIdActual ? ' selected' : '') + '>' + esc(e.id + ' · ' + (e.nombre || e.id)) + '</option>'; }).join('');
 }
 
 window.seleccionarAmbienteFab = function(id) {
@@ -8090,11 +8111,14 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
   const hidrId = esObjH ? String(entradaHidr.hidrId || '') : '';
   const eventoFresco = hidrArr.length > 0 || repArr.length > 0 || Boolean(hidrId);
   const infoL = obtenerLotesMapaDePerFab(p), lotesMap = infoL.lotes || {};
-  const candidatos = [], bloqueadas = [], reparadasMaestras = [];
+  const candidatos = [], bloqueadas = [], reparadasMaestras = [], capasEscenario = [];
   if (eventoFresco) {
-        hidrArr.concat(repArr).forEach(function(h) {
+    hidrArr.concat(repArr).forEach(function(h) {
       if (!h || !h.key) return;
-      if (h.tipo_entidad === 'escenario' || h.escenarioId || String(h.entidad || '').indexOf('esc_') === 0) return;
+      if (h.tipo_entidad === 'escenario' || h.escenarioId || String(h.entidad || '').indexOf('esc_') === 0) {
+        capasEscenario.push({ id_entrega: h.id_entrega || '', escenarioId: h.escenarioId || h.entidad || '', ranura: h.ranura || h.slot || '' });
+        return;
+      }
       const skH = h.ranura || h.slot || '';
       if (h.personajeId && h.personajeId !== p.id) {
         bloqueadas.push({ id_entrega: h.id_entrega || '', ranura: skH, motivo: 'Entrega para ' + h.personajeId + ' (activo en Fábrica: ' + p.id + ')' });
@@ -8181,7 +8205,7 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
     }
   }
   if (eventoFresco && window.parent && window.parent !== window) {
-    window.parent.postMessage({ tipo: 'PIRO_BUZON_COLA_CONFIRMADA', hidrId: hidrId, proyectoId: proyectoActivo.id, encoladas: porEncolar.map(function(x) { return { id_entrega: x.id_entrega, ranura: x.slotKey, loteId: x.loteId, vista: x.vista, pose: x.pose, encuadre: x.encuadre, molde_sha: x.molde_sha }; }), bloqueadas: bloqueadas, reparadasMaestras: reparadasMaestras }, window.location.origin);
+    window.parent.postMessage({ tipo: 'PIRO_BUZON_COLA_CONFIRMADA', hidrId: hidrId, proyectoId: proyectoActivo.id, encoladas: porEncolar.map(function(x) { return { id_entrega: x.id_entrega, ranura: x.slotKey, loteId: x.loteId, vista: x.vista, pose: x.pose, encuadre: x.encuadre, molde_sha: x.molde_sha }; }), bloqueadas: bloqueadas, reparadasMaestras: reparadasMaestras, capasEscenario: capasEscenario }, window.location.origin);
   }
 }
 function resolverPrendaVisibleFab(p, lienzo) {
@@ -8445,6 +8469,7 @@ window.aplicarTodasCapasBuzonAmbienteFab = async function() {
     toast(nOk + ' capa(s) aplicadas a ' + e.id + ' desde Buzón Drive (sincronizado con Editor).', 'exito', 4200);
   }
 };
+window.__PIRO_FAB_READY = true;
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
 cargarBiblioteca();
