@@ -56,8 +56,8 @@ function hexARgbMano(hex) {
 function oscurecerHexMano(hex, factor) {
   const rgb = hexARgbMano(hex);
   const k = Math.max(0.2, Math.min(1, Number(factor) || 0.78));
-  const r = Math.round(rgb[0] * k), g = Math.round(rgb[1] * k), b = Math.round(rgb[2] * k);
-  return 'rgb(' + r + ',' + g + ',' + b + ')';
+  const toH = function(n) { return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0'); };
+  return '#' + toH(rgb[0] * k) + toH(rgb[1] * k) + toH(rgb[2] * k);
 }
 
 function normalizarTxtMano(txt) {
@@ -68,44 +68,50 @@ function inferirPaletaManoDesdeTexto(txt) {
   const raw = String(txt || '');
   const mHex = raw.match(/#[0-9a-fA-F]{6}\b/);
   if (mHex) {
-    const h = mHex[0];
-    return { base: h, palma: h, dorso: oscurecerHexMano(h, 0.92), explicit: true };
+    const h = mHex[0].toLowerCase();
+    return { base: h, palma: h, dorso: oscurecerHexMano(h, 0.92), explicit: true, regla: 'hex' };
   }
   const s = normalizarTxtMano(raw);
   if (/(doberman|canela|fuego|cobriz|cobre|oxido|caramel|naranja|\btan\b)/.test(s)) {
-    return { base: '#c47b45', palma: '#cc854f', dorso: '#b66c38', explicit: true };
+    return { base: '#c97b42', palma: '#d4894f', dorso: '#ba6c35', explicit: true, regla: 'cobrizo_doberman' };
   }
   if (/(pizarra|border|collie|gris|gray|plata)/.test(s)) {
-    return { base: '#d8dde3', palma: '#e2e6eb', dorso: '#6f7b88', explicit: true };
+    return { base: '#d8dde3', palma: '#e4e8ed', dorso: '#6f7b88', explicit: true, regla: 'pizarra' };
   }
   if (/(marfil|crema|blanco|white|beige)/.test(s)) {
-    return { base: '#ebe4d6', palma: '#f2ece0', dorso: '#dfd5c3', explicit: true };
+    return { base: '#ebe4d6', palma: '#f2ece0', dorso: '#dfd5c3', explicit: true, regla: 'marfil' };
   }
   if (/(cafe|marron|castan|brown|chocolate)/.test(s)) {
-    return { base: '#9b6644', palma: '#ad7755', dorso: '#855336', explicit: true };
+    return { base: '#a16b47', palma: '#b57e59', dorso: '#8c5939', explicit: true, regla: 'cafe' };
   }
   if (/(moren|triguen|bronce)/.test(s)) {
-    return { base: '#c48d69', palma: '#d19d7b', dorso: '#b8805d', explicit: true };
+    return { base: '#c68f6a', palma: '#d4a07d', dorso: '#b8805d', explicit: true, regla: 'moreno' };
   }
   if (/(negro|azabache|carbon|oscuro)/.test(s)) {
-    return { base: '#3b3736', palma: '#5c4b42', dorso: '#333030', explicit: true };
+    return { base: '#3b3736', palma: '#5c4b42', dorso: '#333030', explicit: true, regla: 'oscuro' };
   }
-  return { base: '#d6a580', palma: '#dfaf8c', dorso: '#c89772', explicit: false };
+  return { base: '#d6a580', palma: '#dfaf8c', dorso: '#c89772', explicit: false, regla: 'fallback' };
 }
 
 export function extraerEstiloManoPersonajePiro(personaje, moldes, pivBase) {
   const p = personaje || {};
   const est = (p.estilo_mano && typeof p.estilo_mano === 'object') ? p.estilo_mano : {};
   const enc = (p.encuesta_v2 && typeof p.encuesta_v2 === 'object') ? p.encuesta_v2 : {};
-  const palGuante = enc.guantes_manos ? inferirPaletaManoDesdeTexto(enc.guantes_manos) : { explicit: false };
-  const txtFicha = [p.raza, enc.subespecie_raza, enc.patron_manchas, enc.tono_piel_pelaje, p.pelaje].filter(Boolean).join(' ');
-  const pal = palGuante.explicit ? palGuante : inferirPaletaManoDesdeTexto(txtFicha);
+  const gRaw = String(enc.guantes_manos || '').trim();
+  const gNorm = normalizarTxtMano(gRaw);
+  const niegaGuante = /\b(sin\s+guantes|ningun[oa]?|no\s+usa|no\s+lleva|descubiert[ao]s?|desnud[ao]s?|none|no\s+gloves|bare)\b/.test(gNorm);
+  const palGuante = (gRaw && !niegaGuante) ? inferirPaletaManoDesdeTexto(gRaw) : { explicit: false, regla: '' };
+  const txtFicha = [p.raza, enc.subespecie_raza, enc.patron_manchas, enc.tono_piel_pelaje, p.pelaje, gRaw].filter(Boolean).join(' ');
+  const palFicha = inferirPaletaManoDesdeTexto(txtFicha);
+  const pal = palGuante.explicit ? palGuante : palFicha;
   const esHex = function(v) { return Boolean(v && /^#[0-9a-fA-F]{3,6}$/.test(String(v).trim())); };
-  const colorBase = esHex(est.colorBase) ? est.colorBase : pal.base;
-  const colorPalma = esHex(est.colorPalma) ? est.colorPalma : (esHex(est.colorBase) ? est.colorBase : pal.palma);
-  const colorDorso = esHex(est.colorDorso) ? est.colorDorso : (esHex(est.colorBase) ? oscurecerHexMano(est.colorBase, 0.92) : pal.dorso);
-  const colorSombra = est.colorSombra || oscurecerHexMano(colorBase, 0.78);
+  const hayEstManual = esHex(est.colorBase) || esHex(est.colorPalma) || esHex(est.colorDorso);
+  const colorBase = esHex(est.colorBase) ? est.colorBase.toLowerCase() : pal.base;
+  const colorPalma = esHex(est.colorPalma) ? est.colorPalma.toLowerCase() : (esHex(est.colorBase) ? est.colorBase.toLowerCase() : pal.palma);
+  const colorDorso = esHex(est.colorDorso) ? est.colorDorso.toLowerCase() : (esHex(est.colorBase) ? oscurecerHexMano(est.colorBase, 0.92) : pal.dorso);
+  const colorSombra = est.colorSombra || oscurecerHexMano(colorBase, 0.80);
   const colorLinea = est.colorLinea || '#0a0a0c';
+  const origen = hayEstManual ? 'estilo_mano' : (palGuante.explicit ? ('guantes:' + palGuante.regla) : (palFicha.explicit ? ('inferencia:' + palFicha.regla) : 'fallback'));
   let escalaAuto = 1.0;
   const zs = moldes && moldes.cabeza_base && moldes.cabeza_base.zonas ? moldes.cabeza_base.zonas : null;
   const cajaM = zs && ((zs.mano && zs.mano.caja) || (zs.mano_tras && zs.mano_tras.caja));
@@ -117,7 +123,7 @@ export function extraerEstiloManoPersonajePiro(personaje, moldes, pivBase) {
   }
   const escala = Number(est.escala) > 0.4 ? Number(est.escala) : Number(escalaAuto.toFixed(3));
   const grosorLinea = Number(est.grosorLinea) > 1 ? Number(est.grosorLinea) : Math.max(2.6, Math.min(4.2, 3.2 * escala));
-  return { colorBase: colorBase, colorPalma: colorPalma, colorDorso: colorDorso, colorSombra: colorSombra, colorLinea: colorLinea, grosorLinea: grosorLinea, escala: escala };
+  return { colorBase: colorBase, colorPalma: colorPalma, colorDorso: colorDorso, colorSombra: colorSombra, colorLinea: colorLinea, grosorLinea: grosorLinea, escala: escala, origen: origen };
 }
 
 export function evaluarPoseManoPiro(poseId, tSeg, opts) {
@@ -219,12 +225,12 @@ function dibujarPalmaBase(ctx, sc, thSign, orient, est) {
   buildPath();
     ctx.fillStyle = orient === 'dorso' ? (est.colorDorso || est.colorBase) : (orient === 'palma' ? (est.colorPalma || est.colorBase) : est.colorBase);
   ctx.fill();
-  if (orient === 'palma') {
+    if (orient === 'palma') {
     ctx.save();
     buildPath();
     ctx.clip();
-    ctx.fillStyle = est.colorSombra;
-    ctx.globalAlpha = 0.46;
+    ctx.fillStyle = oscurecerHexMano(est.colorPalma || est.colorBase, 0.86);
+    ctx.globalAlpha = 0.22;
     ctx.beginPath();
     ctx.ellipse(3 * sc * thSign, hPalm * 0.56, wBot * 0.66, hPalm * 0.34, 0.12 * thSign, 0, Math.PI * 2);
     ctx.fill();
