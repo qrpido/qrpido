@@ -1,0 +1,467 @@
+/**
+ * PIRO-CERTIFICADOR V3 · Contrato 360° x 6 Estaciones, Auditoria de Cabeza 1:1,
+ * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
+ */
+
+export const PIRO_V3_MOTOR_VERSION = 'v3.0-347';
+
+export const VISTAS_360_V3 = [
+  { id: 'frente', nom: '0° Frente', angulo: 'frente', cabeza: 'cabeza_frente', cuerpo: 'cuerpo_frente', torso: 'torso_frente', maestra: 'maestro_frente', tieneCara: true },
+  { id: '3_4', nom: '45° 3/4', angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_base', torso: 'torso_base', maestra: 'maestro_cuerpo', tieneCara: true },
+  { id: 'perfil', nom: '90° Perfil', angulo: 'perfil_der', cabeza: 'cabeza_perfil', cuerpo: 'cuerpo_perfil', torso: 'torso_perfil', maestra: 'maestro_perfil', tieneCara: true },
+  { id: 'espalda_3_4', nom: '135° Esp 3/4', angulo: 'espalda_3_4_der', cabeza: 'cabeza_espalda_3_4', cuerpo: 'cuerpo_espalda_3_4', torso: 'torso_espalda_3_4', maestra: 'maestro_espalda_3_4', tieneCara: false },
+  { id: 'espalda', nom: '180° Espalda', angulo: 'espalda', cabeza: 'cabeza_espalda', cuerpo: 'cuerpo_espalda', torso: 'torso_espalda', maestra: 'maestro_espalda', tieneCara: false }
+];
+
+export const ESTACIONES_V3 = [
+  { id: 'base', num: 1, nom: '1. Base 360°', requiereCara: false, desc: 'Maestra 1000x1600, molde sellado y piezas base obligatorias sin atajos.' },
+  { id: 'brazos_dojo', num: 2, nom: '2. Brazos Dojo', requiereCara: false, desc: 'Artes marciales (guardia, jab 178°, gancho 132°, bloqueo alto y cruce).' },
+  { id: 'piernas_rom', num: 3, nom: '3. Piernas ROM', requiereCara: false, desc: 'Correr, cuclillas, saltar y sentarse con suelo Z=0 y rodillas limpias.' },
+  { id: 'manos_5d', num: 4, nom: '4. Manos 5D', requiereCara: false, desc: 'Paleta explicita (base/palma/dorso), escala y agarre cilindrico de prop.' },
+  { id: 'rostro_miradas', num: 5, nom: '5. Rostro/Ojos', requiereCara: true, desc: 'Prueba Solo Cabeza limpia, 8 miradas, parpadeo y expresiones.' },
+  { id: 'bocas_escena', num: 6, nom: '6. Bocas/Voz/Escena', requiereCara: true, desc: 'Cerrada/AA/OH en 2 fondos, perfil vocal, escena mesa y microfono.' }
+];
+
+export const ARQUETIPOS_VOCALES_V3 = {
+  presentador_sereno: {
+    nombre: 'Presentador Sereno',
+    lipsync: { adelanto_ms: 45, hold_min_ms: 120, umbral_abrir: 0.14, umbral_cerrar: 0.085, corte_grave_hz: 520, corte_agudo_hz: 1800 },
+    ritmo_actuacion: { cadencia_gesto_seg: 3.4, duracion_transicion_ms: 360, anticipacion_ms: 105, amplitud_cabeza: 0.85, amplitud_brazos: 0.80, parpadeo_seg: 3.7 }
+  },
+  reportera_agil: {
+    nombre: 'Reportera Agil',
+    lipsync: { adelanto_ms: 45, hold_min_ms: 105, umbral_abrir: 0.13, umbral_cerrar: 0.08, corte_grave_hz: 580, corte_agudo_hz: 1950 },
+    ritmo_actuacion: { cadencia_gesto_seg: 2.6, duracion_transicion_ms: 310, anticipacion_ms: 95, amplitud_cabeza: 1.0, amplitud_brazos: 1.0, parpadeo_seg: 3.3 }
+  },
+  anciano_pausado: {
+    nombre: 'Anciano Pausado',
+    lipsync: { adelanto_ms: 55, hold_min_ms: 175, umbral_abrir: 0.15, umbral_cerrar: 0.095, corte_grave_hz: 440, corte_agudo_hz: 1650 },
+    ritmo_actuacion: { cadencia_gesto_seg: 5.0, duracion_transicion_ms: 540, anticipacion_ms: 145, amplitud_cabeza: 0.65, amplitud_brazos: 0.58, parpadeo_seg: 4.8 }
+  },
+  joven_comedia: {
+    nombre: 'Joven / Comedia',
+    lipsync: { adelanto_ms: 40, hold_min_ms: 90, umbral_abrir: 0.125, umbral_cerrar: 0.075, corte_grave_hz: 560, corte_agudo_hz: 2050 },
+    ritmo_actuacion: { cadencia_gesto_seg: 2.0, duracion_transicion_ms: 250, anticipacion_ms: 85, amplitud_cabeza: 1.18, amplitud_brazos: 1.15, parpadeo_seg: 3.0 }
+  }
+};
+
+export function normalizarPerfilVocalV3(personaje) {
+  const raw = (personaje && personaje.perfil_vocal && typeof personaje.perfil_vocal === 'object') ? personaje.perfil_vocal : {};
+  const arqKey = ARQUETIPOS_VOCALES_V3[raw.arquetipo] ? raw.arquetipo : 'presentador_sereno';
+  const base = ARQUETIPOS_VOCALES_V3[arqKey];
+  const lsIn = (raw.lipsync && typeof raw.lipsync === 'object') ? raw.lipsync : {};
+  const rtIn = (raw.ritmo_actuacion && typeof raw.ritmo_actuacion === 'object') ? raw.ritmo_actuacion : {};
+  const cvIn = (raw.calibracion_vistas && typeof raw.calibracion_vistas === 'object') ? raw.calibracion_vistas : {};
+  const normV = function(v) {
+    const o = (v && typeof v === 'object') ? v : {};
+    return {
+      dx: Number.isFinite(Number(o.dx)) ? Number(o.dx) : 0,
+      dy: Number.isFinite(Number(o.dy)) ? Number(o.dy) : 0,
+      escala_boca: (Number(o.escala_boca) > 0.4 && Number(o.escala_boca) < 2.2) ? Number(o.escala_boca) : 1
+    };
+  };
+  const clamp = function(val, mn, mx, def) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def;
+  };
+  return {
+    version: 1,
+    arquetipo: arqKey,
+    lipsync: {
+      adelanto_ms: clamp(lsIn.adelanto_ms, -120, 140, base.lipsync.adelanto_ms),
+      hold_min_ms: clamp(lsIn.hold_min_ms, 60, 260, base.lipsync.hold_min_ms),
+      umbral_abrir: clamp(lsIn.umbral_abrir, 0.05, 0.45, base.lipsync.umbral_abrir),
+      umbral_cerrar: clamp(lsIn.umbral_cerrar, 0.03, 0.35, base.lipsync.umbral_cerrar),
+      corte_grave_hz: clamp(lsIn.corte_grave_hz, 280, 900, base.lipsync.corte_grave_hz),
+      corte_agudo_hz: clamp(lsIn.corte_agudo_hz, 1200, 3200, base.lipsync.corte_agudo_hz)
+    },
+    ritmo_actuacion: {
+      cadencia_gesto_seg: clamp(rtIn.cadencia_gesto_seg, 1.4, 7.5, base.ritmo_actuacion.cadencia_gesto_seg),
+      duracion_transicion_ms: clamp(rtIn.duracion_transicion_ms, 160, 800, base.ritmo_actuacion.duracion_transicion_ms),
+      anticipacion_ms: clamp(rtIn.anticipacion_ms, 40, 240, base.ritmo_actuacion.anticipacion_ms),
+      amplitud_cabeza: clamp(rtIn.amplitud_cabeza, 0.2, 1.6, base.ritmo_actuacion.amplitud_cabeza),
+      amplitud_brazos: clamp(rtIn.amplitud_brazos, 0.2, 1.6, base.ritmo_actuacion.amplitud_brazos),
+      parpadeo_seg: clamp(rtIn.parpadeo_seg, 2.0, 6.5, base.ritmo_actuacion.parpadeo_seg)
+    },
+    calibracion_vistas: {
+      frente: normV(cvIn.frente),
+      '3_4': normV(cvIn['3_4']),
+      perfil: normV(cvIn.perfil)
+    }
+  };
+}
+
+export function obtenerVistaDefV3(vistaId) {
+  const s = String(vistaId || '3_4').toLowerCase();
+  return VISTAS_360_V3.find(function(v) { return v.id === s; }) || VISTAS_360_V3[1];
+}
+
+export function obtenerSlotsEstacionVistaV3(vistaId, estacionId) {
+  const v = obtenerVistaDefV3(vistaId);
+  const prefO = v.id === '3_4' ? 'ojos_' : ('ojos_' + v.id + '_');
+  const prefC = v.id === '3_4' ? 'cejas_' : ('cejas_' + v.id + '_');
+  const prefB = v.id === '3_4' ? 'boca_' : ('boca_' + v.id + '_');
+  if (estacionId === 'base') return [v.maestra, v.cuerpo, v.cabeza];
+  if (estacionId === 'brazos_dojo') return ['brazo_del_sup', 'brazo_del_ant', 'brazo_tras_sup', 'brazo_tras_ant'];
+  if (estacionId === 'piernas_rom') return [v.torso, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf'];
+  if (estacionId === 'manos_5d') return ['brazo_del_ant', 'brazo_tras_ant'];
+  if (estacionId === 'rostro_miradas') return v.tieneCara ? [v.cabeza, prefO + 'neutro', prefO + 'cerrados', prefC + 'neutro'] : [];
+  if (estacionId === 'bocas_escena') return v.tieneCara ? [v.cabeza, prefB + 'cerrada', prefB + 'aa', prefB + 'oh'] : [];
+  return [];
+}
+
+function hashCortoObjV3(obj) {
+  const s = JSON.stringify(obj || {});
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function firmaPiezaV3(pzs, slotKey) {
+  const pz = pzs && pzs[slotKey];
+  if (!pz || !pz.url) return '';
+  if (pz.sha256 && String(pz.sha256).trim().length >= 8) return String(pz.sha256).trim().toLowerCase();
+  return 'url_' + hashCortoObjV3(String(pz.url) + '|' + (pz.assetRevision || pz.updatedAt || 0));
+}
+
+export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
+  const p = personaje || {};
+  const pzs = p.piezas || {};
+  const v = obtenerVistaDefV3(vistaId);
+  const slots = obtenerSlotsEstacionVistaV3(v.id, estacionId);
+  const maestraSha = firmaPiezaV3(pzs, v.maestra) || firmaPiezaV3(pzs, v.cuerpo) || '';
+  const piezasSha = {};
+  const faltantes = [];
+  for (let i = 0; i < slots.length; i++) {
+    const sk = slots[i];
+    const f = firmaPiezaV3(pzs, sk);
+    if (f) piezasSha[sk] = f;
+    else faltantes.push(sk);
+  }
+  const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3(p.estilo_mano || {}) : '';
+  const perfilVocalHash = estacionId === 'bocas_escena' ? hashCortoObjV3(normalizarPerfilVocalV3(p)) : '';
+  return {
+    vista: v.id,
+    estacion: estacionId,
+    motor_version: PIRO_V3_MOTOR_VERSION,
+    maestra_sha: maestraSha,
+    piezas_sha: piezasSha,
+    faltantes: faltantes,
+    estilo_mano_hash: estiloManoHash,
+    perfil_vocal_hash: perfilVocalHash
+  };
+}
+
+export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
+  const v = obtenerVistaDefV3(vistaId);
+  const estDef = ESTACIONES_V3.find(function(e) { return e.id === estacionId; });
+  if (!estDef) return { estado: 'pendiente', motivos: ['Estacion desconocida'] };
+  if (estDef.requiereCara && !v.tieneCara) {
+    return { estado: 'no_aplica', motivos: ['Vista posterior sin rostro visible'], firmasActuales: null, aprobacion: null };
+  }
+  const firmas = calcularFirmasEstacionV3(personaje, v.id, estacionId);
+  const cert = personaje && personaje.certificacion_v3 && personaje.certificacion_v3.vistas && personaje.certificacion_v3.vistas[v.id];
+  const aprob = (cert && cert[estacionId]) ? cert[estacionId] : null;
+  if (!aprob || !aprob.aprobado) {
+    return { estado: 'pendiente', motivos: firmas.faltantes.length ? ['Faltan: ' + firmas.faltantes.join(', ')] : ['Pendiente de aprobacion visual'], firmasActuales: firmas, aprobacion: aprob };
+  }
+  const motivos = [];
+  if (aprob.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Motor actualizado (' + (aprob.motor_version || '?') + ' -> ' + PIRO_V3_MOTOR_VERSION + ')');
+  if (firmas.faltantes.length) motivos.push('Faltan piezas: ' + firmas.faltantes.join(', '));
+  if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + v.maestra + ')');
+  const prevPzs = aprob.piezas_sha || {};
+  const allKeys = Array.from(new Set(Object.keys(prevPzs).concat(Object.keys(firmas.piezas_sha))));
+  const cambiadas = [];
+  allKeys.forEach(function(k) {
+    if (String(prevPzs[k] || '') !== String(firmas.piezas_sha[k] || '')) cambiadas.push(k);
+  });
+  if (cambiadas.length) motivos.push('Cambio SHA en: ' + cambiadas.join(', '));
+  if (estacionId === 'manos_5d' && aprob.estilo_mano_hash && aprob.estilo_mano_hash !== firmas.estilo_mano_hash) motivos.push('Cambio estilo_mano');
+  if (estacionId === 'bocas_escena' && aprob.perfil_vocal_hash && aprob.perfil_vocal_hash !== firmas.perfil_vocal_hash) motivos.push('Cambio perfil_vocal');
+  return {
+    estado: motivos.length === 0 ? 'vigente' : 'vencida',
+    motivos: motivos,
+    firmasActuales: firmas,
+    aprobacion: aprob
+  };
+}
+
+export function evaluarCertificacionV3Personaje(personaje, vistasFiltro) {
+  const listaV = (Array.isArray(vistasFiltro) && vistasFiltro.length)
+    ? vistasFiltro.map(obtenerVistaDefV3)
+    : VISTAS_360_V3;
+  const porVista = {};
+  let totReq = 0, totOk = 0, totVenc = 0;
+  const faltantesTxt = [];
+  listaV.forEach(function(v) {
+    const ests = {};
+    let vReq = 0, vOk = 0;
+    const vFalt = [];
+    ESTACIONES_V3.forEach(function(e) {
+      const ev = evaluarVigenciaEstacionV3(personaje, v.id, e.id);
+      ests[e.id] = ev;
+      if (ev.estado === 'no_aplica') return;
+      vReq++; totReq++;
+      if (ev.estado === 'vigente') { vOk++; totOk++; }
+      else {
+        if (ev.estado === 'vencida') totVenc++;
+        vFalt.push(e.nom + ' [' + ev.estado + (ev.motivos[0] ? (': ' + ev.motivos[0]) : '') + ']');
+      }
+    });
+    porVista[v.id] = { vista: v, estaciones: ests, ok: vOk, total: vReq, aprobada: vReq > 0 && vOk === vReq, faltantes: vFalt };
+    if (vFalt.length) faltantesTxt.push(v.nom + ': ' + vFalt.slice(0, 2).join('; '));
+  });
+  return {
+    motor_version: PIRO_V3_MOTOR_VERSION,
+    okTodas: totReq > 0 && totOk === totReq,
+    okVista: listaV.length === 1 ? Boolean(porVista[listaV[0].id] && porVista[listaV[0].id].aprobada) : (totReq > 0 && totOk === totReq),
+    vigentes: totOk,
+    vencidas: totVenc,
+    totalRequeridas: totReq,
+    porVista: porVista,
+    faltantesResumen: faltantesTxt.join(' | ')
+  };
+}
+
+export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, checksVisuales, auditoriaOpt) {
+  const firmas = calcularFirmasEstacionV3(personaje, vistaId, estacionId);
+  return {
+    aprobado: true,
+    vista: firmas.vista,
+    estacion: estacionId,
+    motor_version: firmas.motor_version,
+    maestra_sha: firmas.maestra_sha,
+    piezas_sha: firmas.piezas_sha,
+    estilo_mano_hash: firmas.estilo_mano_hash,
+    perfil_vocal_hash: firmas.perfil_vocal_hash,
+    checks_visuales: Object.assign({}, checksVisuales || {}),
+    auditoria_resumen: auditoriaOpt ? { okAuto: Boolean(auditoriaOpt.okAuto), avisos: (auditoriaOpt.avisos || []).slice(0, 6), bloqueos: (auditoriaOpt.bloqueos || []).slice(0, 6) } : null,
+    aprobado_en: new Date().toISOString()
+  };
+}
+
+function bboxAlfaCanvas1000(data) {
+  let minX = 1000, minY = 1600, maxX = -1, maxY = -1, px = 0;
+  for (let y = 0; y < 1600; y++) {
+    const ro = y * 1000;
+    for (let x = 0; x < 1000; x++) {
+      if (data[(ro + x) * 4 + 3] > 28) {
+        px++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return maxX >= minX ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, px: px } : null;
+}
+
+function iouCajasV3(a, b) {
+  if (!a || !b) return 0;
+  const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y);
+  const x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+  const uni = (a.w * a.h) + (b.w * b.h) - inter;
+  return uni > 0 ? (inter / uni) : 0;
+}
+
+export function auditarRostroEnEspacioCabezaV3(cabezaImg, visemasMap, moldeCab) {
+  const out = { okAuto: false, avisos: [], bloqueos: [], bboxes: {}, trufaDiff: {}, tintaCabezaBocaPx: 0, nota: 'La caja alfa y la tinta son avisos; no sustituyen la revision visual sobre ambos fondos.' };
+  if (typeof document === 'undefined' || !cabezaImg) {
+    out.bloqueos.push('Falta cabeza modular para auditar en espacio 1000x1600.');
+    return out;
+  }
+  if (cabezaImg._corsOk === false) {
+    out.avisos.push('Cabeza sin CORS para lectura de pixeles (realizar verificacion visual estricta).');
+    out.okAuto = true;
+    return out;
+  }
+  const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.clearRect(0, 0, 1000, 1600);
+  ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+  const dCab = ctx.getImageData(0, 0, 1000, 1600).data;
+
+  const zs = (moldeCab && moldeCab.zonas) || {};
+  const trufaCaja = (moldeCab && moldeCab.zona_trufa_fija) || (zs.trufa_fija && zs.trufa_fija.caja) || null;
+  const mandCaja = (moldeCab && moldeCab.mascara_mandibula) || (zs.mandibula_mascara && zs.mandibula_mascara.caja) || (zs.boca && zs.boca.caja) || null;
+
+  const vKeys = Object.keys(visemasMap || {}).filter(function(k) { return Boolean(visemasMap[k]); });
+  const cvV = document.createElement('canvas'); cvV.width = 1000; cvV.height = 1600;
+  const ctxV = cvV.getContext('2d', { willReadFrequently: true });
+
+  vKeys.forEach(function(vk) {
+    const imV = visemasMap[vk];
+    if (!imV || imV._corsOk === false) { out.avisos.push(vk + ': sin CORS para medir caja alfa.'); return; }
+    ctxV.clearRect(0, 0, 1000, 1600);
+    ctxV.drawImage(imV, 0, 0, 1000, 1600);
+    const dV = ctxV.getImageData(0, 0, 1000, 1600).data;
+    const bb = bboxAlfaCanvas1000(dV);
+    out.bboxes[vk] = bb;
+    if (!bb) { out.bloqueos.push(vk + ': PNG vacio (0 px visibles).'); return; }
+    if (trufaCaja && trufaCaja.w > 4 && trufaCaja.h > 4) {
+      let diffT = 0;
+      const x0 = Math.max(0, Math.floor(trufaCaja.x)), y0 = Math.max(0, Math.floor(trufaCaja.y));
+      const x1 = Math.min(1000, Math.ceil(trufaCaja.x + trufaCaja.w)), y1 = Math.min(1600, Math.ceil(trufaCaja.y + trufaCaja.h));
+      for (let py = y0; py < y1; py++) {
+        const ro = py * 1000;
+        for (let px = x0; px < x1; px++) {
+          const i4 = (ro + px) * 4;
+          if (dV[i4 + 3] > 28) {
+            const dr = Math.abs(dV[i4] - dCab[i4]), dg = Math.abs(dV[i4 + 1] - dCab[i4 + 1]), db = Math.abs(dV[i4 + 2] - dCab[i4 + 2]);
+            if (dr > 6 || dg > 6 || db > 6 || dCab[i4 + 3] < 20) diffT++;
+          }
+        }
+      }
+      out.trufaDiff[vk] = diffT;
+      if (diffT > 4) out.bloqueos.push(vk + ': altera ' + diffT + ' px en trufa_fija (espacio cabeza 1:1).');
+    }
+  });
+
+  // Aviso critico de cajas alfa identicas entre visemas distintos (caso 76x22 de Lina)
+  for (let i = 0; i < vKeys.length; i++) {
+    for (let j = i + 1; j < vKeys.length; j++) {
+      const k1 = vKeys[i], k2 = vKeys[j];
+      const b1 = out.bboxes[k1], b2 = out.bboxes[k2];
+      if (!b1 || !b2) continue;
+      const iou = iouCajasV3(b1, b2);
+      const dw = Math.abs(b1.w - b2.w), dh = Math.abs(b1.h - b2.h);
+      const dx = Math.abs(b1.x - b2.x), dy = Math.abs(b1.y - b2.y);
+      if (iou >= 0.85 || (dw <= 6 && dh <= 6 && dx <= 6 && dy <= 6)) {
+        out.avisos.push('Caja alfa casi identica: ' + k1 + ' (' + b1.w + 'x' + b1.h + ') vs ' + k2 + ' (' + b2.w + 'x' + b2.h + ', IoU ' + iou.toFixed(2) + ') · verificar apertura real de mandibula.');
+      }
+    }
+  }
+
+  // Deteccion de posible sonrisa/comisura pintada en cabeza_base sola (dentro de zona de boca)
+  let zChk = mandCaja;
+  if (!zChk && vKeys.length) {
+    const bbs = vKeys.map(function(k) { return out.bboxes[k]; }).filter(Boolean);
+    if (bbs.length) {
+      const mx0 = Math.min.apply(null, bbs.map(function(b) { return b.x; }));
+      const my0 = Math.min.apply(null, bbs.map(function(b) { return b.y; }));
+      const mx1 = Math.max.apply(null, bbs.map(function(b) { return b.x + b.w; }));
+      const my1 = Math.max.apply(null, bbs.map(function(b) { return b.y + b.h; }));
+      zChk = { x: mx0, y: my0, w: Math.max(10, mx1 - mx0), h: Math.max(10, my1 - my0) };
+    }
+  }
+  if (zChk && zChk.w >= 12 && zChk.h >= 8) {
+    const padX = Math.max(2, Math.round(zChk.w * 0.14)), padY = Math.max(2, Math.round(zChk.h * 0.16));
+    const ix0 = Math.max(0, Math.floor(zChk.x + padX)), ix1 = Math.min(1000, Math.ceil(zChk.x + zChk.w - padX));
+    const iy0 = Math.max(0, Math.floor(zChk.y + padY)), iy1 = Math.min(1600, Math.ceil(zChk.y + zChk.h - padY));
+    let lumSum = 0, lumCnt = 0;
+    for (let py = iy0; py < iy1; py++) {
+      for (let px = ix0; px < ix1; px++) {
+        const i4 = (py * 1000 + px) * 4;
+        if (dCab[i4 + 3] > 180) {
+          const l = (dCab[i4] + dCab[i4 + 1] + dCab[i4 + 2]) / 3;
+          if (l > 75) { lumSum += l; lumCnt++; }
+        }
+      }
+    }
+    const lumPiel = lumCnt > 10 ? (lumSum / lumCnt) : 145;
+    let tintaPx = 0;
+    if (lumPiel > 80) {
+      for (let py = iy0; py < iy1; py++) {
+        for (let px = ix0; px < ix1; px++) {
+          const i4 = (py * 1000 + px) * 4;
+          if (dCab[i4 + 3] > 180) {
+            const r = dCab[i4], g = dCab[i4 + 1], b = dCab[i4 + 2];
+            const lum = (r + g + b) / 3, sat = Math.max(r, g, b) - Math.min(r, g, b);
+            if (lum < 58 && sat < 32 && lum < (lumPiel - 32)) tintaPx++;
+          }
+        }
+      }
+    }
+    out.tintaCabezaBocaPx = tintaPx;
+    if (tintaPx >= 18) {
+      out.avisos.push('Solo cabeza: ' + tintaPx + ' px de tinta oscura dentro de la zona de boca (posible sonrisa o comisura pintada en cabeza_base).');
+    }
+  }
+
+  cv.width = 1; cv.height = 1; cvV.width = 1; cvV.height = 1;
+  out.okAuto = out.bloqueos.length === 0;
+  return out;
+}
+
+let _audioPatronUrlCache = '';
+export function crearAudioPatronSinteticoV3() {
+  if (_audioPatronUrlCache) return { url: _audioPatronUrlCache, duracion: 6.0, marcas: [
+    { t: 0.60, d: 0.70, w: 'aaa' },
+    { t: 1.80, d: 0.70, w: 'eee' },
+    { t: 3.00, d: 0.70, w: 'ooo' },
+    { t: 4.20, d: 0.60, w: 'uuu' },
+    { t: 4.90, d: 0.55, w: 'mama' }
+  ] };
+  const sr = 22050, dur = 6.0, len = Math.floor(sr * dur);
+  const segs = [
+    { t0: 0.60, t1: 1.30, f0: 155, f1: 780, f2: 1220, amp: 0.68 },
+    { t0: 1.80, t1: 2.50, f0: 175, f1: 420, f2: 2200, amp: 0.52 },
+    { t0: 3.00, t1: 3.70, f0: 145, f1: 460, f2: 880, amp: 0.62 },
+    { t0: 4.20, t1: 4.80, f0: 140, f1: 330, f2: 720, amp: 0.48 },
+    { t0: 4.90, t1: 5.45, f0: 160, f1: 760, f2: 1250, amp: 0.66 }
+  ];
+  const dataBytes = len * 2, buf = new Uint8Array(44 + dataBytes), dv = new DataView(buf.buffer);
+  const wrS = function(off, s) { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i); };
+  wrS(0, 'RIFF'); dv.setUint32(4, 36 + dataBytes, true); wrS(8, 'WAVE'); wrS(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  wrS(36, 'data'); dv.setUint32(40, dataBytes, true);
+  let pos = 44;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    let val = 0;
+    for (let s = 0; s < segs.length; s++) {
+      const g = segs[s];
+      if (t >= g.t0 && t <= g.t1) {
+        const edge = Math.min(1, (t - g.t0) / 0.04, (g.t1 - t) / 0.04);
+        val = (Math.sin(2 * Math.PI * g.f0 * t) * 0.40 + Math.sin(2 * Math.PI * g.f1 * t) * 0.38 + Math.sin(2 * Math.PI * g.f2 * t) * 0.22) * g.amp * edge;
+        break;
+      }
+    }
+    const clamped = Math.max(-0.95, Math.min(0.95, val));
+    dv.setInt16(pos, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    pos += 2;
+  }
+  const blob = new Blob([buf], { type: 'audio/wav' });
+  _audioPatronUrlCache = URL.createObjectURL(blob);
+  return crearAudioPatronSinteticoV3();
+}
+
+export function dibujarOverlayEscenaRealV3(ctx, modoEscena, wrDel) {
+  if (!ctx || !modoEscena || modoEscena === 'ninguna') return;
+  ctx.save();
+  if (modoEscena === 'mesa') {
+    const yMesa = 915;
+    ctx.fillStyle = 'rgba(24, 36, 58, 0.96)';
+    ctx.fillRect(0, yMesa, 1000, 1600 - yMesa);
+    ctx.fillStyle = '#e4a53c';
+    ctx.fillRect(0, yMesa, 1000, 14);
+    ctx.strokeStyle = '#090b10';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, yMesa); ctx.lineTo(1000, yMesa); ctx.stroke();
+    ctx.fillStyle = 'rgba(243, 234, 215, 0.85)';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PRUEBA ESCENA REAL · MESA DE ESTUDIO (Y=' + yMesa + ')', 500, yMesa + 64);
+  } else if (modoEscena === 'microfono' && wrDel) {
+    ctx.translate(wrDel.x, wrDel.y);
+    ctx.rotate(((Number(wrDel.rot) || 0) * Math.PI) / 180);
+    ctx.fillStyle = '#1f2937';
+    ctx.strokeStyle = '#090b10';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-11, -128, 22, 198, 8);
+    else ctx.rect(-11, -128, 22, 198);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e4a53c';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-24, -108, 48, 46, 6);
+    else ctx.rect(-24, -108, 48, 46);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.arc(0, -138, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
