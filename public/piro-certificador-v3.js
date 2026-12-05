@@ -3,7 +3,14 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.1-351';
+export const PIRO_V3_MOTOR_VERSION = 'v3.2-358';
+
+export const PROPS_PATRON_V3 = {
+  microfono: { id: 'microfono', nom: 'Micrófono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -68, dx: 0, dy: 0, rot: 0, escala: 1.0 },
+  megafono: { id: 'megafono', nom: 'Megáfono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -24, rotAntebrazo: -82, dx: 6, dy: -4, rot: -12, escala: 1.15 },
+  manguera: { id: 'manguera', nom: 'Manguera', poseMano: 'halar_gancho', orden: 'sandwich', rotBrazo: 8, rotAntebrazo: -48, dx: 0, dy: 6, rot: 22, escala: 1.0 },
+  telefono: { id: 'telefono', nom: 'Teléfono', poseMano: 'pinza_celular', orden: 'sandwich', rotBrazo: -20, rotAntebrazo: -76, dx: 4, dy: -2, rot: -8, escala: 0.92 }
+};
 
 export const VISTAS_360_V3 = [
   { id: 'frente', nom: '0° Frente', angulo: 'frente', cabeza: 'cabeza_frente', cuerpo: 'cuerpo_frente', torso: 'torso_frente', maestra: 'maestro_frente', tieneCara: true },
@@ -104,7 +111,44 @@ export function normalizarEstiloOjosV3(personaje) {
     parpado_caida: clamp(raw.parpado_caida, 0.0, 0.55, 0.22),
     parpado_sombra: clamp(raw.parpado_sombra, 0.0, 0.45, 0.18),
     offset_y: clamp(raw.offset_y, -0.25, 0.25, -0.06),
-    color_iris: /^#[0-9a-fA-F]{3,6}$/.test(colRaw) ? colRaw.toLowerCase() : ''
+        color_iris: /^#[0-9a-fA-F]{3,6}$/.test(colRaw) ? colRaw.toLowerCase() : ''
+  };
+}
+
+export function normalizarCalibracionRomV3(personaje, vistaId) {
+  const v = obtenerVistaDefV3(vistaId).id;
+  const all = (personaje && personaje.calibracion_rom && typeof personaje.calibracion_rom === 'object') ? personaje.calibracion_rom : {};
+  const raw = (all[v] && typeof all[v] === 'object') ? all[v] : {};
+  const clamp = function(val, mn, mx, def) { const n = Number(val); return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def; };
+  return {
+    joint_rad_codo: clamp(raw.joint_rad_codo, 16, 78, 36),
+    joint_rad_rodilla: clamp(raw.joint_rad_rodilla, 18, 86, 40),
+    pelvis_rx: clamp(raw.pelvis_rx, 24, 120, 56),
+    pelvis_ry: clamp(raw.pelvis_ry, 24, 96, 42),
+    pelvis_dy: clamp(raw.pelvis_dy, -30, 40, -2)
+  };
+}
+
+export function normalizarAcoplePropV3(personaje, propId) {
+  const pid = String(propId || '').trim();
+  const base = PROPS_PATRON_V3[pid] || { id: pid || 'libre', nom: pid || 'Accesorio', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -64, dx: 0, dy: 0, rot: 0, escala: 1.0 };
+  const map = (personaje && personaje.acoples_props && typeof personaje.acoples_props === 'object') ? personaje.acoples_props : {};
+  const raw = (pid && map[pid] && typeof map[pid] === 'object') ? map[pid] : {};
+  const clamp = function(val, mn, mx, def) { const n = Number(val); return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def; };
+  const orden = (raw.orden === 'frente' || raw.orden === 'detras' || raw.orden === 'sandwich') ? raw.orden : (base.orden || 'sandwich');
+  const anclaje = raw.anclaje === 'mano_tras' ? 'mano_tras' : 'mano_del';
+  return {
+    id: pid || base.id,
+    anclaje: anclaje,
+    orden: orden,
+    poseMano: String(raw.poseMano || base.poseMano || 'agarre_cilindro'),
+    orient: (raw.orient === 'palma' || raw.orient === 'dorso' || raw.orient === 'canto') ? raw.orient : '',
+    dx: clamp(raw.dx, -80, 80, base.dx || 0),
+    dy: clamp(raw.dy, -80, 80, base.dy || 0),
+    rot: clamp(raw.rot, -180, 180, base.rot || 0),
+    escala: clamp(raw.escala, 0.35, 2.2, base.escala || 1.0),
+    rotBrazo: clamp(raw.rotBrazo, -160, 120, base.rotBrazo || -16),
+    rotAntebrazo: clamp(raw.rotAntebrazo, -150, 90, base.rotAntebrazo || -64)
   };
 }
 
@@ -162,7 +206,8 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const estrictoVista = rawPiv && rawPiv._moldes_estrictos ? Object.keys(rawPiv._moldes_estrictos).filter(function(k) { return k.indexOf(v.id + '|') === 0; }).reduce(function(acc, k) { acc[k] = rawPiv._moldes_estrictos[k]; return acc; }, {}) : null;
   const pivBaseSnap = (v.id === '3_4' && rawPiv) ? Object.keys(rawPiv).filter(function(k) { return k.indexOf('_') !== 0; }).reduce(function(acc, k) { acc[k] = rawPiv[k]; return acc; }, {}) : null;
   const moldeSha = hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
-  const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3(p.estilo_mano || {}) : '';
+    const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3({ m: p.estilo_mano || {}, a: p.acoples_props || {} }) : '';
+  const romHash = (estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') ? hashCortoObjV3(normalizarCalibracionRomV3(p, v.id)) : '';
   const estiloOjosHash = estacionId === 'rostro_miradas' ? hashCortoObjV3(normalizarEstiloOjosV3(p)) : '';
   const perfilVocalHash = estacionId === 'bocas_escena' ? hashCortoObjV3(normalizarPerfilVocalV3(p)) : '';
   return {
@@ -174,6 +219,7 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     piezas_sha: piezasSha,
     faltantes: faltantes,
     estilo_mano_hash: estiloManoHash,
+    rom_hash: romHash,
     estilo_ojos_hash: estiloOjosHash,
     perfil_vocal_hash: perfilVocalHash
   };
@@ -204,7 +250,8 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
     if (String(prevPzs[k] || '') !== String(firmas.piezas_sha[k] || '')) cambiadas.push(k);
   });
   if (cambiadas.length) motivos.push('Cambio SHA en: ' + cambiadas.join(', '));
-  if (estacionId === 'manos_5d' && aprob.estilo_mano_hash && aprob.estilo_mano_hash !== firmas.estilo_mano_hash) motivos.push('Cambio estilo_mano');
+    if (estacionId === 'manos_5d' && aprob.estilo_mano_hash && aprob.estilo_mano_hash !== firmas.estilo_mano_hash) motivos.push('Cambio estilo_mano / acoples_props');
+  if ((estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') && aprob.rom_hash && aprob.rom_hash !== firmas.rom_hash) motivos.push('Cambio calibracion_rom');
   if (estacionId === 'rostro_miradas' && aprob.estilo_ojos_hash && aprob.estilo_ojos_hash !== firmas.estilo_ojos_hash) motivos.push('Cambio estilo_ojos');
   if (estacionId === 'bocas_escena' && aprob.perfil_vocal_hash && aprob.perfil_vocal_hash !== firmas.perfil_vocal_hash) motivos.push('Cambio perfil_vocal');
   return {
@@ -262,7 +309,8 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
         maestra_sha: firmas.maestra_sha,
     molde_sha: firmas.molde_sha,
     piezas_sha: firmas.piezas_sha,
-    estilo_mano_hash: firmas.estilo_mano_hash,
+        estilo_mano_hash: firmas.estilo_mano_hash,
+    rom_hash: firmas.rom_hash,
     estilo_ojos_hash: firmas.estilo_ojos_hash,
     perfil_vocal_hash: firmas.perfil_vocal_hash,
     checks_visuales: Object.assign({}, checksVisuales || {}),
