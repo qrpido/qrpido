@@ -291,6 +291,7 @@
       <button type="button" class="seg-btn" id="btn-modo-crea-minucioso" onclick="window.setModoCreacionFab('minucioso')">Minucioso (1×1)</button>
     </div>
     <select id="sel-filtro-minucioso" class="sel-top hidden" style="font-size:10px; padding:3px 6px; max-width:118px;" onchange="window.setFiltroMinuciosoFab(this.value)"><option value="pendientes">Pendientes</option><option value="todas">Todas (1×1)</option><option value="base">Base / Vistas</option><option value="cara">Ojos/Cejas/Bocas</option><option value="brazos">Brazos</option><option value="manos">Manos</option><option value="piernas">Piernas</option><option value="acc">Accesorios</option></select>
+    <select id="sel-lado-minucioso" class="sel-top hidden" style="font-size:10px; padding:3px 6px; max-width:112px;" title="Lado explícito para mano/prop" onchange="window.setLadoExplicitoSlotFab(this.value)"><option value="">Lado: Auto</option><option value="delantero">Lado: Der (Del)</option><option value="trasero">Lado: Izq (Tras)</option></select>
     <select id="sel-perfil-fab-ctx" class="sel-top hidden" style="font-size:10px; padding:3px 6px; max-width:138px;" onchange="window.seleccionarPerfilFabCtx(this.value)"></select>
     <button type="button" id="btn-dup-perfil-ctx" class="btn btn-xs btn-purple hidden" onclick="window.duplicarPerfilFabricacionAContextoActualFab()">Duplicar 3/4 → Calco</button>
     <span id="lbl-progreso-creacion-fab" class="hud-pill" style="font-size:10px; color:#7dd3fc;">Lotes</span>
@@ -679,7 +680,7 @@
 <script type="module">
 import GeokatuDB from './core-db.js';
 import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -3323,7 +3324,7 @@ async function ejecutarDibujoOfflineSerial(r) {
   const revKeysDraw = Object.keys(revMapDraw);
   const esSoloLoteDraw = Boolean(modoVistaLote === 'solo_lote' && revKeysDraw.length > 0);
   if (esSoloLoteDraw) { Object.keys(pzsOffline).forEach(function(k) { delete pzsOffline[k]; }); }
-  revKeysDraw.forEach(function(rk) { pzsOffline[rk] = Object.assign({}, esSoloLoteDraw ? { etiqueta: rk } : (pzsOffline[rk] || {}), { url: revMapDraw[rk].idbUrl, por_revisar: true, alineado_1a1: true }); });
+    revKeysDraw.forEach(function(rk) { pzsOffline[rk] = construirPiezaDesdeRevItemFab(revMapDraw[rk], rk, esSoloLoteDraw ? null : pzsOffline[rk]); });
   const perLocal = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOffline }), esModoBorradorPorRevisar(p), previaIdentidadActiva, esSoloLoteDraw);
   const lv = liveCfg || null, an = lv && lv.anim ? lv.anim : null;
   const tBg = (lv && typeof lv.tSeg === 'number') ? lv.tSeg : 0;
@@ -5019,7 +5020,7 @@ window.togglePlayDemoFab = async function(forzarPlay) {
   const revLiveMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const esSoloLotePlay = Boolean(modoVistaLote === 'solo_lote' && Object.keys(revLiveMap).length > 0);
   if (esSoloLotePlay) { Object.keys(pzsOff).forEach(function(k) { delete pzsOff[k]; }); }
-  Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = Object.assign({}, esSoloLotePlay ? { etiqueta: rk } : (pzsOff[rk] || {}), { url: revLiveMap[rk].idbUrl, por_revisar: true, alineado_1a1: true }); });
+    Object.keys(revLiveMap).forEach(function(rk) { pzsOff[rk] = construirPiezaDesdeRevItemFab(revLiveMap[rk], rk, esSoloLotePlay ? null : pzsOff[rk]); });
   const perPre = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), esModoBorradorPorRevisar(p), previaIdentidadActiva, esSoloLotePlay);
   const extraBg = [];
   const esc25p = bgModo === 'amb25d' ? ((biblioteca.escenarios || [])[0] || null) : null;
@@ -5308,6 +5309,7 @@ function obtenerPiezasPorRevisarDePer(p) {
 }
 async function cargarBandejaPorRevisarFab(hidratadasRecientes) {
   try {
+        await asegurarEscleroticasPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     bandejaRevMapa = res.por_revisar || {};
     bandejaRevLotes = res.por_lote || {};
@@ -5557,17 +5559,20 @@ function validarMetadatosExplicitosLoteFab(p, revMap) {
   }
   return { ok: true, motivo: '' };
 }
-function crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap) {
+function crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap, opts) {
+  const heredar = Boolean(opts && opts.heredarRigActivo);
   return {
     proyectoId: normalizarSlugBuzon(proyectoActivo.id || 'pirobonianos'),
     personajeId: p.id,
     loteId: loteId,
+    es_lote_1a1: !heredar,
     revisionBaseRig: obtenerRevisionBaseRigFab(p),
     hashesPiezas: capturarHashesLoteFab(revMap),
     pivotes_json: p.pivotes_json ? String(p.pivotes_json) : '',
-    ajustes_capas: JSON.parse(JSON.stringify(p.ajustes_capas || {})),
+    ajustes_capas: heredar ? JSON.parse(JSON.stringify(p.ajustes_capas || {})) : {},
+    ajustes_capas_explicitos: {},
     ajustes_piezas: {},
-    mano_trasera_ref: p.mano_trasera_ref || '',
+    mano_trasera_ref: heredar ? (p.mano_trasera_ref || '') : '',
     aprobado: false
   };
 }
@@ -5617,31 +5622,49 @@ async function persistirBorradorCalFab(p, brOpt) {
 function aplicarBorradorSobreCopiaPerFab(perCopia, activo, sinAjusteHeredado, soloLote) {
   if (!activo || !perCopia) return perCopia;
   const br = borradorCalActivo;
-  if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return soloLote ? Object.assign({}, perCopia, { ajustes_capas: {} }) : perCopia;
+  if (!br || br.personajeId !== perCopia.id || borradorHashAviso) return soloLote ? Object.assign({}, perCopia, { ajustes_capas: {}, mano_trasera_ref: '' }) : perCopia;
   const pzsOut = {};
   Object.keys(perCopia.piezas || {}).forEach(function(k) { pzsOut[k] = Object.assign({}, perCopia.piezas[k]); if (sinAjusteHeredado) { delete pzsOut[k].ajuste; delete pzsOut[k].ajuste_tras; } });
   if (br.ajustes_piezas && typeof br.ajustes_piezas === 'object') {
     Object.keys(br.ajustes_piezas).forEach(function(sk) {
       if (!pzsOut[sk]) { if (soloLote) return; pzsOut[sk] = { url: '', etiqueta: sk }; }
-      if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
-      if (!sinAjusteHeredado && br.ajustes_piezas[sk].ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
+      const regA = br.ajustes_piezas[sk];
+      const shaCur = String((pzsOut[sk] && pzsOut[sk].sha256) || '').toLowerCase();
+      const shaOk = !soloLote || !shaCur || !regA.sha256 || String(regA.sha256).toLowerCase() === shaCur;
+      if (!sinAjusteHeredado && shaOk && regA.ajuste) pzsOut[sk].ajuste = JSON.parse(JSON.stringify(regA.ajuste));
+      if (!sinAjusteHeredado && shaOk && regA.ajuste_tras) pzsOut[sk].ajuste_tras = JSON.parse(JSON.stringify(regA.ajuste_tras));
     });
+  }
+  let ajCapasOut = {};
+  if (!sinAjusteHeredado) {
+    if (soloLote) {
+      const brAc = (br.ajustes_capas && typeof br.ajustes_capas === 'object') ? br.ajustes_capas : {};
+      const expMap = (br.ajustes_capas_explicitos && typeof br.ajustes_capas_explicitos === 'object') ? br.ajustes_capas_explicitos : {};
+      const baseAc = (perCopia.ajustes_capas && typeof perCopia.ajustes_capas === 'object') ? perCopia.ajustes_capas : {};
+      Object.keys(brAc).forEach(function(ck) {
+        const esExp = Boolean(br.es_lote_1a1 || expMap[ck] || JSON.stringify(brAc[ck]) !== JSON.stringify(baseAc[ck]));
+        if (esExp && brAc[ck]) ajCapasOut[ck] = JSON.parse(JSON.stringify(brAc[ck]));
+      });
+    } else {
+      ajCapasOut = br.ajustes_capas ? JSON.parse(JSON.stringify(br.ajustes_capas)) : perCopia.ajustes_capas;
+    }
   }
   return Object.assign({}, perCopia, {
     piezas: pzsOut,
     pivotes_json: br.pivotes_json !== undefined && br.pivotes_json !== '' ? br.pivotes_json : perCopia.pivotes_json,
-    ajustes_capas: sinAjusteHeredado ? {} : (br.ajustes_capas ? JSON.parse(JSON.stringify(br.ajustes_capas)) : perCopia.ajustes_capas),
-    mano_trasera_ref: br.mano_trasera_ref || perCopia.mano_trasera_ref,
+    ajustes_capas: ajCapasOut,
+    mano_trasera_ref: soloLote ? ((br.mano_trasera_ref && pzsOut[br.mano_trasera_ref]) ? br.mano_trasera_ref : '') : (br.mano_trasera_ref || perCopia.mano_trasera_ref),
     cadenas_extra: Array.isArray(br.cadenas_extra) ? JSON.parse(JSON.stringify(br.cadenas_extra)) : perCopia.cadenas_extra
   });
 }
 function editarAjusteEnBorradorFab(p, campo, val) {
   const br = asegurarBorradorSyncEnMemoriaFab(p);
   br.aprobado = false;
-  if (ajScope === 'capa') {
+    if (ajScope === 'capa') {
     if (!br.ajustes_capas || typeof br.ajustes_capas !== 'object') br.ajustes_capas = {};
+    if (!br.ajustes_capas_explicitos || typeof br.ajustes_capas_explicitos !== 'object') br.ajustes_capas_explicitos = {};
     const cur = normalizarAjusteObjPiro(br.ajustes_capas[ajCapaActiva]);
-    cur[campo] = val; br.ajustes_capas[ajCapaActiva] = cur;
+    cur[campo] = val; br.ajustes_capas[ajCapaActiva] = cur; br.ajustes_capas_explicitos[ajCapaActiva] = true;
   } else {
     const sk = obtenerSlotActivoAjusteFab(p);
     if (!sk) {
@@ -5649,8 +5672,10 @@ function editarAjusteEnBorradorFab(p, campo, val) {
       const c0 = normalizarAjusteObjPiro(br.ajustes_capas[ajCapaActiva]);
       c0[campo] = val; br.ajustes_capas[ajCapaActiva] = c0;
     } else {
-      if (!br.ajustes_piezas) br.ajustes_piezas = {};
+            if (!br.ajustes_piezas) br.ajustes_piezas = {};
       if (!br.ajustes_piezas[sk]) br.ajustes_piezas[sk] = {};
+      const revMSh = obtenerPiezasLoteActivoDePerFab(p);
+      if (revMSh && revMSh[sk] && revMSh[sk].sha256) br.ajustes_piezas[sk].sha256 = String(revMSh[sk].sha256).toLowerCase();
       if (ajScope === 'trasera' && ajCapaActiva === 'mano') {
         br.mano_trasera_ref = sk;
         const baseT = br.ajustes_piezas[sk].ajuste_tras || (p.piezas && p.piezas[sk] && p.piezas[sk].ajuste_tras) || { flipX: true };
@@ -5667,7 +5692,7 @@ function resetAjusteEnBorradorFab(p) {
   const br = asegurarBorradorSyncEnMemoriaFab(p);
   const cero = { dx: 0, dy: 0, sc: 1, rot: 0, flipX: false };
   br.aprobado = false;
-  if (ajScope === 'capa') { if (!br.ajustes_capas) br.ajustes_capas = {}; br.ajustes_capas[ajCapaActiva] = cero; }
+    if (ajScope === 'capa') { if (!br.ajustes_capas) br.ajustes_capas = {}; if (!br.ajustes_capas_explicitos) br.ajustes_capas_explicitos = {}; br.ajustes_capas[ajCapaActiva] = cero; br.ajustes_capas_explicitos[ajCapaActiva] = true; }
   else {
     const sk = obtenerSlotActivoAjusteFab(p);
     if (sk) {
@@ -5780,7 +5805,8 @@ window.publicarBorradorAlRigFab = async function() {
     if (!pPub.piezas) pPub.piezas = {};
     subidas.forEach(function(sb) {
       const prev = (pPub.piezas[sb.sk] && typeof pPub.piezas[sb.sk] === 'object') ? pPub.piezas[sb.sk] : {};
-      pPub.piezas[sb.sk] = Object.assign({}, prev, { url: sb.url, rutaStorage: sb.rutaStorage, etiqueta: prev.etiqueta || sb.sk, soloLocal: false, origen_agente: true, sha256: sb.it.sha256, lote_id: lid, id_entrega: sb.it.id_entrega, rig_rev: nuevaRigRev, updatedAt: revPubTs, assetRevision: revPubTs });
+            const esOjoPubOk = sb.sk.indexOf('ojos_') === 0 && sb.sk.indexOf('cerrad') < 0 && sb.it.pupila_dinamica && Array.isArray(sb.it.escleroticas) && sb.it.escleroticas.length;
+      pPub.piezas[sb.sk] = Object.assign({}, prev, { url: sb.url, rutaStorage: sb.rutaStorage, etiqueta: prev.etiqueta || sb.sk, soloLocal: false, origen_agente: true, sha256: sb.it.sha256, lote_id: lid, id_entrega: sb.it.id_entrega, rig_rev: nuevaRigRev, updatedAt: revPubTs, assetRevision: revPubTs }, sb.sk.indexOf('ojos_') === 0 ? { pupila_dinamica: Boolean(esOjoPubOk), escleroticas: esOjoPubOk ? sb.it.escleroticas : [], escleroticas_sha: esOjoPubOk ? String(sb.it.sha256 || '').toLowerCase() : '' } : {}, sb.it.lado ? { lado: sb.it.lado } : {});
     });
     if (br.pivotes_json) pPub.pivotes_json = br.pivotes_json;
     if (br.ajustes_capas && typeof br.ajustes_capas === 'object') pPub.ajustes_capas = JSON.parse(JSON.stringify(br.ajustes_capas));
@@ -5972,8 +5998,10 @@ window.procesarPngAlineado1a1 = async function(file) {
     if (!revLoteSel) revLoteSel = loteId;
     const idEntrega = '1a1_' + fijado.slot + '_' + (valid.sha256 ? valid.sha256.slice(0, 12) : Date.now());
     const claveIdb = 'por_revisar/' + fijado.proyectoId + '/' + fijado.personajeId + '/' + loteId + '/' + fijado.slot;
-    const chkGuia = evaluarGuiaMoldePng1a1Fab(pAct, fijado, valid.bbox, valid.alphaData);
-    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, { origen: 'import_1a1', bandeja: 'por_revisar', proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, pose: fijado.pose || calPose, encuadre: fijado.encuadre || calEncuadre, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), id_entrega: idEntrega, entrega_id: idEntrega, sha256: valid.sha256, sha256_remoto: valid.sha256, molde_id: (chkGuia && chkGuia.molde_id) || '', molde_sha: (chkGuia && chkGuia.molde_sha) || '', validacion_molde: chkGuia, mime: 'image/png' });
+        const chkGuia = evaluarGuiaMoldePng1a1Fab(pAct, fijado, valid.bbox, valid.alphaData);
+    const detOjoImp = fijado.slot.indexOf('ojos_') === 0 ? await detectarEscleroticasEnBlobPiro(valid.blob, fijado.slot) : { pupila_dinamica: false, escleroticas: [] };
+    const ladoImp = fijado.slot.indexOf('mano_') === 0 ? resolverLadoExplicitoManoFab(fijado.slot, pAct, null, null) : '';
+    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, { origen: 'import_1a1', bandeja: 'por_revisar', proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, pose: fijado.pose || calPose, encuadre: fijado.encuadre || calEncuadre, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), id_entrega: idEntrega, entrega_id: idEntrega, sha256: valid.sha256, sha256_remoto: valid.sha256, molde_id: (chkGuia && chkGuia.molde_id) || '', molde_sha: (chkGuia && chkGuia.molde_sha) || '', validacion_molde: chkGuia, pupila_dinamica: Boolean(detOjoImp.pupila_dinamica), escleroticas: detOjoImp.escleroticas || [], escleroticas_sha: fijado.slot.indexOf('ojos_') === 0 ? String(valid.sha256 || '').toLowerCase() : '', lado: ladoImp, mime: 'image/png' });
     if (!saved || !saved.success) throw new Error((saved && saved.error) || 'No se pudo guardar en borrador IndexedDB.');
     if (!bandejaRevLotes[fijado.personajeId]) bandejaRevLotes[fijado.personajeId] = {};
     if (!bandejaRevLotes[fijado.personajeId][loteId]) bandejaRevLotes[fijado.personajeId][loteId] = {};
@@ -6486,7 +6514,7 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
   if (!esBorradorC) {
     loteEfC = slug(d.borradorDestino || ('borrador_rig_' + slug(d.slot || d.capa || 'ajuste', 'ajuste')), 'borrador_rig');
     const brExAuto = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
-    borradorCalActivo = brExAuto ? JSON.parse(JSON.stringify(brExAuto)) : Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteEfC, {}), { soloCalibracion: true });
+        borradorCalActivo = brExAuto ? JSON.parse(JSON.stringify(brExAuto)) : Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteEfC, {}, { heredarRigActivo: true }), { soloCalibracion: true });
     borradorCalActivo.soloCalibracion = true;
     borradorHashAviso = '';
     revLoteSel = loteEfC; modoVistaLote = 'mezcla'; probarPorRevisarOn = true; esBorradorC = true; esSoloCalC = true;
@@ -6765,7 +6793,9 @@ function resolverGeometriaRanuraMoldeFab(m, slotKey, opts) {
   const cajas = {};
   if (m && m.zonas) Object.keys(m.zonas).forEach(function(k) { if (m.zonas[k] && m.zonas[k].caja) cajas[k] = m.zonas[k].caja; });
   const pivs = (m && m.pivotes) || {}, anchos = (m && m.anchos_empalme_px) || {};
-  const esTras = Boolean((opts && opts.lado === 'trasero') || sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0 || sk.indexOf('_izq') >= 0 || sk.indexOf('libre') >= 0);
+    const esManoSk = sk.indexOf('mano_') === 0;
+  const ladoResM = esManoSk ? resolverLadoExplicitoManoFab(sk, (opts && opts.personaje) || obtenerPersonajeActual(), opts && opts.lienzo, opts) : '';
+  const esTras = esManoSk ? (ladoResM === 'trasero') : Boolean((opts && opts.lado === 'trasero') || sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0 || sk.indexOf('_izq') >= 0 || sk.indexOf('libre') >= 0);
   const out = { slot: sk, tipo: 'general', lado: esTras ? 'trasero' : 'delantero', caja_key: '', caja_px: null, tol_bbox: 55, anclas_px: {}, anclas_requeridas: [], ancho_empalme_px: {}, empalmes_requeridos: [], requiere_eje_dedos: false, zona_editable: { permitir: 'pieza_solicitada', congelar: ['silueta_base', 'grosor_linea'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true }, instruccion_arte_en: 'Keep the exact silhouette, line weight and marked seam edges from the approved master (molde_sha); change ONLY this piece inside zona_editable; DO NOT re-center or rescale the crop, DO NOT paint X anchor marks on the PNG.' };
   if (sk.indexOf('boca_') === 0) {
     out.tipo = 'boca'; out.caja_key = cajas.mandibula_mascara ? 'mandibula_mascara' : 'boca'; out.caja_px = cajas.mandibula_mascara || cajas.boca || null; out.tol_bbox = 28;
@@ -6827,8 +6857,35 @@ function resolverGeometriaRanuraMoldeFab(m, slotKey, opts) {
     const kMun2 = esTras ? 'muneca_tras' : 'muneca_del';
     out.ancho_empalme_px = { muneca: leerMedidaEmpalmeMoldeFab(anchos, kMun2) };
     out.empalmes_requeridos = ['muneca'];
-    out.zona_editable = { permitir: 'solo_mano_en_caja_' + out.caja_key, congelar: ['antebrazo', 'puno_manga', 'torso'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
-    out.instruccion_arte_en = 'Keep the exact hand scale, wrist seam width and finger axis from the approved master (molde_sha); draw ONLY this isolated ' + (esTras ? 'free/rear' : 'front') + ' hand inside ' + out.caja_key + '; DO NOT inherit the opposite hand box, DO NOT re-center or paint X marks.';
+        out.anclas_px.lado = out.lado;
+    out.anclas_px.espejo_automatico = false;
+    out.zona_editable = { permitir: 'solo_mano_en_caja_' + out.caja_key, lado: out.lado, espejo_automatico: false, congelar: ['antebrazo', 'puno_manga', 'torso'], sin_marcas_x_en_png: true, sin_estiramiento_xy: true };
+    out.instruccion_arte_en = 'Keep the exact hand scale, wrist seam width and finger axis from the approved master (molde_sha); draw ONLY this isolated ' + (esTras ? 'LEFT/REAR FREE hand (lado=trasero, NO auto-mirror)' : 'RIGHT/FRONT hand (lado=delantero)') + ' inside ' + out.caja_key + ' anchored on its own wrist; DO NOT inherit the opposite hand box, DO NOT auto-mirror, DO NOT re-center or paint X marks.';
+  } else if (sk.indexOf('acc_') === 0 || (opts && opts.tipoAnclaje === 'acc')) {
+    const etqAcc = String((opts && opts.etiqueta) || sk).toLowerCase();
+    const zExpAcc = String((opts && opts.zona_anclaje) || '').toLowerCase();
+    const esPropMano = zExpAcc === 'mano' || /(microfon|mic\b|celul|phone|taza|tinto|cafe|vaso|botella|prop|libreta|carpeta|esfero|lapiz)/i.test(sk + ' ' + etqAcc);
+    if (esPropMano) {
+      const ladoProp = (opts && (opts.lado === 'trasero' || opts.lado === 'delantero')) ? opts.lado : (/(tras|izq|libre)/i.test(sk) ? 'trasero' : 'delantero');
+      const esTrP = ladoProp === 'trasero';
+      const manoCaja = esTrP ? (cajas.mano_tras || null) : (cajas.mano || null);
+      const munPt = esTrP ? pivs.mano_trasera : pivs.mano_delantera;
+      const codoPt = esTrP ? pivs.codo_trasero : pivs.codo_delantero;
+      const ejeDP = calcularEjeDedosManoMoldeFab(manoCaja, munPt, codoPt);
+      const mN = normPtMoldeFab(munPt);
+      const palmaPt = manoCaja ? [Math.round(manoCaja.x + manoCaja.w * 0.5), Math.round(manoCaja.y + manoCaja.h * 0.52)] : (mN ? [mN.x, mN.y + 24] : null);
+      const wProp = manoCaja ? Math.max(96, Math.round(manoCaja.w * 1.45)) : 140;
+      const hProp = manoCaja ? Math.max(150, Math.round(manoCaja.h * 2.2)) : 230;
+      const cajaProp = palmaPt ? { x: Math.max(0, Math.min(1000 - wProp, Math.round(palmaPt[0] - wProp * 0.5))), y: Math.max(0, Math.min(1600 - hProp, Math.round(palmaPt[1] - hProp * 0.68))), w: wProp, h: hProp } : null;
+      const orientDeg = esTrP ? 18 : -18;
+      const escalaRef = manoCaja ? Number((manoCaja.w / 100).toFixed(2)) : 1;
+      out.tipo = 'prop_mano'; out.lado = ladoProp; out.caja_key = esTrP ? 'prop_mano_tras' : 'prop_mano_del'; out.caja_px = cajaProp; out.tol_bbox = 80;
+      out.anclas_px = { lado: ladoProp, gesto_agarre: 'mano_prop', muneca: munPt || null, ancla_palma_px: palmaPt, punto_agarre_px: palmaPt, orientacion_deg: orientDeg, escala_prop_ref: escalaRef, orden_solape: 'entre_palma_y_dedos', caja_mano_ref: manoCaja, eje_dedos_ref: ejeDP };
+      out.anclas_requeridas = [{ nom: 'muneca_agarre', pt: munPt, tol: 95 }];
+      out.ancho_empalme_px = { muneca_agarre: leerMedidaEmpalmeMoldeFab(anchos, esTrP ? 'muneca_tras' : 'muneca_del') };
+      out.zona_editable = { permitir: 'solo_prop_aislado_en_caja_prop', prop_ausente_en_maestra: true, separar_diseno_de_geometria: true, lado: ladoProp, orden_solape: 'entre_palma_y_dedos', congelar: ['mano', 'brazo', 'torso', 'cabeza'], sin_marcas_x_en_png: true };
+      out.instruccion_arte_en = 'This handheld prop is NOT present on the approved master (molde_sha); DO NOT try to copy it from the master silhouette. Draw ONLY the isolated prop per its visual design spec inside caja_px, aligning its handle grip exactly onto punto_agarre_px (palm anchor of mano_prop) at orientacion_deg and scale matching the hand; ZERO hand, ZERO fingers, ZERO arm, ZERO body, ZERO X marks.';
+    }
   } else if (sk === 'pierna_del_sup' || sk === 'pierna_tras_sup' || sk === 'pierna_del_inf' || sk === 'pierna_tras_inf') {
     out.tipo = 'pierna'; out.caja_key = sk; out.caja_px = cajas[sk] || null; out.tol_bbox = 65;
     const esInf = sk.indexOf('_inf') >= 0;
@@ -6878,10 +6935,13 @@ function validarContratoMoldeAntesGenerarFab(m, lienzo) {
       if (mM && tF && mM.x < (tF.x + tF.w) && (mM.x + mM.w) > tF.x && mM.y < (tF.y + tF.h) && (mM.y + mM.h) > tF.y) motivos.push('mandibula_mascara invade trufa_fija');
     }
   };
+    const pValM = obtenerPersonajeActual();
   if (slots.length) {
-    slots.forEach(function(sk) {
-      if (sk.indexOf('mano_') === 0 && !/tras|izq|libre/i.test(sk) && ladosL.trasero && !ladosL.delantero) evalSlot(sk, { lado: 'trasero' });
-      else evalSlot(sk);
+    pzsL.forEach(function(pz) {
+      const sk = String((pz && pz.slot_key) || '').trim(); if (!sk) return;
+      const optS = { personaje: pValM, lienzo: lienzo, tipoAnclaje: pz.tipo_anclaje || '', etiqueta: pz.etiqueta_ui || '', zona_anclaje: pz.zona_anclaje || '' };
+      if (sk.indexOf('mano_') === 0) optS.lado = resolverLadoExplicitoManoFab(sk, pValM, lienzo, { lado: pz.lado || (ladosL.trasero && !ladosL.delantero ? 'trasero' : '') });
+      evalSlot(sk, optS);
     });
   } else if (tipoL === 'mano') {
     if (ladosL.delantero) evalSlot('mano_relajada', { lado: 'delantero' });
@@ -6902,7 +6962,7 @@ function armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj) {
   const geos = [];
   pzsL.forEach(function(pz) {
     const sk = String((pz && pz.slot_key) || '').trim(); if (!sk) return;
-        const optL = { lado: (sk.indexOf('mano_') === 0 && !/tras|izq|libre/i.test(sk) && ladosL.trasero && !ladosL.delantero) ? 'trasero' : '', personaje: pObj, lienzo: lienzo };
+            const optL = { lado: sk.indexOf('mano_') === 0 ? resolverLadoExplicitoManoFab(sk, pObj, lienzo, { lado: pz.lado || (ladosL.trasero && !ladosL.delantero ? 'trasero' : '') }) : (pz.lado || ''), personaje: pObj, lienzo: lienzo, tipoAnclaje: pz.tipo_anclaje || '', etiqueta: pz.etiqueta_ui || '', zona_anclaje: pz.zona_anclaje || '' };
     const g = resolverGeometriaRanuraMoldeFab(m, sk, optL);
     geos.push(g);
     porRanura[sk] = { tipo: g.tipo, lado: g.lado, caja_key: g.caja_key, caja_px: g.caja_px, anclas_px: g.anclas_px, ancho_empalme_px: g.ancho_empalme_px, zona_editable: g.zona_editable };
@@ -7071,9 +7131,10 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
     } else {
       cuerpo = 'SINGLE ISOLATED FLAT 2D BLACK-INK CARTOON MOUTH (' + angEn + ', viseme/expression="' + etq + '", slot=' + sk + '): Thin #000000 black ink mouth line/opening, flat dark interior, flat white rounded cartoon tooth bar, flat pink tongue. ZERO fleshy borders, ZERO fur, ZERO beard, ZERO fangs.';
     }
-  } else if (sk.indexOf('mano_') === 0 || tipo === 'mano') {
+    } else if (sk.indexOf('mano_') === 0 || tipo === 'mano') {
+    const ladoMPr = resolverLadoExplicitoManoFab(sk, p, lienzo, null);
     pref += 'HAND FUR/SKIN: ' + (enc.guantes_manos || rasgos || 'clean cartoon hand') + '. ';
-    cuerpo = 'SINGLE ISOLATED HAND CUT CLEANLY AT THE WRIST (' + angEn + ', gesture="' + etq + '", slot=' + sk + '): Closed wrist cut at top/top-left, fingers pointing down/right. ZERO forearm, ZERO sleeve, ZERO props.';
+    cuerpo = 'SINGLE ISOLATED ' + (ladoMPr === 'trasero' ? 'LEFT/REAR FREE HAND (lado=trasero, NO auto-mirror, aligned to rear wrist)' : 'RIGHT/FRONT HAND (lado=delantero, aligned to front wrist)') + ' CUT CLEANLY AT THE WRIST (' + angEn + ', gesture="' + etq + '", slot=' + sk + '): Closed wrist cut matching the assigned wrist seam and finger axis in anclas_px. ZERO forearm, ZERO sleeve, ZERO props.';
     } else if (sk === 'brazo_del_sup' || sk === 'brazo_tras_sup') {
     const pvBs = resolverPrendaVisibleFab(p, lienzo);
     if (pvBs.mangaLarga) {
@@ -7112,6 +7173,10 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
       const cdPr = (p && Array.isArray(p.cadenas_extra)) ? p.cadenas_extra.find(function(c) { return c && c.slot_key === sk; }) : null;
       pref += 'CREATURE TRAITS: ' + rasgos + '. ';
       cuerpo = 'SINGLE ISOLATED CUSTOM APPENDAGE / LIMB ONLY (' + angEn + ', part="' + etq + '", slot=' + sk + ', layer=' + ((cdPr && cdPr.capa) || 'tras') + '): Draw ONLY this isolated tentacle/tail/wing/extra limb in relaxed natural curve with clean rounded attachment root (NO black outline across root seam) tapering cleanly to tip. ZERO main body, ZERO head, ZERO other limbs' + (cdPr && cdPr.p0 ? (' (reference root ' + cdPr.p0.join(',') + ' -> mid ' + (cdPr.p1 || []).join(',') + ' -> tip ' + (cdPr.p2 || []).join(',') + ')') : '') + '.';
+        } else if (sk.indexOf('acc_') === 0 || tipo === 'acc') {
+      const descPropD = [pz.prompt_pieza_en, enc.props_propios, etq].filter(Boolean).join(' · ');
+      pref += 'PROP VISUAL DESIGN (SEPARATE FROM GEOMETRY): ' + descPropD + '. ';
+      cuerpo = 'SINGLE ISOLATED HANDHELD/WEARABLE PROP ONLY (' + angEn + ', item="' + etq + '", slot=' + sk + '): Follow the prop visual design spec above and place its grip handle at punto_agarre_px inside caja_px at orientacion_deg (this prop is NOT on the master A-pose). ZERO mannequin, ZERO head, ZERO body, ZERO hand, ZERO fingers.';
     } else { cuerpo = 'SINGLE ISOLATED 2D RIG PIECE (' + angEn + ', item="' + etq + '", slot=' + sk + '): Clean isolated flat 2D asset ONLY. ZERO mannequin, ZERO head, ZERO body, ZERO hands.'; }
   }
   const bloqueMolde = construirBloqueAnclajesPromptFab(moldeRes, lienzo, p);
@@ -7172,7 +7237,8 @@ function seleccionarPiezaMinuciosoFab(sk) {
   const btnSig = document.getElementById('btn-crear-siguiente');
   if (btnSig) { btnSig.disabled = ocupandoApi; btnSig.textContent = actV ? ('API 1×1: ' + (actV.titulo_boton || sk)) : 'Crear API'; }
   const btnSub = document.getElementById('btn-subir-lienzo-manual');
-  if (btnSub) btnSub.textContent = 'Subir 1×1 ($0)';
+    if (btnSub) btnSub.textContent = 'Subir 1×1 ($0)';
+  actualizarSelectorLadoMinuciosoFab(p, sk);
   actualizarEstadoPromptLienzoUI(p, actV);
 }
 function renderRibbonMinuciosoFab(p, r, busyId) {
@@ -7196,6 +7262,7 @@ function renderRibbonMinuciosoFab(p, r, busyId) {
   if (btnSig) { btnSig.disabled = ocupandoApi; btnSig.textContent = actV ? ('API 1×1: ' + actV.titulo_boton) : 'Crear API'; }
   const btnSub = document.getElementById('btn-subir-lienzo-manual');
   if (btnSub) btnSub.textContent = 'Subir 1×1 ($0)';
+    actualizarSelectorLadoMinuciosoFab(p, actSk);
   actualizarEstadoPromptLienzoUI(p, actV);
   conectarRibbonDelegacionFab();
 }
@@ -7336,7 +7403,7 @@ function construirPerYCfgAjObFab(p, st) {
     }
     Object.keys(loteMap).forEach(function(rk) {
       const itL = loteMap[rk]; if (!itL) return;
-      const pzNew = { url: itL.idbUrl, etiqueta: rk, por_revisar: true, alineado_1a1: true, sha256: String(itL.sha256 || '').toLowerCase() };
+            const pzNew = construirPiezaDesdeRevItemFab(itL, rk, null);
       const regA = br && br.ajustes_piezas && br.ajustes_piezas[rk];
       const shaOkR = Boolean(regA && ((rk === sk && st.modificado) || !pzNew.sha256 || String(regA.sha256 || '').toLowerCase() === pzNew.sha256));
       if (shaOkR && regA.ajuste) pzNew.ajuste = JSON.parse(JSON.stringify(regA.ajuste));
@@ -8013,6 +8080,55 @@ function resolverCalcoEstrictoAjObFab(p, st, loteMap, pivJsonStr) {
   out.sha = shaFound || shaEsp;
   return out;
 }
+let ladoExplicitoPorSlotFab = {};
+function construirPiezaDesdeRevItemFab(itL, rk, baseOpt) {
+  const shaL = String((itL && itL.sha256) || '').toLowerCase();
+  const esCerrOjo = String(rk || '').indexOf('cerrad') >= 0;
+  const esclOk = Boolean(itL && String(rk || '').indexOf('ojos_') === 0 && !esCerrOjo && itL.pupila_dinamica && Array.isArray(itL.escleroticas) && itL.escleroticas.length && (!shaL || !itL.escleroticas_sha || String(itL.escleroticas_sha).toLowerCase() === shaL));
+  const out = Object.assign({}, baseOpt || { etiqueta: rk }, { url: itL.idbUrl, por_revisar: true, alineado_1a1: true, sha256: shaL });
+  if (String(rk || '').indexOf('ojos_') === 0) { out.pupila_dinamica = esclOk; out.escleroticas = esclOk ? itL.escleroticas : []; out.escleroticas_sha = esclOk ? shaL : ''; if (esCerrOjo) out.es_cerrados = true; }
+  if (itL && itL.lado) out.lado = itL.lado;
+  if (itL && itL.agarre_lado) out.agarre_lado = itL.agarre_lado;
+  if (itL && itL.orden_solape) out.orden_solape = itL.orden_solape;
+  return out;
+}
+function personajeUsaAgarreDelanteroFab(pObj, lienzo) {
+  const enc = (pObj && pObj.encuesta_v2) || datosEncuesta || {};
+  const propsTxt = String(enc.props_propios || '') + ' ' + String((pObj && pObj.pose) || '');
+  if (/micr[oó]fono|microphone|reportaje/i.test(propsTxt)) return true;
+  const ls = obtenerLienzosActivosFab(pObj || obtenerPersonajeActual());
+  return ls.some(function(l) { return Array.isArray(l && l.piezas) && l.piezas.some(function(pz) { const k = String((pz && pz.slot_key) || '').toLowerCase(); return k === 'mano_prop' || /microfon|mic\b/.test(k); }); });
+}
+function resolverLadoExplicitoManoFab(slotKey, pObj, lienzo, opts) {
+  const sk = String(slotKey || '').toLowerCase().trim();
+  if (opts && (opts.lado === 'delantero' || opts.lado === 'trasero')) return opts.lado;
+  if (ladoExplicitoPorSlotFab[sk] === 'delantero' || ladoExplicitoPorSlotFab[sk] === 'trasero') return ladoExplicitoPorSlotFab[sk];
+  if (sk.indexOf('_tras') >= 0 || sk.indexOf('trasero') >= 0 || sk.indexOf('trasera') >= 0 || sk.indexOf('_izq') >= 0 || sk.indexOf('libre') >= 0) return 'trasero';
+  if (sk.indexOf('_del') >= 0 || sk.indexOf('delantero') >= 0 || sk.indexOf('delantera') >= 0 || sk.indexOf('_der') >= 0 || sk === 'mano_prop' || sk.indexOf('agarre') >= 0 || sk.indexOf('microfon') >= 0 || sk === 'mano_telefono') return 'delantero';
+  const gestosLibres = { mano_senalando: 1, mano_abierta: 1, mano_paz: 1, mano_ok: 1, mano_pulgar: 1, mano_saludo: 1, mano_pecho: 1 };
+  if (gestosLibres[sk] && personajeUsaAgarreDelanteroFab(pObj, lienzo)) return 'trasero';
+  return 'delantero';
+}
+function actualizarSelectorLadoMinuciosoFab(p, sk) {
+  const sel = document.getElementById('sel-lado-minucioso'); if (!sel) return;
+  const s = String(sk || '').toLowerCase();
+  const mostrar = modoCreacionFab === 'minucioso' && (s.indexOf('mano_') === 0 || s.indexOf('acc_') === 0);
+  sel.classList.toggle('hidden', !mostrar);
+  if (!mostrar) return;
+  const ov = ladoExplicitoPorSlotFab[s] || '';
+  const autoL = s.indexOf('mano_') === 0 ? resolverLadoExplicitoManoFab(s, p, null, null) : 'delantero';
+  if (sel.options[0]) sel.options[0].textContent = 'Lado: Auto (' + (autoL === 'trasero' ? 'Izq' : 'Der') + ')';
+  sel.value = ov;
+}
+window.setLadoExplicitoSlotFab = function(val) {
+  const sk = String(minuciosoSlotSel || '').toLowerCase();
+  if (!sk) return;
+  if (val === 'delantero' || val === 'trasero') ladoExplicitoPorSlotFab[sk] = val;
+  else delete ladoExplicitoPorSlotFab[sk];
+  const p = obtenerPersonajeActual();
+  actualizarEstadoPromptLienzoUI(p, obtenerLienzoActivoObj(p));
+  toast('Lado de ' + sk + ': ' + (val || 'Auto'), 'info', 2400);
+};
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
 cargarBiblioteca();
