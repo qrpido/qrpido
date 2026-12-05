@@ -40,6 +40,7 @@ export function limpiarCacheCompositor() {
   _imgCache.clear();
   _envCache.clear();
   _weldCache.clear();
+  _hocMaskValCache.clear();
   _limpiarRecursosMallaPiro();
   _limpiarRecursosCinePiro();
   _corsBloqueadas.clear();
@@ -81,6 +82,7 @@ export function hibernarCompositorPiro() {
 }
 
 const _weldCache = new Map();
+const _hocMaskValCache = new Map();
 let _headTmpCv = null;
 let _jawTmpCv = null;
 let _ultimoDiagHocicoPiro = null;
@@ -108,14 +110,25 @@ function puntoEnCajaPiro(pt, c) {
 }
 
 function obtenerZonasHocicoMoldePiro(moldeCab) {
-  if (!moldeCab || typeof moldeCab !== 'object') return { mascara: null, trufa: null, marcaTrufa: null };
+  if (!moldeCab || typeof moldeCab !== 'object') return { mascara: null, trufa: null, marcaTrufa: null, poligono: null, mascaraUrl: '' };
   const zs = moldeCab.zonas || {};
   const mRaw = moldeCab.mascara_mandibula || (zs.mandibula_mascara && zs.mandibula_mascara.caja) || null;
   const tRaw = moldeCab.zona_trufa_fija || (zs.trufa_fija && zs.trufa_fija.caja) || null;
   const mascara = (mRaw && mRaw.w > 4 && mRaw.h > 4) ? mRaw : null;
   const trufa = (tRaw && tRaw.w > 4 && tRaw.h > 4) ? tRaw : null;
   const marcaTrufa = moldeCab.marca_trufa || (zs.trufa_fija && Array.isArray(zs.trufa_fija.puntos) && zs.trufa_fija.puntos[0]) || null;
-  return { mascara: mascara, trufa: trufa, marcaTrufa: marcaTrufa };
+  const poliRaw = moldeCab.mascara_mandibula_poligono || (zs.mandibula_mascara && zs.mandibula_mascara.poligono) || null;
+  let poligono = null;
+  if (Array.isArray(poliRaw) && poliRaw.length >= 3) {
+    const pts = poliRaw.map(function(pt) {
+      const x = Array.isArray(pt) ? Number(pt[0]) : Number(pt && pt.x);
+      const y = Array.isArray(pt) ? Number(pt[1]) : Number(pt && pt.y);
+      return (Number.isFinite(x) && Number.isFinite(y)) ? { x: x, y: y } : null;
+    }).filter(Boolean);
+    if (pts.length >= 3) poligono = pts;
+  }
+  const mascaraUrl = String(moldeCab.mascara_mandibula_url || (zs.mandibula_mascara && zs.mandibula_mascara.mascara_url) || '').trim();
+  return { mascara: mascara, trufa: trufa, marcaTrufa: marcaTrufa, poligono: poligono, mascaraUrl: mascaraUrl };
 }
 
 export function esModoBocaHocicoPiro(personaje, bocaPzObj) {
@@ -210,7 +223,49 @@ function obtenerPiezaSoldadaPiro(im, ptPivot, codoWHint) {
   } catch (eW) { return im; }
 }
 
-function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaKey, zBocaC, cabezaKey, resBocaTf, ajBocaTot, ptBoca, drawFacialFn, usarHocico, moldeCab, diagOut) {
+function validarCoberturaMascaraAnatomicaPiro(cabezaImg, bocaImg, zh, mascaraAnatImg) {
+  const kVal = (cabezaImg.src || 'h') + '|' + (bocaImg.src || 'b') + '|' + (mascaraAnatImg ? (mascaraAnatImg.src || 'm') : 'p') + '|' + zh.mascara.x + ',' + zh.mascara.y + ',' + zh.mascara.w + ',' + zh.mascara.h;
+  const hit = lruGet(_hocMaskValCache, kVal);
+  if (hit) return hit;
+  if (cabezaImg._corsOk === false || bocaImg._corsOk === false || (mascaraAnatImg && mascaraAnatImg._corsOk === false)) {
+    const rSkip = { segura: true, huecos: 0, omitidaCors: true };
+    lruSet(_hocMaskValCache, kVal, rSkip, 32);
+    return rSkip;
+  }
+  try {
+    const x0 = Math.max(0, Math.floor(zh.mascara.x)), y0 = Math.max(0, Math.floor(zh.mascara.y));
+    const w = Math.max(1, Math.min(1000 - x0, Math.ceil(zh.mascara.w))), h = Math.max(1, Math.min(1600 - y0, Math.ceil(zh.mascara.h)));
+    const cvH = document.createElement('canvas'); cvH.width = w; cvH.height = h;
+    const cH = cvH.getContext('2d', { willReadFrequently: true });
+    cH.drawImage(cabezaImg, x0, y0, w, h, 0, 0, w, h);
+    const dOrig = cH.getImageData(0, 0, w, h).data;
+    cH.save();
+    if (zh.trufa) { cH.beginPath(); cH.rect(0, 0, w, h); cH.rect(zh.trufa.x - x0, zh.trufa.y - y0, zh.trufa.w, zh.trufa.h); cH.clip('evenodd'); }
+    cH.globalCompositeOperation = 'destination-out';
+    if (mascaraAnatImg) { cH.drawImage(mascaraAnatImg, x0, y0, w, h, 0, 0, w, h); }
+    else if (zh.poligono) { cH.beginPath(); zh.poligono.forEach(function(pt, i) { if (i === 0) cH.moveTo(pt.x - x0, pt.y - y0); else cH.lineTo(pt.x - x0, pt.y - y0); }); cH.closePath(); cH.fill(); }
+    cH.restore();
+    cH.globalCompositeOperation = 'source-over';
+    cH.drawImage(bocaImg, x0, y0, w, h, 0, 0, w, h);
+    const dFin = cH.getImageData(0, 0, w, h).data;
+    cvH.width = 1; cvH.height = 1;
+    let huecosBordeFijo = 0;
+    const limTop = Math.max(2, Math.round(h * 0.28)), limLat = Math.max(2, Math.round(w * 0.16));
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        if (py >= limTop && px >= limLat && px < (w - limLat)) continue;
+        const idxA = (py * w + px) * 4 + 3;
+        if (dOrig[idxA] > 220 && dFin[idxA] < 24) huecosBordeFijo++;
+      }
+    }
+    const outV = { segura: huecosBordeFijo <= 16, huecos: huecosBordeFijo };
+    lruSet(_hocMaskValCache, kVal, outV, 32);
+    return outV;
+  } catch (eV) {
+    return { segura: true, huecos: 0 };
+  }
+}
+function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaKey, zBocaC, cabezaKey, resBocaTf, ajBocaTot, ptBoca, drawFacialFn, usarHocico, moldeCab, diagOut, mascaraAnatImg) {
   if (!cabezaImg) { drawFacialFn(bocaImg, resBocaTf, ajBocaTot, ptBoca); return 0; }
   if (!usarHocico || !bocaImg || typeof document === 'undefined') {
     ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
@@ -230,7 +285,22 @@ function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaK
     ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
     return 1;
   }
-  if (diagOut) { diagOut.estado = 'ok'; diagOut.mensaje = 'Hocico OK: mascara aislada fuera de trufa fija'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+  const tienePoliAnat = Boolean(Array.isArray(zh.poligono) && zh.poligono.length >= 3);
+  const tieneImgAnat = Boolean(mascaraAnatImg);
+  if (esAlineadaP) {
+    if (!tienePoliAnat && !tieneImgAnat) {
+      if (diagOut) { diagOut.estado = 'ok_conservada'; diagOut.modo_mascara = 'cabeza_conservada_sin_mascara_anatomica'; diagOut.mensaje = 'Hocico OK: caja como limite de registro (sin mascara anatomica separada · cabeza conservada sin hueco)'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+      ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+      return 1;
+    }
+    const covChk = validarCoberturaMascaraAnatomicaPiro(cabezaImg, bocaImg, zh, mascaraAnatImg);
+    if (!covChk.segura) {
+      if (diagOut) { diagOut.estado = 'ok_conservada'; diagOut.modo_mascara = 'cobertura_borde_fijo_conservada'; diagOut.huecos_evitados = covChk.huecos; diagOut.mensaje = 'Hocico: mascara anatomica dejaria ' + covChk.huecos + ' px transparentes en mejilla/cuello · cabeza conservada'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
+      ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
+      return 1;
+    }
+  }
+  if (diagOut) { diagOut.estado = 'ok'; diagOut.modo_mascara = tieneImgAnat ? 'mascara_alfa_png' : (tienePoliAnat ? 'contorno_anatomico_poligono' : 'drop_legado'); diagOut.mensaje = 'Hocico OK: ' + diagOut.modo_mascara + ' aislada fuera de trufa fija'; diagOut.mascara = zh.mascara; diagOut.trufa = zh.trufa; diagOut.marcaTrufa = zh.marcaTrufa; }
   const dropP = esAlineadaP ? 0 : calcularDropMandibulaVisema(bocaKey);
   if (!esAlineadaP && dropP <= 0) {
     ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
@@ -242,6 +312,9 @@ function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaK
   hcP.globalCompositeOperation = 'source-over';
   hcP.drawImage(cabezaImg, 0, 0, 1000, 1600);
   hcP.save();
+  hcP.beginPath();
+  hcP.rect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h);
+  hcP.clip();
   if (zh.trufa) {
     hcP.beginPath();
     hcP.rect(0, 0, 1000, 1600);
@@ -249,10 +322,19 @@ function dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, bocaPzObj, bocaK
     hcP.clip('evenodd');
   }
   hcP.globalCompositeOperation = 'destination-out';
-  hcP.beginPath();
-  if (hcP.roundRect) hcP.roundRect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h, Math.round(Math.min(zh.mascara.w, zh.mascara.h) * 0.18));
-  else hcP.rect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h);
-  hcP.fill();
+  if (tieneImgAnat) {
+    hcP.drawImage(mascaraAnatImg, 0, 0, 1000, 1600);
+  } else if (tienePoliAnat) {
+    hcP.beginPath();
+    zh.poligono.forEach(function(pt, idxP) { if (idxP === 0) hcP.moveTo(pt.x, pt.y); else hcP.lineTo(pt.x, pt.y); });
+    hcP.closePath();
+    hcP.fill();
+  } else {
+    hcP.beginPath();
+    if (hcP.roundRect) hcP.roundRect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h, Math.round(Math.min(zh.mascara.w, zh.mascara.h) * 0.18));
+    else hcP.rect(zh.mascara.x, zh.mascara.y, zh.mascara.w, zh.mascara.h);
+    hcP.fill();
+  }
   hcP.restore();
   ctx.drawImage(_headTmpCv, 0, 0, 1000, 1600);
   if (!esAlineadaP && dropP > 0) {
@@ -2727,7 +2809,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     'brazo_trasero_reposo', brazoTrasKey, 'brazo_tras_sup', 'brazo_tras_ant',
         'pierna_trasera', 'pierna_delantera', piernaTrasKey, piernaDelKey, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf', 'torso_base', 'torso_frente', 'torso_perfil', 'torso_espalda_3_4', 'torso_espalda',
     'cuerpo_base', cuerpoKey, 'maestro_cuerpo', 'maestro_perfil',
-    'cuello', 'cuello_frente', 'cuello_perfil', 'cuello_espalda_3_4', 'cuello_espalda', 'cabeza_base', cabezaKey, ojosKey, cejasKey, bocaKey, 'cuerpo_frente', 'cuerpo_perfil', 'cuerpo_espalda', 'cuerpo_espalda_3_4',
+    'cuello', 'cuello_frente', 'cuello_perfil', 'cuello_espalda_3_4', 'cuello_espalda', 'mascara_mandibula', 'mascara_mandibula_frente', 'mascara_mandibula_perfil', 'cabeza_base', cabezaKey, ojosKey, cejasKey, bocaKey, 'cuerpo_frente', 'cuerpo_perfil', 'cuerpo_espalda', 'cuerpo_espalda_3_4',
             'brazo_delantero_reposo', brazoDelKey, 'brazo_del_sup', 'brazo_del_ant', manoKey, 'mano_relajada', 'mano_trasera', manoTrasKey, personaje.mano_trasera_ref || '', accKey
   ];
   const cadenasExtra = Array.isArray(personaje.cadenas_extra) ? personaje.cadenas_extra.filter(function(c) { return c && c.id && c.slot_key; }) : [];
@@ -3103,7 +3185,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.save();
     if (p25Fac) ctx.translate(p25Fac.dxCab, p25Fac.dyCab);
     if (cfg.soloCabezaDiag) { ctx.drawImage(cabezaImg, 0, 0, 1000, 1600); capasDibujadas++; }
-    else { capasDibujadas += dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, pzBocaObj, resBoca.key, zBocaC, cabezaKey, resBoca.transform, ajBocaTot, ptBoca, drawFacialEnCab, usarHocicoCab, moldeCab, diagHoc); }
+    else { const mascMandK = cabezaKey === 'cabeza_frente' ? 'mascara_mandibula_frente' : (cabezaKey === 'cabeza_perfil' ? 'mascara_mandibula_perfil' : 'mascara_mandibula'); const mascMandImg = imgs[mascMandK] || imgs.mascara_mandibula || (zhCab && zhCab.mascaraUrl ? await cargarImagenPiro(zhCab.mascaraUrl, { strictCors: Boolean(cfg.modoExportacion) }) : null); capasDibujadas += dibujarCabezaConMandibulaPiro(ctx, cabezaImg, bocaImg, pzBocaObj, resBoca.key, zBocaC, cabezaKey, resBoca.transform, ajBocaTot, ptBoca, drawFacialEnCab, usarHocicoCab, moldeCab, diagHoc, mascMandImg); }
     ctx.restore();
   }
   _ultimoDiagHocicoPiro = diagHoc;
@@ -3277,7 +3359,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     drawP(imgs.maestro_perfil);
   }
 
-  if (cfg.modoLienzoCompleto && !cfg.modoExportacion && !cfg.soloCabezaDiag && _ultimoDiagHocicoPiro && _ultimoDiagHocicoPiro.estado && _ultimoDiagHocicoPiro.estado !== 'ok') {
+  if (cfg.modoLienzoCompleto && !cfg.modoExportacion && !cfg.soloCabezaDiag && _ultimoDiagHocicoPiro && _ultimoDiagHocicoPiro.estado && _ultimoDiagHocicoPiro.estado !== 'ok' && _ultimoDiagHocicoPiro.estado !== 'ok_conservada') {
     ctx.save();
     if (_ultimoDiagHocicoPiro.trufa) { ctx.strokeStyle = 'rgba(6,182,212,0.95)'; ctx.lineWidth = 4; ctx.strokeRect(_ultimoDiagHocicoPiro.trufa.x, _ultimoDiagHocicoPiro.trufa.y, _ultimoDiagHocicoPiro.trufa.w, _ultimoDiagHocicoPiro.trufa.h); }
     if (_ultimoDiagHocicoPiro.mascara) { ctx.strokeStyle = 'rgba(239,68,68,0.95)'; ctx.lineWidth = 4; ctx.setLineDash([10, 6]); ctx.strokeRect(_ultimoDiagHocicoPiro.mascara.x, _ultimoDiagHocicoPiro.mascara.y, _ultimoDiagHocicoPiro.mascara.w, _ultimoDiagHocicoPiro.mascara.h); ctx.setLineDash([]); }
@@ -3491,16 +3573,19 @@ export function evaluarEpisodioEnTiempoPiro(episodio, biblioteca, tSeg, opts) {
 
 export async function precargarRecursosEpisodioPiro(episodio, biblioteca, opts) {
     const reqMap = new Map();
-  const optMap = new Map();
-  const errEst = [];
+    const optMap = new Map();
+  const errEst = [], errEstDet = [];
   const g = episodio || {}, bib = biblioteca || {};
   const corsOpt = { strictCors: Boolean(opts && opts.strictCors) };
-  const addReq = function(u, lbl) { if (u && typeof u === 'string' && u.length > 5 && !reqMap.has(u)) reqMap.set(u, lbl || u); };
-  const addOpt = function(u, lbl) { if (u && typeof u === 'string' && u.length > 5 && !reqMap.has(u) && !optMap.has(u)) optMap.set(u, lbl || u); };
+  const clipNumBase = Math.max(1, Number(opts && opts.clipNumBase) || 1);
+  const addReq = function(u, lbl, clipNum) { if (u && typeof u === 'string' && u.length > 5 && !reqMap.has(u)) reqMap.set(u, { lbl: lbl || u, clipNum: clipNum || clipNumBase }); };
+  const addOpt = function(u, lbl, clipNum) { if (u && typeof u === 'string' && u.length > 5 && !reqMap.has(u) && !optMap.has(u)) optMap.set(u, { lbl: lbl || u, clipNum: clipNum || clipNumBase }); };
   (g.escenas || []).forEach(function(sc, scIdx) {
+    const cNum = clipNumBase + scIdx;
     if (sc.modo === 'plano') {
-      if (sc.plano_url) { addReq(sc.plano_url, 'Plano clip #' + (scIdx + 1)); return; }
-      errEst.push('Clip #' + (scIdx + 1) + ' · plano IA sin imagen');
+      if (sc.plano_url) { addReq(sc.plano_url, 'Plano clip #' + cNum, cNum); return; }
+      const txtPl = 'Clip #' + cNum + ' · plano IA sin imagen';
+      errEst.push(txtPl); errEstDet.push({ clipNum: cNum, tipo: 'plano_sin_img', texto: txtPl });
       return;
     }
     const escObj = (bib.escenarios || []).find(function(e) { return e.id === (sc.escenario || g.escenario_id); }) || (bib.escenarios || [])[0];
@@ -3542,10 +3627,10 @@ export async function precargarRecursosEpisodioPiro(episodio, biblioteca, opts) 
     });
         normalizarActoresEscena(sc).forEach(function(a) {
       const per = (bib.personajes || []).find(function(p) { return p.id === a.id; });
-      if (!per) { errEst.push('Clip #' + (scIdx + 1) + ' · actor ausente (' + a.id + ')'); return; }
+            if (!per) { const tAus = 'Clip #' + cNum + ' · actor ausente (' + a.id + ')'; errEst.push(tAus); errEstDet.push({ clipNum: cNum, actorId: a.id, tipo: 'actor_ausente', texto: tAus }); return; }
       const pzsCheck = per.piezas || {};
       const tieneAlgoVis = Object.keys(pzsCheck).some(function(k) { return pzsCheck[k] && typeof pzsCheck[k].url === 'string' && pzsCheck[k].url.trim().length > 4; });
-      if (!tieneAlgoVis) { errEst.push('Clip #' + (scIdx + 1) + ' · ' + (per.nombre || a.id) + ' sin piezas visibles'); return; }
+      if (!tieneAlgoVis) { const tSin = 'Clip #' + cNum + ' · ' + (per.nombre || a.id) + ' sin piezas visibles (rig vacío)'; errEst.push(tSin); errEstDet.push({ clipNum: cNum, actorId: a.id, actorNombre: per.nombre || a.id, tipo: 'rig_sin_piezas', texto: tSin }); return; }
       if (per && per.piezas) {
         const pzs = per.piezas;
         const addPz = function(k, esReq) { const u = k && pzs[k] && pzs[k].url; if (!u) return; if (esReq) addReq(u, per.nombre + ':' + k); else addOpt(u, per.nombre + ':' + k); };
@@ -3595,19 +3680,23 @@ export async function precargarRecursosEpisodioPiro(episodio, biblioteca, opts) 
       }
     });
   });
-  const listaReq = Array.from(reqMap.entries());
+    const listaReq = Array.from(reqMap.entries());
   const listaOpt = Array.from(optMap.entries());
-  const todas = listaReq.map(function(e) { return { u: e[0], lbl: e[1], req: true }; }).concat(listaOpt.map(function(e) { return { u: e[0], lbl: e[1], req: false }; }));
-  let ok = 0, fail = 0, obligatoriosFail = 0; const faltantes = [];
+  const todas = listaReq.map(function(e) { return { u: e[0], lbl: (e[1] && e[1].lbl) || e[1], clipNum: (e[1] && e[1].clipNum) || clipNumBase, req: true }; }).concat(listaOpt.map(function(e) { return { u: e[0], lbl: (e[1] && e[1].lbl) || e[1], clipNum: (e[1] && e[1].clipNum) || clipNumBase, req: false }; }));
+  let ok = 0, fail = 0, obligatoriosFail = 0; const faltantes = [], erroresRedCors = [];
   for (let i = 0; i < todas.length; i += 6) {
     const lote = todas.slice(i, i + 6);
     const res = await Promise.all(lote.map(function(it) { return cargarImagenPiro(it.u, corsOpt); }));
     res.forEach(function(im, j) {
       if (im) ok++;
-      else { fail++; if (lote[j].req) obligatoriosFail++; faltantes.push(lote[j].lbl); }
+      else {
+        fail++;
+        if (lote[j].req) { obligatoriosFail++; erroresRedCors.push({ clipNum: lote[j].clipNum, label: lote[j].lbl, url: lote[j].u, tipo: 'red_cors', texto: 'Clip #' + lote[j].clipNum + ' · URL/CORS fallida: ' + lote[j].lbl }); }
+        faltantes.push('Clip #' + lote[j].clipNum + ' · ' + lote[j].lbl);
+      }
     });
   }
-    return { total: todas.length, ok: ok, fail: fail + errEst.length, obligatoriosFail: obligatoriosFail + errEst.length, faltantes: errEst.concat(faltantes), erroresEstructura: errEst };
+  return { total: todas.length, ok: ok, fail: fail + errEst.length, obligatoriosFail: obligatoriosFail + errEst.length, faltantes: errEst.concat(faltantes), erroresEstructura: errEst, erroresEstructuraDet: errEstDet, erroresRedCors: erroresRedCors };
 }
 
 export async function componerEscenaPiro(ctx, params) {
@@ -3855,7 +3944,7 @@ export async function componerEscenaPiro(ctx, params) {
       for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, renderList[i].cfg, W, H, luzEsc, cineOn, WOut, HOut);
     }
 
-    _ultimoDiagFramePiro = { t: Number((tEsc || 0).toFixed(3)), clipId: sc.id || '', soloCabezaDiag: Boolean(params.soloCabezaDiag), actores: diagBucketFrame };
+    _ultimoDiagFramePiro = { t: Number((tEsc || 0).toFixed(3)), clipId: sc.id || '', escenario: escObj ? escObj.id : '', escenarioNombre: escObj ? (escObj.nombre || escObj.id) : '', zona: zObj ? zObj.id : '', soloCabezaDiag: Boolean(params.soloCabezaDiag), actores: diagBucketFrame };
     if (imFrente) {
       const dofZ4 = (cineOn && fullFx) ? Math.min(3.8, 1.4 + Math.max(0, zoom - 1) * 5.8) : 0;
       ctx.save();
