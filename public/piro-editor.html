@@ -595,9 +595,10 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=345';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=345';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=345';
+import GeokatuDB from './core-db.js?v=347';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=347';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=347';
+import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=347';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -4057,8 +4058,12 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
     const cueEf = (dFComp && dFComp.cuerpoEfectivo) ? dFComp.cuerpoEfectivo : (tiene(cueSol) ? cueSol : ((ang && ang.cuerpo && tiene(ang.cuerpo)) ? ang.cuerpo : (tiene('cuerpo_base') ? 'cuerpo_base' : 'ninguna')));
     const cabSub = dFComp ? Boolean(dFComp.cabezaFallback) : (cabK !== cabEf);
     const cueSub = dFComp ? Boolean(dFComp.cuerpoFallback) : (cueSol !== cueEf);
-    const vistaNomA = vistaDesdeAnguloEd(cabK || a.angulo || sc.angulo);
+        const vistaNomA = vistaDesdeAnguloEd(cabK || a.angulo || sc.angulo);
     const mBaseA = { actorIdx: aIdx, actorId: a.id, actorNombre: per.nombre || a.id, lotePrueba: a.lotePrueba || '', loteModo: a.loteModo || 'mezcla', vista: vistaNomA, angulo: a.angulo || sc.angulo || '', pose: a.pose || 'pose_a', encuadre: a.encuadre || 'cuerpo_entero' };
+    if (per.rig_estandar === 'v3') {
+      const certV3 = evaluarCertificacionV3Personaje(per, [vistaNomA]);
+      if (!certV3.okVista) addF(nom + ': Rig V3 sin certificación vigente en ' + etiquetaVistaEd(vistaNomA) + ' (' + certV3.faltantesResumen + ')', Object.assign({}, mBaseA, { tipoFallo: 'v3_sin_certificar', slot: 'cert_v3_' + vistaNomA, accion: 'certificar_v3' }));
+    }
     vistasInfo.push(nom + ' · Cabeza: ' + cabK + ' → ' + cabEf + (cabSub ? ' (USA OTRA VISTA)' : '') + ' | Cuerpo: ' + cueSol + ' → ' + cueEf + (cueSub ? ' (USA OTRA VISTA)' : ''));
     if (cabEf === 'ninguna') addF(nom + ': falta ' + cabK, Object.assign({}, mBaseA, { slot: cabK, capa: 'cabeza', accion: 'prompt' }));
     else if (cabSub) addF(nom + ': ' + etiquetaVistaEd(vistaDesdeAnguloEd(cabK)) + ' solicitado → ' + etiquetaVistaEd(vistaDesdeAnguloEd(cabEf)) + ' usado (' + cabK + ')', Object.assign({}, mBaseA, { slot: cabK, capa: 'cabeza', accion: 'importar_1a1' }));
@@ -4153,10 +4158,18 @@ async function precargarRecursosEpisodioPiro(episodio, bibIn, opts) {
     acts.forEach(function(a) {
       if (!a || !a.lotePrueba) return;
       const pe = resolverPersonajeEfectivoActorEd(a);
-      if (pe && pe._loteNoDisponible) {
+            if (pe && pe._loteNoDisponible) {
         faltaLoteClip = true;
         const msgL = 'Clip #' + (i + 1) + ' · ' + (pe.nombre || a.id) + ': lote "' + pe._loteNoDisponible + '" no disponible en este dispositivo';
         erroresEstructura.push(msgL); faltantes.push(msgL); obligatoriosFail++; fail++;
+      }
+      if (pe && pe.rig_estandar === 'v3') {
+        const vClip = vistaDesdeAnguloEd(a.angulo || sc.angulo || a.cabeza);
+        const cV3 = evaluarCertificacionV3Personaje(pe, [vClip]);
+        if (!cV3.okVista) {
+          const msgV3 = 'Clip #' + (i + 1) + ' · ' + (pe.nombre || a.id) + ': Rig V3 sin aprobación vigente en ' + etiquetaVistaEd(vClip) + ' (' + cV3.faltantesResumen + ')';
+          erroresEstructura.push(msgV3); faltantes.push(msgV3); obligatoriosFail++; fail++;
+        }
       }
     });
     if (faltaLoteClip) continue;
