@@ -5,7 +5,7 @@
  */
 
 import GeokatuDB from './core-db.js';
-import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro } from './piro-manos.js?v=337';
+import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro } from './piro-manos.js?v=340';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -3246,18 +3246,32 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       }
       ctx.restore();
     };
-    if (usarPiernasArt) {
-      if (tienePiernasArtTras) dibujarCadenaPierna(false);
-      else drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
-      if (tienePiernasArtDel) dibujarCadenaPierna(true);
-      else drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
-    } else if (piernas && cuerpoKey !== 'cuerpo_sentado') {
-      drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
-      drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
+      const torsoKey = resolverTorsoArtPiro(personaje, cuerpoKey, ang360);
+  const torsoImg = usarPiernasArt ? (imgs[torsoKey] || imgs.torso_base || null) : null;
+  const ajCuerpoTot = combinarAjustesPiro(ajCapas.cuerpo, parsearAjustePiezaPiro(personaje, torsoImg ? torsoKey : cuerpoKey));
+  if (usarPiernasArt) {
+    if (torsoImg && cuerpoImg) {
+      const cxPelv = (piv.cadera_delantera.x + piv.cadera_trasera.x) / 2;
+      const cyPelv = (piv.cadera_delantera.y + piv.cadera_trasera.y) / 2;
+      const hipSpan = Math.abs(piv.cadera_trasera.x - piv.cadera_delantera.x);
+      const rxPelv = Math.max(26, Math.min(68, hipSpan * 0.66));
+      const ryPelv = Math.max(30, Math.min(44, hipSpan * 0.56));
+      ctx.save();
+      aplicarTransformAjuste(ctx, ajCuerpoTot, 500, piv.cadera_delantera.y);
+      ctx.beginPath();
+      ctx.ellipse(cxPelv, cyPelv - 2, rxPelv, ryPelv, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(cuerpoImg, 0, 0, 1000, 1600);
+      ctx.restore();
     }
-    const torsoKey = resolverTorsoArtPiro(personaje, cuerpoKey, ang360);
-    const torsoImg = usarPiernasArt ? (imgs[torsoKey] || imgs.torso_base || null) : null;
-    const ajCuerpoTot = combinarAjustesPiro(ajCapas.cuerpo, parsearAjustePiezaPiro(personaje, torsoImg ? torsoKey : cuerpoKey));
+    if (tienePiernasArtTras) dibujarCadenaPierna(false);
+    else drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
+    if (tienePiernasArtDel) dibujarCadenaPierna(true);
+    else drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
+  } else if (piernas && cuerpoKey !== 'cuerpo_sentado') {
+    drawP(imgs[piernaTrasKey] || imgs.pierna_trasera);
+    drawP(imgs[piernaDelKey] || imgs.pierna_delantera);
+  }
       if (torsoImg) ordenCapasDiag.push('torso:' + torsoKey); else if (cuerpoImg) ordenCapasDiag.push('cuerpo:' + cuerpoEfectivoDiag);
     /* ajAccTot promovido al ambito comun de dibujarMarionetaPiro */
     if (torsoImg) {
