@@ -740,14 +740,15 @@
 <script type="module" src="./auth-mando.js"></script>
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js';
+import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=319';
 
+const PIRO_BUILD_V = '319';
 const RUTAS = {
-  tickets: './piro-edt.html?embed=shell',
-  contenido: './piro-contenido.html?embed=shell',
-  estudio: './piro-estudio-png.html?embed=shell',
-    editor: './piro-editor.html?embed=shell',
-  fabrica: './piro-fabrica.html?embed=shell'
+  tickets: './piro-edt.html?embed=shell&v=' + PIRO_BUILD_V,
+  contenido: './piro-contenido.html?embed=shell&v=' + PIRO_BUILD_V,
+  estudio: './piro-estudio-png.html?embed=shell&v=' + PIRO_BUILD_V,
+  editor: './piro-editor.html?embed=shell&v=' + PIRO_BUILD_V,
+  fabrica: './piro-fabrica.html?embed=shell&v=' + PIRO_BUILD_V
 };
 
 const FRAMES = {
