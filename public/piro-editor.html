@@ -595,9 +595,9 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js';
+import GeokatuDB from './core-db.js?v=324';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=324';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=324';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -3369,12 +3369,13 @@ async function ejecutarExportacionDeterministaPiro(g) {
     try { resCfr = await _exportarWebCodecsCfrPiro(g, prep, fps, dimsExpN.w, dimsExpN.h, esH, setProg); } catch (eWc) { resCfr = null; }
     if (resCfr && resCfr.cancelado) { setProg(0, 'Exportación cancelada.'); return; }
     if (resCfr && resCfr.blob) {
-                  const sufQaCfr = (prep.esQaFaltantes && prep.qaFaltantesCount > 0) ? '_QA_INCOMPLETO' : '';
+                  const nPrefCritCfr = (ultimoAuditItemsEd || []).filter(function(x) { return x && x.severidad === 'critico'; }).length;
+      const sufQaCfr = (prep.esQaFaltantes && (prep.qaFaltantesCount > 0 || nPrefCritCfr > 0)) ? '_QA_INCOMPLETO' : '';
       const nomOutCfr = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '_' + fps + 'fps' + sufQaCfr + '.' + resCfr.ext;
       const bloqCors = obtenerBloqueosCorsPiro();
       const mInfo = obtenerEstadoMotorPiro();
-      registrarUltimoRenderEd(resCfr.blob, nomOutCfr, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: resCfr.frames, vCodec: resCfr.vCodec || resCfr.ext, aCodec: resCfr.aCodec || 'none', motor: mInfo.motor, epId: g.id, esQa: Boolean(sufQaCfr), faltantesOmitidos: prep.qaFaltantesCount || 0 });
-      const tagTipoR = sufQaCfr ? ('Render QA (' + prep.qaFaltantesCount + ' faltante(s) omitido(s)) ') : 'Render Entrega listo ';
+      registrarUltimoRenderEd(resCfr.blob, nomOutCfr, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: resCfr.frames, vCodec: resCfr.vCodec || resCfr.ext, aCodec: resCfr.aCodec || 'none', motor: mInfo.motor, epId: g.id, esQa: Boolean(sufQaCfr), preflightCriticos: nPrefCritCfr, faltantesOmitidos: prep.qaFaltantesCount || 0 });
+      const tagTipoR = sufQaCfr ? ('Render QA [preflight: ' + nPrefCritCfr + ' incidencias · precarga: ' + (prep.qaFaltantesCount || 0) + ' omitido(s)] ') : 'Render Entrega listo ';
       setProg(100, tagTipoR + 'CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
       toast('Render listo (' + dimsExpN.w + 'x' + dimsExpN.h + ', ' + resCfr.frames + 'f). Pulsa "Descargar último render" para bajar el archivo.', 'exito');
       return;
@@ -3409,9 +3410,10 @@ async function ejecutarExportacionDeterministaPiro(g) {
     if (rec.state !== 'inactive') rec.stop(); await finProm;
     if (exportNavAbortar) { setProg(0, 'Exportación cancelada.'); return; }
         const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
-        const sufQaFb = (prep.esQaFaltantes && prep.qaFaltantesCount > 0) ? '_QA_INCOMPLETO' : '';
+        const nPrefCritFb = (ultimoAuditItemsEd || []).filter(function(x) { return x && x.severidad === 'critico'; }).length;
+    const sufQaFb = (prep.esQaFaltantes && (prep.qaFaltantesCount > 0 || nPrefCritFb > 0)) ? '_QA_INCOMPLETO' : '';
     const nomOutFb = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + sufQaFb + '.' + extVid;
-    registrarUltimoRenderEd(blobVid, nomOutFb, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: Math.round(prep.totDur * fps), vCodec: extVid, aCodec: 'audio', motor: 'mediarecorder', epId: g.id, esQa: Boolean(sufQaFb), faltantesOmitidos: prep.qaFaltantesCount || 0 });
+    registrarUltimoRenderEd(blobVid, nomOutFb, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: Math.round(prep.totDur * fps), vCodec: extVid, aCodec: 'audio', motor: 'mediarecorder', epId: g.id, esQa: Boolean(sufQaFb), preflightCriticos: nPrefCritFb, faltantesOmitidos: prep.qaFaltantesCount || 0 });
     setProg(100, 'Render listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".');
     toast('Render listo. Pulsa "Descargar último render" para bajar el archivo.', 'exito');
   } catch (err) { setProg(0, 'Error exportando: ' + err.message); toast('Error exportación: ' + err.message, 'error'); }
@@ -4377,7 +4379,7 @@ function actualizarEstadoPanelExportEd(g) {
   const nAvis = Math.max(0, (ultimoAuditItemsEd || []).length - nCrit);
   if (nCrit > 0) {
     if (modoR === 'qa_faltantes') {
-      estExpEl.textContent = 'Modo Render QA activo: se omitirán ' + nCrit + ' faltante(s) (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + '). No es entrega final.';
+      estExpEl.textContent = 'Modo Render QA activo: omitirá recursos faltantes en precarga (preflight: ' + nCrit + ' incidencia(s) crítica(s)' + (nAvis ? (' · ' + nAvis + ' aviso(s)') : '') + ' · ' + dTotE.toFixed(1) + 's). No es entrega final.';
       estExpEl.style.color = '#fde68a';
       if (btnRun) btnRun.textContent = 'Renderizar QA con faltantes';
     } else {
@@ -4550,7 +4552,7 @@ function actualizarPanelUltimoRenderEd() {
     est.textContent = u.descargas > 0 ? ('Archivo descargado (' + u.descargas + (u.descargas === 1 ? ' vez)' : ' veces)')) : 'Render listo (pendiente de descarga)';
     est.style.color = u.descargas > 0 ? '#86efac' : '#fde68a';
   }
-  if (met) met.textContent = (u.width || 0) + '×' + (u.height || 0) + ' · ' + (u.fps || 24) + 'fps · ' + (u.frames || 0) + 'f · ' + ((u.sizeBytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+  if (met) met.textContent = (u.width || 0) + '×' + (u.height || 0) + ' · ' + (u.fps || 24) + 'fps · ' + (u.frames || 0) + 'f · ' + ((u.sizeBytes || 0) / (1024 * 1024)).toFixed(2) + ' MB' + (u.esQa ? (' · QA (pref:' + (u.preflightCriticos || 0) + ' / omit:' + (u.faltantesOmitidos || 0) + ')') : '');
   if (lnk) { lnk.href = u.url; lnk.download = u.nombre; lnk.textContent = u.descargas > 0 ? ('Descargar de nuevo (' + u.nombre + ')') : ('Descargar último render (' + u.nombre + ')'); }
 }
 window.registrarDescargaUltimoRenderEd = function() {
