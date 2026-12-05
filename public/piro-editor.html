@@ -444,7 +444,17 @@
         <div style="height:7px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden; margin-bottom:10px;"><div id="exp-nav-barra" style="height:100%; width:0%; background:linear-gradient(90deg, var(--naranja), var(--verde)); transition:width .15s;"></div></div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-blue" onclick="window.ajustarDuracionesAVocesIdioma()">Ajustar a Voces</button><button type="button" class="btn btn-green" id="btn-run-exp-nav" style="flex:1;" onclick="window.ejecutarExportacionNavegador()">Renderizar y Descargar Video</button>
-          <button type="button" class="btn btn-danger hidden" id="btn-cancel-exp-nav" onclick="window.cancelarExportacionNavegador()">Detener</button>
+                    <button type="button" class="btn btn-danger hidden" id="btn-cancel-exp-nav" onclick="window.cancelarExportacionNavegador()">Detener</button>
+        </div>
+        <div id="box-ultimo-render-ed" class="hidden" style="margin-top:8px; padding:8px; border-radius:9px; border:1px solid rgba(34,197,94,0.5); background:rgba(34,197,94,0.08); display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <strong id="exp-dl-estado" style="font-size:11px; color:#86efac;">Render listo (pendiente de descarga)</strong>
+            <span id="exp-dl-meta" style="font-size:10px; font-family:monospace; color:#cbd5e1;"></span>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <a id="lnk-dl-ultimo-render" class="btn btn-green" style="flex:1; text-decoration:none;" href="#" download="video.webm" onclick="window.registrarDescargaUltimoRenderEd()">Descargar último render</a>
+            <button type="button" class="btn btn-xs btn-danger" onclick="window.descartarUltimoRenderEd()">Descartar</button>
+          </div>
         </div>
       </div>
     </div>
@@ -585,7 +595,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { listarBandejaPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js';
 import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
@@ -603,7 +613,11 @@ let proyectoActivo = {
 };
 try {
   const rawP = localStorage.getItem(CLAVE_PROY_ACTIVO);
-  if (rawP) { const parsed = JSON.parse(rawP); if (parsed && parsed.docBibId) proyectoActivo = Object.assign(proyectoActivo, parsed); }
+    if (rawP) { const parsed = JSON.parse(rawP); if (parsed && (parsed.id || parsed.docBibId)) { proyectoActivo = Object.assign(proyectoActivo, parsed); if (!parsed.docBibId && parsed.id) proyectoActivo.docBibId = 'bib_' + normalizarSlugBuzon(parsed.id); } }
+  const qsEd = new URLSearchParams(window.location.search || '');
+  const qProy = qsEd.get('proyecto') || qsEd.get('proy'), qEp = qsEd.get('ep') || qsEd.get('episodio');
+  if (qProy) { proyectoActivo.id = normalizarSlugBuzon(qProy); proyectoActivo.nombre = qProy; proyectoActivo.docBibId = 'bib_' + proyectoActivo.id; }
+  if (qEp) window._epInicialUrlEd = String(qEp).trim();
 } catch (e) {}
 proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
 function getDocBibId() { return normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id); }
@@ -933,6 +947,7 @@ async function cargarBiblioteca() {
       if (u.vistaActual === 'timeline' || u.vistaActual === 'guion') vistaActual = u.vistaActual;
     }
   } catch (e) {}
+    if (window._epInicialUrlEd && biblioteca.guiones.some(function(g) { return g.id === window._epInicialUrlEd; })) { epIdActivo = window._epInicialUrlEd; window._epInicialUrlEd = ''; vistaActual = 'timeline'; }
   if (!epIdActivo || !biblioteca.guiones.some(function(g) { return g.id === epIdActivo; })) epIdActivo = biblioteca.guiones[0].id;
   await cargarBandejaLotesEditor();
   await hidratarEpisodioActivoEd();
@@ -2956,7 +2971,8 @@ window.abrirModalExportar = function(tabInicial) {
   if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = (guard && guard.indexOf('TARS') >= 0) ? guard : obtenerScriptTermuxBaseV2(); }
   if (selL) selL.value = obtenerModoLipSyncEp(g);
   const dTotE = duracionTotalEp(), estExpEl = document.getElementById('exp-nav-estado');
-  if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
+    if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
+  actualizarPanelUltimoRenderEd();
   renderResumenAuditExportEd(g);
   window.setTabExportar(tabInicial || 'nav'); document.getElementById('modal-exportar-video').classList.add('open');
 };
@@ -3336,13 +3352,12 @@ async function ejecutarExportacionDeterministaPiro(g) {
     try { resCfr = await _exportarWebCodecsCfrPiro(g, prep, fps, dimsExpN.w, dimsExpN.h, esH, setProg); } catch (eWc) { resCfr = null; }
     if (resCfr && resCfr.cancelado) { setProg(0, 'Exportación cancelada.'); return; }
     if (resCfr && resCfr.blob) {
-      const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(resCfr.blob);
-      aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + fps + 'fps.' + resCfr.ext;
-      document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
+            const nomOutCfr = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '_' + fps + 'fps.' + resCfr.ext;
       const bloqCors = obtenerBloqueosCorsPiro();
       const mInfo = obtenerEstadoMotorPiro();
-      setProg(100, 'Listo CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB).' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
-      toast('Video ' + resCfr.ext.toUpperCase() + ' a ' + fps + ' fps exactos descargado.', 'exito');
+      registrarUltimoRenderEd(resCfr.blob, nomOutCfr, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: resCfr.frames, vCodec: resCfr.vCodec || resCfr.ext, aCodec: resCfr.aCodec || 'none', motor: mInfo.motor, epId: g.id });
+      setProg(100, 'Render listo CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
+      toast('Render listo (' + dimsExpN.w + 'x' + dimsExpN.h + ', ' + resCfr.frames + 'f). Pulsa "Descargar último render" para bajar el archivo.', 'exito');
       return;
     }
     if (typeof MediaRecorder === 'undefined') throw new Error('Sin WebCodecs ni MediaRecorder. Usa Cuadros + WAV (.tar) en Termux.');
@@ -3374,11 +3389,11 @@ async function ejecutarExportacionDeterministaPiro(g) {
     }
     if (rec.state !== 'inactive') rec.stop(); await finProm;
     if (exportNavAbortar) { setProg(0, 'Exportación cancelada.'); return; }
-    const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
-    const aDl = document.createElement('a'); aDl.href = URL.createObjectURL(blobVid); aDl.download = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '.' + extVid;
-    document.body.appendChild(aDl); aDl.click(); aDl.remove(); URL.revokeObjectURL(aDl.href);
-    setProg(100, 'Listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB).');
-    toast('Video ' + extVid.toUpperCase() + ' descargado.', 'exito');
+        const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
+    const nomOutFb = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '.' + extVid;
+    registrarUltimoRenderEd(blobVid, nomOutFb, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: Math.round(prep.totDur * fps), vCodec: extVid, aCodec: 'audio', motor: 'mediarecorder', epId: g.id });
+    setProg(100, 'Render listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".');
+    toast('Render listo. Pulsa "Descargar último render" para bajar el archivo.', 'exito');
   } catch (err) { setProg(0, 'Error exportando: ' + err.message); toast('Error exportación: ' + err.message, 'error'); }
   finally { exportandoNavActivo = false; exportNavRecorder = null; if (acFb) { try { acFb.close(); } catch (e) {} } if (btnRun) btnRun.disabled = false; if (btnCan) btnCan.classList.add('hidden'); }
 }
@@ -3786,6 +3801,7 @@ document.addEventListener('visibilitychange', function() {
   }
 });
 window.addEventListener('pagehide', function() {
+  window.descartarUltimoRenderEd(true);
   guardarEstadoUIEditor();
   if (hayCambiosPendientesEd && biblioteca && Array.isArray(biblioteca.guiones) && biblioteca.guiones.length > 0) guardarBiblioteca(true);
 });
@@ -3812,6 +3828,7 @@ function obtenerLotesParaPerEd(per) {
 }
 async function cargarBandejaLotesEditor() {
   try {
+        await asegurarEscleroticasPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     bandejaRevLotesEd = (res && res.por_lote) || {};
     buzonTotalEd = (res && res.total) || 0;
@@ -3893,25 +3910,50 @@ function resolverPersonajeEfectivoActorEd(a) {
     }
     return Object.assign({}, base, { piezas: {}, _loteNoDisponible: a.lotePrueba });
   }
-  const solo = a.loteModo === 'solo_lote';
+    const solo = a.loteModo === 'solo_lote';
   const pzs = {};
   if (!solo) Object.keys(base.piezas || {}).forEach(function(k) { pzs[k] = Object.assign({}, base.piezas[k]); });
   Object.keys(loteMap).forEach(function(rk) {
-    pzs[rk] = Object.assign({}, solo ? { etiqueta: rk } : (pzs[rk] || {}), { url: loteMap[rk].idbUrl, por_revisar: true, alineado_1a1: true, lote_id: a.lotePrueba });
+    const itL = loteMap[rk], shaL = String((itL && itL.sha256) || '').toLowerCase();
+    const esCerrO = rk.indexOf('cerrad') >= 0;
+    const esclOk = Boolean(itL && rk.indexOf('ojos_') === 0 && !esCerrO && itL.pupila_dinamica && Array.isArray(itL.escleroticas) && itL.escleroticas.length && (!shaL || !itL.escleroticas_sha || String(itL.escleroticas_sha).toLowerCase() === shaL));
+    const pzObj = Object.assign({}, solo ? { etiqueta: rk } : (pzs[rk] || {}), { url: itL.idbUrl, por_revisar: true, alineado_1a1: true, lote_id: a.lotePrueba, sha256: shaL });
+    if (rk.indexOf('ojos_') === 0) { pzObj.pupila_dinamica = esclOk; pzObj.escleroticas = esclOk ? itL.escleroticas : []; pzObj.escleroticas_sha = esclOk ? shaL : ''; if (esCerrO) pzObj.es_cerrados = true; }
+    if (itL && itL.lado) pzObj.lado = itL.lado;
+    if (itL && itL.agarre_lado) pzObj.agarre_lado = itL.agarre_lado;
+    if (itL && itL.orden_solape) pzObj.orden_solape = itL.orden_solape;
+    pzs[rk] = pzObj;
   });
   const br = borradoresCalEd[base.id + '|' + a.lotePrueba] || null;
   if (br && br.ajustes_piezas) {
     Object.keys(br.ajustes_piezas).forEach(function(sk) {
       if (!pzs[sk]) return;
-      if (br.ajustes_piezas[sk].ajuste) pzs[sk].ajuste = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste));
-      if (br.ajustes_piezas[sk].ajuste_tras) pzs[sk].ajuste_tras = JSON.parse(JSON.stringify(br.ajustes_piezas[sk].ajuste_tras));
+      const regA = br.ajustes_piezas[sk];
+      const shaCur = String((pzs[sk] && pzs[sk].sha256) || '').toLowerCase();
+      const shaOk = !solo || !shaCur || !regA.sha256 || String(regA.sha256).toLowerCase() === shaCur;
+      if (!shaOk) return;
+      if (regA.ajuste) pzs[sk].ajuste = JSON.parse(JSON.stringify(regA.ajuste));
+      if (regA.ajuste_tras) pzs[sk].ajuste_tras = JSON.parse(JSON.stringify(regA.ajuste_tras));
     });
+  }
+  let ajCapasEf = {};
+  if (solo) {
+    if (br && br.ajustes_capas && typeof br.ajustes_capas === 'object') {
+      const expM = (br.ajustes_capas_explicitos && typeof br.ajustes_capas_explicitos === 'object') ? br.ajustes_capas_explicitos : {};
+      const baseAc = (base.ajustes_capas && typeof base.ajustes_capas === 'object') ? base.ajustes_capas : {};
+      Object.keys(br.ajustes_capas).forEach(function(ck) {
+        const esExp = Boolean(br.es_lote_1a1 || expM[ck] || JSON.stringify(br.ajustes_capas[ck]) !== JSON.stringify(baseAc[ck]));
+        if (esExp && br.ajustes_capas[ck]) ajCapasEf[ck] = JSON.parse(JSON.stringify(br.ajustes_capas[ck]));
+      });
+    }
+  } else {
+    ajCapasEf = (br && br.ajustes_capas) ? JSON.parse(JSON.stringify(br.ajustes_capas)) : base.ajustes_capas;
   }
   return Object.assign({}, base, {
     piezas: pzs,
     pivotes_json: (br && br.pivotes_json) ? br.pivotes_json : base.pivotes_json,
-    ajustes_capas: solo ? ((br && br.ajustes_capas) ? JSON.parse(JSON.stringify(br.ajustes_capas)) : {}) : ((br && br.ajustes_capas) ? JSON.parse(JSON.stringify(br.ajustes_capas)) : base.ajustes_capas),
-    mano_trasera_ref: (br && br.mano_trasera_ref) || base.mano_trasera_ref
+    ajustes_capas: ajCapasEf,
+    mano_trasera_ref: solo ? ((br && br.mano_trasera_ref && pzs[br.mano_trasera_ref]) ? br.mano_trasera_ref : '') : ((br && br.mano_trasera_ref) || base.mano_trasera_ref)
   });
 }
 function clipTieneLotePruebaEd(sc) {
@@ -4099,11 +4141,13 @@ function actualizarHudDiagFrameEd() {
   const d = obtenerUltimoDiagnosticoFramePiro();
   if (!d || !Array.isArray(d.actores) || !d.actores.length) { hud.textContent = 'Diag: sin actores rig en este cuadro.'; return; }
   hud.innerHTML = d.actores.map(function(a) {
-    const wr = a.munecaTras ? (a.munecaTras.x + ',' + a.munecaTras.y + ' ' + a.munecaTras.rot + '°') : '—';
+        const wrI = a.munecaTras ? (a.munecaTras.x + ',' + a.munecaTras.y + ' ' + a.munecaTras.rot + '°') : '—';
+    const wrD = a.munecaDel ? (a.munecaDel.x + ',' + a.munecaDel.y + ' ' + a.munecaDel.rot + '°') : '—';
+    const ojTxt = a.ojosEfectivos + (a.ojosPupilas ? (' (' + a.escleroticasCount + ' iris)') : '');
     const cabStyle = a.cabezaFallback ? 'color:#fca5a5;' : 'color:#86efac;';
     const cueStyle = a.cuerpoFallback ? 'color:#fca5a5;' : 'color:#86efac;';
-    return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span><br>' +
-      'M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva) + '</b> (br:' + esc(a.brazoTrasModo) + ') · Pivote: ' + esc(wr) + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
+    return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span> | Ojos: ' + esc(ojTxt) + '<br>' +
+      'M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva) + '</b> (' + esc(wrI) + ') · M.Der: ' + esc(wrD) + ' · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
       'Capas: ' + esc((a.ordenCapas || []).join(' > '));
   }).join('<br>');
 }
@@ -4406,6 +4450,38 @@ function renderEditarSalidaEd() {
     return mkCard(ac.tit, ac.sub, 'window.edSalEjecutarAccIdx(' + i + ')', ac.cls || '');
   }).join('');
 }
+let ultimoRenderExportEd = null;
+function registrarUltimoRenderEd(blob, nombreArchivo, meta) {
+  if (ultimoRenderExportEd && ultimoRenderExportEd.url) { try { URL.revokeObjectURL(ultimoRenderExportEd.url); } catch (e) {} }
+  const url = URL.createObjectURL(blob);
+  ultimoRenderExportEd = Object.assign({ blob: blob, url: url, nombre: nombreArchivo || 'video.webm', sizeBytes: blob ? blob.size : 0, descargas: 0, creadoEn: Date.now() }, meta || {});
+  actualizarPanelUltimoRenderEd();
+}
+function actualizarPanelUltimoRenderEd() {
+  const box = document.getElementById('box-ultimo-render-ed'), est = document.getElementById('exp-dl-estado'), met = document.getElementById('exp-dl-meta'), lnk = document.getElementById('lnk-dl-ultimo-render');
+  if (!box) return;
+  if (!ultimoRenderExportEd || !ultimoRenderExportEd.url) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const u = ultimoRenderExportEd;
+  if (est) {
+    est.textContent = u.descargas > 0 ? ('Archivo descargado (' + u.descargas + (u.descargas === 1 ? ' vez)' : ' veces)')) : 'Render listo (pendiente de descarga)';
+    est.style.color = u.descargas > 0 ? '#86efac' : '#fde68a';
+  }
+  if (met) met.textContent = (u.width || 0) + '×' + (u.height || 0) + ' · ' + (u.fps || 24) + 'fps · ' + (u.frames || 0) + 'f · ' + ((u.sizeBytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+  if (lnk) { lnk.href = u.url; lnk.download = u.nombre; lnk.textContent = u.descargas > 0 ? ('Descargar de nuevo (' + u.nombre + ')') : ('Descargar último render (' + u.nombre + ')'); }
+}
+window.registrarDescargaUltimoRenderEd = function() {
+  if (!ultimoRenderExportEd || !ultimoRenderExportEd.url) return;
+  ultimoRenderExportEd.descargas = (Number(ultimoRenderExportEd.descargas) || 0) + 1;
+  actualizarPanelUltimoRenderEd();
+  toast('Descarga iniciada: ' + ultimoRenderExportEd.nombre, 'exito');
+};
+window.descartarUltimoRenderEd = function(silencioso) {
+  if (ultimoRenderExportEd && ultimoRenderExportEd.url) { try { URL.revokeObjectURL(ultimoRenderExportEd.url); } catch (e) {} }
+  ultimoRenderExportEd = null;
+  actualizarPanelUltimoRenderEd();
+  if (!silencioso) toast('Último render descartado y memoria liberada.', 'info');
+};
 window.addEventListener('piro:webgl-status', function(ev) {
   const det = (ev && ev.detail) || {};
   if (det.motor === 'context_lost') toast('WebGL perdio contexto en movil (respaldo 2D temporal).', 'error');
