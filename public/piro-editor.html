@@ -595,9 +595,9 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=332';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=332';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=332';
+import GeokatuDB from './core-db.js?v=334';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=334';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=334';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -4073,8 +4073,13 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
       poseCus.actores[aIdx].frames.forEach(function(fr) { if (fr) { addM(fr.mano); addM(fr.manoTras); } });
     }
     evsAct.forEach(function(ev) { if (ev && (!ev.actorId || ev.actorId === a.id)) { addM(ev.mano); addM(ev.manoTras); } });
-        const esRigManosAud = (a.modoManos === 'rig_dedos') || (!a.modoManos && per.modo_manos === 'rig_dedos');
-    if (!esRigManosAud) {
+            const esRigManosAud = (a.modoManos === 'rig_dedos') || (!a.modoManos && per.modo_manos === 'rig_dedos');
+    if (esRigManosAud) {
+      const fDel = [!tiene('brazo_del_sup') ? 'brazo_del_sup' : '', !tiene('brazo_del_ant') ? 'brazo_del_ant' : ''].filter(Boolean);
+      const fTras = [!tiene('brazo_tras_sup') ? 'brazo_tras_sup' : '', !tiene('brazo_tras_ant') ? 'brazo_tras_ant' : ''].filter(Boolean);
+      if (fDel.length) addA(nom + ': Rig 5D Der requiere ' + fDel.join(' + ') + ' (usa brazo entero)', Object.assign({}, mBaseA, { slot: fDel[0], capa: 'brazo', accion: 'prompt' }));
+      if (fTras.length) addA(nom + ': Rig 5D Izq requiere ' + fTras.join(' + ') + ' (usa brazo entero)', Object.assign({}, mBaseA, { slot: fTras[0], capa: 'brazoTras', accion: 'prompt' }));
+    } else {
       manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk, Object.assign({}, mBaseA, { slot: mk, capa: mk === 'mano_trasera' ? 'manoTras' : 'mano', accion: 'importar_1a1' })); });
       const actDefAud = ACTUACIONES_PIRO[a.actuacion || sc.actuacion];
       if (actDefAud && actDefAud.mano && !tiene(actDefAud.mano)) addA(nom + ': preset ' + actDefAud.id + ' pide ' + actDefAud.mano + ' (sin sprite · activa Manos: Rig 5D o sube PNG)', Object.assign({}, mBaseA, { slot: actDefAud.mano, capa: 'mano', accion: 'importar_1a1' }));
@@ -4194,9 +4199,12 @@ function actualizarHudDiagFrameEd() {
     const ojTxt = a.ojosEfectivos + (a.ojosPupilas ? (' (' + a.escleroticasCount + ' iris)') : '');
     const cabStyle = a.cabezaFallback ? 'color:#fca5a5;' : 'color:#86efac;';
     const cueStyle = a.cuerpoFallback ? 'color:#fca5a5;' : 'color:#86efac;';
+        const fMD = (a.manoDelSustituida && Array.isArray(a.manoDelFaltantes) && a.manoDelFaltantes.length) ? (' faltan:' + a.manoDelFaltantes.join('+')) : '';
+    const fMI = (a.manoTrasSustituida && Array.isArray(a.manoTrasFaltantes) && a.manoTrasFaltantes.length) ? (' faltan:' + a.manoTrasFaltantes.join('+')) : '';
+    const sInf = a.suelo ? ('Z0:' + a.suelo.z0 + ' · Apoyo:<b>' + esc(a.suelo.pieApoyo) + '</b> · Suela:' + a.suelo.suela.x + ',' + a.suelo.suela.y + ' · Sombra:' + a.suelo.sombra.x + ',' + a.suelo.sombra.y + ' (Δ' + a.suelo.gapPx + 'px' + (a.suelo.vueloPx > 0 ? (' · vuelo:' + a.suelo.vueloPx + 'px') : '') + ')<br>') : '';
     return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span> | Ojos: ' + esc(ojTxt) + '<br>' +
-      'M.Der: <b>' + esc((a.manoDelSolicitada || 'auto') + '→' + (a.manoDelEfectiva || '—') + (a.manoDelSustituida ? ' [SUST]' : '')) + '</b> (' + esc(wrD) + ') · M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva + (a.manoTrasSustituida ? ' [SUST]' : '')) + '</b> (' + esc(wrI) + ') · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
-      'Capas: ' + esc((a.ordenCapas || []).join(' > '));
+      'M.Der: <b>' + esc((a.manoDelSolicitada || 'auto') + '→' + (a.manoDelEfectiva || '—') + (a.manoDelSustituida ? (' [SUST' + fMD + ']') : '')) + '</b> (' + esc(wrD) + ') · M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva + (a.manoTrasSustituida ? (' [SUST' + fMI + ']') : '')) + '</b> (' + esc(wrI) + ') · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
+      sInf + 'Capas: ' + esc((a.ordenCapas || []).join(' > '));
   }).join('<br>');
 }
 function actualizarBtnBuzonEd(cfgOk) {
