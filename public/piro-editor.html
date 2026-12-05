@@ -595,9 +595,9 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=334';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=334';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=334';
+import GeokatuDB from './core-db.js?v=337';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=337';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=337';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -4201,10 +4201,11 @@ function actualizarHudDiagFrameEd() {
     const cueStyle = a.cuerpoFallback ? 'color:#fca5a5;' : 'color:#86efac;';
         const fMD = (a.manoDelSustituida && Array.isArray(a.manoDelFaltantes) && a.manoDelFaltantes.length) ? (' faltan:' + a.manoDelFaltantes.join('+')) : '';
     const fMI = (a.manoTrasSustituida && Array.isArray(a.manoTrasFaltantes) && a.manoTrasFaltantes.length) ? (' faltan:' + a.manoTrasFaltantes.join('+')) : '';
+        const mPalInf = (a.manoEstilo && (a.manoDelModo === 'rig_dedos' || a.manoTrasModo === 'rig_dedos')) ? ('Paleta 5D: B:<b>' + esc(a.manoEstilo.base) + '</b> P:<b>' + esc(a.manoEstilo.palma) + '</b> D:<b>' + esc(a.manoEstilo.dorso) + '</b> [' + esc(a.manoEstilo.origen || 'auto') + ' · x' + a.manoEstilo.escala + ']<br>') : '';
     const sInf = a.suelo ? ('Z0:' + a.suelo.z0 + ' · Apoyo:<b>' + esc(a.suelo.pieApoyo) + '</b> · Suela:' + a.suelo.suela.x + ',' + a.suelo.suela.y + ' · Sombra:' + a.suelo.sombra.x + ',' + a.suelo.sombra.y + ' (Δ' + a.suelo.gapPx + 'px' + (a.suelo.vueloPx > 0 ? (' · vuelo:' + a.suelo.vueloPx + 'px') : '') + ')<br>') : '';
     return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span> | Ojos: ' + esc(ojTxt) + '<br>' +
       'M.Der: <b>' + esc((a.manoDelSolicitada || 'auto') + '→' + (a.manoDelEfectiva || '—') + (a.manoDelSustituida ? (' [SUST' + fMD + ']') : '')) + '</b> (' + esc(wrD) + ') · M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva + (a.manoTrasSustituida ? (' [SUST' + fMI + ']') : '')) + '</b> (' + esc(wrI) + ') · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
-      sInf + 'Capas: ' + esc((a.ordenCapas || []).join(' > '));
+      mPalInf + sInf + 'Capas: ' + esc((a.ordenCapas || []).join(' > '));
   }).join('<br>');
 }
 function actualizarBtnBuzonEd(cfgOk) {
