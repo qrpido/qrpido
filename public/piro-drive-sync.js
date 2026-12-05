@@ -11,6 +11,67 @@ const PREF_BORRADOR_CAL = 'borrador_cal/';
 const CLAVE_DEV_ID_BUZON = 'piro_buzon_device_id_v1';
 const ESTADOS_EXCLUIDOS_BUZON = { descartado: 1, archivado: 1, publicado: 1, error: 1 };
 
+export async function detectarEscleroticasEnBlobPiro(blob, ranura, opts) {
+  const sk = normalizarSlugBuzon(ranura || '');
+  if (!blob || !sk || sk.indexOf('ojos_') !== 0 || sk.indexOf('cerrad') >= 0 || typeof document === 'undefined') {
+    return { pupila_dinamica: false, escleroticas: [] };
+  }
+  const urlTmp = URL.createObjectURL(blob);
+  try {
+    const im = await new Promise(function(resolve, reject) {
+      const img = new Image();
+      img.onload = function() { resolve(img); };
+      img.onerror = function() { reject(new Error('PNG ojos ilegible')); };
+      img.src = urlTmp;
+    });
+    const w = 1000, h = 1600;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(im, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    cv.width = 1; cv.height = 1;
+    const vis = new Uint8Array(w * h), q = new Int32Array(w * h), islas = [];
+    const esBlanco = function(i4) {
+      if (d[i4 + 3] <= 175) return false;
+      const r = d[i4], g = d[i4 + 1], b = d[i4 + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      return r > 188 && g > 188 && b > 188 && (mx - mn) < 48;
+    };
+    for (let y = 40; y < 900; y++) {
+      for (let x = 120; x < 880; x++) {
+        const idx = y * w + x;
+        if (vis[idx] || !esBlanco(idx * 4)) continue;
+        let qh = 0, qt = 0, minX = x, maxX = x, minY = y, maxY = y, cnt = 0;
+        vis[idx] = 1; q[qt++] = idx;
+        while (qh < qt) {
+          const p = q[qh++], px = p % w, py = (p - px) / w; cnt++;
+          if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py;
+          if (px > 0) { const n1 = p - 1; if (!vis[n1] && esBlanco(n1 * 4)) { vis[n1] = 1; q[qt++] = n1; } }
+          if (px + 1 < w) { const n2 = p + 1; if (!vis[n2] && esBlanco(n2 * 4)) { vis[n2] = 1; q[qt++] = n2; } }
+          if (py > 0) { const n3 = p - w; if (!vis[n3] && esBlanco(n3 * 4)) { vis[n3] = 1; q[qt++] = n3; } }
+          if (py + 1 < h) { const n4 = p + w; if (!vis[n4] && esBlanco(n4 * 4)) { vis[n4] = 1; q[qt++] = n4; } }
+        }
+        const bw = maxX - minX + 1, bh = maxY - minY + 1;
+        if (cnt >= 35 && bw >= 7 && bh >= 5 && bw <= 180 && bh <= 140) {
+          islas.push({ cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, rx: bw / 2, ry: bh / 2, area: cnt });
+        }
+      }
+    }
+    islas.sort(function(a, b) { return b.area - a.area; });
+    const defMax = sk.indexOf('_perfil_') >= 0 ? 1 : 2;
+    const maxOjos = Math.max(1, Math.min(6, Number(opts && opts.maxOjos) || defMax));
+    const elegidas = islas.slice(0, maxOjos).sort(function(a, b) { return a.cx - b.cx; }).map(function(e) {
+      return { cx: Math.round(e.cx), cy: Math.round(e.cy), rx: Math.round(e.rx), ry: Math.round(e.ry) };
+    });
+    return { pupila_dinamica: elegidas.length > 0, escleroticas: elegidas };
+  } catch (e) {
+    return { pupila_dinamica: false, escleroticas: [] };
+  } finally {
+    URL.revokeObjectURL(urlTmp);
+  }
+}
+
 function obtenerDeviceIdBuzon() {
   try {
     let id = localStorage.getItem(CLAVE_DEV_ID_BUZON);
@@ -324,8 +385,13 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaLocalPrev || shaCalc, proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, vista: vistaEf, pose: poseEf, encuadre: encEf, molde_sha: moldeShaEf, ranura: ranuraKey, nombre: it.nombre });
         continue;
       }
-        const hashCambio = Boolean(localPrev && shaLocalPrev && shaCalc && shaLocalPrev !== shaCalc);
-        const claveIdb = claveIdbPre;
+              const hashCambio = Boolean(localPrev && shaLocalPrev && shaCalc && shaLocalPrev !== shaCalc);
+      const claveIdb = claveIdbPre;
+      let ojosMetaH = { pupila_dinamica: false, escleroticas: [], escleroticas_sha: '' };
+      if (ranuraKey.indexOf('ojos_') === 0) {
+        const detO = await detectarEscleroticasEnBlobPiro(blob, ranuraKey);
+        ojosMetaH = { pupila_dinamica: Boolean(detO.pupila_dinamica), escleroticas: detO.escleroticas || [], escleroticas_sha: shaCalc };
+      }
         const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blob, {
           origen: 'buzon_drive',
           bandeja: 'por_revisar',
@@ -351,6 +417,9 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         molde_id: moldeIdEf,
         molde_sha: moldeShaEf,
                 estado_revision: 'por_revisar',
+                pupila_dinamica: ojosMetaH.pupila_dinamica,
+        escleroticas: ojosMetaH.escleroticas,
+        escleroticas_sha: ojosMetaH.escleroticas_sha,
         estado_ajuste: estadoAjInit,
         hidratado_en: new Date().toISOString(),
           mime: blob.type || 'image/png'
@@ -407,6 +476,9 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         encuadre: encEf,
         molde_id: moldeIdEf,
         molde_sha: moldeShaEf,
+                pupila_dinamica: ojosMetaH.pupila_dinamica,
+        escleroticas: ojosMetaH.escleroticas,
+        escleroticas_sha: ojosMetaH.escleroticas_sha,
         estado_ajuste: estadoAjInit,
         esMaestra: esMaestraIt,
         id_entrega: it.id_entrega,
@@ -461,7 +533,13 @@ export async function listarBandejaPorRevisar(proyectoId) {
       encuadre: normalizarSlugBuzon(r.encuadre || ''),
       molde_id: String(r.molde_id || ''),
       molde_sha: String(r.molde_sha || ''),
-      validacion_molde: (r.validacion_molde && typeof r.validacion_molde === 'object') ? r.validacion_molde : null,
+            validacion_molde: (r.validacion_molde && typeof r.validacion_molde === 'object') ? r.validacion_molde : null,
+      pupila_dinamica: Boolean(r.pupila_dinamica && sl.indexOf('cerrad') < 0),
+      escleroticas: (Array.isArray(r.escleroticas) && sl.indexOf('cerrad') < 0) ? r.escleroticas : [],
+      escleroticas_sha: String(r.escleroticas_sha || '').toLowerCase(),
+      lado: String(r.lado || ''),
+      agarre_lado: String(r.agarre_lado || ''),
+      orden_solape: String(r.orden_solape || ''),
       estado_ajuste: String(r.estado_ajuste || ''),
       calibrado_en: String(r.calibrado_en || ''),
       origen: String(r.origen || ''),
@@ -477,6 +555,30 @@ export async function listarBandejaPorRevisar(proyectoId) {
   });
   lista.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
   return { por_revisar: porRevisar, por_lote: porLote, lista: lista, total: lista.length };
+}
+
+export async function asegurarEscleroticasPorRevisar(proyectoId, opts) {
+  if (!GeokatuDB || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.leerActivoLocalPiro) return { actualizadas: 0, totalOjos: 0 };
+  const band = await listarBandejaPorRevisar(proyectoId);
+  const ojosItems = (band.lista || []).filter(function(it) { return it && String(it.ranura || it.slot || '').indexOf('ojos_') === 0; });
+  let actualizadas = 0;
+  for (let i = 0; i < ojosItems.length; i++) {
+    const it = ojosItems[i], sk = it.ranura || it.slot || '', shaAct = String(it.sha256 || '').toLowerCase();
+    const esCerr = sk.indexOf('cerrad') >= 0;
+    const shaVigente = Boolean(shaAct && it.escleroticas_sha && it.escleroticas_sha === shaAct);
+    if (shaVigente && (!esCerr || !it.pupila_dinamica)) continue;
+    if (esCerr) {
+      await actualizarMetaActivoPorRevisar(it.key, { pupila_dinamica: false, escleroticas: [], escleroticas_sha: shaAct || 'cerrados' });
+      actualizadas++;
+      continue;
+    }
+    const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(it.key);
+    if (!reg || !reg.blob) continue;
+    const det = await detectarEscleroticasEnBlobPiro(reg.blob, sk, opts);
+    await actualizarMetaActivoPorRevisar(it.key, { pupila_dinamica: Boolean(det.pupila_dinamica), escleroticas: det.escleroticas || [], escleroticas_sha: shaAct || String(reg.sha256 || '').toLowerCase() });
+    actualizadas++;
+  }
+  return { actualizadas: actualizadas, totalOjos: ojosItems.length };
 }
 
 export async function actualizarMetaActivoPorRevisar(claveOUri, patchMeta) {
