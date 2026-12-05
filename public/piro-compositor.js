@@ -5,7 +5,7 @@
  */
 
 import GeokatuDB from './core-db.js';
-import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro } from './piro-manos.js?v=334';
+import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro } from './piro-manos.js?v=337';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -658,14 +658,16 @@ function _construirMalla2HuesosPiro(p0, p1, p2, t0, ang0Deg, ang1Deg, opts) {
   const halfW = Number(o.halfW) || 185;
   const padTop = Number(o.padTop) || 110;
   const padBot = Number(o.padBot) || 170;
-  const cols = Number(o.cols) || 10;
+    const cols = Number(o.cols) || 10;
+  const stepsSeg = Number(o.segSteps) || 5;
+  const stepsJoint = Number(o.jointSteps) || 12;
   const sList = [];
   const addSpan = function(a, b, steps, skipFirst) {
     for (let i = skipFirst ? 1 : 0; i <= steps; i++) sList.push(a + ((b - a) * i) / steps);
   };
-  addSpan(-padTop, L0 - J, 5, false);
-  addSpan(L0 - J, L0 + J, 12, true);
-  addSpan(L0 + J, L0 + L1 + padBot, 5, true);
+  addSpan(-padTop, L0 - J, stepsSeg, false);
+  addSpan(L0 - J, L0 + J, stepsJoint, true);
+  addSpan(L0 + J, L0 + L1 + padBot, stepsSeg, true);
   const rows = sList.length;
   const posArr = new Float32Array(rows * (cols + 1) * 2);
   const uvArr = new Float32Array(rows * (cols + 1) * 2);
@@ -720,9 +722,22 @@ function _dibujarMallaCanvas2DFallbackPiro(ctx, imgSrc, malla) {
     const m22 = (y0 * (u2 - u1) + y1 * (u0 - u2) + y2 * (u1 - u0)) / denom;
     const dx = (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / denom;
     const dy = (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / denom;
-        const cxT = (x0 + x1 + x2) / 3, cyT = (y0 + y1 + y2) / 3;
-    const expV = function(vx, vy) { const ex = vx - cxT, ey = vy - cyT, el = Math.hypot(ex, ey) || 1; return [vx + (ex / el) * 0.85, vy + (ey / el) * 0.85]; };
-    const p0e = expV(x0, y0), p1e = expV(x1, y1), p2e = expV(x2, y2);
+            const crossT = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    const sgnT = crossT >= 0 ? 1 : -1;
+    const outNorm = function(ax, ay, bx, by) {
+      const dxE = bx - ax, dyE = by - ay, lenE = Math.hypot(dxE, dyE) || 1;
+      return { x: (dyE / lenE) * sgnT, y: (-dxE / lenE) * sgnT };
+    };
+    const n01 = outNorm(x0, y0, x1, y1), n12 = outNorm(x1, y1, x2, y2), n20 = outNorm(x2, y2, x0, y0);
+    const shiftV = function(vx, vy, nA, nB) {
+      const sx = nA.x + nB.x, sy = nA.y + nB.y;
+      const d = Math.max(0.35, 1 + nA.x * nB.x + nA.y * nB.y);
+      let ox = (sx * 1.25) / d, oy = (sy * 1.25) / d;
+      const ol = Math.hypot(ox, oy);
+      if (ol > 2.6) { ox = (ox / ol) * 2.6; oy = (oy / ol) * 2.6; }
+      return [vx + ox, vy + oy];
+    };
+    const p0e = shiftV(x0, y0, n20, n01), p1e = shiftV(x1, y1, n01, n12), p2e = shiftV(x2, y2, n12, n20);
     ctx.save();
     ctx.beginPath(); ctx.moveTo(p0e[0], p0e[1]); ctx.lineTo(p1e[0], p1e[1]); ctx.lineTo(p2e[0], p2e[1]); ctx.closePath(); ctx.clip();
     ctx.transform(m11, m12, m21, m22, dx, dy);
@@ -733,8 +748,17 @@ function _dibujarMallaCanvas2DFallbackPiro(ctx, imgSrc, malla) {
 
 export function dibujarMalla2HuesosPiro(ctx, imgSrc, texKey, p0, p1, p2, t0, ang0Deg, ang1Deg, opts) {
   if (!ctx || !imgSrc) return false;
-  const malla = _construirMalla2HuesosPiro(p0, p1, p2, t0, ang0Deg, ang1Deg, opts);
+  if (Math.abs(Number(ang1Deg) || 0) < 0.35) {
+    ctx.save();
+    ctx.translate(t0.x, t0.y);
+    if (Math.abs(Number(ang0Deg) || 0) > 0.01) ctx.rotate(((Number(ang0Deg) || 0) * Math.PI) / 180);
+    ctx.drawImage(imgSrc, -p0.x, -p0.y, 1000, 1600);
+    ctx.restore();
+    return true;
+  }
   const gl = (imgSrc._corsOk !== false) ? _initWebGLMallaPiro() : null;
+  const optsMalla = gl ? opts : Object.assign({}, opts || {}, { cols: Math.min(Number(opts && opts.cols) || 10, 4), jointSteps: 6, segSteps: 3 });
+  const malla = _construirMalla2HuesosPiro(p0, p1, p2, t0, ang0Deg, ang1Deg, optsMalla);
   if (gl) {
     try {
       const tex = _obtenerTexturaGlPiro(gl, imgSrc, texKey || imgSrc.src || 'tex_tmp');
@@ -992,8 +1016,8 @@ export function analizarLuzEscenarioPiro(imRef, escObj, sc) {
 function obtenerSuelasBaseRigPiro(per, pivS) {
   const yPivD = pivS ? pivS.pie_delantero.y : 1465;
   const yPivT = pivS ? pivS.pie_trasero.y : 1465;
-  let yBase = Math.max(yPivD, yPivT);
   let yDel = yPivD, yTras = yPivT;
+  let bD = 0, bT = 0, bC = 0;
   const ms = per ? parsearMoldes(per) : null;
   const zs = ms && ms.cabeza_base && ms.cabeza_base.zonas ? ms.cabeza_base.zonas : null;
   if (zs) {
@@ -1002,16 +1026,16 @@ function obtenerSuelasBaseRigPiro(per, pivS) {
       if (c && c.h > 40) { const bot = c.y + c.h; if (bot > 1150 && bot <= 1595) return Math.round(bot); }
       return 0;
     };
-    const bD = leerBot('pierna_del_inf'), bT = leerBot('pierna_tras_inf'), bC = leerBot('cuerpo');
+    bD = leerBot('pierna_del_inf');
+    bT = leerBot('pierna_tras_inf');
+    bC = leerBot('cuerpo');
     if (bD) yDel = Math.max(yPivD, bD);
     if (bT) yTras = Math.max(yPivT, bT);
-    const maxB = Math.max(bD, bT, bC);
-    if (maxB > 0) {
-      yBase = maxB;
-      if (!bD) yDel = yBase;
-      if (!bT) yTras = yBase;
-    }
   }
+  let yBase = Math.max(yDel, yTras);
+  if (!bD && !bT && bC > yBase) yBase = bC;
+  if (!bD && yBase > yDel) yDel = yBase;
+  if (!bT && yBase > yTras) yTras = yBase;
   return { ySueloBase: Math.round(yBase), yDel: Math.round(yDel), yTras: Math.round(yTras) };
 }
 function rotarSuela2HuesosPiro(pC, pR, pS, rM, rK) {
@@ -3543,7 +3567,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   }
   if (Array.isArray(cfg._diagBucket)) {
         const pzOjoD = (resOjos && resOjos.key && piezas[resOjos.key]) ? piezas[resOjos.key] : null;
-    const dAct = { id: personaje.id || '', nombre: personaje.nombre || personaje.id || '', anguloSolicitado: cfg.angulo360 || '', cabezaSolicitada: cabezaKey, cabezaEfectiva: cabezaEfectivaDiag, cabezaFallback: Boolean(cabezaKey !== cabezaEfectivaDiag && cabezaEfectivaDiag !== 'ninguna'), cuerpoSolicitado: cuerpoKey, cuerpoEfectivo: cuerpoEfectivoDiag, cuerpoFallback: Boolean(cuerpoKey !== cuerpoEfectivoDiag && cuerpoEfectivoDiag !== 'ninguna'), ojosEfectivos: (!cfg.soloCabezaDiag && ojosImg) ? resOjos.key : 'ninguno', ojosPupilas: Boolean(!cfg.soloCabezaDiag && !ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && pzOjoD && pzOjoD.pupila_dinamica && Array.isArray(pzOjoD.escleroticas) && pzOjoD.escleroticas.length), escleroticasCount: (pzOjoD && Array.isArray(pzOjoD.escleroticas)) ? pzOjoD.escleroticas.length : 0, bocaSolicitada: cfg.boca || '', bocaEfectiva: (!cfg.soloCabezaDiag && bocaImg) ? resBoca.key : (cfg.soloCabezaDiag ? 'oculta(solo_cabeza)' : 'ninguno'), soloCabezaDiag: Boolean(cfg.soloCabezaDiag), brazoDelModo: brazoDelKey, manoDelSolicitada: manoKey || '', manoDelEfectiva: manoDelSlotEfDiag || 'ninguna', manoDelModo: manoDelModoDiag, manoDelSustituida: manoDelSustDiag, manoDelFaltantes: modoBr.faltantesArtDel || [], brazoTrasModo: brazoTrasKey, manoTrasSolicitada: manoTrasKey || '', manoTrasEfectiva: manoTrasDibujadaDiag ? manoTrasSlotEfDiag : 'ninguna', manoTrasModo: manoTrasModoDiag, manoTrasSustituida: manoTrasSustDiag, manoTrasFaltantes: modoBr.faltantesArtTras || [], suelo: { z0: Math.round(contactoSueloDiag.z0Y), pieApoyo: contactoSueloDiag.pieApoyo, suela: { x: Math.round(contactoSueloDiag.suelaX), y: Math.round(contactoSueloDiag.suelaY) }, sombra: { x: Math.round(contactoSueloDiag.sombraX), y: Math.round(contactoSueloDiag.sombraY) }, gapPx: contactoSueloDiag.gapPx, vueloPx: contactoSueloDiag.vueloPx, dyAuto: contactoSueloDiag.dyAutoSuelo }, accEfectivo: (accKey && imgs[accKey]) ? accKey : 'ninguno', munecaTras: wrTrasResuelto ? { x: Math.round(wrTrasResuelto.x), y: Math.round(wrTrasResuelto.y), rot: Number(wrTrasResuelto.rot.toFixed(1)) } : null, munecaDel: wrDelResuelto ? { x: Math.round(wrDelResuelto.x), y: Math.round(wrDelResuelto.y), rot: Number(wrDelResuelto.rot.toFixed(1)) } : null, ordenCapas: ordenCapasDiag.slice(), hocico: _ultimoDiagHocicoPiro };
+    const dAct = { id: personaje.id || '', nombre: personaje.nombre || personaje.id || '', anguloSolicitado: cfg.angulo360 || '', cabezaSolicitada: cabezaKey, cabezaEfectiva: cabezaEfectivaDiag, cabezaFallback: Boolean(cabezaKey !== cabezaEfectivaDiag && cabezaEfectivaDiag !== 'ninguna'), cuerpoSolicitado: cuerpoKey, cuerpoEfectivo: cuerpoEfectivoDiag, cuerpoFallback: Boolean(cuerpoKey !== cuerpoEfectivoDiag && cuerpoEfectivoDiag !== 'ninguna'), ojosEfectivos: (!cfg.soloCabezaDiag && ojosImg) ? resOjos.key : 'ninguno', ojosPupilas: Boolean(!cfg.soloCabezaDiag && !ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && pzOjoD && pzOjoD.pupila_dinamica && Array.isArray(pzOjoD.escleroticas) && pzOjoD.escleroticas.length), escleroticasCount: (pzOjoD && Array.isArray(pzOjoD.escleroticas)) ? pzOjoD.escleroticas.length : 0, bocaSolicitada: cfg.boca || '', bocaEfectiva: (!cfg.soloCabezaDiag && bocaImg) ? resBoca.key : (cfg.soloCabezaDiag ? 'oculta(solo_cabeza)' : 'ninguno'), soloCabezaDiag: Boolean(cfg.soloCabezaDiag), brazoDelModo: brazoDelKey, manoDelSolicitada: manoKey || '', manoDelEfectiva: manoDelSlotEfDiag || 'ninguna', manoDelModo: manoDelModoDiag, manoDelSustituida: manoDelSustDiag, manoDelFaltantes: modoBr.faltantesArtDel || [], brazoTrasModo: brazoTrasKey, manoTrasSolicitada: manoTrasKey || '', manoTrasEfectiva: manoTrasDibujadaDiag ? manoTrasSlotEfDiag : 'ninguna', manoTrasModo: manoTrasModoDiag, manoTrasSustituida: manoTrasSustDiag, manoTrasFaltantes: modoBr.faltantesArtTras || [], manoEstilo: { base: estiloManoRig.colorBase, palma: estiloManoRig.colorPalma, dorso: estiloManoRig.colorDorso, origen: estiloManoRig.origen || 'auto', escala: estiloManoRig.escala }, suelo: { z0: Math.round(contactoSueloDiag.z0Y), pieApoyo: contactoSueloDiag.pieApoyo, suela: { x: Math.round(contactoSueloDiag.suelaX), y: Math.round(contactoSueloDiag.suelaY) }, sombra: { x: Math.round(contactoSueloDiag.sombraX), y: Math.round(contactoSueloDiag.sombraY) }, gapPx: contactoSueloDiag.gapPx, vueloPx: contactoSueloDiag.vueloPx, dyAuto: contactoSueloDiag.dyAutoSuelo }, accEfectivo: (accKey && imgs[accKey]) ? accKey : 'ninguno', munecaTras: wrTrasResuelto ? { x: Math.round(wrTrasResuelto.x), y: Math.round(wrTrasResuelto.y), rot: Number(wrTrasResuelto.rot.toFixed(1)) } : null, munecaDel: wrDelResuelto ? { x: Math.round(wrDelResuelto.x), y: Math.round(wrDelResuelto.y), rot: Number(wrDelResuelto.rot.toFixed(1)) } : null, ordenCapas: ordenCapasDiag.slice(), hocico: _ultimoDiagHocicoPiro };
     const idxEx = cfg._diagBucket.findIndex(function(x) { return x && x.id === dAct.id; });
     if (idxEx >= 0) { const prevD = cfg._diagBucket[idxEx]; cfg._diagBucket[idxEx] = Object.assign({}, prevD, dAct, { ordenCapas: prevD.ordenCapas.concat(dAct.ordenCapas), munecaTras: dAct.munecaTras || prevD.munecaTras, munecaDel: dAct.munecaDel || prevD.munecaDel }); } else { cfg._diagBucket.push(dAct); }
   }
