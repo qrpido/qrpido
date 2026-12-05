@@ -264,15 +264,17 @@
     </div>
     <div id="amb-pane-enc" class="enc-scroll"></div>
     <div id="amb-pane-visor" class="hidden" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
-      <div class="pasos-ribbon" id="amb-ribbon-capas"></div>
-      <div class="stage-wrap" style="flex-direction:column; gap:8px; padding:8px;">
+          <div class="pasos-ribbon" id="amb-ribbon-capas"></div>
+    <div id="amb-buzon-bar" class="rev-bar hidden"></div>
+    <div class="stage-wrap" style="flex-direction:column; gap:8px; padding:8px;">
         <canvas id="cv-amb-25d" width="960" height="540" style="max-width:100%; max-height:66%; border-radius:12px; border:1px solid var(--border); background:#07090e;"></canvas>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center; width:100%; max-width:560px;">
           <button type="button" class="btn btn-xs btn-green" id="btn-amb-play" onclick="window.togglePlayAmb25D()">Play 2.5D</button>
           <input type="range" id="rng-amb-pan" min="-100" max="100" value="0" style="flex:1; min-width:110px; accent-color:var(--azul);" oninput="window.dibujarPreviewAmb25D()">
           <button type="button" class="btn btn-xs btn-primary" id="btn-amb-api" onclick="window.ejecutarCapaAmbAPI()">Crear API</button>
           <button type="button" class="btn btn-xs btn-blue" onclick="window.copiarPromptCapaAmb()">Copiar Prompt ($0)</button>
-          <button type="button" class="btn btn-xs btn-green" onclick="document.getElementById('inp-amb-capa-manual').click()">Subir Capa ($0)</button>
+                  <button type="button" class="btn btn-xs btn-blue" id="btn-amb-buzon" onclick="window.abrirBuzonDriveDesdeFab()">Buzón Drive</button>
+        <button type="button" class="btn btn-xs btn-green" onclick="document.getElementById('inp-amb-capa-manual').click()">Subir Capa ($0)</button>
         </div>
       </div>
     </div>
@@ -2014,6 +2016,7 @@ function renderVisorAmb25D() {
   const e = obtenerAmbienteActual(), r = document.getElementById('amb-ribbon-capas'); if (!r) return;
   const cs = (e && e.blueprint_amb && Array.isArray(e.blueprint_amb.capas)) ? e.blueprint_amb.capas : [];
   const z1 = (e && e.zonas && e.zonas[0]) || {};
+    renderBarraBuzonAmb25D(e);
   if (!cs.length) { r.innerHTML = '<span style="font-size:11px; color:var(--muted);">Completa Encuesta (20) y genera o pega el Plano JSON 2.5D.</span>'; window.dibujarPreviewAmb25D(); return; }
   const act = obtenerCapaAmbActiva(e);
   r.innerHTML = cs.map(function(c) {
@@ -5402,12 +5405,18 @@ window.addEventListener('message', function(e) {
     const hidrArr = Array.isArray(e.data.hidratadas) ? e.data.hidratadas : [];
     const repArr = Array.isArray(e.data.reparadas) ? e.data.reparadas : [];
     const ctxH = { hidratadas: hidrArr, reparadas: repArr, hidrId: String(e.data.hidrId || '') };
-    cargarBandejaPorRevisarFab(ctxH).then(function() {
-      const nTot = hidrArr.length + repArr.length;
-      if (nTot > 0) {
+        cargarBandejaPorRevisarFab(ctxH).then(function() {
+      const allH = hidrArr.concat(repArr);
+      const nEscH = allH.filter(function(x) { return x && (x.tipo_entidad === 'escenario' || x.escenarioId || String(x.entidad || '').indexOf('esc_') === 0); }).length;
+      const nPerH = allH.length - nEscH;
+      if (vistaActual === 'amb') renderVisorAmb25D();
+      if (nPerH > 0) {
         probarPorRevisarOn = true;
         if (vistaActual !== 'rueda') window.setVistaFab('rueda');
         else renderConsolaRueda();
+      } else if (nEscH > 0) {
+        if (vistaActual === 'amb') renderVisorAmb25D();
+        else toast('Buzón Drive: ' + nEscH + ' capa(s) de escenario hidratadas. Ábrelas en 3. Ambientes 2.5D.', 'exito', 4200);
       } else {
         renderBarraPorRevisarFab();
         dibujarPersonajeOffline();
@@ -5465,7 +5474,8 @@ async function cargarBandejaPorRevisarFab(hidratadasRecientes) {
     const pBdg = obtenerPersonajeActual();
     if (!cargandoContextoPerFab) actualizarEstadoPromptLienzoUI(pBdg, obtenerLienzoActivoObj(pBdg));
   }
-  if (!cargandoContextoPerFab) renderBarraPorRevisarFab();
+    if (!cargandoContextoPerFab) renderBarraPorRevisarFab();
+  if (vistaActual === 'amb') renderBarraBuzonAmb25D(obtenerAmbienteActual());
   await procesarBandejaDriveEnColaObligatoriaFab(obtenerPersonajeActual(), hidratadasRecientes);
 }
 function renderBarraPorRevisarFab() {
@@ -8082,8 +8092,9 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
   const infoL = obtenerLotesMapaDePerFab(p), lotesMap = infoL.lotes || {};
   const candidatos = [], bloqueadas = [], reparadasMaestras = [];
   if (eventoFresco) {
-    hidrArr.concat(repArr).forEach(function(h) {
+        hidrArr.concat(repArr).forEach(function(h) {
       if (!h || !h.key) return;
+      if (h.tipo_entidad === 'escenario' || h.escenarioId || String(h.entidad || '').indexOf('esc_') === 0) return;
       const skH = h.ranura || h.slot || '';
       if (h.personajeId && h.personajeId !== p.id) {
         bloqueadas.push({ id_entrega: h.id_entrega || '', ranura: skH, motivo: 'Entrega para ' + h.personajeId + ' (activo en Fábrica: ' + p.id + ')' });
@@ -8097,8 +8108,8 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
     Object.keys(lotesMap).forEach(function(lid) {
       const lm = lotesMap[lid] || {};
       Object.keys(lm).forEach(function(sk) {
-        const it = lm[sk];
-        if (!it || it.estado_ajuste === 'aceptado' || it.estado_ajuste === 'contexto_incompleto') return;
+                const it = lm[sk];
+        if (!it || it.tipo_entidad === 'escenario' || it.escenarioId || it.estado_ajuste === 'capa_escenario' || it.estado_ajuste === 'aceptado' || it.estado_ajuste === 'contexto_incompleto') return;
         if (it.personajeId && it.personajeId !== p.id) return;
         if (sk.indexOf('maestro_') === 0) {
           if (it.vista && it.pose && it.encuadre && it.estado_ajuste !== 'referencia_maestra') candidatos.push(it);
@@ -8321,6 +8332,118 @@ window.setLadoExplicitoSlotFab = function(val) {
   const p = obtenerPersonajeActual();
   actualizarEstadoPromptLienzoUI(p, obtenerLienzoActivoObj(p));
   toast('Lado de ' + sk + ': ' + (val || 'Auto'), 'info', 2400);
+};
+function mapearSlotACapaAmbFab(slotKey) {
+  const s = normalizarSlugBuzon(slotKey || '');
+  if (s === 'z1_lejano' || s === 'z1' || s === 'fondo_z1' || s === 'lejano') return { tipo: 'fondo_z1', id_capa: 'z1_lejano', label: 'Z1 Lejano' };
+  if (s === 'z4_frente' || s === 'z4' || s === 'frente' || s === 'frente_z4' || s === 'primer_plano') return { tipo: 'frente_z4', id_capa: 'z4_frente', label: 'Z4 Frente' };
+  if (s === 'subzona_02' || s === 'zona_02' || s === 'fondo_zona_02' || s === 'z2_zona_02') return { tipo: 'zona_02', id_capa: 'subzona_02', label: 'Sub-escena 2' };
+  if (s === 'elementos_vivos' || s === 'vivos_2x2' || s === 'vivos') return { tipo: 'vivos_2x2', id_capa: 'elementos_vivos', label: 'Vivos 2x2' };
+  if (s === 'z2_medio' || s === 'z2' || s === 'fondo' || s === 'fondo_z2' || s === 'medio' || s === 'piso') return { tipo: 'fondo_z2', id_capa: 'z2_medio', label: 'Z2 Fondo' };
+  return null;
+}
+function obtenerCapasBuzonParaAmbienteFab(e) {
+  if (!e || !bandejaRevLotes) return [];
+  const idN = normalizarSlugBuzon(e.id || '');
+  const cands = [e.id, e.nombre].map(function(x) { return claveCompactaBuzon(x); }).filter(Boolean);
+  const out = [];
+  Object.keys(bandejaRevLotes).forEach(function(entK) {
+    const mapL = bandejaRevLotes[entK] || {};
+    Object.keys(mapL).forEach(function(lid) {
+      const lm = mapL[lid] || {};
+      Object.keys(lm).forEach(function(sk) {
+        const it = lm[sk]; if (!it || !it.idbUrl) return;
+        const hitId = Boolean((it.escenarioId && normalizarSlugBuzon(it.escenarioId) === idN) || normalizarSlugBuzon(entK) === idN);
+        const hitNom = Boolean(!it.escenarioId && !it.personajeId && cands.indexOf(claveCompactaBuzon(entK)) >= 0);
+        if (hitId || hitNom) out.push({ entKey: entK, loteId: lid, slotKey: sk, item: it, mapa: mapearSlotACapaAmbFab(sk) });
+      });
+    });
+  });
+  return out;
+}
+function renderBarraBuzonAmb25D(e) {
+  const bar = document.getElementById('amb-buzon-bar'); if (!bar) return;
+  if (!e) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+  const lista = obtenerCapasBuzonParaAmbienteFab(e);
+  const btnB = document.getElementById('btn-amb-buzon');
+  if (btnB) btnB.textContent = lista.length ? ('Buzón (' + lista.length + ')') : 'Buzón Drive';
+  if (!lista.length) {
+    bar.classList.remove('hidden');
+    bar.innerHTML = '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;"><span style="font-size:10px; color:var(--muted);">Buzón 2.5D (' + esc(e.id) + '): sin capas hidratadas aún. Nomenclatura: <code>' + esc(normalizarSlugBuzon(proyectoActivo.id) + '__' + e.id + '__z2_medio.png') + '</code> (o z1_lejano / z4_frente / subzona_02)</span><button type="button" class="btn btn-xs btn-blue" onclick="window.abrirBuzonDriveDesdeFab()">Hidratar Buzón</button></div>';
+    return;
+  }
+  const chips = lista.map(function(x) {
+    const lbl = x.mapa ? x.mapa.label : x.slotKey;
+    const sha8 = String((x.item && x.item.sha256) || '').slice(0, 8);
+    return '<button type="button" class="rev-chip" title="SHA: ' + esc(sha8) + ' · Lote: ' + esc(x.loteId) + '" onclick="window.aplicarCapaBuzonAAmbienteFab(\'' + esc(x.entKey) + '\',\'' + esc(x.loteId) + '\',\'' + esc(x.slotKey) + '\')">Aplicar ' + esc(lbl) + (sha8 ? (' [' + sha8 + ']') : '') + '</button>';
+  }).join('');
+  bar.classList.remove('hidden');
+  bar.innerHTML = '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap;"><span style="font-size:10.5px; font-weight:900; color:#86efac;">Buzón Drive · ' + esc(e.id + ' · ' + (e.nombre || '')) + ' (' + lista.length + ' capa(s))</span><button type="button" class="btn btn-xs btn-green" onclick="window.aplicarTodasCapasBuzonAmbienteFab()">Aplicar todas (' + lista.length + ')</button></div><div class="casc-row">' + chips + '</div>';
+}
+async function aplicarItemBuzonAEscenarioFab(e, x) {
+  if (!e || !x || !x.item || !x.item.idbUrl) return false;
+  if (!Array.isArray(e.zonas) || !e.zonas.length) e.zonas = [{ id: 'zona_01', nombre: 'Principal', elementos_vivos: [] }];
+  const z1 = e.zonas[0];
+  const mp = x.mapa || { tipo: 'fondo_z2', id_capa: x.slotKey, label: x.slotKey };
+  const metaCapa = { url: x.item.idbUrl, sha256: x.item.sha256 || '', id_entrega: x.item.id_entrega || '', loteId: x.loteId || '', origen: 'buzon_drive', updatedAt: Date.now() };
+  if (mp.tipo === 'vivos_2x2') {
+    const uRes = await resolverUrlRecursoPiro(x.item.idbUrl);
+    if (!uRes) return false;
+    const im = await cargarImg(uRes);
+    const cvF = document.createElement('canvas'); cvF.width = im.width; cvF.height = im.height;
+    const ctxF = cvF.getContext('2d', { willReadFrequently: true }); ctxF.drawImage(im, 0, 0);
+    quitarChromaExterior(ctxF, cvF.width, cvF.height);
+    const cw = Math.floor(cvF.width / 2), ch = Math.floor(cvF.height / 2);
+    const capaPl = (e.blueprint_amb && Array.isArray(e.blueprint_amb.capas)) ? e.blueprint_amb.capas.find(function(c) { return c && c.tipo === 'vivos_2x2'; }) : null;
+    const defs = (capaPl && Array.isArray(capaPl.elementos) && capaPl.elementos.length) ? capaPl.elementos : [{ celda: 1, nombre: 'Vivo 1', capa: 'z1', modo: 'bucle_h', x: 0.25, y: 0.2, w: 0.22, vel: 0.7 }, { celda: 2, nombre: 'Vivo 2', capa: 'z2', modo: 'rotar', x: 0.5, y: 0.16, w: 0.22, vel: 1.4 }, { celda: 3, nombre: 'Vivo 3', capa: 'z2', modo: 'flotar', x: 0.78, y: 0.22, w: 0.16, vel: 1.0, amp: 7 }, { celda: 4, nombre: 'Vivo 4', capa: 'z2', modo: 'flotar', x: 0.2, y: 0.32, w: 0.18, vel: 1.8, amp: 3 }];
+    if (!Array.isArray(z1.elementos_vivos)) z1.elementos_vivos = [];
+    const proyN = normalizarSlugBuzon(proyectoActivo.id || 'pirobonianos');
+    for (let i = 0; i < Math.min(4, defs.length); i++) {
+      const r = Math.floor(i / 2), c = i % 2, cvC = document.createElement('canvas'); cvC.width = cw; cvC.height = ch;
+      const ctxC = cvC.getContext('2d', { willReadFrequently: true }); ctxC.drawImage(cvF, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+      quitarChromaExterior(ctxC, cw, ch);
+      const bb = detectarBBox(ctxC, cw, ch); if (!bb) continue;
+      const cvOut = document.createElement('canvas'); cvOut.width = bb.w; cvOut.height = bb.h;
+      cvOut.getContext('2d').drawImage(cvC, bb.x, bb.y, bb.w, bb.h, 0, 0, bb.w, bb.h);
+      const bl = await canvasABlob(cvOut);
+      const kV = 'por_revisar/' + proyN + '/' + normalizarSlugBuzon(e.id) + '/vivos/vivo_' + i;
+      const sv = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(kV, bl, { origen: 'buzon_drive', tipo_entidad: 'escenario', escenarioId: e.id, slot: 'vivo_' + i, mime: 'image/png' });
+      if (sv && sv.success) z1.elementos_vivos.push(Object.assign({ id: 'v_' + i + '_' + Date.now(), url: sv.idbUrl }, defs[i]));
+    }
+  } else if (mp.tipo === 'fondo_z1') {
+    z1.z1_lejano = metaCapa;
+  } else if (mp.tipo === 'frente_z4') {
+    z1.z4_frente = metaCapa; z1.frente = Object.assign({}, metaCapa);
+  } else if (mp.tipo === 'zona_02') {
+    let z2 = e.zonas.find(function(z) { return z.id === 'zona_02'; });
+    if (!z2) { z2 = { id: 'zona_02', nombre: 'Sub-escena 2', elementos_vivos: [] }; e.zonas.push(z2); }
+    z2.fondo = metaCapa; z2.z2_medio = Object.assign({}, metaCapa);
+  } else {
+    z1.z2_medio = metaCapa; z1.fondo = Object.assign({}, metaCapa);
+  }
+  invalidarImagenCachePiro(x.item.idbUrl);
+  return true;
+}
+window.aplicarCapaBuzonAAmbienteFab = async function(entKey, loteId, slotKey) {
+  const e = obtenerAmbienteActual(); if (!e) return;
+  const hit = obtenerCapasBuzonParaAmbienteFab(e).find(function(x) { return x.entKey === entKey && x.loteId === loteId && x.slotKey === slotKey; });
+  if (!hit) { toast('Capa no encontrada en bandeja local.', 'error'); return; }
+  const ok = await aplicarItemBuzonAEscenarioFab(e, hit);
+  if (ok) {
+    limpiarCacheCompositor(); await guardarBiblioteca(true); renderVisorAmb25D();
+    toast('Capa ' + (hit.mapa ? hit.mapa.label : slotKey) + ' aplicada a ' + e.id + ' desde Buzón Drive.', 'exito', 3800);
+  }
+};
+window.aplicarTodasCapasBuzonAmbienteFab = async function() {
+  const e = obtenerAmbienteActual(); if (!e) return;
+  const lista = obtenerCapasBuzonParaAmbienteFab(e);
+  if (!lista.length) return;
+  let nOk = 0;
+  for (let i = 0; i < lista.length; i++) { if (await aplicarItemBuzonAEscenarioFab(e, lista[i])) nOk++; }
+  if (nOk > 0) {
+    limpiarCacheCompositor(); await guardarBiblioteca(true); renderVisorAmb25D();
+    toast(nOk + ' capa(s) aplicadas a ' + e.id + ' desde Buzón Drive (sincronizado con Editor).', 'exito', 4200);
+  }
 };
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
 renderEncuesta();
