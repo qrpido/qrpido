@@ -438,6 +438,7 @@
           <div class="field" style="margin:0;"><label>FPS</label><select id="exp-fps" class="sel"><option value="24">24 fps (Animación)</option><option value="30">30 fps (Fluido)</option></select></div>
           <div class="field" style="margin:0;"><label>Resolución Nativa</label><select id="exp-res" class="sel"><option value="720">720p (720×1280 / 1280×720)</option><option value="1080">1080p Full HD (1080×1920 / 1920×1080)</option></select></div>
           <div class="field" style="margin:0;"><label>Modo Lip-Sync</label><select id="exp-lipsync" class="sel" onchange="window.cambiarModoLipSync(this.value)"><option value="visemas">Visemas (Fonético)</option><option value="volumen">Volumen (Clásico)</option></select></div>
+          <div class="field" style="margin:0;"><label>Modo de Render</label><select id="exp-modo-render" class="sel" onchange="window.alCambiarModoRenderEd()"><option value="entrega">Entrega Final (bloquea faltantes)</option><option value="qa_faltantes">Render QA con faltantes (omite)</option></select></div>
         </div>
         <div id="exp-audit-sprites" style="font-size:11px; margin-bottom:6px;"></div>
       <div id="exp-nav-estado" style="font-size:11px; color:var(--azul); margin-bottom:6px;">Listo para renderizar.</div>
@@ -1193,16 +1194,21 @@ function renderVistaGuionIA() {
     const cards = g.escenas.length === 0
       ? '<div class="slide-card" style="justify-content:center; align-items:center; text-align:center;"><small style="color:var(--muted); margin-bottom:10px;">Sin escenas generadas aún.</small><button type="button" class="btn btn-primary" onclick="window.agregarClipTimeline()">+ Escena Manual</button></div>'
       : g.escenas.map(function(sc, idx) {
-        const actorOpts = (biblioteca.personajes || []).map(function(p) { return '<option value="' + esc(p.id) + '"' + (sc.actor === p.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('');
-        return '<div class="slide-card">' +
-          '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-            '<strong style="color:var(--naranja);">ESCENA #' + (idx + 1) + '</strong>' +
-            '<div style="display:flex; gap:4px;"><button type="button" class="btn btn-xs btn-blue" onclick="window.irAClipTimeline(' + idx + ')">Timeline</button><button type="button" class="btn btn-xs btn-danger" onclick="window.borrarEscena(' + idx + ')">X</button></div>' +
-          '</div>' +
-          '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
-            '<select class="sel" onchange="window.editEscena(' + idx + ',\'actor\',this.value)">' + actorOpts + '</select>' +
-            '<select class="sel" onchange="window.editEscena(' + idx + ',\'ojos\',this.value)">' + ['neutro','feliz','enojado','triste','duda','indignado'].map(function(o) { return '<option value="' + o + '"' + ((sc.ojos || 'neutro') === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
-          '</div>' +
+              const actorOpts = (biblioteca.personajes || []).map(function(p) { return '<option value="' + esc(p.id) + '"' + (sc.actor === p.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('');
+      const ezCard = construirOpcionesEscenarioZonaClipEd(sc, g);
+      return '<div class="slide-card">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+        '<strong style="color:var(--naranja);">ESCENA #' + (idx + 1) + '</strong>' +
+        '<div style="display:flex; gap:4px;"><button type="button" class="btn btn-xs btn-blue" onclick="window.irAClipTimeline(' + idx + ')">Timeline</button><button type="button" class="btn btn-xs btn-danger" onclick="window.borrarEscena(' + idx + ')">X</button></div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
+        '<select class="sel" onchange="window.editEscena(' + idx + ',\'actor\',this.value)">' + actorOpts + '</select>' +
+        '<select class="sel" onchange="window.editEscena(' + idx + ',\'ojos\',this.value)">' + ['neutro','feliz','enojado','triste','duda','indignado'].map(function(o) { return '<option value="' + o + '"' + ((sc.ojos || 'neutro') === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' +
+        '<select class="sel" title="Escenario de esta escena" onchange="window.setEscenarioClipEd(' + idx + ',this.value)">' + ezCard.escOpts + '</select>' +
+        '<select class="sel" title="Zona de esta escena" onchange="window.editEscena(' + idx + ',\'zona\',this.value)">' + ezCard.zonaOpts + '</select>' +
+        '</div>' +
           '<textarea class="inp" style="flex:1; resize:none;" oninput="window.editEscena(' + idx + ',\'texto\',this.value)" placeholder="Diálogo...">' + esc(sc.texto || '') + '</textarea>' +
         '</div>';
       }).join('');
@@ -1547,7 +1553,7 @@ function renderTimeline() {
     cVis.style.width = wPx + 'px';
     cVis.onclick = function() { window.seleccionarClip(idx); };
     cVis.innerHTML = (thumbUrl ? '<img class="tl-clip-thumb" src="' + esc(thumbUrl) + '">' : '') +
-      '<div class="tl-clip-txt"><strong>#' + (idx + 1) + ' ' + esc(per ? per.nombre : sc.actor) + '</strong><small>' + esc((sc.modo === 'plano' && sc.plano_url ? 'IA' : 'RIG') + ' · ' + dur.toFixed(1) + 's') + '</small></div>';
+      '<div class="tl-clip-txt"><strong>#' + (idx + 1) + ' ' + esc(per ? per.nombre : sc.actor) + '</strong><small>' + esc((sc.modo === 'plano' && sc.plano_url ? 'IA' : 'RIG') + ' · ' + dur.toFixed(1) + 's' + ((sc.escenario || g.escenario_id) ? (' · ' + (sc.escenario || g.escenario_id)) : '')) + '</small></div>';
     tv.appendChild(cVis);
 
     const cAud = document.createElement('button');
@@ -1736,13 +1742,16 @@ function renderDockTimeline() {
       '<b style="font-size:11px; min-width:36px; text-align:right; color:var(--azul);">' + vAct + defP.suf + '</b>' +
       '</div>' +
       '</div>';
-  } else if (tlToolActiva === 'camara') {
+    } else if (tlToolActiva === 'camara') {
     const fxOpts = '<option value="">Sin FX</option>' + (biblioteca.props || []).filter(function(x) { return x.categoria === 'fx'; }).map(function(x) { return '<option value="' + esc(x.id) + '"' + (sc.prop === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
     const sfxOpts = '<option value="">Sin SFX</option>' + (biblioteca.props || []).filter(function(x) { return x.categoria === 'audio'; }).map(function(x) { return '<option value="' + esc(x.id) + '"' + (sc.sfx === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('');
+    const ezCam = construirOpcionesEscenarioZonaClipEd(sc, g);
     dock.innerHTML =
       '<div class="subpanel">' +
-        '<div class="sub-top"><div style="display:flex; gap:5px; align-items:center;"><span class="sub-title">Cám/FX</span><button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalAudioLib()">+ Música/SFX</button></div><button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button></div>' +
-        '<div class="sub-row">' +
+      '<div class="sub-top"><div style="display:flex; gap:5px; align-items:center;"><span class="sub-title">Cám/Set/FX</span><button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalAudioLib()">+ Música/SFX</button></div><button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button></div>' +
+      '<div class="sub-row">' +
+      '<select class="sel-mini" style="border-color:rgba(56,189,248,0.45);" title="Escenario de este clip" onchange="window.setEscenarioClipEd(' + clipSelIdx + ',this.value)">' + ezCam.escOpts + '</select>' +
+      '<select class="sel-mini" title="Zona de este clip" onchange="window.editEscena(' + clipSelIdx + ',\'zona\',this.value)">' + ezCam.zonaOpts + '</select>' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'camara\',this.value)">' + [['centro','Cám Centro'],['dolly_lento','Dolly Lento (Cine)'],['tension_ojos','Tensión Ojos (DN)'],['tilt_dramatico','Tilt Dramático'],['pan_sigiloso','Paneo Sigiloso'],['pulso_latido','Pulso Latido'],['handheld','Handheld Orgánico'],['impact_shake','Impact Shake'],['ots_izq','OTS Hombro Izq'],['ots_der','OTS Hombro Der'],['rack_focus','Rack Focus (2 Act)'],['zoom_actor','Zoom'],['plano_general','General'],['izq','Cám Izq'],['der','Cám Der'],['paneo_der','2.5D Paneo →'],['paneo_izq','2.5D Paneo ←'],['zoom_in','2.5D Zoom In'],['zoom_out','2.5D Zoom Out']].map(function(c) { return '<option value="' + c[0] + '"' + ((sc.camara || 'centro') === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
           '<select class="sel-mini" onchange="window.editEscena(' + clipSelIdx + ',\'modo\',this.value)"><option value="rig"' + ((sc.modo || 'rig') === 'rig' ? ' selected' : '') + '>Piro-Rig</option><option value="plano"' + (sc.modo === 'plano' ? ' selected' : '') + '>Plano IA</option></select>' +
           '<input type="number" step="0.1" min="0.5" class="sel-mini" style="width:62px; min-width:62px;" value="' + obtenerDurClipIdioma(sc, g) + '" title="Duración ' + obtenerIdiomaEp(g).toUpperCase() + ' (s)" oninput="window.editEscena(' + clipSelIdx + ',\'duracion\',this.value)">' +
@@ -2970,10 +2979,9 @@ window.abrirModalExportar = function(tabInicial) {
   if (cmdEl) cmdEl.value = 'pkg install -y ffmpeg python && python render_piro_termux.py ~/storage/downloads/' + nomTarDef + ' 24';
   if (txtEl) { let guard = ''; try { guard = localStorage.getItem(CLAVE_SCRIPT_TERMUX) || ''; } catch (e) {} txtEl.value = (guard && guard.indexOf('TARS') >= 0) ? guard : obtenerScriptTermuxBaseV2(); }
   if (selL) selL.value = obtenerModoLipSyncEp(g);
-  const dTotE = duracionTotalEp(), estExpEl = document.getElementById('exp-nav-estado');
-    if (estExpEl) estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min y unirlos sin pérdida con FFmpeg en Termux.') : ('Listo para renderizar (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + ').');
-  actualizarPanelUltimoRenderEd();
+    actualizarPanelUltimoRenderEd();
   renderResumenAuditExportEd(g);
+  actualizarEstadoPanelExportEd(g);
   window.setTabExportar(tabInicial || 'nav'); document.getElementById('modal-exportar-video').classList.add('open');
 };
 window.cerrarModalExportar = function() { if (exportandoNavActivo) window.cancelarExportacionNavegador(); document.getElementById('modal-exportar-video').classList.remove('open'); };
@@ -3214,8 +3222,17 @@ async function _prepararRecursosExportPiro(g, fps, setProg) {
   /* precarga por clip integrada en precargarRecursosEpisodioPiro */
   limpiarBloqueosCorsPiro();
   setProg(3, 'Precargando personajes, fondos y accesorios (CORS)...');
+    const modoRender = (document.getElementById('exp-modo-render') && document.getElementById('exp-modo-render').value) || 'entrega';
+  const esQaFaltantes = modoRender === 'qa_faltantes';
   const preRes = await precargarRecursosEpisodioPiro(g, biblioteca, { strictCors: true });
-  if (preRes.obligatoriosFail > 0) throw new Error('Faltan ' + preRes.obligatoriosFail + ' recurso(s) visual(es) obligatorios (' + (preRes.faltantes || []).slice(0, 3).join(', ') + '). Revisa CORS o red.');
+  const errEstList = Array.isArray(preRes.erroresEstructura) ? preRes.erroresEstructura : [];
+  const errRedList = Array.isArray(preRes.erroresRedCors) ? preRes.erroresRedCors : [];
+  if (!esQaFaltantes && preRes.obligatoriosFail > 0) {
+    const partesErr = [];
+    if (errEstList.length) partesErr.push('Rig/escena sin piezas (' + errEstList.length + '): ' + errEstList.slice(0, 4).join(' | '));
+    if (errRedList.length) partesErr.push('URL/CORS fallida (' + errRedList.length + '): ' + errRedList.slice(0, 3).map(function(x) { return x.texto || x.label; }).join(' | '));
+    throw new Error('Entrega Final bloqueada · ' + (partesErr.join(' // ') || ('Faltan ' + preRes.obligatoriosFail + ' recursos')) + '. Corrige los clips o cambia Modo de Render a "Render QA con faltantes".');
+  }
   setProg(7, 'Recursos: ' + preRes.ok + '/' + preRes.total + ' listos. Decodificando audios...');
   const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
   try {
@@ -3239,7 +3256,7 @@ async function _prepararRecursosExportPiro(g, fps, setProg) {
       if (cd.aBuf && cd.aBuf.duration > cd.durSpan + jExtra + 0.15) cortesAud.push('Clip #' + (idxC + 1) + ' (' + cd.aBuf.duration.toFixed(2) + 's en ' + (cd.durSpan + jExtra).toFixed(2) + 's)');
     });
     if (cortesAud.length > 0) throw new Error('Audio se cortaría · ' + cortesAud.join(' | ') + '. Pulsa Ajustar a Voces.');
-    return { clipsData: clipsData, envsPorIdx: envsPorIdx, musBuf: musBuf, totDur: totDur };
+      return { clipsData: clipsData, envsPorIdx: envsPorIdx, musBuf: musBuf, totDur: totDur, esQaFaltantes: esQaFaltantes, qaFaltantesCount: preRes.obligatoriosFail || 0, erroresEstructura: errEstList, erroresRedCors: errRedList };
   } finally { try { ac.close(); } catch (eC) {} }
 }
 async function _codificarAudioWebCodecsPiro(mixBuf, codecAud, bitrateAud) {
@@ -3352,11 +3369,13 @@ async function ejecutarExportacionDeterministaPiro(g) {
     try { resCfr = await _exportarWebCodecsCfrPiro(g, prep, fps, dimsExpN.w, dimsExpN.h, esH, setProg); } catch (eWc) { resCfr = null; }
     if (resCfr && resCfr.cancelado) { setProg(0, 'Exportación cancelada.'); return; }
     if (resCfr && resCfr.blob) {
-            const nomOutCfr = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '_' + fps + 'fps.' + resCfr.ext;
+                  const sufQaCfr = (prep.esQaFaltantes && prep.qaFaltantesCount > 0) ? '_QA_INCOMPLETO' : '';
+      const nomOutCfr = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '_' + fps + 'fps' + sufQaCfr + '.' + resCfr.ext;
       const bloqCors = obtenerBloqueosCorsPiro();
       const mInfo = obtenerEstadoMotorPiro();
-      registrarUltimoRenderEd(resCfr.blob, nomOutCfr, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: resCfr.frames, vCodec: resCfr.vCodec || resCfr.ext, aCodec: resCfr.aCodec || 'none', motor: mInfo.motor, epId: g.id });
-      setProg(100, 'Render listo CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
+      registrarUltimoRenderEd(resCfr.blob, nomOutCfr, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: resCfr.frames, vCodec: resCfr.vCodec || resCfr.ext, aCodec: resCfr.aCodec || 'none', motor: mInfo.motor, epId: g.id, esQa: Boolean(sufQaCfr), faltantesOmitidos: prep.qaFaltantesCount || 0 });
+      const tagTipoR = sufQaCfr ? ('Render QA (' + prep.qaFaltantesCount + ' faltante(s) omitido(s)) ') : 'Render Entrega listo ';
+      setProg(100, tagTipoR + 'CFR ' + fps + 'fps [' + (resCfr.vCodec || resCfr.ext) + '+' + (resCfr.aCodec || 'none') + ' · ' + mInfo.motor + '] (' + resCfr.frames + 'f · ' + (resCfr.blob.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".' + (bloqCors.length ? (' CORS:' + bloqCors.length) : ''));
       toast('Render listo (' + dimsExpN.w + 'x' + dimsExpN.h + ', ' + resCfr.frames + 'f). Pulsa "Descargar último render" para bajar el archivo.', 'exito');
       return;
     }
@@ -3390,8 +3409,9 @@ async function ejecutarExportacionDeterministaPiro(g) {
     if (rec.state !== 'inactive') rec.stop(); await finProm;
     if (exportNavAbortar) { setProg(0, 'Exportación cancelada.'); return; }
         const blobVid = new Blob(chunks, { type: mimeOk || ('video/' + extVid) });
-    const nomOutFb = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + '.' + extVid;
-    registrarUltimoRenderEd(blobVid, nomOutFb, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: Math.round(prep.totDur * fps), vCodec: extVid, aCodec: 'audio', motor: 'mediarecorder', epId: g.id });
+        const sufQaFb = (prep.esQaFaltantes && prep.qaFaltantesCount > 0) ? '_QA_INCOMPLETO' : '';
+    const nomOutFb = proyectoActivo.id + '_' + g.id + '_' + obtenerIdiomaEp(g) + '_' + dimsExpN.w + 'x' + dimsExpN.h + sufQaFb + '.' + extVid;
+    registrarUltimoRenderEd(blobVid, nomOutFb, { width: dimsExpN.w, height: dimsExpN.h, fps: fps, frames: Math.round(prep.totDur * fps), vCodec: extVid, aCodec: 'audio', motor: 'mediarecorder', epId: g.id, esQa: Boolean(sufQaFb), faltantesOmitidos: prep.qaFaltantesCount || 0 });
     setProg(100, 'Render listo (' + (blobVid.size / (1024 * 1024)).toFixed(2) + ' MB) · Usa "Descargar último render".');
     toast('Render listo. Pulsa "Descargar último render" para bajar el archivo.', 'exito');
   } catch (err) { setProg(0, 'Error exportando: ' + err.message); toast('Error exportación: ' + err.message, 'error'); }
@@ -4004,9 +4024,15 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
     const pzs = per.piezas || {};
     const tiene = function(k) { return Boolean(k && pzs[k] && pzs[k].url); };
     const ang = ANGULOS_360_PIRO[a.angulo || sc.angulo] || null;
-    if (per._loteNoDisponible) {
-      addF(nom + ': lote "' + per._loteNoDisponible + '" no disponible en este dispositivo');
+        if (per._loteNoDisponible) {
+      addF(nom + ': lote "' + per._loteNoDisponible + '" no disponible en este dispositivo', { actorIdx: aIdx, actorId: a.id, actorNombre: per.nombre || a.id, slot: 'lote:' + per._loteNoDisponible, tipoFallo: 'lote_ausente' });
       vistasInfo.push(nom + ' · Lote "' + per._loteNoDisponible + '" no hidratado en este dispositivo');
+      return;
+    }
+    const tieneAlgunaPiezaVisA = Object.keys(pzs).some(function(k) { return pzs[k] && typeof pzs[k].url === 'string' && pzs[k].url.trim().length > 4; });
+    if (!tieneAlgunaPiezaVisA) {
+      addF(nom + ': sin piezas visibles (rig vacío)', { actorIdx: aIdx, actorId: a.id, actorNombre: per.nombre || a.id, lotePrueba: a.lotePrueba || '', loteModo: a.loteModo || 'mezcla', slot: 'maestro_cuerpo', capa: 'cuerpo', accion: 'prompt', tipoFallo: 'rig_sin_piezas' });
+      vistasInfo.push(nom + ' · Sin piezas visibles (rig vacío)');
       return;
     }
     const dFComp = (diagFrameOpt && (!diagFrameOpt.clipId || diagFrameOpt.clipId === sc.id) && Array.isArray(diagFrameOpt.actores)) ? (diagFrameOpt.actores.find(function(x) { return x && x.id === a.id; }) || null) : null;
@@ -4094,7 +4120,7 @@ async function precargarRecursosEpisodioPiro(episodio, bibIn, opts) {
     return await _precargarRecursosEpisodioPiroBase(g, bibIn, opts);
   }
   let total = 0, ok = 0, fail = 0, obligatoriosFail = 0;
-  const faltantes = [], erroresEstructura = [];
+    const faltantes = [], erroresEstructura = [], erroresRedCors = [];
   for (let i = 0; i < g.escenas.length; i++) {
     const sc = g.escenas[i];
     const acts = normalizarActoresEscena(sc);
@@ -4109,13 +4135,14 @@ async function precargarRecursosEpisodioPiro(episodio, bibIn, opts) {
       }
     });
     if (faltaLoteClip) continue;
-    const bibClip = resolverBibliotecaParaEscenaEd(sc);
-    const rClip = await _precargarRecursosEpisodioPiroBase(Object.assign({}, g, { escenas: [sc] }), bibClip, opts);
+        const bibClip = resolverBibliotecaParaEscenaEd(sc);
+    const rClip = await _precargarRecursosEpisodioPiroBase(Object.assign({}, g, { escenas: [sc] }), bibClip, Object.assign({}, opts || {}, { clipNumBase: i + 1 }));
     total += rClip.total || 0; ok += rClip.ok || 0; fail += rClip.fail || 0; obligatoriosFail += rClip.obligatoriosFail || 0;
     (rClip.faltantes || []).forEach(function(f) { if (faltantes.indexOf(f) < 0) faltantes.push(f); });
     (rClip.erroresEstructura || []).forEach(function(e) { if (erroresEstructura.indexOf(e) < 0) erroresEstructura.push(e); });
+    (rClip.erroresRedCors || []).forEach(function(rc) { erroresRedCors.push(rc); });
   }
-  return { total: total, ok: ok, fail: fail, obligatoriosFail: obligatoriosFail, faltantes: faltantes, erroresEstructura: erroresEstructura };
+  return { total: total, ok: ok, fail: fail, obligatoriosFail: obligatoriosFail, faltantes: faltantes, erroresEstructura: erroresEstructura, erroresRedCors: erroresRedCors };
 }
 window.toggleDiagFrameEd = function() {
   diagFrameOnEd = !diagFrameOnEd;
@@ -4140,7 +4167,8 @@ function actualizarHudDiagFrameEd() {
   if (!diagFrameOnEd) return;
   const d = obtenerUltimoDiagnosticoFramePiro();
   if (!d || !Array.isArray(d.actores) || !d.actores.length) { hud.textContent = 'Diag: sin actores rig en este cuadro.'; return; }
-  hud.innerHTML = d.actores.map(function(a) {
+    const escHdr = d.escenario ? ('<div style="color:#7dd3fc; margin-bottom:2px;">Set: <b>' + esc(d.escenario + (d.zona ? ('/' + d.zona) : '')) + '</b>' + (d.escenarioNombre ? (' (' + esc(d.escenarioNombre) + ')') : '') + '</div>') : '';
+  hud.innerHTML = escHdr + d.actores.map(function(a) {
         const wrI = a.munecaTras ? (a.munecaTras.x + ',' + a.munecaTras.y + ' ' + a.munecaTras.rot + '°') : '—';
     const wrD = a.munecaDel ? (a.munecaDel.x + ',' + a.munecaDel.y + ' ' + a.munecaDel.rot + '°') : '—';
     const ojTxt = a.ojosEfectivos + (a.ojosPupilas ? (' (' + a.escleroticasCount + ' iris)') : '');
@@ -4315,22 +4343,77 @@ function renderBloqueAuditConCorregirEd(res) {
   }).join('');
   return '<div class="card-sub" style="display:flex; flex-direction:column; gap:5px;"><b style="font-size:11.5px; color:' + (crit.length ? '#fca5a5' : '#fcd34d') + ';">' + esc(vered) + '</b>' + rows + '</div>';
 }
+function construirOpcionesEscenarioZonaClipEd(sc, g) {
+  const escs = Array.isArray(biblioteca.escenarios) ? biblioteca.escenarios : [];
+  const escEfId = (sc && sc.escenario) || (g && g.escenario_id) || (escs[0] ? escs[0].id : '');
+  const escObj = escs.find(function(e) { return e.id === escEfId; }) || escs[0] || null;
+  const escOpts = '<option value="">Esc: Episodio (' + esc((g && g.escenario_id) || 'auto') + ')</option>' +
+    escs.map(function(e) { return '<option value="' + esc(e.id) + '"' + ((sc && sc.escenario) === e.id ? ' selected' : '') + '>' + esc(e.id + ' · ' + (e.nombre || e.id)) + '</option>'; }).join('');
+  const zonas = (escObj && Array.isArray(escObj.zonas) && escObj.zonas.length) ? escObj.zonas : [{ id: 'zona_01', nombre: 'Principal' }];
+  const zAct = (sc && sc.zona) || (g && g.zona_id) || zonas[0].id;
+  const zonaOpts = zonas.map(function(z) { return '<option value="' + esc(z.id) + '"' + (zAct === z.id ? ' selected' : '') + '>' + esc(z.id + ' · ' + (z.nombre || z.id)) + '</option>'; }).join('');
+  return { escOpts: escOpts, zonaOpts: zonaOpts, escEfId: escEfId, zAct: zAct };
+}
+window.setEscenarioClipEd = function(idx, escId) {
+  const g = getEp(), sc = g && g.escenas ? g.escenas[idx] : null; if (!sc) return;
+  if (!escId) { sc.escenario = ''; sc.zona = g.zona_id || 'zona_01'; }
+  else {
+    sc.escenario = String(escId);
+    const eObj = (biblioteca.escenarios || []).find(function(e) { return e && e.id === sc.escenario; });
+    const z0 = (eObj && Array.isArray(eObj.zonas) && eObj.zonas[0]) ? eObj.zonas[0].id : 'zona_01';
+    if (!eObj || !Array.isArray(eObj.zonas) || !eObj.zonas.some(function(z) { return z.id === sc.zona; })) sc.zona = z0;
+  }
+  guardarBiblioteca(false);
+  if (vistaActual === 'timeline') { renderTimeline(); window.renderPreviewCanvas(); }
+  else { renderVistaGuionIA(); }
+  toast('Clip #' + (idx + 1) + ' → Escenario: ' + (sc.escenario || ('Episodio (' + (g.escenario_id || 'auto') + ')')) + ' / ' + (sc.zona || 'zona_01'), 'info');
+};
+function actualizarEstadoPanelExportEd(g) {
+  const estExpEl = document.getElementById('exp-nav-estado'), btnRun = document.getElementById('btn-run-exp-nav');
+  if (!estExpEl || !g) return;
+  const dTotE = duracionTotalEp();
+  const modoR = (document.getElementById('exp-modo-render') && document.getElementById('exp-modo-render').value) || 'entrega';
+  const nCrit = (ultimoAuditItemsEd || []).filter(function(x) { return x && x.severidad === 'critico'; }).length;
+  const nAvis = Math.max(0, (ultimoAuditItemsEd || []).length - nCrit);
+  if (nCrit > 0) {
+    if (modoR === 'qa_faltantes') {
+      estExpEl.textContent = 'Modo Render QA activo: se omitirán ' + nCrit + ' faltante(s) (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + '). No es entrega final.';
+      estExpEl.style.color = '#fde68a';
+      if (btnRun) btnRun.textContent = 'Renderizar QA con faltantes';
+    } else {
+      estExpEl.textContent = 'Entrega Final bloqueada: ' + nCrit + ' problema(s) crítico(s)' + (nAvis ? (' · ' + nAvis + ' aviso(s)') : '') + '. Corrige o elige "Render QA con faltantes".';
+      estExpEl.style.color = '#fca5a5';
+      if (btnRun) btnRun.textContent = 'Renderizar Entrega Final';
+    }
+    return;
+  }
+  estExpEl.style.color = 'var(--azul)';
+  if (btnRun) btnRun.textContent = modoR === 'qa_faltantes' ? 'Renderizar QA' : 'Renderizar y Descargar Video';
+  estExpEl.textContent = dTotE > 180 ? ('Episodio largo (' + Math.round(dTotE) + 's). En Android conviene exportar en bloques de ~2 min.') : ('Listo para entrega (' + dTotE.toFixed(1) + 's · ' + obtenerIdiomaEp(g).toUpperCase() + (nAvis ? (' · ' + nAvis + ' aviso(s)') : '') + ').');
+}
+window.alCambiarModoRenderEd = function() {
+  const g = getEp(); if (g) actualizarEstadoPanelExportEd(g);
+};
 function renderHtmlResumenExportUnificadoEd(g) {
   if (!g) return '';
   const all = [], dFExp = obtenerUltimoDiagnosticoFramePiro();
   (g.escenas || []).forEach(function(sc, ci) {
     const r = auditarSpritesClipEd(sc, g, ci === clipSelIdx ? dFExp : null);
-    (r.items || []).forEach(function(it) { all.push(Object.assign({}, it, { clipIdxOverride: ci, texto: '#' + (ci + 1) + ' ' + it.texto })); });
+    (r.items || []).forEach(function(it) { all.push(Object.assign({}, it, { clipIdxOverride: ci, clipNum: ci + 1, texto: 'Clip #' + (ci + 1) + ' · ' + it.texto })); });
   });
   ultimoAuditItemsEd = all.slice();
-  if (!all.length) return '<span style="color:#86efac; font-weight:700;">Listo para exportar · Sin faltantes ni avisos en los lotes asignados.</span>';
+  if (!all.length) return '<span style="color:#86efac; font-weight:700;">Listo para entrega · 0 problemas y 0 avisos en todos los clips.</span>';
   const nC = all.filter(function(x) { return x.severidad === 'critico'; }).length;
+  const nSinPz = all.filter(function(x) { return x.tipoFallo === 'rig_sin_piezas'; }).length;
   const nA = all.length - nC;
-  const tit = nC ? (nC + ' problema(s)' + (nA ? (' · ' + nA + ' aviso(s)') : '')) : ('Listo para exportar · ' + nA + ' aviso(s)');
-  const filas = all.slice(0, 4).map(function(it, i) {
-    return '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:4px;"><span style="font-size:10.5px;">' + esc(it.texto) + '</span>' + (it.actorId ? ('<button type="button" class="btn btn-xs btn-primary" style="padding:2px 7px; font-size:10px;" onclick="window.lanzarCorreccionDesdeAuditIdx(' + i + ')">Corregir</button>') : '') + '</div>';
+  const tit = nC ? (nC + ' problema(s) crítico(s)' + (nSinPz ? (' (' + nSinPz + ' rig sin piezas)') : '') + (nA ? (' · ' + nA + ' aviso(s)') : '')) : ('Listo para entrega · ' + nA + ' aviso(s)');
+  const filas = all.map(function(it, i) {
+    const col = it.severidad === 'critico' ? '#fca5a5' : '#fde68a';
+    const slotTag = it.slot ? (' [' + it.slot + ']') : '';
+    const accTag = it.accion ? (' · ' + it.accion) : '';
+    return '<div style="display:flex; align-items:center; justify-content:space-between; gap:5px; margin-top:4px; padding-top:3px; border-top:1px solid rgba(255,255,255,0.06);"><span style="font-size:10px; color:' + col + ';">' + esc(it.texto + slotTag + accTag) + '</span>' + (it.actorId ? ('<button type="button" class="btn btn-xs btn-primary" style="padding:2px 7px; font-size:10px; flex-shrink:0;" onclick="window.lanzarCorreccionDesdeAuditIdx(' + i + ')">Corregir</button>') : '') + '</div>';
   }).join('');
-  return '<div style="padding:6px 8px; border-radius:8px; border:1px solid rgba(' + (nC ? '239,68,68,0.5' : '245,158,11,0.5') + '); background:rgba(' + (nC ? '239,68,68,0.12' : '245,158,11,0.12') + '); color:' + (nC ? '#fca5a5' : '#fde68a') + ';"><b>' + esc(tit) + '</b>' + filas + '</div>';
+  return '<div style="padding:6px 8px; border-radius:8px; border:1px solid rgba(' + (nC ? '239,68,68,0.5' : '245,158,11,0.5') + '); background:rgba(' + (nC ? '239,68,68,0.12' : '245,158,11,0.12') + '); color:' + (nC ? '#fca5a5' : '#fde68a') + ';"><b>' + esc(tit) + '</b><div style="max-height:165px; overflow-y:auto; margin-top:3px;">' + filas + '</div></div>';
 }
 window.lanzarCorreccionDesdeAuditIdx = function(i) {
   const it = ultimoAuditItemsEd[i]; if (!it) return;
