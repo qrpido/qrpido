@@ -595,9 +595,9 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=324';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=324';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=324';
+import GeokatuDB from './core-db.js?v=332';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=332';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=332';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -1621,8 +1621,12 @@ function renderDockTimeline() {
     const auditClipEd = auditarSpritesClipEd(sc, g, obtenerUltimoDiagnosticoFramePiro());
     const accKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('acc_') === 0 && perSel.piezas[k] && perSel.piezas[k].url; }) : [];
     const manoKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('mano_') === 0 && perSel.piezas[k] && perSel.piezas[k].url; }) : [];
-    const manoDerOpts = '<option value="">Mano Der: Auto</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.mano === k ? ' selected' : '') + '>MD: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join('');
-    const manoIzqOpts = '<option value="">Mano Izq: Auto</option><option value="ninguno"' + (a.manoTras === 'ninguno' ? ' selected' : '') + '>Mano Izq: Ocultar</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.manoTras === k ? ' selected' : '') + '>MI: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join('');
+        const usaRigManosDock = (a.modoManos === 'rig_dedos') || (!a.modoManos && perSel && perSel.modo_manos === 'rig_dedos');
+    const posesManoKeys = Object.keys(POSES_MANO_PIRO || {});
+    const manoDerOpts = usaRigManosDock ? ('<option value="">MD 5D: Auto</option>' + posesManoKeys.map(function(pk) { return '<option value="' + esc(pk) + '"' + (a.mano === pk ? ' selected' : '') + '>MD: ' + esc(POSES_MANO_PIRO[pk].nombre) + '</option>'; }).join('')) : ('<option value="">Mano Der: Auto</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.mano === k ? ' selected' : '') + '>MD: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join(''));
+    const manoIzqOpts = usaRigManosDock ? ('<option value="">MI 5D: Auto</option><option value="ninguno"' + (a.manoTras === 'ninguno' ? ' selected' : '') + '>MI: Ocultar</option>' + posesManoKeys.map(function(pk) { return '<option value="' + esc(pk) + '"' + (a.manoTras === pk ? ' selected' : '') + '>MI: ' + esc(POSES_MANO_PIRO[pk].nombre) + '</option>'; }).join('')) : ('<option value="">Mano Izq: Auto</option><option value="ninguno"' + (a.manoTras === 'ninguno' ? ' selected' : '') + '>Mano Izq: Ocultar</option>' + manoKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.manoTras === k ? ' selected' : '') + '>MI: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k.replace('mano_', '')) + '</option>'; }).join(''));
+    const modoManosOpts = '<option value=""' + (!a.modoManos ? ' selected' : '') + '>Manos: Auto</option><option value="rig_dedos"' + (a.modoManos === 'rig_dedos' ? ' selected' : '') + '>Manos: Rig 5D</option><option value="sprites"' + (a.modoManos === 'sprites' ? ' selected' : '') + '>Manos: Sprites</option>';
+    const orientOptsFn = function(pref, cur) { return [['', pref + ': Auto'], ['palma', pref + ': Palma'], ['canto', pref + ': Canto'], ['dorso', pref + ': Dorso']].map(function(o) { return '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
     const accOpts = '<option value="">Acc: Ninguno</option>' + accKeys.map(function(k) { return '<option value="' + esc(k) + '"' + (a.acc === k ? ' selected' : '') + '>Acc: ' + esc((perSel.piezas[k] && perSel.piezas[k].etiqueta) || k) + '</option>'; }).join('');
     const capsPer = resolverCapacidadesRigPiro(perSel);
     const cuerpoKeys = perSel && perSel.piezas ? Object.keys(perSel.piezas).filter(function(k) { return k.indexOf('cuerpo_') === 0 && perSel.piezas[k] && perSel.piezas[k].url && (k === 'cuerpo_base' || CUERPOS_ANGULO_STD_PIRO.indexOf(k) < 0); }) : [];
@@ -1654,7 +1658,9 @@ function renderDockTimeline() {
             '<option value="brazos_cruzados"' + (a.brazo === 'brazos_cruzados' ? ' selected' : '') + '>Cruzados</option>' +
             '<option value="ninguno"' + (a.brazo === 'ninguno' ? ' selected' : '') + '>Sin Brazo</option></select>' +
       '<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'brazoTras\',this.value)"><option value="auto"' + ((a.brazoTras || 'auto') === 'auto' ? ' selected' : '') + '>Br.Izq Auto</option>' + (capsPer.artTrasCompleto ? ('<option value="articulado"' + (a.brazoTras === 'articulado' ? ' selected' : '') + '>Br.Izq Codo</option>') : '') + '<option value="brazo_trasero_reposo"' + (a.brazoTras === 'brazo_trasero_reposo' ? ' selected' : '') + '>Br.Izq Entero</option><option value="ninguno"' + (a.brazoTras === 'ninguno' ? ' selected' : '') + '>Sin Br.Izq</option></select>' +
-      (manoKeys.length ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'mano\',this.value)">' + manoDerOpts + '</select><select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'manoTras\',this.value)">' + manoIzqOpts + '</select>') : '') +
+      '<select class="sel-mini" style="border-color:rgba(34,197,94,0.45);" title="Motor de manos del actor" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'modoManos\',this.value)">' + modoManosOpts + '</select>' +
+      ((usaRigManosDock || manoKeys.length) ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'mano\',this.value)">' + manoDerOpts + '</select><select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'manoTras\',this.value)">' + manoIzqOpts + '</select>') : '') +
+      (usaRigManosDock ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'manoOrient\',this.value)">' + orientOptsFn('MD', a.manoOrient) + '</select><select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'manoTrasOrient\',this.value)">' + orientOptsFn('MI', a.manoTrasOrient) + '</select>') : '') +
             (capsPer.piernasArtDel ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'modoPiernas\',this.value)"><option value="auto"' + ((a.modoPiernas || 'auto') === 'auto' ? ' selected' : '') + '>Piernas Art</option><option value="fijas"' + (a.modoPiernas === 'fijas' ? ' selected' : '') + '>Piernas Fijas</option></select>') : '') +
       (cuerpoKeys.length > 1 ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'cuerpo\',this.value)">' + cuerpoOpts + '</select>') : '') +
           '<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'prop\',this.value)">' + prOpts + '</select>' +
@@ -3908,7 +3914,7 @@ window.setLotePruebaActorClip = async function(idx, aIdx, val) {
   if (!val) { sc.actores[aIdx].lotePrueba = ''; sc.actores[aIdx].loteModo = 'mezcla'; }
   else { const sp = String(val).split('|'); sc.actores[aIdx].loteModo = sp[0] === 'solo_lote' ? 'solo_lote' : 'mezcla'; sc.actores[aIdx].lotePrueba = sp.slice(1).join('|'); }
   await cargarBandejaLotesEditor();
-  limpiarCacheCompositor(); guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
+    limpiarCacheCompositor(); await guardarBiblioteca(true); renderTimeline(); window.renderPreviewCanvas();
   toast(sc.actores[aIdx].lotePrueba ? ('Actor en lote privado: ' + sc.actores[aIdx].lotePrueba + ' (' + sc.actores[aIdx].loteModo + ') · Rig activo intacto.') : 'Actor restaurado a Rig activo.', 'info');
 };
 function resolverPersonajeEfectivoActorEd(a) {
@@ -4018,6 +4024,13 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
   const evsObj = Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos : [];
   const addF = function(txt, meta) { if (faltantes.indexOf(txt) < 0) { faltantes.push(txt); items.push(Object.assign({ severidad: 'critico', texto: txt }, meta || {})); } };
   const addA = function(txt, meta) { if (avisos.indexOf(txt) < 0) { avisos.push(txt); items.push(Object.assign({ severidad: 'aviso', texto: txt }, meta || {})); } };
+    const escAud = (biblioteca.escenarios || []).find(function(e) { return e.id === (sc.escenario || (g && g.escenario_id)); }) || (biblioteca.escenarios || [])[0] || null;
+  const zAud = escAud ? ((escAud.zonas || []).find(function(z) { return z.id === (sc.zona || (g && g.zona_id)); }) || (escAud.zonas || [])[0]) : null;
+  const tieneCapaEscAud = Boolean(zAud && ((zAud.z1_lejano && zAud.z1_lejano.url) || (zAud.z2_medio && zAud.z2_medio.url) || (zAud.fondo && zAud.fondo.url) || (zAud.z4_frente && zAud.z4_frente.url) || (zAud.frente && zAud.frente.url)));
+  if (!tieneCapaEscAud) {
+    const escLblA = escAud ? (escAud.id + ' (' + (escAud.nombre || escAud.id) + ')') : (sc.escenario || (g && g.escenario_id) || 'sin escenario');
+    addF('Escenario ' + escLblA + ': sin capas cargadas (fondo negro)', { tipoFallo: 'escenario_sin_capas', slot: 'z1_lejano', accion: 'ambientes' });
+  }
   const txtClip = obtenerTextoClipIdioma(sc, g).trim();
   acts.forEach(function(a, aIdx) {
     const per = resolverPersonajeEfectivoActorEd(a);
@@ -4060,7 +4073,12 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
       poseCus.actores[aIdx].frames.forEach(function(fr) { if (fr) { addM(fr.mano); addM(fr.manoTras); } });
     }
     evsAct.forEach(function(ev) { if (ev && (!ev.actorId || ev.actorId === a.id)) { addM(ev.mano); addM(ev.manoTras); } });
-    manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk, Object.assign({}, mBaseA, { slot: mk, capa: mk === 'mano_trasera' ? 'manoTras' : 'mano', accion: 'importar_1a1' })); });
+        const esRigManosAud = (a.modoManos === 'rig_dedos') || (!a.modoManos && per.modo_manos === 'rig_dedos');
+    if (!esRigManosAud) {
+      manosReq.forEach(function(mk) { if (!tiene(mk)) addF(nom + ': falta sprite ' + mk, Object.assign({}, mBaseA, { slot: mk, capa: mk === 'mano_trasera' ? 'manoTras' : 'mano', accion: 'importar_1a1' })); });
+      const actDefAud = ACTUACIONES_PIRO[a.actuacion || sc.actuacion];
+      if (actDefAud && actDefAud.mano && !tiene(actDefAud.mano)) addA(nom + ': preset ' + actDefAud.id + ' pide ' + actDefAud.mano + ' (sin sprite · activa Manos: Rig 5D o sube PNG)', Object.assign({}, mBaseA, { slot: actDefAud.mano, capa: 'mano', accion: 'importar_1a1' }));
+    }
     if (a.acc && !tiene(a.acc)) addF(nom + ': falta accesorio ' + a.acc);
     if (Array.isArray(per.cadenas_extra) && per.cadenas_extra.length) {
       per.cadenas_extra.forEach(function(cd) {
@@ -4177,7 +4195,7 @@ function actualizarHudDiagFrameEd() {
     const cabStyle = a.cabezaFallback ? 'color:#fca5a5;' : 'color:#86efac;';
     const cueStyle = a.cuerpoFallback ? 'color:#fca5a5;' : 'color:#86efac;';
     return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span> | Ojos: ' + esc(ojTxt) + '<br>' +
-      'M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva) + '</b> (' + esc(wrI) + ') · M.Der: ' + esc(wrD) + ' · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
+      'M.Der: <b>' + esc((a.manoDelSolicitada || 'auto') + '→' + (a.manoDelEfectiva || '—') + (a.manoDelSustituida ? ' [SUST]' : '')) + '</b> (' + esc(wrD) + ') · M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva + (a.manoTrasSustituida ? ' [SUST]' : '')) + '</b> (' + esc(wrI) + ') · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
       'Capas: ' + esc((a.ordenCapas || []).join(' > '));
   }).join('<br>');
 }
