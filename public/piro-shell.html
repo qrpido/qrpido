@@ -739,10 +739,10 @@
 
 <script type="module" src="./auth-mando.js"></script>
 <script type="module">
-import GeokatuDB from './core-db.js';
-import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=319';
+import GeokatuDB from './core-db.js?v=324';
+import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=324';
 
-const PIRO_BUILD_V = '319';
+const PIRO_BUILD_V = '324';
 const RUTAS = {
   tickets: './piro-edt.html?embed=shell&v=' + PIRO_BUILD_V,
   contenido: './piro-contenido.html?embed=shell&v=' + PIRO_BUILD_V,
@@ -1697,7 +1697,7 @@ async function renderListaPorRevisarShell() {
     const mSha8 = it.molde_sha ? (' · M:' + String(it.molde_sha).slice(0, 8)) : '';
     const estLbl = it.estado_ajuste ? (' · ' + it.estado_ajuste) : '';
     return '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; border-radius:9px; border:1px solid var(--border); background:rgba(255,255,255,0.03);">' +
-      '<div style="min-width:0; flex:1;"><strong style="display:block; font-size:11.5px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escShell((it.personajeId || it.entidad) + ' · ' + (it.ranura || it.slot) + ' [' + (it.loteId || 'lote_base') + ']') + '</strong><small style="font-size:10px; color:' + (it.estado_ajuste === 'contexto_incompleto' ? '#fca5a5' : (it.personajeId ? 'var(--muted)' : '#fcd34d')) + ';">' + escShell((it.personajeId ? ('ID:' + it.personajeId) : 'SIN personajeId') + (ctxStr ? (' · ' + ctxStr) : ' · sin ctx') + mSha8 + ' · PNG:' + String(it.sha256 || '').slice(0, 8) + estLbl + ' · ' + kb + ' KB') + '</small></div>' +
+      '<div style="min-width:0; flex:1;"><strong style="display:block; font-size:11.5px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escShell((it.personajeId || it.escenarioId || it.entidad) + ' · ' + (it.ranura || it.slot) + ' [' + (it.loteId || 'lote_base') + ']') + '</strong><small style="font-size:10px; color:' + (it.estado_ajuste === 'contexto_incompleto' ? '#fca5a5' : ((it.personajeId || it.escenarioId || it.tipo_entidad === 'escenario') ? 'var(--muted)' : '#fcd34d')) + ';">' + escShell((it.tipo_entidad === 'escenario' || it.escenarioId ? ('ESC:' + (it.escenarioId || it.entidad)) : (it.personajeId ? ('ID:' + it.personajeId) : 'SIN personajeId')) + (ctxStr ? (' · ' + ctxStr) : (it.tipo_entidad === 'escenario' ? ' · 2.5D' : ' · sin ctx')) + mSha8 + ' · PNG:' + String(it.sha256 || '').slice(0, 8) + estLbl + ' · ' + kb + ' KB') + '</small></div>' +
       '<button type="button" onclick="window.PiroShell.descartarPiezaBuzonShell(\'' + escShell(it.key) + '\')" style="background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; border-radius:7px; padding:4px 7px; font-size:10px; font-weight:800; cursor:pointer;">X</button></div>';
   }).join('');
 }
@@ -1711,6 +1711,7 @@ function manejarConfirmacionColaBuzonShell(d) {
   const encol = Array.isArray(d.encoladas) ? d.encoladas : [];
   const bloq = Array.isArray(d.bloqueadas) ? d.bloqueadas : [];
   const repM = Array.isArray(d.reparadasMaestras) ? d.reparadasMaestras : [];
+  const escC = Array.isArray(d.capasEscenario) ? d.capasEscenario : [];
   const st = (buzonUltimaHidrShell && (!d.hidrId || buzonUltimaHidrShell.hidrId === d.hidrId)) ? buzonUltimaHidrShell : null;
   actualizarBadgeBuzonShell();
   if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
@@ -1736,6 +1737,10 @@ function manejarConfirmacionColaBuzonShell(d) {
     const msgM = 'Metadatos de maestra reparados sin redescargar PNG: ' + repM.map(function(m) { return m.id_entrega || m.ranura; }).join(', ');
     setEstadoBuzonUI(msgM, '#86efac', 100);
     mostrarToastShell(msgM, 'exito', 4000);
+  } else if (escC.length > 0) {
+    const msgE = 'Capas de escenario hidratadas (' + escC.length + '): ' + escC.map(function(x) { return (x.escenarioId || 'esc') + '/' + x.ranura; }).join(', ') + ' · Aplicalas en Fabrica -> 3. Ambientes 2.5D.';
+    setEstadoBuzonUI(msgE, '#86efac', 100);
+    mostrarToastShell(msgE, 'exito', 4600);
   }
 }
 function notificarHidratacionShell(res, abrirFabSiNuevas) {
