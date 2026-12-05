@@ -595,10 +595,10 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=347';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=347';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=347';
-import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=347';
+import GeokatuDB from './core-db.js?v=351';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=351';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=351';
+import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=351';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -3250,8 +3250,10 @@ async function _prepararRecursosExportPiro(g, fps, setProg) {
       const sc = g.escenas[i], d = obtenerDurClipIdioma(sc, g), uAud = obtenerAudioClipIdioma(sc, g);
       const aBuf = uAud ? await decodificar(uAud) : null;
       if (uAud && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
-      const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
-      const env = uAud ? await extraerEnvolventeAudio(uAud, fps) : null;
+            const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
+      const habIdP = (sc.hablante && sc.hablante !== 'ninguno') ? sc.hablante : sc.actor;
+      const perHabP = (biblioteca.personajes || []).find(function(x) { return x && x.id === habIdP; }) || null;
+      const env = uAud ? await extraerEnvolventeAudio(uAud, fps, { personaje: perHabP }) : null;
       envsPorIdx.push(env);
       let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += obtenerDurClipIdioma(g.escenas[k], g); else break; }
       clipsData.push({ sc: sc, ini: totDur, dur: d, durSpan: durSpan, aBuf: aBuf, sBuf: sBuf, env: env }); totDur += d;
@@ -3724,9 +3726,10 @@ window.togglePlayTimeline = function() {
       const aud = document.getElementById('audio-player-tl');
       clipAudioOrigenIdx = evPre.clipAudioIdx; audioOrigenInicioSeg = evPre.audioInicioSeg; envolventeActiva = null;
       const uAudPlay = evPre.clipAudio ? obtenerAudioClipIdioma(evPre.clipAudio, g) : '';
-      if (uAudPlay) {
+            if (uAudPlay) {
         const aIdxCap = evPre.clipAudioIdx;
-        extraerEnvolventeAudio(uAudPlay, 24).then(function(env) { if (clipAudioOrigenIdx === aIdxCap) envolventeActiva = env; });
+        const perHabLive = (biblioteca.personajes || []).find(function(x) { return x && x.id === evPre.hablanteId; }) || null;
+        extraerEnvolventeAudio(uAudPlay, 24, { personaje: perHabLive }).then(function(env) { if (clipAudioOrigenIdx === aIdxCap) envolventeActiva = env; });
         aud.src = uAudPlay; aud.currentTime = Math.max(0, evPre.tLocalAudio); aud.play().catch(function() {});
       } else { aud.pause(); }
     }
@@ -4155,10 +4158,10 @@ async function precargarRecursosEpisodioPiro(episodio, bibIn, opts) {
     const sc = g.escenas[i];
     const acts = normalizarActoresEscena(sc);
     let faltaLoteClip = false;
-    acts.forEach(function(a) {
-      if (!a || !a.lotePrueba) return;
+        acts.forEach(function(a) {
+      if (!a) return;
       const pe = resolverPersonajeEfectivoActorEd(a);
-            if (pe && pe._loteNoDisponible) {
+      if (a.lotePrueba && pe && pe._loteNoDisponible) {
         faltaLoteClip = true;
         const msgL = 'Clip #' + (i + 1) + ' · ' + (pe.nombre || a.id) + ': lote "' + pe._loteNoDisponible + '" no disponible en este dispositivo';
         erroresEstructura.push(msgL); faltantes.push(msgL); obligatoriosFail++; fail++;
