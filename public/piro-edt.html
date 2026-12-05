@@ -331,6 +331,19 @@
       <input id="inp-nuevo-tablero" class="inp" placeholder="Nombre del nuevo tablero (ej. EDT Cruzando la Frontera)">
       <button type="button" class="btn btn-primary" onclick="window.crearNuevoTablero()">Crear</button>
     </div>
+    <div style="padding:9px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(8,18,32,0.65); display:flex; flex-direction:column; gap:7px;">
+      <strong style="font-size:11.5px; color:#7dd3fc;">Reporte Completo del Proceso (Bitácora + Adjuntos)</strong>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; font-size:10.5px; color:var(--muted);">
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chk-rep-solo-notas" style="accent-color:var(--naranja);"> Solo con bitácora/adjuntos</label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chk-rep-todos-tab" style="accent-color:var(--naranja);"> Todos los tableros</label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="chk-rep-instr" style="accent-color:var(--naranja);"> Incluir instrucciones</label>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" id="btn-rep-drive-edt" class="btn btn-green" style="flex:1;" onclick="window.exportarReporteCompletoEdt('drive')">Exportar Reporte a Drive</button>
+        <button type="button" class="btn btn-blue" onclick="window.exportarReporteCompletoEdt('local')">Descargar .md</button>
+      </div>
+      <div id="estado-rep-drive-edt" style="font-size:10.5px; color:var(--muted);"></div>
+    </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
       <button type="button" class="btn btn-blue" onclick="window.exportarRespaldoJSON()">Exportar JSON</button>
       <button type="button" class="btn" onclick="document.getElementById('inp-import-json').click()">Importar JSON</button>
@@ -376,7 +389,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
-import { listarBandejaPorRevisar } from './piro-drive-sync.js';
+import { listarBandejaPorRevisar, estadoConfigBuzonDrive, subirReporteEdtADrive } from './piro-drive-sync.js';
 
 const CLAVE_LOCAL_TAB = 'piro_edt_tableros_v2';
 const CLAVE_UI_EDT = 'piro_edt_ui_sesion_v1';
@@ -1155,6 +1168,150 @@ window.abrirBoveda = async function() {
     }).join('');
   }
   window.abrirModal('modal-boveda');
+};
+
+function fmtHorasSegEdt(segTot) {
+  const s = Math.max(0, Math.floor(segTot || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+}
+
+async function construirReporteProcesoMdEdt(opts) {
+  const o = opts || {};
+  const proyId = (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
+  const proyNom = (proyectoActivoEdt && proyectoActivoEdt.nombre) || proyId;
+  const tableros = o.todosTableros ? obtenerTablerosProyectoActivo() : (proyectoActual ? [proyectoActual] : []);
+  const fechaIso = new Date().toISOString();
+  const fechaDia = fechaIso.slice(0, 10);
+  let totTk = 0, totHechos = 0, totConNotas = 0, totAdj = 0, totSeg = 0;
+  tableros.forEach(function(tab) {
+    (tab.tickets || []).forEach(function(t) {
+      totTk++;
+      if (t.completado) totHechos++;
+      if (String(t.notas || '').trim()) totConNotas++;
+      totAdj += (t.adjuntos || []).length;
+      totSeg += Number(t.segundos_invertidos) || 0;
+    });
+  });
+  const pct = totTk > 0 ? Math.round((totHechos / totTk) * 100) : 0;
+  const L = [];
+  L.push('# REPORTE COMPLETO DE PROCESO · PIRO STUDIO');
+  L.push('');
+  L.push('- **Proyecto:** ' + proyNom + ' (`' + proyId + '`)');
+  L.push('- **Tablero(s):** ' + (tableros.map(function(x) { return x.nombre || x.id; }).join(', ') || 'Sin tablero'));
+  L.push('- **Exportado:** ' + fechaIso);
+  L.push('- **Avance:** ' + totHechos + '/' + totTk + ' (' + pct + '%) · **Con bitácora:** ' + totConNotas + ' · **Adjuntos:** ' + totAdj + ' · **Tiempo total:** ' + fmtHorasSegEdt(totSeg));
+  L.push('');
+  tableros.forEach(function(tab) {
+    if (tableros.length > 1) {
+      L.push('---');
+      L.push('# Tablero: ' + (tab.nombre || tab.id));
+      L.push('');
+    }
+    const tks = Array.isArray(tab.tickets) ? tab.tickets : [];
+    const misiones = [];
+    tks.forEach(function(t) {
+      const m = t.mision || 'General';
+      if (misiones.indexOf(m) === -1) misiones.push(m);
+    });
+    misiones.forEach(function(mis) {
+      const delGrupo = tks.filter(function(t) { return (t.mision || 'General') === mis; });
+      const filtrados = o.soloConNotas ? delGrupo.filter(function(t) { return Boolean(String(t.notas || '').trim() || (t.adjuntos && t.adjuntos.length)); }) : delGrupo;
+      if (!filtrados.length) return;
+      L.push('## ' + mis);
+      L.push('');
+      filtrados.forEach(function(t) {
+        const notasLimpias = String(t.notas || '').replace(/\r\n/g, '\n').trim();
+        const adjs = Array.isArray(t.adjuntos) ? t.adjuntos : [];
+        const est = t.completado ? '[x]' : '[ ]';
+        const metaArr = ['Tiempo: ' + fmtTiempo(t.segundos_invertidos || 0)];
+        if (t.fecha_completado) metaArr.push('Cerrado: ' + String(t.fecha_completado).slice(0, 16).replace('T', ' '));
+        L.push('### ' + est + ' ' + (t.codigo || '') + ' · ' + (t.titulo || 'Sin título'));
+        L.push('*' + metaArr.join(' · ') + '*');
+        if (o.incluirInstrucciones && String(t.detalle || '').trim()) {
+          L.push('');
+          L.push('**Instrucciones:**');
+          L.push(String(t.detalle).replace(/\r\n/g, '\n').trim());
+        }
+        L.push('');
+        L.push('**Bitácora / Comentarios:**');
+        L.push(notasLimpias || '_(Sin comentarios registrados)_');
+        if (adjs.length) {
+          L.push('');
+          L.push('**Adjuntos (' + adjs.length + '):**');
+          adjs.forEach(function(a) {
+            const kb = Math.max(1, Math.round((Number(a.bytes) || 0) / 1024));
+            const fAdj = a.fecha ? (' · ' + String(a.fecha).slice(0, 10)) : '';
+            L.push('- `' + (a.nombre || 'archivo') + '` (' + kb + ' KB' + fAdj + ')' + (a.url ? (' — ' + a.url) : ''));
+          });
+        }
+        L.push('');
+      });
+    });
+  });
+  try {
+    const bRev = await listarBandejaPorRevisar(proyId);
+    if (bRev && Array.isArray(bRev.lista) && bRev.lista.length) {
+      L.push('---');
+      L.push('## Bandeja local "Por revisar" (IndexedDB · ' + bRev.lista.length + ')');
+      L.push('');
+      bRev.lista.forEach(function(it) {
+        const ctx = [it.vista, it.pose, it.encuadre].filter(Boolean).join('/') || 'sin_ctx';
+        const sha8 = String(it.sha256 || '').slice(0, 8);
+        L.push('- **' + (it.personajeId || it.entidad) + ' / ' + (it.loteId || 'lote_base') + ' / ' + (it.ranura || it.slot) + '** · ' + ctx + ' · ' + (it.estado_ajuste || 'pendiente') + (sha8 ? (' · SHA:' + sha8) : ''));
+      });
+      L.push('');
+    }
+  } catch (eB) {}
+  const slugTab = (o.todosTableros ? 'todos' : String((proyectoActual && proyectoActual.nombre) || 'edt')).toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'edt';
+  const nombreArchivo = 'REPORTE_EDT_' + proyId + '_' + slugTab + '_' + fechaDia + '.md';
+  return { nombreArchivo: nombreArchivo, markdown: L.join('\n'), totTk: totTk, totConNotas: totConNotas, totAdj: totAdj };
+}
+
+window.exportarReporteCompletoEdt = async function(destino) {
+  if (!proyectoActual) { toast('No hay tablero activo para exportar.', 'info'); return; }
+  await vaciarGuardadoPendienteEdt();
+  const opts = {
+    soloConNotas: Boolean(document.getElementById('chk-rep-solo-notas') && document.getElementById('chk-rep-solo-notas').checked),
+    todosTableros: Boolean(document.getElementById('chk-rep-todos-tab') && document.getElementById('chk-rep-todos-tab').checked),
+    incluirInstrucciones: Boolean(document.getElementById('chk-rep-instr') && document.getElementById('chk-rep-instr').checked)
+  };
+  const estEl = document.getElementById('estado-rep-drive-edt');
+  const btnD = document.getElementById('btn-rep-drive-edt');
+  const rep = await construirReporteProcesoMdEdt(opts);
+  if (destino === 'local') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([rep.markdown], { type: 'text/markdown;charset=utf-8' }));
+    a.download = rep.nombreArchivo;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    if (estEl) estEl.textContent = 'Descargado: ' + rep.nombreArchivo + ' (' + rep.totConNotas + ' con bitácora, ' + rep.totAdj + ' adjuntos).';
+    toast('Reporte .md descargado.', 'exito');
+    return;
+  }
+  if (!estadoConfigBuzonDrive().configurado) {
+    if (estEl) estEl.innerHTML = '<span style="color:#fca5a5;">Configura el Buzón Drive primero o usa "Descargar .md".</span>';
+    toast('Buzón Drive sin configurar. Puedes usar Descargar .md.', 'error');
+    return;
+  }
+  if (btnD) { btnD.disabled = true; btnD.textContent = 'Subiendo a Drive...'; }
+  if (estEl) estEl.textContent = 'Compilando y subiendo ' + rep.nombreArchivo + ' a Drive...';
+  try {
+    const res = await subirReporteEdtADrive(rep.nombreArchivo, rep.markdown, {
+      proyectoId: (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos',
+      proyectoNombre: (proyectoActivoEdt && proyectoActivoEdt.nombre) || '',
+      tableroId: proyectoActual.id,
+      tableroNombre: proyectoActual.nombre || '',
+      carpeta: 'PIRO_REPORTES_EDT'
+    });
+    const linkHtml = (res && res.url) ? (' · <a href="' + esc(res.url) + '" target="_blank" rel="noopener" style="color:#86efac; font-weight:800;">Abrir en Drive</a>') : '';
+    if (estEl) estEl.innerHTML = '<span style="color:#86efac;">Guardado en Drive (PIRO_REPORTES_EDT): ' + esc((res && res.nombre) || rep.nombreArchivo) + '</span>' + linkHtml;
+    toast('Reporte exportado a Drive (' + rep.totConNotas + ' tickets con bitácora).', 'exito');
+  } catch (err) {
+    if (estEl) estEl.innerHTML = '<span style="color:#fca5a5;">Error Drive: ' + esc(err.message || err) + ' · Usa "Descargar .md".</span>';
+    toast('No se pudo subir a Drive: ' + (err.message || err), 'error');
+  } finally {
+    if (btnD) { btnD.disabled = false; btnD.textContent = 'Exportar Reporte a Drive'; }
+  }
 };
 
 window.exportarRespaldoJSON = function() {
