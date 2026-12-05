@@ -3,7 +3,7 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.0-347';
+export const PIRO_V3_MOTOR_VERSION = 'v3.1-351';
 
 export const VISTAS_360_V3 = [
   { id: 'frente', nom: '0° Frente', angulo: 'frente', cabeza: 'cabeza_frente', cuerpo: 'cuerpo_frente', torso: 'torso_frente', maestra: 'maestro_frente', tieneCara: true },
@@ -83,11 +83,28 @@ export function normalizarPerfilVocalV3(personaje) {
       amplitud_brazos: clamp(rtIn.amplitud_brazos, 0.2, 1.6, base.ritmo_actuacion.amplitud_brazos),
       parpadeo_seg: clamp(rtIn.parpadeo_seg, 2.0, 6.5, base.ritmo_actuacion.parpadeo_seg)
     },
-    calibracion_vistas: {
+        calibracion_vistas: {
       frente: normV(cvIn.frente),
       '3_4': normV(cvIn['3_4']),
       perfil: normV(cvIn.perfil)
     }
+  };
+}
+
+export function normalizarEstiloOjosV3(personaje) {
+  const raw = (personaje && personaje.estilo_ojos && typeof personaje.estilo_ojos === 'object') ? personaje.estilo_ojos : {};
+  const clamp = function(val, mn, mx, def) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def;
+  };
+  const colRaw = String(raw.color_iris || '').trim();
+  return {
+    iris_ratio: clamp(raw.iris_ratio, 0.34, 0.72, 0.52),
+    pupila_ratio: clamp(raw.pupila_ratio, 0.50, 0.92, 0.78),
+    parpado_caida: clamp(raw.parpado_caida, 0.0, 0.55, 0.22),
+    parpado_sombra: clamp(raw.parpado_sombra, 0.0, 0.45, 0.18),
+    offset_y: clamp(raw.offset_y, -0.25, 0.25, -0.06),
+    color_iris: /^#[0-9a-fA-F]{3,6}$/.test(colRaw) ? colRaw.toLowerCase() : ''
   };
 }
 
@@ -138,16 +155,26 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     if (f) piezasSha[sk] = f;
     else faltantes.push(sk);
   }
+    let rawPiv = null;
+  if (p.pivotes && typeof p.pivotes === 'object') rawPiv = p.pivotes;
+  else if (p.pivotes_json) { try { rawPiv = JSON.parse(p.pivotes_json); } catch (eP) { rawPiv = null; } }
+  const moldeVista = rawPiv && rawPiv._moldes ? (rawPiv._moldes[v.cabeza] || null) : null;
+  const estrictoVista = rawPiv && rawPiv._moldes_estrictos ? Object.keys(rawPiv._moldes_estrictos).filter(function(k) { return k.indexOf(v.id + '|') === 0; }).reduce(function(acc, k) { acc[k] = rawPiv._moldes_estrictos[k]; return acc; }, {}) : null;
+  const pivBaseSnap = (v.id === '3_4' && rawPiv) ? Object.keys(rawPiv).filter(function(k) { return k.indexOf('_') !== 0; }).reduce(function(acc, k) { acc[k] = rawPiv[k]; return acc; }, {}) : null;
+  const moldeSha = hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
   const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3(p.estilo_mano || {}) : '';
+  const estiloOjosHash = estacionId === 'rostro_miradas' ? hashCortoObjV3(normalizarEstiloOjosV3(p)) : '';
   const perfilVocalHash = estacionId === 'bocas_escena' ? hashCortoObjV3(normalizarPerfilVocalV3(p)) : '';
   return {
     vista: v.id,
     estacion: estacionId,
     motor_version: PIRO_V3_MOTOR_VERSION,
     maestra_sha: maestraSha,
+    molde_sha: moldeSha,
     piezas_sha: piezasSha,
     faltantes: faltantes,
     estilo_mano_hash: estiloManoHash,
+    estilo_ojos_hash: estiloOjosHash,
     perfil_vocal_hash: perfilVocalHash
   };
 }
@@ -168,7 +195,8 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   const motivos = [];
   if (aprob.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Motor actualizado (' + (aprob.motor_version || '?') + ' -> ' + PIRO_V3_MOTOR_VERSION + ')');
   if (firmas.faltantes.length) motivos.push('Faltan piezas: ' + firmas.faltantes.join(', '));
-  if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + v.maestra + ')');
+    if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + v.maestra + ')');
+  if (firmas.molde_sha && (!aprob.molde_sha || aprob.molde_sha !== firmas.molde_sha)) motivos.push('Cambio molde_sha (pivotes/cajas/mascaras)');
   const prevPzs = aprob.piezas_sha || {};
   const allKeys = Array.from(new Set(Object.keys(prevPzs).concat(Object.keys(firmas.piezas_sha))));
   const cambiadas = [];
@@ -177,6 +205,7 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   });
   if (cambiadas.length) motivos.push('Cambio SHA en: ' + cambiadas.join(', '));
   if (estacionId === 'manos_5d' && aprob.estilo_mano_hash && aprob.estilo_mano_hash !== firmas.estilo_mano_hash) motivos.push('Cambio estilo_mano');
+  if (estacionId === 'rostro_miradas' && aprob.estilo_ojos_hash && aprob.estilo_ojos_hash !== firmas.estilo_ojos_hash) motivos.push('Cambio estilo_ojos');
   if (estacionId === 'bocas_escena' && aprob.perfil_vocal_hash && aprob.perfil_vocal_hash !== firmas.perfil_vocal_hash) motivos.push('Cambio perfil_vocal');
   return {
     estado: motivos.length === 0 ? 'vigente' : 'vencida',
@@ -230,9 +259,11 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
     vista: firmas.vista,
     estacion: estacionId,
     motor_version: firmas.motor_version,
-    maestra_sha: firmas.maestra_sha,
+        maestra_sha: firmas.maestra_sha,
+    molde_sha: firmas.molde_sha,
     piezas_sha: firmas.piezas_sha,
     estilo_mano_hash: firmas.estilo_mano_hash,
+    estilo_ojos_hash: firmas.estilo_ojos_hash,
     perfil_vocal_hash: firmas.perfil_vocal_hash,
     checks_visuales: Object.assign({}, checksVisuales || {}),
     auditoria_resumen: auditoriaOpt ? { okAuto: Boolean(auditoriaOpt.okAuto), avisos: (auditoriaOpt.avisos || []).slice(0, 6), bloqueos: (auditoriaOpt.bloqueos || []).slice(0, 6) } : null,
@@ -460,8 +491,43 @@ export function dibujarOverlayEscenaRealV3(ctx, modoEscena, wrDel) {
     if (ctx.roundRect) ctx.roundRect(-24, -108, 48, 46, 6);
     else ctx.rect(-24, -108, 48, 46);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#334155';
+        ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.arc(0, -138, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
+}
+
+export function dibujarOndaYVisemasV3(canvas, env, acusticoArr, tActualSeg, bocaActual, durFallback) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width || 600, H = canvas.height || 68;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, W, H);
+  const frames = (env && Array.isArray(env.frames)) ? env.frames : [];
+  const vis = Array.isArray(acusticoArr) ? acusticoArr : ((env && Array.isArray(env.acustico)) ? env.acustico : []);
+  const dur = (env && env.duracion > 0.1) ? env.duracion : (Number(durFallback) || 6.0);
+  if (!frames.length) {
+    ctx.fillStyle = '#64748b'; ctx.font = '700 11px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('Pulsa Play Prueba (Audio Patron $0) o carga un audio real para ver onda y visemas', W / 2, H / 2 + 4);
+    return;
+  }
+  const colsVis = { boca_aa: '#f97316', boca_abierta: '#f97316', boca_oh: '#a855f7', boca_oo: '#8b5cf6', boca_ee: '#38bdf8', boca_s: '#0ea5e9', boca_media: '#22c55e', boca_cerrada: 'rgba(148,163,184,0.16)' };
+  const n = frames.length, barW = W / Math.max(1, n), yWaveH = H - 20;
+  for (let i = 0; i < n; i++) {
+    const x = i * barW, v = vis[i] || 'boca_cerrada';
+    ctx.fillStyle = colsVis[v] || '#22c55e';
+    ctx.fillRect(x, yWaveH + 2, Math.max(1, barW + 0.5), 16);
+    const amp = Math.max(0, Math.min(1, Number(frames[i]) || 0));
+    const bh = Math.max(1, amp * (yWaveH - 6));
+    ctx.fillStyle = v === 'boca_cerrada' ? 'rgba(148,163,184,0.38)' : 'rgba(248,250,252,0.85)';
+    ctx.fillRect(x, yWaveH - bh, Math.max(1, barW * 0.8), bh);
+  }
+  const xPlay = Math.max(0, Math.min(W - 1, ((Number(tActualSeg) || 0) / Math.max(0.1, dur)) * W));
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(xPlay - 1, 0, 2, H);
+  ctx.fillStyle = 'rgba(7,11,20,0.82)';
+  ctx.fillRect(4, 3, 215, 16);
+  ctx.fillStyle = '#fde68a'; ctx.font = '800 10px monospace'; ctx.textAlign = 'left';
+  ctx.fillText('t=' + (Number(tActualSeg) || 0).toFixed(2) + 's/' + dur.toFixed(1) + 's · ' + String(bocaActual || 'boca_cerrada'), 8, 14);
 }
