@@ -452,6 +452,7 @@
 <input type="file" id="inp-lienzo-manual" accept="image/*" class="hidden" onchange="window.procesarLienzoManualSubido(this.files[0]); this.value='';">
 <input type="file" id="inp-png-alineado-1a1" accept="image/png,.png" class="hidden" onchange="window.procesarPngAlineado1a1(this.files[0]); this.value='';">
 <input type="file" id="inp-importar-plano" accept=".json,application/json,text/plain" class="hidden" onchange="window.importarArchivoPlanoJSON(this.files[0]); this.value='';">
+<input type="file" id="inp-v3-audio-real" accept="audio/*,.mp3,.wav,.ogg,.m4a" class="hidden" onchange="window.v3CargarAudioRealFile(this.files[0]); this.value='';">
 
 <!-- MODAL MICRO-EXPANSIÓN +9 VARIANTES -->
 <div class="modal-ov" id="modal-expandir" onclick="if(event.target.id==='modal-expandir') window.cerrarModalFab('modal-expandir')">
@@ -704,10 +705,10 @@ window.setVistaFab = function(v) {
 };
 </script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=347';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=347';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=347';
-import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, normalizarPerfilVocalV3, obtenerVistaDefV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3 } from './piro-certificador-v3.js?v=347';
+import GeokatuDB from './core-db.js?v=351';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=351';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=351';
+import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, obtenerVistaDefV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=351';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -6764,7 +6765,16 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
   const vCal = d.vista || (angDest === 'frente' ? 'frente' : (angDest && angDest.indexOf('perfil') === 0 ? 'perfil' : (angDest && angDest.indexOf('espalda_3_4') === 0 ? 'espalda_3_4' : (angDest === 'espalda' ? 'espalda' : '3_4'))));
   if (d.pose) calPose = slug(d.pose, 'pose_a');
   if (d.encuadre) calEncuadre = slug(d.encuadre, 'cuerpo_entero');
-  if (acc === 'calibrar') {
+    if (acc === 'certificar_v3') {
+    certV3St.vista = vCal || '3_4';
+    certV3St.fuente = d.lotePrueba ? (d.loteModo === 'solo_lote' ? 'solo_lote' : 'mezcla') : 'activo';
+    const perTmpV3 = construirPerEfectivoCertV3Fab(p);
+    const certJump = evaluarCertificacionV3Personaje(perTmpV3, [certV3St.vista]);
+    const vStJ = certJump.porVista[certV3St.vista];
+    const primPend = ESTACIONES_V3.find(function(e) { const ev = vStJ && vStJ.estaciones[e.id]; return ev && ev.estado !== 'vigente' && ev.estado !== 'no_aplica'; });
+    if (primPend) certV3St.estacion = primPend.id;
+    window.setVistaFab('v3');
+  } else if (acc === 'calibrar') {
     await window.abrirCalibradorRig(vCal);
     if (d.pasoCal) {
       const idxP = pasosCalActuales().findIndex(function(ps) { return ps && ps.id === d.pasoCal; });
@@ -8499,9 +8509,9 @@ window.aplicarTodasCapasBuzonAmbienteFab = async function() {
   }
 };
 // =========================================================================
-// BANCO DE CERTIFICACION V3 (5 VISTAS 360° x 6 ESTACIONES + AUDITORIA 1:1)
+// BANCO DE CERTIFICACION V3 (5 VISTAS 360° x 6 ESTACIONES + CALIBRADOR REAL)
 // =========================================================================
-let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fondo: 'oscuro', soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', mirada: 'frente', manoPose: 'relajada', manoOrient: 'palma', romAct: 'rom_artes_marciales', escena: 'ninguna', usarLote: true, playOn: false, rafId: null, t0: 0, audEl: null, envPatron: null, auditRes: null, checks: {} };
+let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'relajada', manoOrient: 'palma', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {} };
 
 function detenerPlayCertV3Fab() {
   certV3St.playOn = false;
@@ -8513,20 +8523,46 @@ function detenerPlayCertV3Fab() {
 
 function construirPerEfectivoCertV3Fab(p) {
   if (!p) return null;
+  const revM = obtenerPiezasPorRevisarDePer(p);
+  const revKs = Object.keys(revM);
+  const esSolo = certV3St.fuente === 'solo_lote' && revKs.length > 0;
+  const esMezcla = certV3St.fuente === 'mezcla' && revKs.length > 0;
   const pzsOff = {};
-  Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
-  Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
-  if (certV3St.usarLote) {
-    const revM = obtenerPiezasPorRevisarDePer(p);
-    Object.keys(revM).forEach(function(rk) { pzsOff[rk] = construirPiezaDesdeRevItemFab(revM[rk], rk, pzsOff[rk]); });
+  if (!esSolo) {
+    Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+    Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   }
-  return aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), certV3St.usarLote && esModoBorradorPorRevisar(p), false, false);
+  if (esSolo || esMezcla) {
+    revKs.forEach(function(rk) { pzsOff[rk] = construirPiezaDesdeRevItemFab(revM[rk], rk, esSolo ? null : pzsOff[rk]); });
+  }
+  return aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), (esSolo || esMezcla) && esModoBorradorPorRevisar(p), false, esSolo);
+}
+
+async function prepararAudioCertV3Fab(p, forzarReanalisis) {
+  const pv = normalizarPerfilVocalV3(p);
+  const urlAud = certV3St.audRealUrl || crearAudioPatronSinteticoV3().url;
+  const esPatron = !certV3St.audRealUrl;
+  const fLow = pv.lipsync.corte_grave_hz, fHigh = pv.lipsync.corte_agudo_hz;
+  if (forzarReanalisis || !certV3St.envAct || certV3St.envAct._srcUrl !== urlAud || certV3St.envAct.corteGraveHz !== fLow || certV3St.envAct.corteAgudoHz !== fHigh) {
+    const env = await extraerEnvolventeAudio(urlAud, 24, { personaje: p });
+    if (env) env._srcUrl = urlAud;
+    certV3St.envAct = env;
+  }
+  certV3St.acusticoAct = certV3St.envAct ? recalcularVisemasAcusticosPiro(certV3St.envAct, pv.lipsync) : [];
+  return { url: urlAud, esPatron: esPatron, env: certV3St.envAct, acustico: certV3St.acusticoAct, duracion: (certV3St.envAct && certV3St.envAct.duracion) || 6.0 };
+}
+
+function redibujarOndaCertV3Fab(tSeg, bocaAct) {
+  const cvW = document.getElementById('cv-v3-onda');
+  if (!cvW) return;
+  dibujarOndaYVisemasV3(cvW, certV3St.envAct, certV3St.acusticoAct, tSeg || 0, bocaAct || certV3St.boca, 6.0);
 }
 
 async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
   const cv = document.getElementById('cv-cert-v3'), p = obtenerPersonajeActual();
   if (!cv || !p) return;
   const ctx = cv.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = certV3St.fondo === 'claro' ? '#e2e8f0' : '#0b101b';
   ctx.fillRect(0, 0, 1000, 1600);
   const perEf = construirPerEfectivoCertV3Fab(p);
@@ -8536,6 +8572,17 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
   const esManos = certV3St.estacion === 'manos_5d';
   const esEscMic = certV3St.estacion === 'bocas_escena' && certV3St.escena === 'microfono';
   const an = animOpt || null;
+  const zVal = Math.max(1, Number(certV3St.zoom) || 1);
+  ctx.save();
+  if (zVal > 1.05) {
+    const ms = parsearMoldes(perEf), mCab = ms[vDef.cabeza] || ms.cabeza_base || null;
+    const zC = mCab && mCab.zonas && (mCab.zonas.cabeza && mCab.zonas.cabeza.caja);
+    const fx = zC ? (zC.x + zC.w / 2) : 500;
+    const fy = zC ? (zC.y + zC.h * 0.54) : 390;
+    ctx.translate(500, 740);
+    ctx.scale(zVal, zVal);
+    ctx.translate(-fx, -fy);
+  }
   const cfgDraw = {
     modoLienzoCompleto: true,
     estrictoV3: true,
@@ -8544,6 +8591,7 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
     cabeza: vDef.cabeza,
     cuerpo: vDef.cuerpo,
     ojos: (an && an.ojos === 'ojos_cerrados') ? 'ojos_cerrados' : certV3St.ojos,
+    cejas: certV3St.cejas || '',
     boca: bocaDynOpt || certV3St.boca,
     brazoDel: 'auto',
     brazoTras: 'auto',
@@ -8576,11 +8624,13 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
   if (certV3St.estacion === 'bocas_escena' && certV3St.escena !== 'ninguna') {
     dibujarOverlayEscenaRealV3(ctx, certV3St.escena, dA && dA.munecaDel);
   }
+  ctx.restore();
+  if (certV3St.estacion === 'bocas_escena') redibujarOndaCertV3Fab(t, bocaDynOpt || certV3St.boca);
   const tel = document.getElementById('v3-telemetria-bar');
   if (tel && dA) {
     const sT = dA.suelo ? (' · Z0:' + dA.suelo.z0 + ' Δ' + dA.suelo.gapPx + 'px (' + dA.suelo.pieApoyo + ')') : '';
     const mT = dA.manoEstilo ? (' · 5D:' + dA.manoEstilo.base + ' [' + dA.manoEstilo.origen + ']') : '';
-    tel.textContent = vDef.nom + ' · Cab:' + dA.cabezaEfectiva + ' · Cue:' + dA.cuerpoEfectivo + ' · Boca:' + dA.bocaEfectiva + sT + mT;
+    tel.textContent = vDef.nom + ' · Zoom ' + zVal.toFixed(1) + 'x · Cab:' + dA.cabezaEfectiva + ' · Cue:' + dA.cuerpoEfectivo + ' · Ojos:' + dA.ojosEfectivos + ' · Boca:' + dA.bocaEfectiva + sT + mT;
   }
 }
 
@@ -8596,12 +8646,20 @@ window.v3SelEstacion = function(eId) {
   detenerPlayCertV3Fab();
   certV3St.estacion = eId;
   certV3St.soloCab = (eId === 'rostro_miradas');
-  if (eId === 'brazos_dojo') certV3St.romAct = 'rom_artes_marciales';
-  else if (eId === 'piernas_rom') certV3St.romAct = 'rom_cuclillas';
+  if (eId === 'brazos_dojo') { certV3St.romAct = 'rom_artes_marciales'; certV3St.zoom = 1; }
+  else if (eId === 'piernas_rom') { certV3St.romAct = 'rom_cuclillas'; certV3St.zoom = 1; }
+  else if (eId === 'rostro_miradas') { certV3St.zoom = 1.8; }
+  else if (eId === 'bocas_escena') { certV3St.zoom = 1.8; }
+  else { certV3St.zoom = 1; }
   renderBancoCertV3Fab();
 };
 window.v3SetCampo = function(k, v) { certV3St[k] = v; renderBancoCertV3Fab(); };
 window.v3ToggleCheck = function(k, on) { certV3St.checks[certV3St.vista + '|' + certV3St.estacion + '|' + k] = Boolean(on); };
+window.v3CiclarFuente = function() {
+  certV3St.fuente = certV3St.fuente === 'solo_lote' ? 'mezcla' : (certV3St.fuente === 'mezcla' ? 'activo' : 'solo_lote');
+  certV3St.auditRes = null;
+  renderBancoCertV3Fab();
+};
 window.v3SetEstiloMano = function(campo, val) {
   const p = obtenerPersonajeActual(); if (!p) return;
   if (!p.estilo_mano || typeof p.estilo_mano !== 'object') p.estilo_mano = {};
@@ -8610,7 +8668,35 @@ window.v3SetEstiloMano = function(campo, val) {
   guardarBiblioteca(false);
   dibujarCanvasCertV3Fab(0);
 };
-window.v3SetPerfilVocal = function(grupo, campo, val) {
+window.v3SetEstiloOjos = function(campo, val) {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const eo = normalizarEstiloOjosV3(p);
+  eo[campo] = campo === 'color_iris' ? String(val || '') : Number(val);
+  p.estilo_ojos = eo;
+  guardarBiblioteca(false);
+  renderBancoCertV3Fab();
+};
+window.v3CargarAudioRealFile = async function(file) {
+  const p = obtenerPersonajeActual(); if (!file || !p) return;
+  detenerPlayCertV3Fab();
+  if (certV3St.audRealUrl) { try { URL.revokeObjectURL(certV3St.audRealUrl); } catch (e) {} }
+  certV3St.audRealUrl = URL.createObjectURL(file);
+  certV3St.audRealNom = file.name || 'audio_real';
+  certV3St.envAct = null;
+  await prepararAudioCertV3Fab(p, true);
+  renderBancoCertV3Fab();
+  toast('Audio real cargado (' + certV3St.audRealNom + '). Pulsa Play Prueba y ajusta umbrales/bandas.', 'exito', 4200);
+};
+window.v3UsarAudioPatron = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  detenerPlayCertV3Fab();
+  if (certV3St.audRealUrl) { try { URL.revokeObjectURL(certV3St.audRealUrl); } catch (e) {} }
+  certV3St.audRealUrl = ''; certV3St.audRealNom = ''; certV3St.envAct = null;
+  await prepararAudioCertV3Fab(p, true);
+  renderBancoCertV3Fab();
+  toast('Audio Patrón sintético ($0) activo.', 'info', 2800);
+};
+window.v3SetPerfilVocal = async function(grupo, campo, val) {
   const p = obtenerPersonajeActual(); if (!p) return;
   const pv = normalizarPerfilVocalV3(p);
   if (grupo === 'arquetipo') {
@@ -8624,6 +8710,11 @@ window.v3SetPerfilVocal = function(grupo, campo, val) {
   }
   p.perfil_vocal = pv;
   guardarBiblioteca(false);
+  if (certV3St.estacion === 'bocas_escena') {
+    const cambiaBand = (grupo === 'arquetipo' || campo === 'corte_grave_hz' || campo === 'corte_agudo_hz');
+    if (cambiaBand) await prepararAudioCertV3Fab(p, true);
+    else if (certV3St.envAct) certV3St.acusticoAct = recalcularVisemasAcusticosPiro(certV3St.envAct, pv.lipsync);
+  }
   renderBancoCertV3Fab();
 };
 window.v3EjecutarAuditoriaRostro = async function() {
@@ -8651,12 +8742,11 @@ window.v3TogglePlayPrueba = async function() {
   certV3St.playOn = true;
   const bP = document.getElementById('btn-v3-play');
   if (bP) { bP.textContent = 'Stop'; bP.className = 'btn btn-xs btn-danger'; }
-  let patron = null, envP = null;
+  let audPack = null;
   if (certV3St.estacion === 'bocas_escena') {
-    patron = crearAudioPatronSinteticoV3();
-    envP = await extraerEnvolventeAudio(patron.url, 24);
+    audPack = await prepararAudioCertV3Fab(p, false);
     if (!certV3St.audEl) certV3St.audEl = new Audio();
-    certV3St.audEl.src = patron.url; certV3St.audEl.loop = true;
+    certV3St.audEl.src = audPack.url; certV3St.audEl.loop = true;
     certV3St.audEl.play().catch(function() {});
   }
   certV3St.t0 = performance.now();
@@ -8665,7 +8755,7 @@ window.v3TogglePlayPrueba = async function() {
   const tickV3 = function(now) {
     if (!certV3St.playOn) return;
     const t = (now - certV3St.t0) / 1000;
-    let bocaD = certV3St.boca, animD = null;
+    let bocaD = certV3St.boca, animD = null, tShow = t;
     if (certV3St.estacion === 'brazos_dojo' || certV3St.estacion === 'piernas_rom') {
       animD = evaluarAnimacionActorPiro({ id: p.id, actuacion: certV3St.romAct, modoManos: 'rig_dedos' }, { id: 'v3_rom', vida_auto: false, actuacion: certV3St.romAct }, t, false, perEf, 0);
     } else if (certV3St.estacion === 'rostro_miradas') {
@@ -8674,12 +8764,12 @@ window.v3TogglePlayPrueba = async function() {
     } else if (certV3St.estacion === 'manos_5d') {
       certV3St.manoPose = posesM[Math.floor(t / 1.1) % posesM.length];
       animD = { rotBrazo: -22, rotAntebrazo: -58, rotMano: Math.sin(t * 3.2) * 28 };
-    } else if (certV3St.estacion === 'bocas_escena' && patron) {
-      const tAud = (certV3St.audEl && !certV3St.audEl.paused) ? certV3St.audEl.currentTime : (t % patron.duracion);
-      bocaD = obtenerBocaLipSyncPiro({ modo: 'visemas', tiempoLocal: tAud, envolvente: envP, marcas: patron.marcas, personaje: perEf, cabezaKey: obtenerVistaDefV3(certV3St.vista).cabeza });
-      animD = evaluarAnimacionActorPiro({ id: p.id, modoManos: 'rig_dedos', prop: certV3St.escena === 'microfono' ? 'mic_v3' : '' }, { id: 'v3_esc', vida_auto: true }, tAud, bocaD !== 'boca_cerrada', perEf, bocaD !== 'boca_cerrada' ? 0.5 : 0);
+    } else if (certV3St.estacion === 'bocas_escena' && audPack) {
+      tShow = (certV3St.audEl && !certV3St.audEl.paused) ? certV3St.audEl.currentTime : (t % audPack.duracion);
+      bocaD = obtenerBocaLipSyncPiro({ modo: 'visemas', tiempoLocal: tShow, envolvente: certV3St.envAct, personaje: perEf, cabezaKey: obtenerVistaDefV3(certV3St.vista).cabeza });
+      animD = evaluarAnimacionActorPiro({ id: p.id, modoManos: 'rig_dedos', prop: certV3St.escena === 'microfono' ? 'mic_v3' : '' }, { id: 'v3_esc', vida_auto: true }, tShow, bocaD !== 'boca_cerrada', perEf, bocaD !== 'boca_cerrada' ? 0.5 : 0);
     }
-    dibujarCanvasCertV3Fab(t, bocaD, animD).then(function() {
+    dibujarCanvasCertV3Fab(tShow, bocaD, animD).then(function() {
       if (certV3St.playOn) certV3St.rafId = requestAnimationFrame(tickV3);
     });
   };
@@ -8711,7 +8801,7 @@ window.v3AprobarEstacionActual = async function() {
   p.certificacion_v3.vistas[v][e] = construirAprobacionEstacionV3(perEf, v, e, chks, certV3St.auditRes);
   await guardarBiblioteca(true);
   renderBancoCertV3Fab();
-  toast('Estación ' + e + ' (' + v + ') aprobada y sellada contra SHA vigente.', 'exito', 3800);
+  toast('Estación ' + e + ' (' + v + ') aprobada y sellada contra SHA + molde_sha vigentes.', 'exito', 3800);
 };
 
 function renderBancoCertV3Fab() {
@@ -8723,80 +8813,103 @@ function renderBancoCertV3Fab() {
   const vInfo = certAll.porVista[certV3St.vista] || certAll.porVista['3_4'];
   const evAct = vInfo.estaciones[certV3St.estacion] || { estado: 'pendiente', motivos: [] };
   const pv = normalizarPerfilVocalV3(p);
+  const eo = normalizarEstiloOjosV3(p);
   const estM = extraerEstiloManoPersonajePiro(perEf, parsearMoldes(perEf), parsearPivotes(perEf, 'cabeza_base'));
   const vBtns = VISTAS_360_V3.map(function(v) {
     const pvI = certAll.porVista[v.id];
     const cls = certV3St.vista === v.id ? 'btn-primary' : (pvI.aprobada ? 'btn-green' : '');
-    return '<button type="button" class="btn btn-xs ' + cls + '" onclick="window.v3SelVista('' + v.id + '')">' + esc(v.nom) + ' (' + pvI.ok + '/' + pvI.total + ')</button>';
+    return '<button type="button" class="btn btn-xs ' + cls + '" onclick="window.v3SelVista(\'' + v.id + '\')">' + esc(v.nom) + ' (' + pvI.ok + '/' + pvI.total + ')</button>';
   }).join('');
   const eBtns = ESTACIONES_V3.map(function(e) {
     const ev = vInfo.estaciones[e.id];
     const tag = ev.estado === 'vigente' ? ' OK' : (ev.estado === 'vencida' ? ' VENC' : (ev.estado === 'no_aplica' ? ' N/A' : ''));
     const cls = certV3St.estacion === e.id ? 'activo' : (ev.estado === 'vigente' ? 'ok' : '');
-    return '<button type="button" class="paso-chip ' + cls + '" style="' + (ev.estado === 'vencida' ? 'border-color:#ef4444;color:#fca5a5;' : '') + '" onclick="window.v3SelEstacion('' + e.id + '')">' + esc(e.nom + tag) + '</button>';
+    return '<button type="button" class="paso-chip ' + cls + '" style="' + (ev.estado === 'vencida' ? 'border-color:#ef4444;color:#fca5a5;' : '') + '" onclick="window.v3SelEstacion(\'' + e.id + '\')">' + esc(e.nom + tag) + '</button>';
   }).join('');
   const chkPref = certV3St.vista + '|' + certV3St.estacion + '|';
   let ctrlEst = '';
   if (certV3St.estacion === 'brazos_dojo') {
-    ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo('romAct','rom_artes_marciales');window.v3TogglePlayPrueba();">Kata Artes Marciales (5.2s)</button><button type="button" class="btn btn-xs" onclick="window.v3SetCampo('romAct','saludar');window.v3TogglePlayPrueba();">Saludar</button></div>';
+    ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo(\'romAct\',\'rom_artes_marciales\');window.v3TogglePlayPrueba();">Kata Artes Marciales (5.2s)</button><button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'romAct\',\'saludar\');window.v3TogglePlayPrueba();">Saludar</button></div>';
   } else if (certV3St.estacion === 'piernas_rom') {
     ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + [['caminar','Caminar'],['correr','Correr'],['rom_cuclillas','Cuclillas'],['saltar','Saltar'],['sentarse','Sentarse']].map(function(x) {
-      return '<button type="button" class="btn btn-xs ' + (certV3St.romAct === x[0] ? 'btn-primary' : 'btn-blue') + '" onclick="window.v3SetCampo('romAct','' + x[0] + '')">' + x[1] + '</button>';
+      return '<button type="button" class="btn btn-xs ' + (certV3St.romAct === x[0] ? 'btn-primary' : 'btn-blue') + '" onclick="window.v3SetCampo(\'romAct\',\'' + x[0] + '\')">' + x[1] + '</button>';
     }).join('') + '</div>';
   } else if (certV3St.estacion === 'manos_5d') {
     ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">' +
-      '<label style="font-size:10px;">Base <input type="color" value="' + esc(estM.colorBase) + '" onchange="window.v3SetEstiloMano('colorBase',this.value)"></label>' +
-      '<label style="font-size:10px;">Palma <input type="color" value="' + esc(estM.colorPalma) + '" onchange="window.v3SetEstiloMano('colorPalma',this.value)"></label>' +
-      '<label style="font-size:10px;">Dorso <input type="color" value="' + esc(estM.colorDorso) + '" onchange="window.v3SetEstiloMano('colorDorso',this.value)"></label>' +
-      '<label style="font-size:10px;">Esc ' + estM.escala + ' <input type="range" min="0.55" max="1.25" step="0.02" value="' + estM.escala + '" style="width:74px;" oninput="window.v3SetEstiloMano('escala',this.value)"></label>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo('manoPose',this.value)">' + Object.keys(POSES_MANO_PIRO || {}).map(function(k) { return '<option value="' + k + '"' + (certV3St.manoPose === k ? ' selected' : '') + '>' + esc(POSES_MANO_PIRO[k].nombre) + '</option>'; }).join('') + '</select>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo('manoOrient',this.value)"><option value="palma"' + (certV3St.manoOrient === 'palma' ? ' selected' : '') + '>Palma</option><option value="canto"' + (certV3St.manoOrient === 'canto' ? ' selected' : '') + '>Canto</option><option value="dorso"' + (certV3St.manoOrient === 'dorso' ? ' selected' : '') + '>Dorso</option></select></div>';
+      '<label style="font-size:10px;">Base <input type="color" value="' + esc(estM.colorBase) + '" onchange="window.v3SetEstiloMano(\'colorBase\',this.value)"></label>' +
+      '<label style="font-size:10px;">Palma <input type="color" value="' + esc(estM.colorPalma) + '" onchange="window.v3SetEstiloMano(\'colorPalma\',this.value)"></label>' +
+      '<label style="font-size:10px;">Dorso <input type="color" value="' + esc(estM.colorDorso) + '" onchange="window.v3SetEstiloMano(\'colorDorso\',this.value)"></label>' +
+      '<label style="font-size:10px;">Esc ' + estM.escala + ' <input type="range" min="0.55" max="1.25" step="0.02" value="' + estM.escala + '" style="width:70px;" oninput="window.v3SetEstiloMano(\'escala\',this.value)"></label>' +
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoPose\',this.value)">' + Object.keys(POSES_MANO_PIRO || {}).map(function(k) { return '<option value="' + k + '"' + (certV3St.manoPose === k ? ' selected' : '') + '>' + esc(POSES_MANO_PIRO[k].nombre) + '</option>'; }).join('') + '</select>' +
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoOrient\',this.value)"><option value="palma"' + (certV3St.manoOrient === 'palma' ? ' selected' : '') + '>Palma</option><option value="canto"' + (certV3St.manoOrient === 'canto' ? ' selected' : '') + '>Canto</option><option value="dorso"' + (certV3St.manoOrient === 'dorso' ? ' selected' : '') + '>Dorso</option></select></div>';
   } else if (certV3St.estacion === 'rostro_miradas') {
+    const exprsOjo = [['ojos_neutro','Ojos: Neutro'],['ojos_feliz','Ojos: Feliz'],['ojos_enojado','Ojos: Enojado'],['ojos_triste','Ojos: Triste'],['ojos_duda','Ojos: Duda'],['ojos_indignado','Ojos: Sorpresa'],['ojos_cerrados','Ojos: Cerrados']];
     ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.soloCab ? 'btn-purple' : '') + '" onclick="window.v3SetCampo('soloCab',' + (!certV3St.soloCab) + ')">Solo Cabeza: ' + (certV3St.soloCab ? 'ON' : 'OFF') + '</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.soloCab ? 'btn-purple' : '') + '" onclick="window.v3SetCampo(\'soloCab\',' + (!certV3St.soloCab) + ')">Solo Cabeza: ' + (certV3St.soloCab ? 'ON' : 'OFF') + '</button>' +
       '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3EjecutarAuditoriaRostro()">Auditar Píxeles 1:1</button>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo('mirada',this.value)">' + Object.keys(MIRADAS_PIRO).map(function(m) { return '<option value="' + m + '"' + (certV3St.mirada === m ? ' selected' : '') + '>' + esc(MIRADAS_PIRO[m].nombre) + '</option>'; }).join('') + '</select>' +
-      '<label style="font-size:10.5px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'solo_cab'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck('solo_cab',this.checked)"> Confirmado: Solo Cabeza sin sonrisa/comisura pintada</label></div>';
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'ojos\',this.value)">' + exprsOjo.map(function(x) { return '<option value="' + x[0] + '"' + (certV3St.ojos === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'cejas\',this.value)"><option value="">Cejas: Auto</option>' + Object.keys(CEJAS_PIRO).map(function(ck) { return '<option value="cejas_' + ck + '"' + (certV3St.cejas === ('cejas_' + ck) ? ' selected' : '') + '>Cej: ' + esc(CEJAS_PIRO[ck]) + '</option>'; }).join('') + '</select>' +
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'mirada\',this.value)">' + Object.keys(MIRADAS_PIRO).map(function(m) { return '<option value="' + m + '"' + (certV3St.mirada === m ? ' selected' : '') + '>' + esc(MIRADAS_PIRO[m].nombre) + '</option>'; }).join('') + '</select>' +
+      '<span style="font-size:10px;">Iris:' + eo.iris_ratio.toFixed(2) + ' <input type="range" min="0.34" max="0.72" step="0.02" value="' + eo.iris_ratio + '" style="width:52px;" onchange="window.v3SetEstiloOjos(\'iris_ratio\',this.value)"></span>' +
+      '<span style="font-size:10px;">Pup:' + eo.pupila_ratio.toFixed(2) + ' <input type="range" min="0.50" max="0.92" step="0.02" value="' + eo.pupila_ratio + '" style="width:50px;" onchange="window.v3SetEstiloOjos(\'pupila_ratio\',this.value)"></span>' +
+      '<span style="font-size:10px;">Párp:' + eo.parpado_caida.toFixed(2) + ' <input type="range" min="0" max="0.55" step="0.02" value="' + eo.parpado_caida + '" style="width:50px;" onchange="window.v3SetEstiloOjos(\'parpado_caida\',this.value)"></span>' +
+      '<span style="font-size:10px;">Somb:' + eo.parpado_sombra.toFixed(2) + ' <input type="range" min="0" max="0.45" step="0.02" value="' + eo.parpado_sombra + '" style="width:48px;" onchange="window.v3SetEstiloOjos(\'parpado_sombra\',this.value)"></span>' +
+      '<span style="font-size:10px;">AltY:' + eo.offset_y.toFixed(2) + ' <input type="range" min="-0.25" max="0.25" step="0.02" value="' + eo.offset_y + '" style="width:48px;" onchange="window.v3SetEstiloOjos(\'offset_y\',this.value)"></span>' +
+      '<label style="font-size:10px;">Color <input type="color" value="' + esc(eo.color_iris || '#475569') + '" onchange="window.v3SetEstiloOjos(\'color_iris\',this.value)"></label>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'solo_cab'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'solo_cab\',this.checked)"> Confirmado: Solo Cabeza sin sonrisa/comisura</label></div>';
   } else if (certV3St.estacion === 'bocas_escena') {
     const vK = (certV3St.vista === 'frente' || certV3St.vista === 'perfil') ? certV3St.vista : '3_4';
     const cvV = pv.calibracion_vistas[vK] || { dx: 0, dy: 0, escala_boca: 1 };
     ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.soloCab ? 'btn-purple' : '') + '" onclick="window.v3SetCampo('soloCab',' + (!certV3St.soloCab) + ')">Solo Cab</button>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_cerrada' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo('soloCab',false);window.v3SetCampo('boca','boca_cerrada')">Cerrada</button>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_aa' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo('soloCab',false);window.v3SetCampo('boca','boca_aa')">AA</button>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_oh' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo('soloCab',false);window.v3SetCampo('boca','boca_oh')">OH</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.soloCab ? 'btn-purple' : '') + '" onclick="window.v3SetCampo(\'soloCab\',' + (!certV3St.soloCab) + ')">Solo Cab</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_cerrada' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'boca\',\'boca_cerrada\')">Cerrada</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_aa' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'boca\',\'boca_aa\')">AA</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.boca === 'boca_oh' ? 'btn-primary' : '') + '" onclick="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'boca\',\'boca_oh\')">OH</button>' +
       '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3EjecutarAuditoriaRostro()">Auditar 1:1</button>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.escena === 'mesa' ? 'btn-green' : '') + '" onclick="window.v3SetCampo('escena','' + (certV3St.escena === 'mesa' ? 'ninguna' : 'mesa') + '')">Escena Mesa</button>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.escena === 'microfono' ? 'btn-green' : '') + '" onclick="window.v3SetCampo('escena','' + (certV3St.escena === 'microfono' ? 'ninguna' : 'microfono') + '')">Escena Mic</button>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetPerfilVocal('arquetipo','',this.value)">' + Object.keys(ARQUETIPOS_VOCALES_V3).map(function(ak) { return '<option value="' + ak + '"' + (pv.arquetipo === ak ? ' selected' : '') + '>' + esc(ARQUETIPOS_VOCALES_V3[ak].nombre) + '</option>'; }).join('') + '</select>' +
-      '<span style="font-size:10px;">Adel:' + pv.lipsync.adelanto_ms + 'ms <input type="range" min="-60" max="120" step="5" value="' + pv.lipsync.adelanto_ms + '" style="width:60px;" onchange="window.v3SetPerfilVocal('lipsync','adelanto_ms',this.value)"></span>' +
-      '<span style="font-size:10px;">Hold:' + pv.lipsync.hold_min_ms + 'ms <input type="range" min="70" max="220" step="5" value="' + pv.lipsync.hold_min_ms + '" style="width:60px;" onchange="window.v3SetPerfilVocal('lipsync','hold_min_ms',this.value)"></span>' +
-      '<span style="font-size:10px;">Gesto:' + pv.ritmo_actuacion.cadencia_gesto_seg + 's <input type="range" min="1.6" max="6.5" step="0.2" value="' + pv.ritmo_actuacion.cadencia_gesto_seg + '" style="width:58px;" onchange="window.v3SetPerfilVocal('ritmo_actuacion','cadencia_gesto_seg',this.value)"></span>' +
-      '<span style="font-size:10px;">Boca(' + vK + ') dx:' + cvV.dx + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dx + '" style="width:52px;" onchange="window.v3SetPerfilVocal('vista','dx',this.value)"> dy:' + cvV.dy + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dy + '" style="width:52px;" onchange="window.v3SetPerfilVocal('vista','dy',this.value)"></span>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'dos_fondos'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck('dos_fondos',this.checked)"> Verificado en 2 fondos</label>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'escenas_reales'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck('escenas_reales',this.checked)"> Verificado Mesa + Mic</label></div>';
+      '<button type="button" class="btn btn-xs btn-purple" onclick="document.getElementById(\'inp-v3-audio-real\').click()">' + (certV3St.audRealNom ? ('Audio: ' + esc(certV3St.audRealNom.slice(0, 14))) : 'Subir Audio Real') + '</button>' +
+      (certV3St.audRealUrl ? '<button type="button" class="btn btn-xs" onclick="window.v3UsarAudioPatron()">Patrón $0</button>' : '') +
+      '<button type="button" class="btn btn-xs ' + (certV3St.escena === 'mesa' ? 'btn-green' : '') + '" onclick="window.v3SetCampo(\'escena\',\'' + (certV3St.escena === 'mesa' ? 'ninguna' : 'mesa') + '\')">Escena Mesa</button>' +
+      '<button type="button" class="btn btn-xs ' + (certV3St.escena === 'microfono' ? 'btn-green' : '') + '" onclick="window.v3SetCampo(\'escena\',\'' + (certV3St.escena === 'microfono' ? 'ninguna' : 'microfono') + '\')">Escena Mic</button>' +
+      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetPerfilVocal(\'arquetipo\',\'\',this.value)">' + Object.keys(ARQUETIPOS_VOCALES_V3).map(function(ak) { return '<option value="' + ak + '"' + (pv.arquetipo === ak ? ' selected' : '') + '>' + esc(ARQUETIPOS_VOCALES_V3[ak].nombre) + '</option>'; }).join('') + '</select>' +
+      '<span style="font-size:10px;">Adel:' + pv.lipsync.adelanto_ms + 'ms <input type="range" min="-60" max="120" step="5" value="' + pv.lipsync.adelanto_ms + '" style="width:54px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'adelanto_ms\',this.value)"></span>' +
+      '<span style="font-size:10px;">Hold:' + pv.lipsync.hold_min_ms + 'ms <input type="range" min="65" max="240" step="5" value="' + pv.lipsync.hold_min_ms + '" style="width:54px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'hold_min_ms\',this.value)"></span>' +
+      '<span style="font-size:10px;">Abr:' + pv.lipsync.umbral_abrir.toFixed(2) + ' <input type="range" min="0.06" max="0.38" step="0.01" value="' + pv.lipsync.umbral_abrir + '" style="width:48px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'umbral_abrir\',this.value)"></span>' +
+      '<span style="font-size:10px;">Cer:' + pv.lipsync.umbral_cerrar.toFixed(2) + ' <input type="range" min="0.03" max="0.28" step="0.01" value="' + pv.lipsync.umbral_cerrar + '" style="width:48px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'umbral_cerrar\',this.value)"></span>' +
+      '<span style="font-size:10px;">Grv:' + pv.lipsync.corte_grave_hz + 'Hz <input type="range" min="300" max="850" step="20" value="' + pv.lipsync.corte_grave_hz + '" style="width:52px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'corte_grave_hz\',this.value)"></span>' +
+      '<span style="font-size:10px;">Agd:' + pv.lipsync.corte_agudo_hz + 'Hz <input type="range" min="1300" max="3000" step="50" value="' + pv.lipsync.corte_agudo_hz + '" style="width:52px;" onchange="window.v3SetPerfilVocal(\'lipsync\',\'corte_agudo_hz\',this.value)"></span>' +
+      '<span style="font-size:10px;">Cad:' + pv.ritmo_actuacion.cadencia_gesto_seg.toFixed(1) + 's <input type="range" min="1.5" max="6.5" step="0.2" value="' + pv.ritmo_actuacion.cadencia_gesto_seg + '" style="width:48px;" onchange="window.v3SetPerfilVocal(\'ritmo_actuacion\',\'cadencia_gesto_seg\',this.value)"></span>' +
+      '<span style="font-size:10px;">Tr:' + pv.ritmo_actuacion.duracion_transicion_ms + 'ms <input type="range" min="180" max="750" step="20" value="' + pv.ritmo_actuacion.duracion_transicion_ms + '" style="width:48px;" onchange="window.v3SetPerfilVocal(\'ritmo_actuacion\',\'duracion_transicion_ms\',this.value)"></span>' +
+      '<span style="font-size:10px;">Cab:' + pv.ritmo_actuacion.amplitud_cabeza.toFixed(2) + ' <input type="range" min="0.2" max="1.5" step="0.05" value="' + pv.ritmo_actuacion.amplitud_cabeza + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'ritmo_actuacion\',\'amplitud_cabeza\',this.value)"></span>' +
+      '<span style="font-size:10px;">Brz:' + pv.ritmo_actuacion.amplitud_brazos.toFixed(2) + ' <input type="range" min="0.2" max="1.5" step="0.05" value="' + pv.ritmo_actuacion.amplitud_brazos + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'ritmo_actuacion\',\'amplitud_brazos\',this.value)"></span>' +
+      '<span style="font-size:10px;">Boca(' + vK + ') dx:' + cvV.dx + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dx + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'dx\',this.value)"> dy:' + cvV.dy + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dy + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'dy\',this.value)"> sc:' + cvV.escala_boca.toFixed(2) + ' <input type="range" min="0.7" max="1.35" step="0.02" value="' + cvV.escala_boca + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'escala_boca\',this.value)"></span>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'dos_fondos'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'dos_fondos\',this.checked)"> 2 fondos</label>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'escenas_reales'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'escenas_reales\',this.checked)"> Mesa+Mic</label></div>';
   } else {
-    ctrlEst = '<div style="font-size:10.5px; color:#cbd5e1;">Verifica maestra 1000x1600, molde sellado y ranuras obligatorias de <b>' + esc(vInfo.vista.nom) + '</b>.</div>';
+    ctrlEst = '<div style="font-size:10.5px; color:#cbd5e1;">Verifica maestra 1000x1600, molde_sha sellado y ranuras obligatorias de <b>' + esc(vInfo.vista.nom) + '</b>.</div>';
   }
   const audHtml = certV3St.auditRes ? ('<div style="font-size:10px; padding:5px 8px; border-radius:8px; border:1px solid ' + (certV3St.auditRes.bloqueos.length ? 'rgba(239,68,68,0.6)' : (certV3St.auditRes.avisos.length ? 'rgba(245,158,11,0.6)' : 'rgba(34,197,94,0.5)')) + '; background:rgba(5,8,14,0.86); color:#e2e8f0; max-height:74px; overflow-y:auto;">' +
     (certV3St.auditRes.bloqueos.length ? ('<b style="color:#fca5a5;">BLOQUEOS:</b> ' + esc(certV3St.auditRes.bloqueos.join(' | ')) + '<br>') : '') +
     (certV3St.auditRes.avisos.length ? ('<b style="color:#fde68a;">AVISOS:</b> ' + esc(certV3St.auditRes.avisos.join(' | ')) + '<br>') : '<b style="color:#86efac;">Sin alertas de bbox/tinta/trufa.</b> ') +
     '<span>BBoxes: ' + esc(Object.keys(certV3St.auditRes.bboxes).map(function(k) { const b = certV3St.auditRes.bboxes[k]; return k + '=' + (b ? (b.w + 'x' + b.h) : 'vacio'); }).join(', ')) + '</span></div>') : '';
+  const fuenteLbl = certV3St.fuente === 'solo_lote' ? 'Fuente: Solo lote' : (certV3St.fuente === 'mezcla' ? 'Fuente: Mezcla' : 'Fuente: Rig activo');
+  const nextZ = certV3St.zoom < 1.5 ? 1.8 : (certV3St.zoom < 2.3 ? 2.6 : 1);
+  const ondaHtml = certV3St.estacion === 'bocas_escena' ? '<canvas id="cv-v3-onda" width="640" height="68" style="width:100%; max-width:640px; height:64px; border-radius:8px; border:1px solid var(--border); flex-shrink:0;"></canvas>' : '';
   sec.innerHTML =
     '<div class="enc-bar" style="gap:5px;">' +
       '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">' +
         '<button type="button" class="btn btn-xs ' + (p.rig_estandar === 'v3' ? 'btn-green' : 'btn-purple') + '" onclick="window.v3ToggleEstandarPer()">Estándar: ' + (p.rig_estandar === 'v3' ? 'V3 Estricto' : 'Legado') + '</button>' +
         '<span class="hud-pill" style="color:' + (certAll.okTodas ? '#86efac' : '#fde68a') + ';">360°: ' + certAll.vigentes + '/' + certAll.totalRequeridas + (certAll.vencidas ? (' · ' + certAll.vencidas + ' venc.') : '') + ' · ' + PIRO_V3_MOTOR_VERSION + '</span>' +
-        '<button type="button" class="btn btn-xs ' + (certV3St.usarLote ? 'btn-blue' : '') + '" onclick="window.v3SetCampo('usarLote',' + (!certV3St.usarLote) + ')">' + (certV3St.usarLote ? 'Fuente: Lote+Rig' : 'Fuente: Rig activo') + '</button>' +
+        '<button type="button" class="btn btn-xs ' + (certV3St.fuente === 'solo_lote' ? 'btn-green' : (certV3St.fuente === 'mezcla' ? 'btn-blue' : '')) + '" onclick="window.v3CiclarFuente()">' + fuenteLbl + '</button>' +
+        '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo(\'zoom\',' + nextZ + ')">Zoom: ' + Number(certV3St.zoom || 1).toFixed(1) + 'x</button>' +
       '</div>' +
       '<div style="display:flex; gap:4px; overflow-x:auto;">' + vBtns + '</div>' +
     '</div>' +
     '<div class="pasos-ribbon">' + eBtns + '</div>' +
-    '<div style="padding:6px 8px; background:rgba(12,16,25,0.96); border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:5px; flex-shrink:0;">' +
+    '<div style="padding:6px 8px; background:rgba(12,16,25,0.96); border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:5px; flex-shrink:0; max-height:36%; overflow-y:auto;">' +
       '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">' +
         '<span style="font-size:10.5px; font-weight:800; color:' + (evAct.estado === 'vigente' ? '#86efac' : (evAct.estado === 'vencida' ? '#fca5a5' : '#fde68a')) + ';">Estado: ' + evAct.estado.toUpperCase() + (evAct.motivos && evAct.motivos.length ? (' · ' + esc(evAct.motivos.join(' | '))) : '') + '</span>' +
         '<div style="display:flex; gap:4px;">' +
-          '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo('fondo','' + (certV3St.fondo === 'oscuro' ? 'claro' : 'oscuro') + '')">Fondo: ' + (certV3St.fondo === 'oscuro' ? 'Oscuro' : 'Claro') + '</button>' +
+          '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'fondo\',\'' + (certV3St.fondo === 'oscuro' ? 'claro' : 'oscuro') + '\')">Fondo: ' + (certV3St.fondo === 'oscuro' ? 'Oscuro' : 'Claro') + '</button>' +
           '<button type="button" class="btn btn-xs btn-play-live" id="btn-v3-play" onclick="window.v3TogglePlayPrueba()">Play Prueba</button>' +
           '<button type="button" class="btn btn-xs btn-green" ' + (evAct.estado === 'no_aplica' ? 'disabled ' : '') + 'onclick="window.v3AprobarEstacionActual()">Aprobar Estación (SHA)</button>' +
         '</div>' +
@@ -8804,7 +8917,8 @@ function renderBancoCertV3Fab() {
       ctrlEst + audHtml +
     '</div>' +
     '<div class="stage-wrap" style="padding:6px; flex-direction:column; gap:4px;">' +
-      '<canvas id="cv-cert-v3" width="1000" height="1600" style="max-width:100%; max-height:calc(100% - 22px); width:auto; height:100%; object-fit:contain; border-radius:10px; border:1px solid var(--border);"></canvas>' +
+      '<canvas id="cv-cert-v3" width="1000" height="1600" style="max-width:100%; max-height:calc(100% - ' + (certV3St.estacion === 'bocas_escena' ? '92px' : '22px') + '); width:auto; height:100%; object-fit:contain; border-radius:10px; border:1px solid var(--border);"></canvas>' +
+      ondaHtml +
       '<div id="v3-telemetria-bar" style="font-family:monospace; font-size:10px; color:#7dd3fc;">Listo</div>' +
     '</div>';
   dibujarCanvasCertV3Fab(0);
