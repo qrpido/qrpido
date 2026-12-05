@@ -6,6 +6,7 @@
 
 import GeokatuDB from './core-db.js';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro } from './piro-manos.js?v=343';
+import { normalizarPerfilVocalV3 } from './piro-certificador-v3.js?v=347';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -1064,9 +1065,11 @@ function calcularContactoSueloActorPiro(per, cfg, pivOpt) {
     if (pD.y >= pT.y) { pieApoyo = 'delantero'; pApoyo = pD; pVuelo = pT; }
     else { pieApoyo = 'trasero'; pApoyo = pT; pVuelo = pD; }
   }
-  let dyAutoSuelo = 0;
+    let dyAutoSuelo = 0;
+  const maxRodFlex = Math.max(Math.abs(rRD), Math.abs(rRT));
+  const limSueloPos = maxRodFlex > 45 ? 280 : 95;
   if (usaPiernasArt && hayFlex && cfg.anclarSuelo !== false && oyAnim > -35 && oyAnim < 65 && Math.abs(rotCue) <= 24) {
-    dyAutoSuelo = Math.max(-42, Math.min(95, (ySueloBase - pApoyo.y) * syAnim));
+    dyAutoSuelo = Math.max(-42, Math.min(limSueloPos, (ySueloBase - pApoyo.y) * syAnim));
   }
   const oyEf = oyAnim + dyAutoSuelo;
   const sc = Number(cfg.scale) || 0.44;
@@ -2201,7 +2204,8 @@ export function obtenerAmpSuavizadaEnvPiro(env, tSeg) {
 export function obtenerBocaLipSyncPiro(opts) {
   const o = opts || {};
   const t = Math.max(0, Number(o.tiempoLocal) || 0);
-  const LEAD_PRE_VIS = 0.045;
+    const pvLS = normalizarPerfilVocalV3(o.personaje);
+  const LEAD_PRE_VIS = (pvLS.lipsync.adelanto_ms || 45) / 1000;
   const tVis = Math.max(0, t + LEAD_PRE_VIS + (Number(o.visemaOffset) || 0));
   const modo = o.modo === 'volumen' ? 'volumen' : 'visemas';
   const env = o.envolvente || null;
@@ -2532,9 +2536,23 @@ export const ACTUACIONES_PIRO = {
     { p: 0.52, rotCuerpo: -14, rotCab: 8, rotBrazo: 34, rotAntebrazo: -26, rotMusloDel: -78, rotRodillaDel: 6, rotMusloTras: 10, rotRodillaTras: 10, scaleX: 0.96, scaleY: 1.04, offsetY: -10 },
     { p: 1, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0 }
   ] },
-  sentarse: { id: 'sentarse', nombre: 'Sentarse', durCiclo: 1.1, loop: false, curva: 'easeInOut', frames: [
-    { p: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0 },
-    { p: 1, rotCuerpo: -4, rotCab: 3, rotBrazo: -18, rotAntebrazo: -46, rotMusloDel: -82, rotRodillaDel: 84, rotMusloTras: -76, rotRodillaTras: 80, scaleX: 1.02, scaleY: 0.98, offsetY: 175 }
+    sentarse: { id: 'sentarse', nombre: 'Sentarse', durCiclo: 1.1, loop: false, curva: 'easeInOut', anclarSuelo: true, frames: [
+    { p: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotBrazoTras: 0, rotAntebrazoTras: 0, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 1, rotCuerpo: -4, rotCab: 3, rotBrazo: -18, rotAntebrazo: -46, rotBrazoTras: -14, rotAntebrazoTras: -42, rotMusloDel: -82, rotRodillaDel: 84, rotMusloTras: -76, rotRodillaTras: 80, scaleX: 1.02, scaleY: 0.98, offsetY: 0 }
+  ] },
+  rom_cuclillas: { id: 'rom_cuclillas', nombre: 'ROM: Cuclillas', durCiclo: 2.2, loop: true, curva: 'easeInOut', anclarSuelo: true, frames: [
+    { p: 0, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: -6, rotBrazoTras: 0, rotAntebrazoTras: -6, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 0.45, rotCuerpo: 10, rotCab: -6, rotBrazo: -52, rotAntebrazo: -22, rotBrazoTras: -46, rotAntebrazoTras: -18, rotMusloDel: -92, rotRodillaDel: 118, rotMusloTras: -86, rotRodillaTras: 114, scaleX: 1.03, scaleY: 0.97, offsetY: 0 },
+    { p: 0.65, rotCuerpo: 10, rotCab: -6, rotBrazo: -52, rotAntebrazo: -22, rotBrazoTras: -46, rotAntebrazoTras: -18, rotMusloDel: -92, rotRodillaDel: 118, rotMusloTras: -86, rotRodillaTras: 114, scaleX: 1.03, scaleY: 0.97, offsetY: 0 },
+    { p: 1, rotCuerpo: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: -6, rotBrazoTras: 0, rotAntebrazoTras: -6, rotMusloDel: 0, rotRodillaDel: 0, rotMusloTras: 0, rotRodillaTras: 0, scaleX: 1, scaleY: 1, offsetY: 0 }
+  ] },
+  rom_artes_marciales: { id: 'rom_artes_marciales', nombre: 'ROM: Dojo Brazos', durCiclo: 5.2, loop: true, curva: 'easeInOut', mano: 'mano_puno', frames: [
+    { p: 0, rotCuerpo: 4, rotCab: -3, rotBrazo: -26, rotAntebrazo: -112, rotMano: 0, rotBrazoTras: -34, rotAntebrazoTras: -104, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 0.20, rotCuerpo: 8, rotCab: -5, rotBrazo: -88, rotAntebrazo: -2, rotMano: 4, rotBrazoTras: 18, rotAntebrazoTras: -118, scaleX: 0.99, scaleY: 1.01, offsetY: 0 },
+    { p: 0.42, rotCuerpo: -4, rotCab: 3, rotBrazo: -42, rotAntebrazo: -132, rotMano: -12, rotBrazoTras: -86, rotAntebrazoTras: -4, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 0.64, rotCuerpo: -6, rotCab: 4, rotBrazo: -148, rotAntebrazo: -28, rotMano: 8, rotBrazoTras: -36, rotAntebrazoTras: -110, scaleX: 0.99, scaleY: 1.01, offsetY: 0 },
+    { p: 0.84, rotCuerpo: 5, rotCab: -2, rotBrazo: -32, rotAntebrazo: -94, rotMano: -8, rotBrazoTras: -142, rotAntebrazoTras: -24, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 1, rotCuerpo: 4, rotCab: -3, rotBrazo: -26, rotAntebrazo: -112, rotMano: 0, rotBrazoTras: -34, rotAntebrazoTras: -104, scaleX: 1, scaleY: 1, offsetY: 0 }
   ] }
 };
 export const INTERACCIONES_PIRO = {
@@ -2716,9 +2734,10 @@ function interpolarActuacion(actDef, tLocal) {
   const tieneBT = (a.rotBrazoTras !== undefined || b.rotBrazoTras !== undefined || a.rotAntebrazoTras !== undefined || b.rotAntebrazoTras !== undefined);
   return { rotCuerpo: lr(a.rotCuerpo || 0, b.rotCuerpo || 0), rotCab: lr(a.rotCab || 0, b.rotCab || 0), rotBrazo: lr(a.rotBrazo || 0, b.rotBrazo || 0), rotAntebrazo: lr(a.rotAntebrazo || 0, b.rotAntebrazo || 0), rotMano: lr(a.rotMano || 0, b.rotMano || 0), tieneBrazoTras: tieneBT, rotBrazoTras: lr(a.rotBrazoTras || 0, b.rotBrazoTras || 0), rotAntebrazoTras: lr(a.rotAntebrazoTras || 0, b.rotAntebrazoTras || 0), rotMusloDel: lr(a.rotMusloDel || 0, b.rotMusloDel || 0), rotRodillaDel: lr(a.rotRodillaDel || 0, b.rotRodillaDel || 0), rotMusloTras: lr(a.rotMusloTras || 0, b.rotMusloTras || 0), rotRodillaTras: lr(a.rotRodillaTras || 0, b.rotRodillaTras || 0), scaleX: lr(a.scaleX || 1, b.scaleX || 1), scaleY: lr(a.scaleY || 1, b.scaleY || 1), offsetY: lr(a.offsetY || 0, b.offsetY || 0) };
 }
-export function calcularVidaAutonomaPiro(tSeg, seedStr, estaHablando) {
+export function calcularVidaAutonomaPiro(tSeg, seedStr, estaHablando, personaje) {
+  const pvV = normalizarPerfilVocalV3(personaje);
   const t = Math.max(0, Number(tSeg) || 0), h = hashSemillaPiro(seedStr), fase = (h % 628) / 100;
-  const resp = Math.sin(t * 1.45 + fase), cicloParp = 3.5 + ((h % 19) * 0.13), posParp = (t + fase * 0.5) % cicloParp;
+  const resp = Math.sin(t * 1.45 + fase), cicloParp = (pvV.ritmo_actuacion.parpadeo_seg || 3.5) + ((h % 13) * 0.11), posParp = (t + fase * 0.5) % cicloParp;
   let cabExtra = 0;
   if (!estaHablando) {
     const cEsc = (t + fase) % 5.6;
@@ -2726,7 +2745,9 @@ export function calcularVidaAutonomaPiro(tSeg, seedStr, estaHablando) {
   }
   return { rotCab: cabExtra, rotBrazo: Math.sin(t * 0.85 + fase) * 0.35, scaleX: 1 - (resp * 0.0014), scaleY: 1 + (resp * 0.0026), offsetY: 0, parpadeando: posParp > (cicloParp - 0.125) };
 }
-function evaluarGestoConversacionalPoseAPosePiro(tSeg, seedStr, tienePropDel, esRigManos, aObj) {
+function evaluarGestoConversacionalPoseAPosePiro(tSeg, seedStr, tienePropDel, esRigManos, aObj, personaje) {
+  const pvG = normalizarPerfilVocalV3(personaje);
+  const rtG = pvG.ritmo_actuacion;
   const t = Math.max(0, Number(tSeg) || 0);
   const posesProp = [
     { rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, rotBrazoTras: 0, rotAntebrazoTras: -6, rotManoTras: 0, manoTras: 'relajada', cejasY: 0 },
@@ -2745,9 +2766,10 @@ function evaluarGestoConversacionalPoseAPosePiro(tSeg, seedStr, tienePropDel, es
   ];
   const tabla = tienePropDel ? posesProp : posesLibre;
   let beatIdx = 0, tIni = 0, durAct = 1.35;
+    const cadBase = Math.max(1.4, Number(rtG.cadencia_gesto_seg) || 3.2);
   while (beatIdx < 120) {
     const hB = hashSemillaPiro((seedStr || 'c') + '_b_' + beatIdx);
-    durAct = beatIdx === 0 ? 1.35 : (2.6 + ((hB % 13) * 0.1));
+    durAct = beatIdx === 0 ? Math.min(1.5, cadBase * 0.45) : (cadBase * 0.85 + ((hB % 11) * 0.08));
     if (t < tIni + durAct) break;
     tIni += durAct;
     beatIdx++;
@@ -2760,10 +2782,12 @@ function evaluarGestoConversacionalPoseAPosePiro(tSeg, seedStr, tienePropDel, es
   const pPrev = pickPose(beatIdx - 1);
   const pCur = pickPose(beatIdx);
   const tEnBeat = t - tIni;
+    const tAntCfg = (rtG.anticipacion_ms || 100) / 1000;
+  const tMovCfg = (rtG.duracion_transicion_ms || 340) / 1000;
   const interpCanal = function(v0, v1, lagSeg) {
     const dt = tEnBeat - lagSeg;
     if (dt <= 0) return v0;
-    const tAnt = 0.10, tMov = 0.34, tTot = tAnt + tMov;
+    const tAnt = tAntCfg, tMov = tMovCfg, tTot = tAnt + tMov;
     const delta = v1 - v0;
     if (Math.abs(delta) < 0.05) return v1;
     if (dt < tAnt) {
@@ -2778,14 +2802,16 @@ function evaluarGestoConversacionalPoseAPosePiro(tSeg, seedStr, tienePropDel, es
     return v1 + Math.sin(uH * Math.PI) * (delta >= 0 ? 0.55 : -0.55);
   };
   const poseManoRef = tEnBeat >= 0.22 ? pCur : pPrev;
+    const aCab = Number(rtG.amplitud_cabeza) || 1;
+  const aBr = Number(rtG.amplitud_brazos) || 1;
   return {
-    rotCab: interpCanal(pPrev.rotCab, pCur.rotCab, -0.07),
-    rotBrazo: interpCanal(pPrev.rotBrazo, pCur.rotBrazo, 0),
-    rotAntebrazo: interpCanal(pPrev.rotAntebrazo, pCur.rotAntebrazo, 0.06),
-    rotMano: interpCanal(pPrev.rotMano, pCur.rotMano, 0.11),
-    rotBrazoTras: interpCanal(pPrev.rotBrazoTras, pCur.rotBrazoTras, 0.02),
-    rotAntebrazoTras: interpCanal(pPrev.rotAntebrazoTras, pCur.rotAntebrazoTras, 0.08),
-    rotManoTras: interpCanal(pPrev.rotManoTras, pCur.rotManoTras, 0.13),
+    rotCab: interpCanal(pPrev.rotCab, pCur.rotCab, -0.07) * aCab,
+    rotBrazo: interpCanal(pPrev.rotBrazo, pCur.rotBrazo, 0) * aBr,
+    rotAntebrazo: interpCanal(pPrev.rotAntebrazo, pCur.rotAntebrazo, 0.06) * aBr,
+    rotMano: interpCanal(pPrev.rotMano, pCur.rotMano, 0.11) * aBr,
+    rotBrazoTras: interpCanal(pPrev.rotBrazoTras, pCur.rotBrazoTras, 0.02) * aBr,
+    rotAntebrazoTras: interpCanal(pPrev.rotAntebrazoTras, pCur.rotAntebrazoTras, 0.08) * aBr,
+    rotManoTras: interpCanal(pPrev.rotManoTras, pCur.rotManoTras, 0.13) * aBr,
     cejasOffsetY: interpCanal(pPrev.cejasY, pCur.cejasY, -0.05),
     mano: (esRigManos && !tienePropDel && !(aObj && aObj.mano) && poseManoRef.mano) ? poseManoRef.mano : '',
     manoTras: (esRigManos && !(aObj && aObj.manoTras) && poseManoRef.manoTras) ? poseManoRef.manoTras : ''
@@ -2807,7 +2833,7 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
   }
   if (vidaOn) {
     const seedAct = (sc && sc.id ? sc.id : 'sc') + '_' + (a.id || 'per');
-    const v = calcularVidaAutonomaPiro(t, seedAct, estaHablando);
+        const v = calcularVidaAutonomaPiro(t, seedAct, estaHablando, personaje);
     out.rotCab += v.rotCab; out.rotBrazo += v.rotBrazo; out.scaleX *= v.scaleX; out.scaleY *= v.scaleY; out.offsetY += v.offsetY;
     if (estaHablando && out.actuacionActiva === 'ninguna') {
       const tieneAccManoDel = Boolean(a.acc && personaje && personaje.piezas && personaje.piezas[a.acc] && resolverZonaAccesorioPiro(a.acc, personaje.piezas[a.acc]) === 'frente' && personaje.piezas[a.acc].agarre_lado !== 'trasero');
@@ -2816,7 +2842,7 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
       const capsHab = resolverCapacidadesRigPiro(personaje);
       const kDel = (capsHab.artDelCompleto ? 1 : 0.30) * ((Math.abs(Number(a.rotBrazo) || 0) > 4 || Math.abs(Number(a.rotAntebrazo) || 0) > 4) ? 0.25 : 1);
       const kTras = (capsHab.artTrasCompleto ? 1 : 0.30) * ((Math.abs(Number(a.rotBrazoTras) || 0) > 4 || Math.abs(Number(a.rotAntebrazoTras) || 0) > 4) ? 0.25 : 1);
-      const gP = evaluarGestoConversacionalPoseAPosePiro(t, seedAct, tienePropDel, esRigMHab, a);
+      const gP = evaluarGestoConversacionalPoseAPosePiro(t, seedAct, tienePropDel, esRigMHab, a, personaje);
       out.rotCab += gP.rotCab;
       out.cejasOffsetY += gP.cejasOffsetY;
       out.rotBrazo += gP.rotBrazo * kDel;
@@ -3048,11 +3074,13 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const ocultarCara360 = Boolean((ang360 && ang360.ocultarCara) || cabezaKey === 'cabeza_espalda' || cabezaKey === 'cabeza_espalda_3_4');
   const flip360 = Boolean(ang360 && ang360.flipAuto);
   const moldes = parsearMoldes(personaje);
-  const resOjos = resolverPiezaPerspectiva(personaje, 'ojos', cfg.ojos, cabezaKey, { soloPerspectiva: Boolean(cfg.soloPerspectiva), sinFallbackDefault: Boolean(cfg.soloPerspectiva) });
-  const resBoca = resolverPiezaPerspectiva(personaje, 'boca', cfg.boca, cabezaKey, { soloPerspectiva: Boolean(cfg.soloPerspectiva), adaptarBocas: cfg.adaptarBocas === true, sinFallbackDefault: Boolean(cfg.soloPerspectiva) });
+    const esEstrictoV3 = Boolean(cfg.estrictoV3 || (personaje && personaje.rig_estandar === 'v3'));
+  const soloPerspEf = Boolean(cfg.soloPerspectiva || esEstrictoV3);
+  const resOjos = resolverPiezaPerspectiva(personaje, 'ojos', cfg.ojos, cabezaKey, { soloPerspectiva: soloPerspEf, sinFallbackDefault: soloPerspEf });
+  const resBoca = resolverPiezaPerspectiva(personaje, 'boca', cfg.boca, cabezaKey, { soloPerspectiva: soloPerspEf, adaptarBocas: (!esEstrictoV3 && cfg.adaptarBocas === true), sinFallbackDefault: soloPerspEf });
   const tieneCejasLib = Object.keys(piezas).some(function(k) { return k.indexOf('cejas_') === 0 && piezas[k] && piezas[k].url; });
   const cejasSol = (cfg.cejas && cfg.cejas !== 'ninguno') ? cfg.cejas : (tieneCejasLib ? ('cejas_' + String(cfg.ojos || 'neutro').replace(/^ojos_(frente_|perfil_)?/, '')) : '');
-  const resCejas = (!ocultarCara360 && cejasSol && tieneCejasLib) ? resolverPiezaPerspectiva(personaje, 'cejas', cejasSol, cabezaKey, { soloPerspectiva: Boolean(cfg.soloPerspectiva), sinFallbackDefault: Boolean(cfg.soloPerspectiva) }) : { key: 'ninguno', url: null, transform: null };
+  const resCejas = (!ocultarCara360 && cejasSol && tieneCejasLib) ? resolverPiezaPerspectiva(personaje, 'cejas', cejasSol, cabezaKey, { soloPerspectiva: soloPerspEf, sinFallbackDefault: soloPerspEf }) : { key: 'ninguno', url: null, transform: null };
   const ojosKey = (!ocultarCara360 && resOjos.url) ? resOjos.key : 'ninguno';
   const cejasKey = (!ocultarCara360 && resCejas.url) ? resCejas.key : 'ninguno';
   const bocaKey = resBoca.url ? resBoca.key : 'ninguno';
@@ -3129,10 +3157,10 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     }
   }));
 
-    const cuerpoImg = imgs[cuerpoKey] || ((ang360 && ang360.cuerpo && imgs[ang360.cuerpo]) || imgs.cuerpo_base);
+      const cuerpoImg = imgs[cuerpoKey] || (esEstrictoV3 ? null : ((ang360 && ang360.cuerpo && imgs[ang360.cuerpo]) || imgs.cuerpo_base));
   const cuelloCandKey = cabezaKey === 'cabeza_frente' ? 'cuello_frente' : (cabezaKey === 'cabeza_perfil' ? 'cuello_perfil' : (cabezaKey === 'cabeza_espalda' ? 'cuello_espalda' : (cabezaKey === 'cabeza_espalda_3_4' ? 'cuello_espalda_3_4' : 'cuello')));
-  const cuelloImg = imgs[cuelloCandKey] || imgs.cuello || null;
-  const cabezaImg = imgs[cabezaKey] || (cfg.soloPerspectiva ? null : imgs.cabeza_base);
+  const cuelloImg = imgs[cuelloCandKey] || (esEstrictoV3 && cuelloCandKey !== 'cuello' ? null : (imgs.cuello || null));
+  const cabezaImg = imgs[cabezaKey] || (soloPerspEf ? null : imgs.cabeza_base);
   const ojosImg = (!ocultarCara360 && resOjos.url) ? imgs[resOjos.key] : null;
   const cejasImg = (!ocultarCara360 && resCejas.url) ? imgs[resCejas.key] : null;
   const bocaImg = (!ocultarCara360 && resBoca.url) ? imgs[resBoca.key] : null;
@@ -3523,7 +3551,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         const ajCabTot = combinarAjustesPiro(ajCapas.cabeza, parsearAjustePiezaPiro(personaje, cabezaKey));
     const ajOjosTot = combinarAjustesPiro(ajCapas.ojos, parsearAjustePiezaPiro(personaje, resOjos.key));
     const ajCejBase = combinarAjustesPiro(ajCapas.cejas, parsearAjustePiezaPiro(personaje, resCejas.key));
-    const ajBocaTot = combinarAjustesPiro(ajCapas.boca, parsearAjustePiezaPiro(personaje, resBoca.key));
+      const pvVistaBoca = normalizarPerfilVocalV3(personaje).calibracion_vistas[obtenerPerspectivaCabeza(cabezaKey)];
+  const ajBocaTot = combinarAjustesPiro(combinarAjustesPiro(ajCapas.boca, parsearAjustePiezaPiro(personaje, resBoca.key)), pvVistaBoca ? { dx: pvVistaBoca.dx, dy: pvVistaBoca.dy, sc: pvVistaBoca.escala_boca } : null);
     ctx.save();
     aplicarTransformAjuste(ctx, ajCabTot, ptCuello.x, ptCuello.y);
     ctx.translate(ptCuello.x, ptCuello.y);
@@ -3761,7 +3790,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   }
   if (Array.isArray(cfg._diagBucket)) {
         const pzOjoD = (resOjos && resOjos.key && piezas[resOjos.key]) ? piezas[resOjos.key] : null;
-    const dAct = { id: personaje.id || '', nombre: personaje.nombre || personaje.id || '', anguloSolicitado: cfg.angulo360 || '', cabezaSolicitada: cabezaKey, cabezaEfectiva: cabezaEfectivaDiag, cabezaFallback: Boolean(cabezaKey !== cabezaEfectivaDiag && cabezaEfectivaDiag !== 'ninguna'), cuerpoSolicitado: cuerpoKey, cuerpoEfectivo: cuerpoEfectivoDiag, cuerpoFallback: Boolean(cuerpoKey !== cuerpoEfectivoDiag && cuerpoEfectivoDiag !== 'ninguna'), ojosEfectivos: (!cfg.soloCabezaDiag && ojosImg) ? resOjos.key : 'ninguno', ojosPupilas: Boolean(!cfg.soloCabezaDiag && !ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && pzOjoD && pzOjoD.pupila_dinamica && Array.isArray(pzOjoD.escleroticas) && pzOjoD.escleroticas.length), escleroticasCount: (pzOjoD && Array.isArray(pzOjoD.escleroticas)) ? pzOjoD.escleroticas.length : 0, bocaSolicitada: cfg.boca || '', bocaEfectiva: (!cfg.soloCabezaDiag && bocaImg) ? resBoca.key : (cfg.soloCabezaDiag ? 'oculta(solo_cabeza)' : 'ninguno'), soloCabezaDiag: Boolean(cfg.soloCabezaDiag), brazoDelModo: brazoDelKey, manoDelSolicitada: manoKey || '', manoDelEfectiva: manoDelSlotEfDiag || 'ninguna', manoDelModo: manoDelModoDiag, manoDelSustituida: manoDelSustDiag, manoDelFaltantes: modoBr.faltantesArtDel || [], brazoTrasModo: brazoTrasKey, manoTrasSolicitada: manoTrasKey || '', manoTrasEfectiva: manoTrasDibujadaDiag ? manoTrasSlotEfDiag : 'ninguna', manoTrasModo: manoTrasModoDiag, manoTrasSustituida: manoTrasSustDiag, manoTrasFaltantes: modoBr.faltantesArtTras || [], manoEstilo: { base: estiloManoRig.colorBase, palma: estiloManoRig.colorPalma, dorso: estiloManoRig.colorDorso, origen: estiloManoRig.origen || 'auto', escala: estiloManoRig.escala }, suelo: { z0: Math.round(contactoSueloDiag.z0Y), pieApoyo: contactoSueloDiag.pieApoyo, suela: { x: Math.round(contactoSueloDiag.suelaX), y: Math.round(contactoSueloDiag.suelaY) }, sombra: { x: Math.round(contactoSueloDiag.sombraX), y: Math.round(contactoSueloDiag.sombraY) }, gapPx: contactoSueloDiag.gapPx, vueloPx: contactoSueloDiag.vueloPx, dyAuto: contactoSueloDiag.dyAutoSuelo }, accEfectivo: (accKey && imgs[accKey]) ? accKey : 'ninguno', munecaTras: wrTrasResuelto ? { x: Math.round(wrTrasResuelto.x), y: Math.round(wrTrasResuelto.y), rot: Number(wrTrasResuelto.rot.toFixed(1)) } : null, munecaDel: wrDelResuelto ? { x: Math.round(wrDelResuelto.x), y: Math.round(wrDelResuelto.y), rot: Number(wrDelResuelto.rot.toFixed(1)) } : null, ordenCapas: ordenCapasDiag.slice(), hocico: _ultimoDiagHocicoPiro };
+    const dAct = { id: personaje.id || '', nombre: personaje.nombre || personaje.id || '', estrictoV3: esEstrictoV3, anguloSolicitado: cfg.angulo360 || '', cabezaSolicitada: cabezaKey, cabezaEfectiva: cabezaEfectivaDiag, cabezaFallback: Boolean(cabezaKey !== cabezaEfectivaDiag && cabezaEfectivaDiag !== 'ninguna'), cuerpoSolicitado: cuerpoKey, cuerpoEfectivo: cuerpoEfectivoDiag, cuerpoFallback: Boolean(cuerpoKey !== cuerpoEfectivoDiag && cuerpoEfectivoDiag !== 'ninguna'), ojosEfectivos: (!cfg.soloCabezaDiag && ojosImg) ? resOjos.key : 'ninguno', ojosPupilas: Boolean(!cfg.soloCabezaDiag && !ocultarCara360 && resOjos.key && resOjos.key.indexOf('cerrad') < 0 && pzOjoD && pzOjoD.pupila_dinamica && Array.isArray(pzOjoD.escleroticas) && pzOjoD.escleroticas.length), escleroticasCount: (pzOjoD && Array.isArray(pzOjoD.escleroticas)) ? pzOjoD.escleroticas.length : 0, bocaSolicitada: cfg.boca || '', bocaEfectiva: (!cfg.soloCabezaDiag && bocaImg) ? resBoca.key : (cfg.soloCabezaDiag ? 'oculta(solo_cabeza)' : 'ninguno'), soloCabezaDiag: Boolean(cfg.soloCabezaDiag), brazoDelModo: brazoDelKey, manoDelSolicitada: manoKey || '', manoDelEfectiva: manoDelSlotEfDiag || 'ninguna', manoDelModo: manoDelModoDiag, manoDelSustituida: manoDelSustDiag, manoDelFaltantes: modoBr.faltantesArtDel || [], brazoTrasModo: brazoTrasKey, manoTrasSolicitada: manoTrasKey || '', manoTrasEfectiva: manoTrasDibujadaDiag ? manoTrasSlotEfDiag : 'ninguna', manoTrasModo: manoTrasModoDiag, manoTrasSustituida: manoTrasSustDiag, manoTrasFaltantes: modoBr.faltantesArtTras || [], manoEstilo: { base: estiloManoRig.colorBase, palma: estiloManoRig.colorPalma, dorso: estiloManoRig.colorDorso, origen: estiloManoRig.origen || 'auto', escala: estiloManoRig.escala }, suelo: { z0: Math.round(contactoSueloDiag.z0Y), pieApoyo: contactoSueloDiag.pieApoyo, suela: { x: Math.round(contactoSueloDiag.suelaX), y: Math.round(contactoSueloDiag.suelaY) }, sombra: { x: Math.round(contactoSueloDiag.sombraX), y: Math.round(contactoSueloDiag.sombraY) }, gapPx: contactoSueloDiag.gapPx, vueloPx: contactoSueloDiag.vueloPx, dyAuto: contactoSueloDiag.dyAutoSuelo }, accEfectivo: (accKey && imgs[accKey]) ? accKey : 'ninguno', munecaTras: wrTrasResuelto ? { x: Math.round(wrTrasResuelto.x), y: Math.round(wrTrasResuelto.y), rot: Number(wrTrasResuelto.rot.toFixed(1)) } : null, munecaDel: wrDelResuelto ? { x: Math.round(wrDelResuelto.x), y: Math.round(wrDelResuelto.y), rot: Number(wrDelResuelto.rot.toFixed(1)) } : null, ordenCapas: ordenCapasDiag.slice(), hocico: _ultimoDiagHocicoPiro };
     const idxEx = cfg._diagBucket.findIndex(function(x) { return x && x.id === dAct.id; });
     if (idxEx >= 0) { const prevD = cfg._diagBucket[idxEx]; cfg._diagBucket[idxEx] = Object.assign({}, prevD, dAct, { ordenCapas: prevD.ordenCapas.concat(dAct.ordenCapas), munecaTras: dAct.munecaTras || prevD.munecaTras, munecaDel: dAct.munecaDel || prevD.munecaDel }); } else { cfg._diagBucket.push(dAct); }
   }
