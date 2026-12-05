@@ -727,6 +727,25 @@ export async function archivarEntregaBuzon(item, estadoFinal) {
   });
 }
 
+export async function subirReporteEdtADrive(nombreArchivo, contenidoTexto, meta) {
+  if (!estadoConfigBuzonDrive().configurado) {
+    throw new Error('Configura el Buzon Drive (URL /exec y TOKEN) antes de subir el reporte.');
+  }
+  const m = meta || {};
+  return await llamarBuzonAppsScript({
+    accion: 'guardar_reporte_edt',
+    nombre: String(nombreArchivo || 'REPORTE_EDT.md').trim(),
+    contenido: String(contenidoTexto || ''),
+    proyectoId: normalizarSlugBuzon(m.proyectoId || 'pirobonianos'),
+    proyectoNombre: String(m.proyectoNombre || ''),
+    tableroId: String(m.tableroId || ''),
+    tableroNombre: String(m.tableroNombre || ''),
+    carpeta: String(m.carpeta || 'PIRO_REPORTES_EDT'),
+    mime: 'text/markdown',
+    dispositivo_id: obtenerDeviceIdBuzon()
+  });
+}
+
 export function detenerPollingBuzonDrive() {
   if (_pollingTimer) { clearInterval(_pollingTimer); _pollingTimer = null; }
 }
