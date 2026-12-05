@@ -64,12 +64,14 @@ function normalizarTxtMano(txt) {
   return String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-function inferirPaletaManoDesdeTexto(txt) {
+function inferirPaletaManoDesdeTexto(txt, permitirHex) {
   const raw = String(txt || '');
-  const mHex = raw.match(/#[0-9a-fA-F]{6}\b/);
-  if (mHex) {
-    const h = mHex[0].toLowerCase();
-    return { base: h, palma: h, dorso: oscurecerHexMano(h, 0.92), explicit: true, regla: 'hex' };
+  if (permitirHex) {
+    const mHex = raw.match(/#[0-9a-fA-F]{6}\b/);
+    if (mHex) {
+      const h = mHex[0].toLowerCase();
+      return { base: h, palma: h, dorso: oscurecerHexMano(h, 0.92), explicit: true, regla: 'hex' };
+    }
   }
   const s = normalizarTxtMano(raw);
   if (/(doberman|canela|fuego|cobriz|cobre|oxido|caramel|naranja|\btan\b)/.test(s)) {
@@ -97,33 +99,33 @@ export function extraerEstiloManoPersonajePiro(personaje, moldes, pivBase) {
   const p = personaje || {};
   const est = (p.estilo_mano && typeof p.estilo_mano === 'object') ? p.estilo_mano : {};
   const enc = (p.encuesta_v2 && typeof p.encuesta_v2 === 'object') ? p.encuesta_v2 : {};
-    const gRaw = String(enc.guantes_manos || '').trim();
+  const gRaw = String(enc.guantes_manos || '').trim();
   const gNorm = normalizarTxtMano(gRaw);
   const niegaGuante = /\b(sin\s+guantes|ningun[oa]?|no\s+usa|no\s+lleva|descubiert[ao]s?|desnud[ao]s?|none|no\s+gloves|bare)\b/.test(gNorm);
   const mencionaPrendaGuante = /\b(guantes?|miton(?:es)?|manoplas?|gloves?|mittens?|vendajes?|vendas?|wraps?|munequeras?|protesis)\b/.test(gNorm);
-  const palGuante = (gRaw && !niegaGuante && mencionaPrendaGuante) ? inferirPaletaManoDesdeTexto(gRaw) : { explicit: false, regla: '' };
+  const palGuante = (gRaw && !niegaGuante && mencionaPrendaGuante) ? inferirPaletaManoDesdeTexto(gRaw, true) : { explicit: false, regla: '' };
   const txtFicha = [p.raza, enc.subespecie_raza, enc.patron_manchas, enc.tono_piel_pelaje, p.pelaje, gRaw].filter(Boolean).join(' ');
-  const palFicha = inferirPaletaManoDesdeTexto(txtFicha);
+  const palFicha = inferirPaletaManoDesdeTexto(txtFicha, false);
   const pal = palGuante.explicit ? palGuante : palFicha;
   const esHex = function(v) { return Boolean(v && /^#[0-9a-fA-F]{3,6}$/.test(String(v).trim())); };
   const hayEstManual = esHex(est.colorBase) || esHex(est.colorPalma) || esHex(est.colorDorso);
   const colorBase = esHex(est.colorBase) ? est.colorBase.toLowerCase() : pal.base;
   const colorPalma = esHex(est.colorPalma) ? est.colorPalma.toLowerCase() : (esHex(est.colorBase) ? est.colorBase.toLowerCase() : pal.palma);
   const colorDorso = esHex(est.colorDorso) ? est.colorDorso.toLowerCase() : (esHex(est.colorBase) ? oscurecerHexMano(est.colorBase, 0.92) : pal.dorso);
-  const colorSombra = est.colorSombra || oscurecerHexMano(colorBase, 0.80);
+  const colorSombra = est.colorSombra || oscurecerHexMano(colorBase, 0.84);
   const colorLinea = est.colorLinea || '#0a0a0c';
   const origen = hayEstManual ? 'estilo_mano' : (palGuante.explicit ? ('guantes:' + palGuante.regla) : (palFicha.explicit ? ('inferencia:' + palFicha.regla) : 'fallback'));
-  let escalaAuto = 1.0;
+  let escalaAuto = 0.88;
   const zs = moldes && moldes.cabeza_base && moldes.cabeza_base.zonas ? moldes.cabeza_base.zonas : null;
   const cajaM = zs && ((zs.mano && zs.mano.caja) || (zs.mano_tras && zs.mano_tras.caja));
   if (cajaM && cajaM.h > 30) {
-    escalaAuto = Math.max(0.65, Math.min(1.32, cajaM.h / 132));
+    escalaAuto = Math.max(0.56, Math.min(1.06, cajaM.h / 156));
   } else if (pivBase && pivBase.codo_delantero && pivBase.mano_delantera) {
     const lAnt = Math.hypot(pivBase.mano_delantera.x - pivBase.codo_delantero.x, pivBase.mano_delantera.y - pivBase.codo_delantero.y);
-    if (lAnt > 60) escalaAuto = Math.max(0.70, Math.min(1.28, (lAnt * 0.56) / 122));
+    if (lAnt > 60) escalaAuto = Math.max(0.60, Math.min(1.04, (lAnt * 0.48) / 122));
   }
   const escala = Number(est.escala) > 0.4 ? Number(est.escala) : Number(escalaAuto.toFixed(3));
-  const grosorLinea = Number(est.grosorLinea) > 1 ? Number(est.grosorLinea) : Math.max(2.6, Math.min(4.2, 3.2 * escala));
+  const grosorLinea = Number(est.grosorLinea) > 1 ? Number(est.grosorLinea) : Math.max(2.2, Math.min(3.5, 2.75 * escala));
   return { colorBase: colorBase, colorPalma: colorPalma, colorDorso: colorDorso, colorSombra: colorSombra, colorLinea: colorLinea, grosorLinea: grosorLinea, escala: escala, origen: origen };
 }
 
@@ -146,12 +148,12 @@ export function evaluarPoseManoPiro(poseId, tSeg, opts) {
     let spread = Number(basePar[1]) || 0;
     if (ov && typeof ov[nm] === 'number') flex = Math.max(0, Math.min(1, ov[nm]));
     const lag = i * 0.28;
-    const microResp = Math.sin(t * 2.1 - lag + faseBase) * 0.032;
+        const microResp = Math.sin(t * 1.35 - lag + faseBase) * 0.015;
     let hablaExtra = 0;
     if (ampH > 0 && !def.agarre && id !== 'puno') {
-      const ondaH = Math.sin(t * 5.2 - lag * 1.4 + faseBase);
-      hablaExtra = -ampH * (0.14 + ondaH * 0.08) * (nm === 'pulgar' ? 0.6 : 1.0);
-      spread += ampH * (nm === 'indice' ? 0.08 : (nm === 'menique' ? -0.08 : 0.02)) * (0.5 + 0.5 * ondaH);
+      const ondaH = Math.sin(t * 2.8 - lag * 1.1 + faseBase);
+      hablaExtra = -ampH * (0.12 + ondaH * 0.06) * (nm === 'pulgar' ? 0.55 : 1.0);
+      spread += ampH * (nm === 'indice' ? 0.09 : (nm === 'menique' ? -0.09 : 0.02)) * (0.5 + 0.5 * ondaH);
     }
     if (o.actuacion === 'saludar' && !esLadoTras) {
       spread += Math.sin(t * 6.5 - lag) * 0.04;
@@ -180,98 +182,96 @@ function calcularPuntosDedo(baseX, baseY, angBase, lens, flex, dirCurl, foreshor
   return [p0, p1, p2, p3];
 }
 
-function trazarDedoContinuo(ctx, pts, ancho, colFill, colLine, lineW, esSombra) {
+function trazarDedoTaper(ctx, pts, ancho, col, extraW) {
   if (!pts || pts.length < 2) return;
-  const dibujarCurva = function() {
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  };
+  const factors = pts.length >= 4 ? [1.0, 0.87, 0.74] : [1.0, 0.80];
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  dibujarCurva();
-  ctx.strokeStyle = colLine;
-  ctx.lineWidth = ancho + lineW * 2;
-  ctx.stroke();
-  dibujarCurva();
-  ctx.strokeStyle = esSombra ? colFill : colFill;
-  ctx.lineWidth = ancho;
-  ctx.stroke();
-  if (pts.length >= 3) {
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = Math.max(1.2, lineW * 0.48);
+  ctx.strokeStyle = col;
+  for (let i = 0; i < pts.length - 1; i++) {
+    ctx.lineWidth = Math.max(2, ancho * (factors[i] || 0.76) + extraW);
     ctx.beginPath();
-    ctx.arc(pts[1].x, pts[1].y, ancho * 0.22, 0.2, Math.PI - 0.2);
+    ctx.moveTo(pts[i].x, pts[i].y);
+    ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
     ctx.stroke();
   }
   ctx.restore();
 }
 
-function dibujarPalmaBase(ctx, sc, thSign, orient, est) {
-  const wTop = 18 * sc;
-  const wBot = (orient === 'canto' ? 21 : 27) * sc;
-  const hPalm = 56 * sc;
-    const yTop = -12 * sc;
-  const buildPath = function() {
-    ctx.beginPath();
-    ctx.moveTo(-wTop * thSign, yTop);
-    ctx.quadraticCurveTo(wTop * 0.1 * thSign, yTop - 4 * sc, wTop * 0.92 * thSign, yTop + 3 * sc);
-    ctx.bezierCurveTo(wBot * 1.16 * thSign, hPalm * 0.34, wBot * 1.06 * thSign, hPalm * 0.80, wBot * 0.78 * thSign, hPalm);
-    ctx.quadraticCurveTo(0, hPalm + 7 * sc, -wBot * 0.86 * thSign, hPalm - 3 * sc);
-    ctx.bezierCurveTo(-wBot * 1.04 * thSign, hPalm * 0.64, -wTop * 1.08 * thSign, hPalm * 0.22, -wTop * thSign, yTop);
-    ctx.closePath();
-  };
+function trazarDedoAislado(ctx, pts, ancho, colFill, colLine, lineW) {
+  trazarDedoTaper(ctx, pts, ancho, colLine, lineW * 1.9);
+  trazarDedoTaper(ctx, pts, ancho, colFill, 0);
+}
+
+function trazarPathPalma(ctx, sc, thSign, orient, hPalm) {
+  const wTop = 16.5 * sc;
+  const wBot = (orient === 'canto' ? 19.5 : 24.5) * sc;
+  const yTop = -12 * sc;
+  ctx.beginPath();
+  ctx.moveTo(-wTop * thSign, yTop);
+  ctx.quadraticCurveTo(wTop * 0.1 * thSign, yTop - 3.5 * sc, wTop * 0.92 * thSign, yTop + 2.5 * sc);
+  ctx.bezierCurveTo(wBot * 1.12 * thSign, hPalm * 0.34, wBot * 1.04 * thSign, hPalm * 0.82, wBot * 0.78 * thSign, hPalm);
+  ctx.quadraticCurveTo(0, hPalm + 5 * sc, -wBot * 0.84 * thSign, hPalm - 2.5 * sc);
+  ctx.bezierCurveTo(-wBot * 1.02 * thSign, hPalm * 0.64, -wTop * 1.06 * thSign, hPalm * 0.22, -wTop * thSign, yTop);
+  ctx.closePath();
+}
+
+function dibujarGrupoUnificadoPalma(ctx, sc, thSign, orient, hPalm, est, colOrient, dedosGrupo, inclPulgar, ptsPulgar) {
+  const lw = est.grosorLinea;
+  // 1. Pasada de silueta negra unificada (sin linea divisoria en nudillos)
   ctx.save();
-  buildPath();
-    ctx.fillStyle = orient === 'dorso' ? (est.colorDorso || est.colorBase) : (orient === 'palma' ? (est.colorPalma || est.colorBase) : est.colorBase);
-  ctx.fill();
-    if (orient === 'palma') {
-    ctx.save();
-    buildPath();
-    ctx.clip();
-    ctx.fillStyle = oscurecerHexMano(est.colorPalma || est.colorBase, 0.86);
-    ctx.globalAlpha = 0.22;
-    ctx.beginPath();
-    ctx.ellipse(3 * sc * thSign, hPalm * 0.56, wBot * 0.66, hPalm * 0.34, 0.12 * thSign, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-    ctx.lineWidth = Math.max(1.4, est.grosorLinea * 0.55);
-    ctx.beginPath();
-    ctx.moveTo(wBot * 0.45 * thSign, hPalm * 0.36);
-    ctx.quadraticCurveTo(0, hPalm * 0.56, -wBot * 0.48 * thSign, hPalm * 0.72);
-    ctx.stroke();
-    ctx.restore();
-  }
-  buildPath();
+  trazarPathPalma(ctx, sc, thSign, orient, hPalm);
   ctx.strokeStyle = est.colorLinea;
-  ctx.lineWidth = est.grosorLinea;
+  ctx.lineWidth = lw * 1.95;
   ctx.lineJoin = 'round';
   ctx.stroke();
+  dedosGrupo.forEach(function(dg) { trazarDedoTaper(ctx, dg.pts, dg.sp.w, est.colorLinea, lw * 1.9); });
+  if (inclPulgar && ptsPulgar) trazarDedoTaper(ctx, ptsPulgar, 11.4 * sc, est.colorLinea, lw * 1.9);
+  // 2. Pasada de relleno plano continuo
+  dedosGrupo.forEach(function(dg) {
+    const cD = (dg.sp.bg && orient === 'canto') ? est.colorSombra : colOrient;
+    trazarDedoTaper(ctx, dg.pts, dg.sp.w, cD, 0);
+  });
+  trazarPathPalma(ctx, sc, thSign, orient, hPalm);
+  ctx.fillStyle = colOrient;
+  ctx.fill();
+  if (orient === 'palma') {
+    ctx.save();
+    trazarPathPalma(ctx, sc, thSign, orient, hPalm);
+    ctx.clip();
+    ctx.fillStyle = oscurecerHexMano(colOrient, 0.90);
+    ctx.globalAlpha = 0.16;
+    ctx.beginPath();
+    ctx.ellipse(2 * sc * thSign, hPalm * 0.54, 15 * sc, hPalm * 0.30, 0.1 * thSign, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (inclPulgar && ptsPulgar) trazarDedoTaper(ctx, ptsPulgar, 11.4 * sc, colOrient, 0);
   ctx.restore();
 }
 
 export function dibujarManoRigPiro(ctx, opts) {
   if (!ctx) return 0;
   const o = opts || {};
-  const est = o.estilo || { colorBase: '#c88d64', colorSombra: '#9a6845', colorLinea: '#0a0a0c', grosorLinea: 3.2, escala: 1 };
+  const est = o.estilo || { colorBase: '#c88d64', colorSombra: '#9a6845', colorLinea: '#0a0a0c', grosorLinea: 2.7, escala: 0.9 };
   const pose = o.pose || evaluarPoseManoPiro('relajada', 0, o);
-  const sc = est.escala || 1;
+  const sc = est.escala || 0.9;
   const orient = pose.orientacion || 'canto';
   const esTras = o.lado === 'trasero';
   const thSign = (esTras ? -1 : 1) * (orient === 'dorso' ? -1 : 1);
   const pasada = o.pasada || 'completa';
   const esPalma = orient === 'palma';
   const esCanto = orient === 'canto';
-  const hPalm = 55 * sc;
-  const spanX = (esCanto ? 17 : 23) * sc;
+  const hPalm = 49 * sc;
+  const spanX = (esCanto ? 15.5 : 21) * sc;
   const dirCurl = esCanto ? (-thSign * 0.92) : (esPalma ? (-thSign * 0.32) : (thSign * 0.30));
 
   const specs = [
-    { id: 'menique', x: -spanX * 0.82 * thSign, y: hPalm - 5 * sc, w: 9.8 * sc, lens: [19 * sc, 14 * sc, 11 * sc], ang0: -0.22 * thSign, bg: true },
-    { id: 'anular', x: -spanX * 0.28 * thSign, y: hPalm - 1 * sc, w: 10.6 * sc, lens: [24 * sc, 17 * sc, 13 * sc], ang0: -0.07 * thSign, bg: true },
-    { id: 'medio', x: spanX * 0.26 * thSign, y: hPalm + 1 * sc, w: 11.2 * sc, lens: [27 * sc, 19 * sc, 14 * sc], ang0: 0.05 * thSign, bg: false },
-    { id: 'indice', x: spanX * 0.78 * thSign, y: hPalm - 2 * sc, w: 10.8 * sc, lens: [24 * sc, 17 * sc, 13 * sc], ang0: 0.16 * thSign, bg: false }
+    { id: 'menique', x: -spanX * 0.80 * thSign, y: hPalm - 4.5 * sc, w: 8.6 * sc, lens: [17 * sc, 12.5 * sc, 10 * sc], ang0: -0.20 * thSign, bg: true },
+    { id: 'anular', x: -spanX * 0.27 * thSign, y: hPalm - 1 * sc, w: 9.4 * sc, lens: [21 * sc, 15 * sc, 11.5 * sc], ang0: -0.06 * thSign, bg: true },
+    { id: 'medio', x: spanX * 0.25 * thSign, y: hPalm + 0.5 * sc, w: 10.0 * sc, lens: [24 * sc, 16.5 * sc, 12.5 * sc], ang0: 0.05 * thSign, bg: false },
+    { id: 'indice', x: spanX * 0.76 * thSign, y: hPalm - 2 * sc, w: 9.6 * sc, lens: [21 * sc, 15 * sc, 11.5 * sc], ang0: 0.15 * thSign, bg: false }
   ];
 
   const dMap = pose.dedos || {};
@@ -282,49 +282,41 @@ export function dibujarManoRigPiro(ctx, opts) {
     return { sp: sp, flex: st.flex, pts: pts };
   });
 
-    const esPuno = pose.poseId === 'puno';
+  const esPuno = pose.poseId === 'puno';
   const stPul = dMap.pulgar || { flex: 0.25, spread: 0.35 };
-  const angPul = esPuno ? (0.24 * thSign) : ((0.48 + stPul.spread * 0.65) * thSign);
-  const ptsPulgar = calcularPuntosDedo(spanX * 0.88 * thSign, hPalm * (esPuno ? 0.56 : 0.40), angPul, [22 * sc, 18 * sc], stPul.flex, -thSign * (esPuno ? 1.15 : 0.85), false);
+  const angPul = esPuno ? (0.24 * thSign) : ((0.44 + stPul.spread * 0.62) * thSign);
+  const ptsPulgar = calcularPuntosDedo(spanX * 0.82 * thSign, hPalm * (esPuno ? 0.54 : 0.38), angPul, [19.5 * sc, 16 * sc], stPul.flex, -thSign * (esPuno ? 1.15 : 0.82), false);
   const colOrient = orient === 'dorso' ? (est.colorDorso || est.colorBase) : (orient === 'palma' ? (est.colorPalma || est.colorBase) : est.colorBase);
 
-  const dibDedo = function(dg) {
+  const dibDedoFrente = function(dg) {
     const col = (dg.sp.bg && esCanto) ? est.colorSombra : colOrient;
-    trazarDedoContinuo(ctx, dg.pts, dg.sp.w, col, est.colorLinea, est.grosorLinea, dg.sp.bg);
+    trazarDedoAislado(ctx, dg.pts, dg.sp.w, col, est.colorLinea, est.grosorLinea * 0.92);
   };
-  const dibPulgar = function() {
-    trazarDedoContinuo(ctx, ptsPulgar, 12.2 * sc, colOrient, est.colorLinea, est.grosorLinea, false);
+  const dibPulgarFrente = function() {
+    trazarDedoAislado(ctx, ptsPulgar, 11.2 * sc, colOrient, est.colorLinea, est.grosorLinea * 0.92);
   };
 
   if (pasada === 'trasera') {
-    dedoGeom.forEach(function(dg) { if (dg.flex < 0.48) dibDedo(dg); });
-    dibujarPalmaBase(ctx, sc, thSign, orient, est);
-    if (orient === 'dorso') dibPulgar();
+    const extT = dedoGeom.filter(function(dg) { return dg.flex < 0.48; });
+    dibujarGrupoUnificadoPalma(ctx, sc, thSign, orient, hPalm, est, colOrient, extT, orient === 'dorso', ptsPulgar);
     return 1;
   }
 
   if (pasada === 'frontal') {
-    dedoGeom.forEach(function(dg) { if (dg.flex >= 0.48) dibDedo(dg); });
-    if (orient !== 'dorso') dibPulgar();
+    dedoGeom.forEach(function(dg) { if (dg.flex >= 0.48) dibDedoFrente(dg); });
+    if (orient !== 'dorso') dibPulgarFrente();
     return 1;
   }
 
-  // Pasada completa con orden Z anatomico segun orientacion y flexion
   if (orient === 'dorso') {
-    dibPulgar();
-    dedoGeom.forEach(dibDedo);
-    dibujarPalmaBase(ctx, sc, thSign, orient, est);
-  } else if (esPalma) {
-    dedoGeom.forEach(function(dg) { if (dg.flex < 0.52) dibDedo(dg); });
-    dibujarPalmaBase(ctx, sc, thSign, orient, est);
-    dedoGeom.forEach(function(dg) { if (dg.flex >= 0.52) dibDedo(dg); });
-    dibPulgar();
+    dibujarGrupoUnificadoPalma(ctx, sc, thSign, orient, hPalm, est, colOrient, dedoGeom, true, ptsPulgar);
   } else {
-    dedoGeom.slice(0, 3).forEach(function(dg) { if (dg.flex < 0.62) dibDedo(dg); });
-    dibujarPalmaBase(ctx, sc, thSign, orient, est);
-    dedoGeom.slice(0, 3).forEach(function(dg) { if (dg.flex >= 0.62) dibDedo(dg); });
-    dibDedo(dedoGeom[3]);
-    dibPulgar();
+    const limFlex = esPalma ? 0.52 : 0.62;
+    const extG = dedoGeom.filter(function(dg) { return dg.flex < limFlex; });
+    const doblG = dedoGeom.filter(function(dg) { return dg.flex >= limFlex; });
+    dibujarGrupoUnificadoPalma(ctx, sc, thSign, orient, hPalm, est, colOrient, extG, stPul.flex < 0.42, ptsPulgar);
+    doblG.forEach(dibDedoFrente);
+    if (stPul.flex >= 0.42) dibPulgarFrente();
   }
   return 1;
 }
