@@ -932,8 +932,10 @@ window.crearYAplicarEncuestaJsonPegado = async function() {
   try { extraerJsonSeguro(txt); } catch (eJ) { toast('JSON inválido: ' + eJ.message, 'error', 4200); return; }
   const nid = generarIdUnicoFab(biblioteca.personajes, 'per_');
   const nuevo = { id: nid, nombre: 'Personaje ' + nid, raza: '', contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '', voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural', piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null };
-  biblioteca.personajes.push(nuevo);
+    biblioteca.personajes.push(nuevo);
+  selPerSeqFab++;
   perIdActual = nid;
+  limpiarEstadoContextoFab({ mostrarCargando: false });
   datosEncuesta = {};
   await window.aplicarEncuestaJsonPegado();
   renderSelectorPersonajes();
@@ -942,6 +944,61 @@ window.crearYAplicarEncuestaJsonPegado = async function() {
 function claveCacheBib() { return proyectoActivo.id === 'pirobonianos' ? 'piro_biblioteca_maestra_v1' : ('piro_bib_' + proyectoActivo.id + '_v1'); }
 let loadSeqFab = 0;
 let hidrSeqFab = 0;
+let selPerSeqFab = 0;
+let bandejaSeqFab = 0;
+let cargandoContextoPerFab = false;
+function pintarEstadoCargandoRuedaFab(texto) {
+  const msg = texto || 'Cargando...';
+  const cv = document.getElementById('cv-fabrica');
+  if (cv) { try { cv.getContext('2d').clearRect(0, 0, 1000, 1600); } catch (e) {} }
+  const lbl = document.getElementById('lbl-progreso-creacion-fab');
+  if (lbl) { lbl.textContent = msg; lbl.style.color = '#94a3b8'; }
+  const hud = document.getElementById('hud-progreso');
+  if (hud) hud.textContent = msg;
+  const rib = document.getElementById('ribbon-pasos');
+  if (rib) rib.innerHTML = '<span style="font-size:11px; color:var(--muted);">' + esc(msg) + '</span>';
+  const bdg = document.getElementById('badge-molde-lienzo');
+  if (bdg) { bdg.textContent = 'Molde: ' + msg; bdg.style.color = '#94a3b8'; }
+  const revBar = document.getElementById('barra-por-revisar-fab');
+  if (revBar) { revBar.classList.add('hidden'); revBar.innerHTML = ''; }
+  const bDup = document.getElementById('btn-dup-perfil-ctx');
+  if (bDup) bDup.classList.add('hidden');
+  const selPerf = document.getElementById('sel-perfil-fab-ctx');
+  if (selPerf) selPerf.classList.add('hidden');
+  const selLad = document.getElementById('sel-lado-minucioso');
+  if (selLad) selLad.classList.add('hidden');
+}
+function limpiarEstadoContextoFab(opts) {
+  const o = opts || {};
+  hidrSeqFab++;
+  bandejaSeqFab++;
+  fabRenderSeq++;
+  fabRenderQueued = null;
+  if (playLiveOn) window.detenerPlayDemoFab();
+  if (probarEncOn) window.detenerProbarEncuadreFab();
+  playLiveCacheKey = ''; playLiveCacheObj = null;
+  cacheLocalUrls = {};
+  hashesPorSlotFab = {};
+  if (o.limpiarBandeja) { bandejaRevMapa = {}; bandejaRevLotes = {}; bandejaRevTotal = 0; }
+  revLoteSel = ''; revSlotSel = '';
+  borradorCalActivo = null; borradorHashAviso = '';
+  previaIdentidadActiva = false; soloCabezaDiagOn = false; hocicoIdentidadOn = false;
+  lienzoSelId = ''; minuciosoSlotSel = ''; perfilFabActivoClave = 'base';
+  ladoExplicitoPorSlotFab = {};
+  colaRevisionPngFab = []; colaRevisionMetaFab = null; ajObStateFab = null; ajObMinimizadoFab = false;
+  estadoRueda = { angulo: '3_4_der', cabeza: 'cabeza_base', cuerpo: 'cuerpo_base', ojos: 'ojos_neutro', cejas: '', boca: 'boca_cerrada', brazo: 'auto', brazoTras: 'auto', pierna: 'auto', mano: '', manoTras: '', acc: '' };
+  const mAj = document.getElementById('modal-ajuste-obligatorio-fab'); if (mAj) mAj.classList.remove('open');
+  const mCal = document.getElementById('modal-calibrar-rig'); if (mCal) mCal.classList.remove('open');
+  limpiarCacheCompositor();
+  if (o.mostrarCargando) {
+    cargandoContextoPerFab = true;
+    pintarEstadoCargandoRuedaFab(o.textoCargando || 'Cargando...');
+  } else {
+    cargandoContextoPerFab = false;
+    const cv = document.getElementById('cv-fabrica');
+    if (cv) { try { cv.getContext('2d').clearRect(0, 0, 1000, 1600); } catch (e) {} }
+  }
+}
 function normalizarDocBibIdFab(id, proyId) {
   const s = String(id || '').trim();
   if (!s || s === '__biblioteca_maestra__') return 'bib_pirobonianos';
@@ -989,9 +1046,12 @@ async function cargarBiblioteca() {
     if (p.encuesta_v2 && Object.keys(p.encuesta_v2).length > 0) datosEncuesta = Object.assign({}, p.encuesta_v2);
     else datosEncuesta = { nombre_personaje: p.nombre || '', subespecie_raza: p.raza || '', contextura: p.contextura || '', patron_manchas: p.pelaje || '', prenda_superior: p.vestuario || '', pose_iconica: p.pose || '', personalidad_3_rasgos: p.personalidad || '' };
   }
+    const sSeqBib = ++selPerSeqFab;
+  limpiarEstadoContextoFab({ mostrarCargando: true, textoCargando: 'Cargando...' });
   renderEncuesta();
   await hidratarCacheOfflinePersonaje(p);
-  if (seq !== loadSeqFab || proyectoActivo.id !== targetProyId) return;
+  if (seq !== loadSeqFab || sSeqBib !== selPerSeqFab || proyectoActivo.id !== targetProyId) return;
+  cargandoContextoPerFab = false;
   renderConsolaRueda();
 }
 
@@ -1048,7 +1108,7 @@ async function hidratarCacheOfflinePersonaje(p) {
   const targetProyId = proyectoActivo.id;
   const targetPerId = p ? p.id : '';
   cacheLocalUrls = {};
-  if (!p) return;
+  if (!p) { await cargarBandejaPorRevisarFab(); return; }
   const fRef = await idbLeer('foto_' + targetProyId + '_' + targetPerId);
   if (hSeq !== hidrSeqFab || proyectoActivo.id !== targetProyId || perIdActual !== targetPerId) return;
   if (fRef) { fotoRefDataUrl = fRef; actualizarBadgeFoto(); }
@@ -1071,8 +1131,10 @@ async function hidratarCacheOfflinePersonaje(p) {
       if (!urlRem || pzObj.soloLocal || mismaUrl || (locRev > 0 && (!pzRev || locRev >= pzRev))) tmpCache[k] = loc.dataUrl;
     }
   }
+    if (hSeq !== hidrSeqFab || proyectoActivo.id !== targetProyId || perIdActual !== targetPerId) return;
   cacheLocalUrls = tmpCache;
   await precalcularHashesMaestrasLocalesFab(p);
+  if (hSeq !== hidrSeqFab || proyectoActivo.id !== targetProyId || perIdActual !== targetPerId) return;
   await cargarBandejaPorRevisarFab();
 }
 
@@ -1090,12 +1152,10 @@ function renderSelectorPersonajes() {
 }
 
 window.seleccionarPersonajeFab = async function(id) {
-  if (playLiveOn) window.detenerPlayDemoFab();
-  playLiveCacheKey = '';
-    if (probarEncOn) window.detenerProbarEncuadreFab();
+  const sSeq = ++selPerSeqFab;
+  const targetProyId = proyectoActivo.id;
   perIdActual = id;
-  cacheLocalUrls = {}; revLoteSel = ''; revSlotSel = ''; borradorCalActivo = null; borradorHashAviso = ''; previaIdentidadActiva = false; soloCabezaDiagOn = false; minuciosoSlotSel = ''; colaRevisionPngFab = []; colaRevisionMetaFab = null; ajObStateFab = null;
-  limpiarCacheCompositor();
+  limpiarEstadoContextoFab({ mostrarCargando: true, textoCargando: 'Cargando...' });
   try { if (perIdActual) localStorage.setItem(claveSelPerProy(), perIdActual); } catch (e) {}
   const p = obtenerPersonajeActual();
   datosEncuesta = {};
@@ -1108,6 +1168,8 @@ window.seleccionarPersonajeFab = async function(id) {
   guardarBorradorEncuestaLocal();
   renderEncuesta();
   await hidratarCacheOfflinePersonaje(p);
+  if (sSeq !== selPerSeqFab || proyectoActivo.id !== targetProyId || perIdActual !== id) return;
+  cargandoContextoPerFab = false;
   renderConsolaRueda();
 };
 
@@ -1152,9 +1214,10 @@ window.confirmarNuevoPersonajeFab = function() {
     voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural',
     piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null
   };
-  biblioteca.personajes.push(nuevo);
-  if (probarEncOn) window.detenerProbarEncuadreFab();
+    biblioteca.personajes.push(nuevo);
+  selPerSeqFab++;
   perIdActual = nuevo.id;
+  limpiarEstadoContextoFab({ mostrarCargando: false });
   datosEncuesta = {
     nombre_personaje: nom,
     tipo_esqueleto: esOtro ? 'Otro (Criatura / Custom)' : 'Bípedo (Estándar)',
@@ -2001,6 +2064,14 @@ function construirInstruccionesArquitecto(fichaLimpia) {
   if (esPersonajeOtroFab(pArqO) || String((fichaLimpia && fichaLimpia.tipo_esqueleto) || '').toLowerCase().indexOf('otro') === 0) {
     return construirInstruccionesArquitectoOtroFab(fichaLimpia, pArqO);
   }
+    const pEvalArq = Object.assign({}, pArqO || {}, {
+    raza: (fichaLimpia && (fichaLimpia.subespecie_raza || fichaLimpia.especie)) || (pArqO && pArqO.raza) || '',
+    pelaje: [fichaLimpia && fichaLimpia.tono_piel_pelaje, fichaLimpia && fichaLimpia.patron_manchas, fichaLimpia && fichaLimpia.forma_rostro, fichaLimpia && fichaLimpia.forma_nariz].filter(Boolean).join(', ') || (pArqO && pArqO.pelaje) || '',
+    vestuario: [fichaLimpia && fichaLimpia.capa_exterior, fichaLimpia && fichaLimpia.prenda_superior].filter(Boolean).join(', ') || (pArqO && pArqO.vestuario) || '',
+    encuesta_v2: fichaLimpia || (pArqO && pArqO.encuesta_v2) || datosEncuesta || {}
+  });
+  const esHocicoArq = esModoBocaHocicoPiro(pEvalArq);
+  const pvArq = resolverPrendaVisibleFab(pEvalArq, null);
   return [
     'You are a Senior 2D Cut-Out Animation Rig Architect (Toon Boom / Archer / BoJack Horseman standard). Convert the character survey JSON into a strict production blueprint JSON (v4) for 17 modular 2D puppet sheets on pure flat chroma green (#00FF00).',
     'Return ONLY valid JSON (no markdown fences, no commentary) with this EXACT top-level structure:',
@@ -2010,7 +2081,7 @@ function construirInstruccionesArquitecto(fichaLimpia) {
     '  "paleta_rasgos_en": "ONLY fur/skin base HEX, markings, hair/ears, hand fur/skin color and exact eyebrow HEX. DO NOT mention clothes, muzzle details or mouth here.",',
     '  "identidad_canonica_en": "Full immutable visual bible in English (species, style, ink line, fur/skin hex, spots, hairstyle, beard, full outfit, shoes, negative rules)",',
     '  "paleta_hex": ["#hex1","#hex2","#hex3"],',
-    '  "reglas_rig": { "num_cabezas": 1, "num_ojos": 2, "num_brazos": 2, "estatura_cm": 175, "turnaround_360": true, "cejas_separadas": true, "visemas_12": true, "hombros_opcion_a": true, "codos_articulados": true },',
+        '  "reglas_rig": { "num_cabezas": 1, "num_ojos": 2, "num_brazos": 2, "estatura_cm": 175, "turnaround_360": true, "cejas_separadas": true, "visemas_12": true, "hombros_opcion_a": true, "codos_articulados": true, "modo_boca": "' + (esHocicoArq ? 'hocico' : 'plana') + '", "manga_larga": ' + (pvArq.mangaLarga ? 'true' : 'false') + ', "capa_exterior_visible": ' + JSON.stringify(pvArq.tieneCapaExterior ? pvArq.capaVisible : '') + ' },',
     '  "voz_sugerida": { "motor": "edge_tts", "voz_es": "es-CO-GonzaloNeural|es-CO-SalomeNeural|es-MX-JorgeNeural|es-MX-DaliaNeural|es-AR-TomasNeural|es-ES-AlvaroNeural|en-US-BrianNeural|en-US-JennyNeural", "voz_gemini": "Puck|Charon|Kore|Fenrir|Aoede|Zephyr", "voz_openai": "onyx|alloy|ash|coral|echo|nova", "voz_polly": "Miguel|Lupe|Mia|Brian|Joanna", "pitch": "-8Hz|-4Hz|+0Hz|+4Hz|+8Hz", "rate": "-8%|+0%|+8%", "actuacion_demo": "saludar|cantar_feliz|reir|pensar|senalar|sorprenderse", "frase_demo": "Natural 1-sentence in-character greeting in character language (max 18 words)" },',
     '  "lienzos": [',
     '    { "id_lienzo": "turnaround_360", "categoria_rueda": "Base", "titulo_boton": "1. Turnaround 360 (5x1)", "dependencia": "foto", "ref_mode": "foto", "grid": { "cols": 5, "rows": 1, "orden": "lectura" }, "prompt_imagen_en": "...", "piezas": [{ "celda": 1, "slot_key": "maestro_frente", "etiqueta_ui": "0° Frente", "tipo_anclaje": "cuerpo" }] }',
@@ -2018,22 +2089,22 @@ function construirInstruccionesArquitecto(fichaLimpia) {
     '}',
     'MANDATORY 17 LIENZOS IN THIS EXACT ORDER (strict ref_mode & Option A clean cut-out rig with articulated arms and articulated legs):',
     '1. id_lienzo:"turnaround_360" (5x1 horizontal 16:9, ref_mode:"foto"): 5 FULL-BODY standing views in a relaxed soft A-pose (arms slightly away from hips so torso edges read cleanly), CONTINUOUS CLOCKWISE ROTATION on the EXACT SAME crown and floor line on #00FF00: C1=0-deg STRAIGHT FRONT (maestro_frente), C2=45-deg 3/4 RIGHT nose pointing right (maestro_cuerpo), C3=90-deg STRICT PROFILE RIGHT nose pointing right (maestro_perfil), C4=135-deg BACK 3/4 RIGHT head turned away right (maestro_espalda_3_4), C5=180-deg STRAIGHT BACK (maestro_espalda). All tipo_anclaje:"cuerpo".',
-    '2. id_lienzo:"cuerpos_360" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A STRICTLY SLEEVELESS TANK-TOP/VEST RIG TORSO+LEGS+SHOES in exact same 5 clockwise angles and floor/collar height on #00FF00: ZERO head, ZERO neck, ZERO arms, ZERO hands, ZERO short or oversized hanging sleeves (cut shirt strictly sleeveless with closed vertical shoulder edges). C1=cuerpo_frente, C2=cuerpo_base, C3=cuerpo_perfil, C4=cuerpo_espalda_3_4, C5=cuerpo_espalda (all tipo_anclaje:"cuerpo").',
+        pvArq.tieneCapaExterior ? ('2. id_lienzo:"cuerpos_360" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A STRICTLY SLEEVELESS RIG BODY+LEGS+SHOES preserving the visible outer garment (' + pvArq.capaVisible + ', keeping lapels/zipper/buttons/patch/collar; inner layer ' + (pvArq.capaInterna || 'shirt') + ' visible ONLY inside neck/collar opening; DO NOT replace the outer garment with the inner shirt) cut strictly sleeveless with closed vertical shoulder edges in exact same 5 clockwise angles on #00FF00: ZERO head, ZERO neck, ZERO arms, ZERO sleeves. C1=cuerpo_frente, C2=cuerpo_base, C3=cuerpo_perfil, C4=cuerpo_espalda_3_4, C5=cuerpo_espalda (all tipo_anclaje:"cuerpo").') : '2. id_lienzo:"cuerpos_360" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A STRICTLY SLEEVELESS TANK-TOP/VEST RIG TORSO+LEGS+SHOES in exact same 5 clockwise angles and floor/collar height on #00FF00: ZERO head, ZERO neck, ZERO arms, ZERO hands, ZERO short or oversized hanging sleeves (cut shirt strictly sleeveless with closed vertical shoulder edges). C1=cuerpo_frente, C2=cuerpo_base, C3=cuerpo_perfil, C4=cuerpo_espalda_3_4, C5=cuerpo_espalda (all tipo_anclaje:"cuerpo").',
     '3. id_lienzo:"cabezas_360" (5x1 horizontal 16:9, ref_mode:"recorte_cabeza"): 5 FLOATING DETACHED FEATURELESS BLANK HEADS ONLY (ZERO shoulders, ZERO shirt, ZERO collar, ZERO torso, ZERO arms) with a short rounded neck stub at bottom to weld inside collar, 100% SMOOTH BLANK FACE (ZERO eyes, ZERO dark eye sockets, ZERO eyebrows, ZERO mouth line) on #00FF00: C1=0-deg Front (cabeza_frente), C2=45-deg 3/4 Right (cabeza_base), C3=90-deg Profile Right (cabeza_perfil), C4=135-deg Back 3/4 Right (cabeza_espalda_3_4), C5=180-deg Back (cabeza_espalda). All tipo_anclaje:"cabeza".',
     '4. id_lienzo:"ojos_3_4" (3x3, ref_mode:"ninguna"): 9 isolated EYE SETS ONLY (3/4 RIGHT) on #00FF00. 100% closed #000000 black outlines around empty pure white #FFFFFF sclera, ZERO pupils, ZERO iris, ZERO eyebrows, ZERO fur/skin/head, IDENTICAL pair width and spacing in all 9 cells: ojos_neutro, ojos_feliz, ojos_enojado, ojos_triste, ojos_duda, ojos_indignado, ojos_cerrados, ojos_celoso, ojos_cansado (tipo_anclaje:"ojos").',
     '5. id_lienzo:"cejas_3_4" (3x3, ref_mode:"ninguna"): 9 isolated EYEBROW PAIRS ONLY (3/4 RIGHT) on #00FF00. Only 2 solid flat shapes per cell in exact eyebrow HEX, IDENTICAL horizontal spacing and thickness, ZERO eyes/eyelids/fur: cejas_neutro, cejas_enojado, cejas_triste, cejas_duda_izq, cejas_duda_der, cejas_sorpresa, cejas_coqueto, cejas_preocupado, cejas_sarcasmo (tipo_anclaje:"cejas").',
-    '6. id_lienzo:"bocas_visemas_12" (4x3 horizontal 4:3, ref_mode:"ninguna"): 12 isolated FLAT 2D BLACK-INK CARTOON SPEECH VISEME MOUTHS ONLY (3/4 RIGHT) on #00FF00. FORBIDDEN WORDS in prompt_imagen_en: NEVER use the words lips, lip, canine, snout, or muzzle. Describe ONLY thin #000000 black ink mouth lines/openings, flat dark interior, flat white rounded tooth bars (NEVER individual teeth/fangs), flat pink tongue, consistent horizontal scale: R1C1=boca_mbp (simple single thin black closed curved mouth line), R1C2=boca_aa (wide open oval black-outlined mouth with dark interior, flat white upper tooth bar, flat pink tongue), R1C3=boca_ee (wide horizontal black-outlined smile showing flat white rounded tooth bar), R1C4=boca_oh (medium O-shaped black-outlined mouth opening with dark interior), R2C1=boca_oo (small tight circular O-shaped black-ink mouth opening with dark interior), R2C2=boca_fv (flat white upper tooth bar resting directly on thin black lower mouth line), R2C3=boca_lth (open black-outlined mouth with flat pink tongue tip touching flat white upper tooth bar), R2C4=boca_s (closed flat white rounded tooth bar inside thin black outline), R3C1=boca_dtn (slightly open mouth with flat pink tongue behind flat white upper tooth bar), R3C2=boca_sh (compact squared-oval black-outlined mouth opening with dark interior), R3C3=boca_kg (medium open oval mouth showing dark interior and low flat pink tongue), R3C4=boca_r (small rounded-rectangle black-outlined mouth opening). All tipo_anclaje:"boca".',
-    '7. id_lienzo:"bocas_emociones" (3x3, ref_mode:"ninguna"): 9 isolated FLAT 2D BLACK-INK EXPRESSIVE CARTOON MOUTHS ONLY (3/4 RIGHT) on #00FF00. NEVER use the words lips, lip, canine, snout, or muzzle. Only thin black ink lines/openings, flat white rounded tooth bars, dark flat interior, flat pink tongue: boca_cerrada, boca_sonrisa, boca_carcajada, boca_molesta, boca_triste, boca_grito, boca_asco, boca_puchero, boca_sarcasmo (tipo_anclaje:"boca").',
+        esHocicoArq ? '6. id_lienzo:"bocas_visemas_12" (4x3 horizontal 4:3, ref_mode:"recorte_cabeza"): MUZZLE / MOVING LOWER JAW MODE (BoJack Horseman canine/animal jaw swap, 3/4 RIGHT) on #00FF00. Use the modular head as reference (NEVER crop a rectangle from the full-body image). For EACH of the 12 visemes draw ONLY the mouth opening + lower jaw + chin as an isolated piece with clean anatomical contour, identical anchor/registration, matching fur/beard color and clean transparency (#00FF00) around it so the jaw drops naturally (tight closed jaw for boca_mbp, wide dropped jaw/chin for boca_aa, rounded open jaw for boca_oh/boca_oo). NEVER redraw the upper nose/trufa, upper snout, eyes, ears, forehead or neck. DO NOT ask for flat sticker mouths pasted on the snout. Pieces: R1C1=boca_mbp, R1C2=boca_aa, R1C3=boca_ee, R1C4=boca_oh, R2C1=boca_oo, R2C2=boca_fv, R2C3=boca_lth, R2C4=boca_s, R3C1=boca_dtn, R3C2=boca_sh, R3C3=boca_kg, R3C4=boca_r (all tipo_anclaje:"boca").' : '6. id_lienzo:"bocas_visemas_12" (4x3 horizontal 4:3, ref_mode:"ninguna"): 12 isolated FLAT 2D BLACK-INK CARTOON SPEECH VISEME MOUTHS ONLY (3/4 RIGHT) on #00FF00. FORBIDDEN WORDS in prompt_imagen_en: NEVER use the words lips, lip, canine, snout, or muzzle. Describe ONLY thin #000000 black ink mouth lines/openings, flat dark interior, flat white rounded tooth bars (NEVER individual teeth/fangs), flat pink tongue, consistent horizontal scale: R1C1=boca_mbp (simple single thin black closed curved mouth line), R1C2=boca_aa (wide open oval black-outlined mouth with dark interior, flat white upper tooth bar, flat pink tongue), R1C3=boca_ee (wide horizontal black-outlined smile showing flat white rounded tooth bar), R1C4=boca_oh (medium O-shaped black-outlined mouth opening with dark interior), R2C1=boca_oo (small tight circular O-shaped black-ink mouth opening with dark interior), R2C2=boca_fv (flat white upper tooth bar resting directly on thin black lower mouth line), R2C3=boca_lth (open black-outlined mouth with flat pink tongue tip touching flat white upper tooth bar), R2C4=boca_s (closed flat white rounded tooth bar inside thin black outline), R3C1=boca_dtn (slightly open mouth with flat pink tongue behind flat white upper tooth bar), R3C2=boca_sh (compact squared-oval black-outlined mouth opening with dark interior), R3C3=boca_kg (medium open oval mouth showing dark interior and low flat pink tongue), R3C4=boca_r (small rounded-rectangle black-outlined mouth opening). All tipo_anclaje:"boca".',
+    esHocicoArq ? '7. id_lienzo:"bocas_emociones" (3x3, ref_mode:"recorte_cabeza"): MUZZLE / MOVING LOWER JAW MODE (3/4 RIGHT) on #00FF00. Use the modular head as reference (NEVER crop a rectangle from the full-body image). Draw ONLY the mouth opening + lower jaw + chin per emotion as an isolated piece with clean anatomical contour, identical registration and transparency (#00FF00) around it. NEVER redraw the upper nose/trufa, upper snout or neck; DO NOT ask for flat sticker mouths: boca_cerrada, boca_sonrisa, boca_carcajada, boca_molesta, boca_triste, boca_grito, boca_asco, boca_puchero, boca_sarcasmo (tipo_anclaje:"boca").' : '7. id_lienzo:"bocas_emociones" (3x3, ref_mode:"ninguna"): 9 isolated FLAT 2D BLACK-INK EXPRESSIVE CARTOON MOUTHS ONLY (3/4 RIGHT) on #00FF00. NEVER use the words lips, lip, canine, snout, or muzzle. Only thin black ink lines/openings, flat white rounded tooth bars, dark flat interior, flat pink tongue: boca_cerrada, boca_sonrisa, boca_carcajada, boca_molesta, boca_triste, boca_grito, boca_asco, boca_puchero, boca_sarcasmo (tipo_anclaje:"boca").',
     '8. id_lienzo:"ojos_frente" (2x2, ref_mode:"ninguna"): 4 isolated STRAIGHT FRONT VIEW eye sets ONLY (100% closed black outlines, empty #FFFFFF sclera, ZERO pupils, ZERO eyebrows, ZERO fur) on #00FF00: ojos_frente_neutro, ojos_frente_feliz, ojos_frente_duda, ojos_frente_indignado (tipo_anclaje:"ojos_frente").',
     '9. id_lienzo:"cejas_frente" (2x2, ref_mode:"ninguna"): 4 isolated STRAIGHT FRONT VIEW eyebrow pairs ONLY (2 solid flat shapes per cell, uniform spacing, ZERO eyes/fur) on #00FF00: cejas_frente_neutro, cejas_frente_enojado, cejas_frente_sorpresa, cejas_frente_duda (tipo_anclaje:"cejas_frente").',
     '10. id_lienzo:"manos_base" (3x3, ref_mode:"ninguna"): 9 isolated character RIGHT HANDS cut cleanly at the wrist matching fur/skin on #00FF00, UNIFORM ORIENTATION (wrist cut at top/top-left, fingers down/right, identical scale, ZERO forearm/sleeve/props): mano_relajada, mano_abierta, mano_senalando, mano_puno, mano_prop, mano_pecho, mano_ok, mano_telefono, mano_paz (tipo_anclaje:"mano").',
-    '11. id_lienzo:"brazos_base" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A 2 RELAXED STRAIGHT FULL ARMS ONLY (ZERO crossed arms, ZERO bent L-arms, ZERO hands-on-hips, ZERO torso) at IDENTICAL scale filling 72-82% height on #00FF00: C1=brazo_delantero_reposo (Front/Right full straight arm hanging vertically down with rounded shoulder sleeve cap), C2=brazo_trasero_reposo (Rear/Left full straight arm hanging vertically down with rounded shoulder sleeve cap). All tipo_anclaje:"brazo".',
+        pvArq.mangaLarga ? ('11. id_lienzo:"brazos_base" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A 2 RELAXED STRAIGHT FULL LONG-SLEEVE ARMS ONLY using the exact visible outer garment sleeve (' + pvArq.capaBrazo + ') down to the wrist cuff (ZERO bare forearm skin/fur, ZERO crossed arms, ZERO torso) at IDENTICAL scale filling 72-82% height on #00FF00: C1=brazo_delantero_reposo, C2=brazo_trasero_reposo. All tipo_anclaje:"brazo".') : '11. id_lienzo:"brazos_base" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A 2 RELAXED STRAIGHT FULL ARMS ONLY (ZERO crossed arms, ZERO bent L-arms, ZERO hands-on-hips, ZERO torso) at IDENTICAL scale filling 72-82% height on #00FF00: C1=brazo_delantero_reposo (Front/Right full straight arm hanging vertically down with rounded shoulder sleeve cap), C2=brazo_trasero_reposo (Rear/Left full straight arm hanging vertically down with rounded shoulder sleeve cap). All tipo_anclaje:"brazo".',
     '12. id_lienzo:"accesorios_ropa" (3x3, ref_mode:"ninguna"): 9 isolated flat 2D wearable accessories, alternative outfits or props from survey on #00FF00 (ZERO mannequin, ZERO head, ZERO body, ZERO hands): acc_1..acc_9 (tipo_anclaje:"acc", clear Spanish etiqueta_ui, AND mandatory explicit "zona_anclaje": "ojos|cabeza_top|cuello|torso|mano" on every piece).',
-'13. id_lienzo:"brazos_superiores" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A UPPER ARMS ONLY (shoulder to elbow, ZERO forearms, ZERO hands, ZERO torso) filling 65-75% of canvas height on #00FF00: C1=brazo_del_sup (front upper arm: rounded shoulder sleeve cap + short bicep ending in smooth semicircular elbow cap), C2=brazo_tras_sup (rear upper arm matching C1). All tipo_anclaje:"brazo".',
-'14. id_lienzo:"antebrazos_codo" (2x1 side-by-side on 1:1 canvas, ref_mode:"ninguna"): OPTION A FULL-LENGTH SLENDER BARE FOREARMS ONLY (elbow to wrist, ZERO sleeves, ZERO upper arms, ZERO hands, length ~3.5x top width, filling 72-82% of canvas height) on #00FF00: C1=brazo_del_ant (front bare forearm: smooth semicircular elbow cap at top tapering gently to clean flat closed wrist cuff at bottom), C2=brazo_tras_ant (rear bare forearm matching C1). All tipo_anclaje:"brazo".',
+pvArq.mangaLarga ? ('13. id_lienzo:"brazos_superiores" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A LONG-SLEEVE UPPER ARMS ONLY using the exact visible outer garment sleeve (' + pvArq.capaBrazo + ') from rounded shoulder cap down to smooth rounded elbow contour (NO transverse black line across elbow seam, ZERO bare skin/fur, ZERO forearms, ZERO hands, ZERO torso) filling 65-75% of canvas height on #00FF00: C1=brazo_del_sup, C2=brazo_tras_sup. All tipo_anclaje:"brazo".') : '13. id_lienzo:"brazos_superiores" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A UPPER ARMS ONLY (shoulder to elbow, ZERO forearms, ZERO hands, ZERO torso) filling 65-75% of canvas height on #00FF00: C1=brazo_del_sup (front upper arm: rounded shoulder sleeve cap + short bicep ending in smooth semicircular elbow cap), C2=brazo_tras_sup (rear upper arm matching C1). All tipo_anclaje:"brazo".',
+pvArq.mangaLarga ? ('14. id_lienzo:"antebrazos_codo" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A LONG-SLEEVE LOWER ARMS / FOREARMS TO WRIST CUFF ONLY using the EXACT SAME visible outer garment sleeve (' + pvArq.capaBrazo + ') from elbow down to clean wrist cuff, with open borderless top semicircular elbow dome for clean overlap and ZERO transverse black ink line across the elbow seam (ZERO bare forearm skin/fur, ZERO exposed skin, ZERO upper arms, ZERO hands) filling 72-82% of canvas height on #00FF00: C1=brazo_del_ant, C2=brazo_tras_ant. All tipo_anclaje:"brazo".') : '14. id_lienzo:"antebrazos_codo" (2x1 side-by-side on 1:1 canvas, ref_mode:"ninguna"): OPTION A FULL-LENGTH SLENDER BARE FOREARMS ONLY (elbow to wrist, ZERO sleeves, ZERO upper arms, ZERO hands, length ~3.5x top width, filling 72-82% of canvas height) on #00FF00: C1=brazo_del_ant (front bare forearm: smooth semicircular elbow cap at top tapering gently to clean flat closed wrist cuff at bottom), C2=brazo_tras_ant (rear bare forearm matching C1). All tipo_anclaje:"brazo".',
 '15. id_lienzo:"muslos_cadera" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A UPPER LEGS / THIGHS ONLY (hip to knee, matching pants fabric, smooth rounded semicircular capsule caps at BOTH hip top and knee bottom, ZERO torso, ZERO lower legs, ZERO shoes) on #00FF00: C1=pierna_del_sup (front thigh), C2=pierna_tras_sup (rear thigh). All tipo_anclaje:"pierna".',
 '16. id_lienzo:"pantorrillas_rodilla" (2x1 side-by-side on 1:1 canvas, ref_mode:"cuerpo"): OPTION A LOWER LEGS + SHOES ONLY (smooth rounded semicircular knee cap at top down to full shoe/sneaker pointing right at bottom, ZERO thighs, ZERO torso) on #00FF00: C1=pierna_del_inf (front shin+shoe), C2=pierna_tras_inf (rear shin+shoe). All tipo_anclaje:"pierna".',
-'17. id_lienzo:"torso_sin_piernas" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO ONLY (shirt/top + clean closed bottom shirt hem so articulated legs swing underneath, ZERO legs/pants/shoes) in exact 5 clockwise angles on #00FF00: C1=torso_frente, C2=torso_base, C3=torso_perfil, C4=torso_espalda_3_4, C5=torso_espalda (all tipo_anclaje:"torso_art").',
+pvArq.tieneCapaExterior ? ('17. id_lienzo:"torso_sin_piernas" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO preserving the visible outer garment (' + pvArq.capaVisible + ', lapels/zipper/buttons/patch/collar; inner layer ' + (pvArq.capaInterna || 'shirt') + ' visible ONLY inside neck opening; DO NOT replace outer layer with inner shirt) with clean closed bottom hem so articulated legs swing underneath, ZERO legs/pants/shoes/sleeves, in exact 5 clockwise angles on #00FF00: C1=torso_frente, C2=torso_base, C3=torso_perfil, C4=torso_espalda_3_4, C5=torso_espalda (all tipo_anclaje:"torso_art").') : '17. id_lienzo:"torso_sin_piernas" (5x1 horizontal 16:9, ref_mode:"cuerpo"): OPTION A HEADLESS, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO ONLY (shirt/top + clean closed bottom shirt hem so articulated legs swing underneath, ZERO legs/pants/shoes) in exact 5 clockwise angles on #00FF00: C1=torso_frente, C2=torso_base, C3=torso_perfil, C4=torso_espalda_3_4, C5=torso_espalda (all tipo_anclaje:"torso_art").',
     'CRITICAL RULES FOR EVERY prompt_imagen_en: Always mandate pure flat #00FF00 chroma green background, ZERO grid lines, ZERO boxes, ZERO text/numbers, crisp outlines matching estilo_visual_en, generous green margin around each cell, and explicit C1..C5 or R1C1..RnCn cell descriptions.',
     (proyectoActivo && proyectoActivo.estilo_visual ? ('PROJECT MASTER VISUAL STYLE: ' + proyectoActivo.estilo_visual + '\n') : '') + 'CHARACTER SURVEY DATA: ' + JSON.stringify(fichaLimpia)
   ].join('\n');
@@ -2109,8 +2180,11 @@ window.generarPlanoMaestroIA = async function() {
     const plano = extraerJsonSeguro(res.texto);
     if (!plano || !Array.isArray(plano.lienzos) || !plano.lienzos.length) throw new Error('JSON recibido sin lista de lienzos.');
 
-        p.blueprint_v2 = plano;
-    aplicarVozSugeridaPlano(p, plano);
+          p.blueprint_v2 = plano;
+  if (plano.reglas_rig && plano.reglas_rig.modo_boca === 'hocico') p.modo_boca = 'hocico';
+  else if (plano.reglas_rig && plano.reglas_rig.modo_boca === 'plana') p.modo_boca = 'calcomania';
+  minuciosoSlotSel = ''; perfilFabActivoClave = 'base';
+  aplicarVozSugeridaPlano(p, plano);
     await guardarBiblioteca(true);
     toast('Plano Maestro + voz IA (' + (p.voz_es || 'Edge') + ') listos.', 'exito');
     window.setVistaFab('rueda');
@@ -2574,6 +2648,7 @@ async function urlABase64Parte(url) {
 
 function contarPiezasLienzo(p, l) {
   const pzs = (l && Array.isArray(l.piezas)) ? l.piezas : [];
+  if (!p || p.id !== perIdActual || cargandoContextoPerFab) return { ok: 0, total: pzs.length };
   let ok = 0;
   pzs.forEach(function(pz) {
     const sk = slug(pz.slot_key, '');
@@ -2601,12 +2676,12 @@ function obtenerLienzoActivoObj(p) {
 
 function construirLienzo13BrazosSup(p) {
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
-  const manga = enc.prenda_superior || 'base shirt short sleeve';
+  const pv = resolverPrendaVisibleFab(p, null);
   const pelaje = [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') || 'character fur/skin';
   return {
     id_lienzo: 'brazos_superiores', categoria_rueda: 'Brazos', titulo_boton: '13. Brazos Sup (2x1)',
     dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 2, rows: 1, orden: 'lectura' },
-    prompt_imagen_en: 'STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY (shoulder sleeve ' + manga + ' + short bicep ' + pelaje + ' ending in rounded semicircular elbow cap). ZERO forearms, ZERO hands, ZERO torso. C1=brazo_del_sup (Front Upper Arm), C2=brazo_tras_sup (Rear Upper Arm).',
+    prompt_imagen_en: pv.mangaLarga ? ('STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical LONG-SLEEVE UPPER ARMS ONLY using visible outer sleeve (' + pv.capaBrazo + ') from rounded shoulder cap to smooth rounded elbow contour, NO transverse black line across elbow seam. ZERO bare skin/fur, ZERO forearms, ZERO hands, ZERO torso. C1=brazo_del_sup, C2=brazo_tras_sup.') : ('STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical UPPER ARMS ONLY (shoulder sleeve ' + pv.capaBrazo + ' + short bicep ' + pelaje + ' ending in rounded semicircular elbow cap). ZERO forearms, ZERO hands, ZERO torso. C1=brazo_del_sup (Front Upper Arm), C2=brazo_tras_sup (Rear Upper Arm).'),
     piezas: [
       { celda: 1, slot_key: 'brazo_del_sup', etiqueta_ui: 'Brazo Del Sup', tipo_anclaje: 'brazo' },
       { celda: 2, slot_key: 'brazo_tras_sup', etiqueta_ui: 'Brazo Tras Sup', tipo_anclaje: 'brazo' }
@@ -2616,11 +2691,12 @@ function construirLienzo13BrazosSup(p) {
 
 function construirLienzo14Antebrazos(p) {
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
+  const pv = resolverPrendaVisibleFab(p, null);
   const pelaje = [enc.tono_piel_pelaje, enc.patron_manchas].filter(Boolean).join(', ') || 'character fur/skin';
   return {
     id_lienzo: 'antebrazos_codo', categoria_rueda: 'Brazos', titulo_boton: '14. Antebrazos (2x1)',
     dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 2, rows: 1, orden: 'lectura' },
-    prompt_imagen_en: 'STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY (' + pelaje + ', length ~3.5x top width, filling 75-80% of canvas height). Rounded semicircular elbow cap at top tapering gently to clean closed wrist cuff at bottom. ZERO sleeves, ZERO upper arms, ZERO hands. C1=brazo_del_ant (Front Forearm), C2=brazo_tras_ant (Rear Forearm).',
+    prompt_imagen_en: pv.mangaLarga ? ('STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 vertical LONG-SLEEVE LOWER ARMS TO WRIST CUFF ONLY using visible outer sleeve (' + pv.capaBrazo + '), open borderless top semicircular elbow dome (NO transverse black line across elbow seam) down to clean wrist cuff. ZERO bare skin/fur, ZERO upper arms, ZERO hands. C1=brazo_del_ant, C2=brazo_tras_ant.') : ('STRICT 2D PUPPET RIG SHEET (2x1 side-by-side on 1:1 canvas): 2 FULL-LENGTH slender vertical BARE FOREARMS ONLY (' + pelaje + ', length ~3.5x top width, filling 75-80% of canvas height). Rounded semicircular elbow cap at top tapering gently to clean closed wrist cuff at bottom. ZERO sleeves, ZERO upper arms, ZERO hands. C1=brazo_del_ant (Front Forearm), C2=brazo_tras_ant (Rear Forearm).'),
     piezas: [
       { celda: 1, slot_key: 'brazo_del_ant', etiqueta_ui: 'Antebrazo Del', tipo_anclaje: 'brazo' },
       { celda: 2, slot_key: 'brazo_tras_ant', etiqueta_ui: 'Antebrazo Tras', tipo_anclaje: 'brazo' }
@@ -2659,11 +2735,12 @@ function construirLienzo16Pantorrillas(p) {
 
 function construirLienzo17TorsoSinPiernas(p) {
   const enc = (p && p.encuesta_v2) || datosEncuesta || {};
-  const topP = [enc.prenda_superior, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ') || 'sleeveless top shirt';
+  const pv = resolverPrendaVisibleFab(p, null);
+  const topP = [pv.etiquetaTorso, enc.joyeria_cuello_muneca, enc.apendices_extra].filter(Boolean).join(', ') || 'sleeveless top garment';
   return {
     id_lienzo: 'torso_sin_piernas', categoria_rueda: 'Ropa', titulo_boton: '17. Torso Sin Piernas (5x1)',
     dependencia: 'cuerpo', ref_mode: 'cuerpo', grid: { cols: 5, rows: 1, orden: 'lectura' },
-    prompt_imagen_en: '2D cut-out puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO views (' + topP + ') with clean closed shirt hem at bottom in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back. ZERO legs, ZERO pants, ZERO shoes, ZERO sleeves.',
+    prompt_imagen_en: '2D cut-out puppet sheet (5x1 horizontal 16:9 strip): 5 headless, ARMLESS, SLEEVELESS, LEGLESS UPPER TORSO views preserving visible outer garment (' + topP + ') with clean closed bottom hem in exact clockwise order: C1=0° Front, C2=45° 3/4 Right, C3=90° Profile Right, C4=135° Back 3/4 Right, C5=180° Back. ZERO legs, ZERO pants, ZERO shoes, ZERO sleeves.',
     piezas: [
       { celda: 1, slot_key: 'torso_frente', etiqueta_ui: 'Torso Frente', tipo_anclaje: 'torso_art' },
       { celda: 2, slot_key: 'torso_base', etiqueta_ui: 'Torso 3/4', tipo_anclaje: 'torso_art' },
@@ -3204,6 +3281,7 @@ function obtenerItemsCategoriaRueda(p, catId) {
 function renderRibbonPasos(busyId) {
   const r = document.getElementById('ribbon-pasos'), p = obtenerPersonajeActual();
   if (!r) return;
+  if (cargandoContextoPerFab) { actualizarBarraModoCreacionFab(p); r.innerHTML = '<span style="font-size:11px; color:var(--muted);">Cargando...</span>'; return; }
   if (!esPersonajeOtroFab(p) && asegurarLienzosBrazosSeparados(p)) guardarBiblioteca(false);
   actualizarBarraModoCreacionFab(p);
   if (modoCreacionFab === 'minucioso') { renderRibbonMinuciosoFab(p, r, busyId); return; }
@@ -3363,6 +3441,7 @@ async function ejecutarDibujoOfflineSerial(r) {
 }
 
 function renderConsolaRueda() {
+  if (cargandoContextoPerFab) { pintarEstadoCargandoRuedaFab('Cargando...'); return; }
   actualizarBtnModoBocaFab(obtenerPersonajeActual());
   renderBarraPorRevisarFab();
   renderRibbonPasos(null);
@@ -5204,7 +5283,7 @@ window.copiarJsonPlano = function() {
 window.guardarJsonPlanoEditado = async function() {
   const p = obtenerPersonajeActual(); if (!p) return;
   try {
-    const pJson = extraerJsonSeguro(document.getElementById('txt-json-plano').value); if (!pJson || !Array.isArray(pJson.lienzos) || !pJson.lienzos.length) throw new Error('Falta el arreglo lienzos'); p.blueprint_v2 = pJson; aplicarVozSugeridaPlano(p, pJson); lienzoSelId = pJson.lienzos[0].id_lienzo; window.setVistaFab('rueda');
+    const pJson = extraerJsonSeguro(document.getElementById('txt-json-plano').value); if (!pJson || !Array.isArray(pJson.lienzos) || !pJson.lienzos.length) throw new Error('Falta el arreglo lienzos'); p.blueprint_v2 = pJson; if (pJson.reglas_rig && pJson.reglas_rig.modo_boca === 'hocico') p.modo_boca = 'hocico'; else if (pJson.reglas_rig && pJson.reglas_rig.modo_boca === 'plana') p.modo_boca = 'calcomania'; aplicarVozSugeridaPlano(p, pJson); lienzoSelId = pJson.lienzos[0].id_lienzo; minuciosoSlotSel = ''; perfilFabActivoClave = 'base'; window.setVistaFab('rueda');
     await guardarBiblioteca(true);
     window.cerrarModalFab('modal-json');
     renderConsolaRueda();
@@ -5246,11 +5325,12 @@ window.addEventListener('message', function(e) {
   if (e.data.tipo === 'PIRO_SHELL_AUTH' || e.data.tipo === 'PIRO_SHELL_CAMBIAR_PROYECTO') {
     if (e.data.uid) usuarioAuthFab = { uid: String(e.data.uid), email: String(e.data.email || ''), esPropietario: true };
     const cambioProy = Boolean(e.data.proyecto && e.data.proyecto.id && e.data.proyecto.id !== proyectoActivo.id);
-    if (cambioProy) {
-      if (playLiveOn) window.detenerPlayDemoFab();
-      cacheLocalUrls = {}; perIdActual = ''; datosEncuesta = {}; fotoRefDataUrl = ''; bandejaRevMapa = {}; bandejaRevLotes = {}; bandejaRevTotal = 0; revLoteSel = ''; revSlotSel = ''; borradorCalActivo = null; borradorHashAviso = ''; previaIdentidadActiva = false; soloCabezaDiagOn = false; actualizarBadgeFoto();
-      limpiarCacheCompositor();
-    }
+      if (cambioProy) {
+    selPerSeqFab++;
+    perIdActual = ''; datosEncuesta = {}; fotoRefDataUrl = '';
+    limpiarEstadoContextoFab({ limpiarBandeja: true, mostrarCargando: true, textoCargando: 'Cargando proyecto...' });
+    actualizarBadgeFoto();
+  }
     if (e.data.proyecto) {
       proyectoActivo = Object.assign({}, proyectoActivo, e.data.proyecto);
       proyectoActivo.docBibId = normalizarDocBibIdFab(proyectoActivo.docBibId, proyectoActivo.id);
@@ -5308,21 +5388,32 @@ function obtenerPiezasPorRevisarDePer(p) {
   return {};
 }
 async function cargarBandejaPorRevisarFab(hidratadasRecientes) {
+  const bSeq = ++bandejaSeqFab;
+  const targetProy = proyectoActivo ? proyectoActivo.id : 'pirobonianos';
+  const targetPer = perIdActual;
   try {
-        await asegurarEscleroticasPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
-    const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
+    await asegurarEscleroticasPorRevisar(targetProy);
+    if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy) return;
+    const res = await listarBandejaPorRevisar(targetProy);
+    if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy) return;
     bandejaRevMapa = res.por_revisar || {};
     bandejaRevLotes = res.por_lote || {};
-    await asegurarBorradorCalCargadoFab(obtenerPersonajeActual());
     bandejaRevTotal = res.total || 0;
-  } catch (e) { bandejaRevMapa = {}; bandejaRevTotal = 0; }
+    if (perIdActual !== targetPer) return;
+    await asegurarBorradorCalCargadoFab(obtenerPersonajeActual());
+    if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy || perIdActual !== targetPer) return;
+  } catch (e) {
+    if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy) return;
+    bandejaRevMapa = {}; bandejaRevLotes = {}; bandejaRevTotal = 0;
+  }
   const btnB = document.getElementById('btn-buzon-fab');
   if (btnB) {
     btnB.textContent = bandejaRevTotal > 0 ? ('Buzón (' + bandejaRevTotal + ')') : 'Buzón Drive';
     btnB.className = 'btn btn-xs ' + (bandejaRevTotal > 0 ? 'btn-primary' : 'btn-blue');
-    const pBdg = obtenerPersonajeActual(); actualizarEstadoPromptLienzoUI(pBdg, obtenerLienzoActivoObj(pBdg));
+    const pBdg = obtenerPersonajeActual();
+    if (!cargandoContextoPerFab) actualizarEstadoPromptLienzoUI(pBdg, obtenerLienzoActivoObj(pBdg));
   }
-  renderBarraPorRevisarFab();
+  if (!cargandoContextoPerFab) renderBarraPorRevisarFab();
   await procesarBandejaDriveEnColaObligatoriaFab(obtenerPersonajeActual(), hidratadasRecientes);
 }
 function renderBarraPorRevisarFab() {
@@ -5521,7 +5612,8 @@ function obtenerLotesMapaDePerFab(p) {
     const k = ents[i];
     const mapL = bandejaRevLotes[k] || {};
     const todos = []; Object.keys(mapL).forEach(function(lk) { Object.keys(mapL[lk] || {}).forEach(function(rk) { todos.push(mapL[lk][rk]); }); });
-    if (todos.some(function(it) { return it && it.personajeId === p.id; })) return { lotes: mapL, explicito: true };
+        if (todos.some(function(it) { return it && it.personajeId === p.id; })) return { lotes: mapL, explicito: true };
+    if (todos.some(function(it) { return it && it.personajeId && it.personajeId !== p.id; })) continue;
     if (cands.indexOf(claveCompactaBuzon(k)) >= 0) return { lotes: mapL, explicito: false };
   }
   return { lotes: {}, explicito: false };
@@ -5719,8 +5811,15 @@ function construirControlesBorradorBarraFab(p, revMap, slots) {
 }
 window.selLotePorRevisarFab = async function(loteId) {
   if (bloquearSiColaAjustePendienteFab()) return;
+  const lSeq = ++bandejaSeqFab;
+  const targetProy = proyectoActivo.id, targetPer = perIdActual;
   revLoteSel = loteId || ''; revSlotSel = '';
+  borradorCalActivo = null; borradorHashAviso = ''; perfilFabActivoClave = 'base';
+  cargandoContextoPerFab = true;
+  pintarEstadoCargandoRuedaFab('Cargando lote...');
   await asegurarBorradorCalCargadoFab(obtenerPersonajeActual());
+  if (lSeq !== bandejaSeqFab || proyectoActivo.id !== targetProy || perIdActual !== targetPer) return;
+  cargandoContextoPerFab = false;
   limpiarCacheCompositor(); renderConsolaRueda();
 };
 window.aprobarBorradorLoteFab = async function() {
@@ -6270,7 +6369,7 @@ function construirBloqueAnclajesPromptFab(verif, lienzo, pObj) {
   Object.keys(m.zonas || {}).forEach(function(k) { if (m.zonas[k] && m.zonas[k].caja) cajas[k] = m.zonas[k].caja; });
   const contrato = armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj);
   const instArte = contrato.instruccion_arte_en || 'Keep the exact silhouette, line weight and marked seam edges from the approved master (molde_sha); change ONLY this piece inside zona_editable; DO NOT re-center or rescale the crop, DO NOT paint X anchor marks on the PNG.';
-  return ' STRICT 1:1 MOLD REGISTRATION (1000x1600): ' + instArte + ' APPROVED_MOLD_ANCHORS_JSON: ' + JSON.stringify(contrato) + '.';
+    return ' STRICT 1:1 MOLD REGISTRATION ON VERTICAL 1000x1600 PX CANVAS (5:8 PORTRAIT ASPECT RATIO — 1:1 registration means preserve exact scale and pixel coordinates relative to the approved mold; DO NOT recenter, stretch, rescale or rotate): ' + instArte + ' APPROVED_MOLD_ANCHORS_JSON: ' + JSON.stringify(contrato) + '.';
 }
 function actualizarEstadoPromptLienzoUI(p, actL) {
   const btnC = document.getElementById('btn-copiar-prompt-lienzo'), bdg = document.getElementById('badge-molde-lienzo');
@@ -6971,7 +7070,7 @@ function armarContratoMolde1a1PromptFab(verif, m, cajas, lienzo, pObj) {
   const cajaPxOut = geos.length === 1 ? g0.caja_px : (geos.length > 1 ? Object.keys(porRanura).reduce(function(acc, k) { acc[k] = porRanura[k].caja_px; return acc; }, {}) : (cajas.cuerpo || null));
   const anclasOut = geos.length === 1 ? g0.anclas_px : Object.keys(porRanura).reduce(function(acc, k) { acc[k] = porRanura[k].anclas_px; return acc; }, {});
   const anchoOut = geos.length === 1 ? g0.ancho_empalme_px : Object.keys(porRanura).reduce(function(acc, k) { acc[k] = porRanura[k].ancho_empalme_px; return acc; }, {});
-  return { molde_id: m.molde_id, llave_calibracion: m.llave_calibracion || '', revision: m.revision, ref_slot: m.ref_slot || '', molde_sha: sha, hash_imagen: sha, vista: m.vista, pose: m.pose, encuadre: m.encuadre, lienzo_canonico: '1000x1600', derivado_camara: Boolean(verif.derivadoDeCamara), camara_encuadre: m.camara_encuadre || null, tipo_lamina: g0.tipo || tipoL, caja_px: cajaPxOut, por_ranura: porRanura, anclas_px: anclasOut, ancho_empalme_px: anchoOut, zona_editable: g0.zona_editable, instruccion_arte_en: g0.instruccion_arte_en, cajas: cajas, pivotes: pivs };
+  return { molde_id: m.molde_id, llave_calibracion: m.llave_calibracion || '', revision: m.revision, ref_slot: m.ref_slot || '', molde_sha: sha, hash_imagen: sha, vista: m.vista, pose: m.pose, encuadre: m.encuadre, lienzo_canonico: '1000x1600', proporcion_lienzo: '5:8_vertical', derivado_camara: Boolean(verif.derivadoDeCamara), camara_encuadre: m.camara_encuadre || null, tipo_lamina: g0.tipo || tipoL, caja_px: cajaPxOut, por_ranura: porRanura, anclas_px: anclasOut, ancho_empalme_px: anchoOut, zona_editable: g0.zona_editable, instruccion_arte_en: g0.instruccion_arte_en, cajas: cajas, pivotes: pivs };
 }
 function evaluarGuiaMoldePng1a1Fab(p, fijadoCtx, bbox, alphaData) {
   const vista = slug((fijadoCtx && fijadoCtx.vista) || '', ''), pose = slug((fijadoCtx && fijadoCtx.pose) || '', ''), encuadre = slug((fijadoCtx && fijadoCtx.encuadre) || '', ''), slot = (fijadoCtx && fijadoCtx.slot) || '';
@@ -7048,6 +7147,7 @@ function listarPiezasMinuciosoFab(p) {
   return out;
 }
 function piezaTieneImagenMinuciosoFab(p, sk) {
+  if (!p || p.id !== perIdActual || cargandoContextoPerFab) return false;
   const revM = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   if (revM && revM[sk] && revM[sk].idbUrl) return true;
   if (cacheLocalUrls[sk]) return true;
@@ -7103,9 +7203,9 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
   const estilo = obtenerEstiloVisualBase(p), rasgos = obtenerPaletaRasgosBase(p), enc = (p && p.encuesta_v2) || datosEncuesta || {};
   const fullBib = (p && p.blueprint_v2 && p.blueprint_v2.identidad_canonica_en) ? p.blueprint_v2.identidad_canonica_en : (estilo + '. ' + rasgos);
   let pref = 'STYLE BIBLE: ' + estilo + '. ', cuerpo = '';
-  if (sk.indexOf('maestro_') === 0) {
+    if (sk.indexOf('maestro_') === 0) {
     pref = 'CHARACTER BIBLE: ' + fullBib + '. ';
-    cuerpo = 'SINGLE FULL-BODY MASTER REFERENCE (' + angEn + '): Full standing character in relaxed soft A-pose (arms slightly away from torso), centered on 1:1 canvas, filling 78-84% height with clean floor line.';
+    cuerpo = 'SINGLE FULL-BODY MASTER REFERENCE (' + angEn + '): Vertical 1000x1600 px canvas, 5:8 portrait aspect ratio (NEVER square); single isolated piece, NO grid. Full standing character in relaxed soft A-pose (arms slightly away from torso), centered horizontally on the vertical 1000x1600 px canvas, filling 78-84% height with clean floor line at Y=1480.';
     } else if (sk.indexOf('cuerpo_') === 0) {
     const pvC = resolverPrendaVisibleFab(p, lienzo);
     const extC = [enc.joyeria_cuello_muneca, enc.prenda_inferior, enc.calzado, enc.apendices_extra].filter(Boolean).join(', ');
@@ -7127,7 +7227,7 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
   } else if (sk.indexOf('boca_') === 0 || tipo === 'boca') {
     if (esModoBocaHocicoPiro(p)) {
       pref += 'LOWER MUZZLE / JAW TRAITS: ' + [enc.tono_piel_pelaje, enc.patron_manchas, enc.forma_rostro, enc.barba_bigote, enc.color_barba].filter(Boolean).join(', ') + '. ';
-      cuerpo = 'SINGLE ISOLATED LOWER MUZZLE & MOVING LOWER JAW SWAP (' + angEn + ', viseme/expression="' + etq + '", slot=' + sk + '): Draw ONLY the mouth opening + lower jaw + chin underneath so jaw drops naturally. ZERO upper nose/trufa, ZERO eyes, ZERO ears, ZERO forehead, ZERO neck.';
+            cuerpo = 'SINGLE ISOLATED LOWER MUZZLE & MOVING LOWER JAW SWAP (' + angEn + ', viseme/expression="' + etq + '", slot=' + sk + '): Draw ONLY mouth opening + lower jaw + chin as an isolated piece with clean anatomical contour (NEVER a cropped rectangle from the full-body image), using the modular head as reference with exact 1:1 registration (preserve scale and coordinates; DO NOT recenter, stretch or rotate) and clean transparency around it. ZERO upper nose/trufa, ZERO upper snout, ZERO eyes, ZERO ears, ZERO forehead, ZERO neck.';
     } else {
       cuerpo = 'SINGLE ISOLATED FLAT 2D BLACK-INK CARTOON MOUTH (' + angEn + ', viseme/expression="' + etq + '", slot=' + sk + '): Thin #000000 black ink mouth line/opening, flat dark interior, flat white rounded cartoon tooth bar, flat pink tongue. ZERO fleshy borders, ZERO fur, ZERO beard, ZERO fangs.';
     }
@@ -7180,13 +7280,17 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
     } else { cuerpo = 'SINGLE ISOLATED 2D RIG PIECE (' + angEn + ', item="' + etq + '", slot=' + sk + '): Clean isolated flat 2D asset ONLY. ZERO mannequin, ZERO head, ZERO body, ZERO hands.'; }
   }
   const bloqueMolde = construirBloqueAnclajesPromptFab(moldeRes, lienzo, p);
-  return pref + cuerpo + bloqueMolde + ' SINGLE ISOLATED PIECE ONLY (1x1 FULL CANVAS, NO GRID, NO MULTIPLE POSES, NO COLLAGE). Pure flat solid #00FF00 chroma green background, ZERO grid lines, ZERO text, ZERO borders, ZERO X marks.';
+    return pref + cuerpo + bloqueMolde + ' VERTICAL 1000x1600 PX CANVAS, 5:8 PORTRAIT ASPECT RATIO (NEVER SQUARE); SINGLE ISOLATED PIECE ONLY, NO GRID, NO MULTIPLE POSES, NO COLLAGE. Pure flat solid #00FF00 chroma green background, ZERO grid lines, ZERO text, ZERO borders, ZERO X marks.';
 }
 function actualizarBarraModoCreacionFab(p) {
   const bR = document.getElementById('btn-modo-crea-rapido'), bM = document.getElementById('btn-modo-crea-minucioso'), selF = document.getElementById('sel-filtro-minucioso'), lbl = document.getElementById('lbl-progreso-creacion-fab'), btnCol = document.getElementById('btn-reanudar-cola-ajob');
   if (bR) bR.classList.toggle('activo', modoCreacionFab === 'rapido');
   if (bM) bM.classList.toggle('activo', modoCreacionFab === 'minucioso');
   if (selF) { selF.classList.toggle('hidden', modoCreacionFab !== 'minucioso'); selF.value = minuciosoFiltro; }
+    if (cargandoContextoPerFab) {
+    if (lbl) { lbl.textContent = 'Cargando...'; lbl.style.color = '#94a3b8'; }
+    return;
+  }
   if (lbl) {
     if (modoCreacionFab === 'minucioso') {
       const all = listarPiezasMinuciosoFab(p);
@@ -7909,7 +8013,8 @@ async function extraerBBoxYAlphaDeIdbUrlFab(idbUrl) {
   } catch (e) { return null; }
 }
 async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
-  if (!p) return;
+  if (!p || p.id !== perIdActual) return;
+  const pTargetIdCola = p.id, proyTargetCola = proyectoActivo.id;
   const esObjH = Boolean(entradaHidr && !Array.isArray(entradaHidr) && typeof entradaHidr === 'object');
   const hidrArr = esObjH ? (Array.isArray(entradaHidr.hidratadas) ? entradaHidr.hidratadas : []) : (Array.isArray(entradaHidr) ? entradaHidr : []);
   const repArr = esObjH ? (Array.isArray(entradaHidr.reparadas) ? entradaHidr.reparadas : []) : [];
@@ -7984,6 +8089,7 @@ async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
     yaEnColaSet.add(dedupK);
     porEncolar.push({ slotKey: sk, etiqueta: sk, tipoAnclaje: '', vista: it.vista, pose: it.pose, encuadre: it.encuadre, loteId: it.loteId || 'lote_base', id_entrega: it.id_entrega || '', sha256: it.sha256 || '', molde_sha: it.molde_sha || '', idbUrl: it.idbUrl, revKey: it.key });
   }
+    if (perIdActual !== pTargetIdCola || proyectoActivo.id !== proyTargetCola) return;
   renderBarraPorRevisarFab();
   if (porEncolar.length) {
     if (porEncolar[0].loteId) { revLoteSel = porEncolar[0].loteId; probarPorRevisarOn = true; await asegurarBorradorCalCargadoFab(p); }
