@@ -494,6 +494,7 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar } from './piro-drive-sync.js';
 import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, parsearMoldes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, obtenerPerspectivaCabeza, resolverPiezaPerspectiva, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
@@ -882,7 +883,8 @@ async function cargarBiblioteca() {
   } catch (e) {}
   if (!biblioteca.personajes.some(function(x) { return x.id === selId.personajes; })) selId.personajes = biblioteca.personajes[0] ? biblioteca.personajes[0].id : null;
   if (!biblioteca.escenarios.some(function(x) { return x.id === selId.escenarios; })) selId.escenarios = biblioteca.escenarios[0] ? biblioteca.escenarios[0].id : null;
-  if (!biblioteca.guiones.some(function(x) { return x.id === selId.guiones; })) selId.guiones = biblioteca.guiones[0] ? biblioteca.guiones[0].id : null;
+    if (!biblioteca.guiones.some(function(x) { return x.id === selId.guiones; })) selId.guiones = biblioteca.guiones[0] ? biblioteca.guiones[0].id : null;
+  await cargarEscleroticasBandejaCont();
   renderizarTodo();
 }
 
@@ -2206,7 +2208,8 @@ async function ejecutarDibujoSandwichSerial(r) {
   let propImg = null;
   if (sandwichCfg.prop) { const prObj = (biblioteca.props || []).find(function(x){ return x.id === sandwichCfg.prop; }); if (prObj && prObj.archivo && prObj.archivo.url) propImg = await cargarImagenPiro(prObj.archivo.url); }
   const modBrSw = resolverModoBrazosPiro(p, sandwichCfg.brazoDel, sandwichCfg.brazoTras, Boolean(propImg));
-  const n = await dibujarMarionetaPiro(ctx, p, {
+    const pSwEf = inyectarEscleroticasEnPerCont(p);
+  const n = await dibujarMarionetaPiro(ctx, pSwEf, {
     modoLienzoCompleto: true, angulo360: sandwichCfg.angulo || '3_4_der', cabeza: sandwichCfg.cabeza, cuerpo: sandwichCfg.cuerpo,
     ojos: (an && an.ojos === 'ojos_cerrados') ? 'ojos_cerrados' : sandwichCfg.ojos,
     cejas: sandwichCfg.cejas || '', cejasOffsetY: an ? (an.cejasOffsetY || 0) : 0,
@@ -3846,7 +3849,11 @@ window.addEventListener('message', async function(e) {
     }
     limpiarCacheCompositor();
     cargarBiblioteca();
-    } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR') {
+      } else if (e.data.tipo === 'PIRO_BUZON_HIDRATADO' || e.data.tipo === 'PIRO_BANDEJA_POR_REVISAR_CAMBIO') {
+    if (e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
+    await cargarEscleroticasBandejaCont();
+    if (subTabPersonaje === 'sandwich') window.dibujarProbadorSandwich();
+  } else if (e.data.tipo === 'PIRO_SHELL_PAUSAR') {
     if (swPlayOn) window.detenerPlayDemoSw();
   } else if (e.data.tipo === 'PIRO_VAULT_ACTUALIZADO') {
     if (e.data.estadoIA) { try { localStorage.setItem(CLAVE_PREFS_IA_CONT, JSON.stringify(e.data.estadoIA)); } catch (er) {} }
@@ -3929,7 +3936,7 @@ function escribirAjusteCalPzCont(p, st, campo, val) {
   }
 }
 function construirPerYCfgCalPzCont(p, st) {
-  let perUse = p;
+    let perUse = inyectarEscleroticasEnPerCont(p);
   let sk = st.slotKey;
   if (st.esVariante) {
     const v = (p.variantes || []).find(function(x) { return x && x.id === st.slotKey; });
@@ -4215,6 +4222,38 @@ async function actualizarDiagCalPzCont(p, st, pack) {
   txt.style.color = avisos.length ? '#fca5a5' : '#86efac';
 }
 window.calPzContAbrirEstudioPng = function() { if (!calPzCont) return; const sk = calPzCont.slotKey, esV = calPzCont.esVariante; window.cerrarCalibradorPiezaUnicaCont(false); window.editarImagenSlotEstudio(sk, esV); };
+let escleroticasBandejaCont = {};
+async function cargarEscleroticasBandejaCont() {
+  try {
+    const pid = (proyectoActivo && proyectoActivo.id) || 'pirobonianos';
+    await asegurarEscleroticasPorRevisar(pid);
+    const band = await listarBandejaPorRevisar(pid);
+    const mapa = {};
+    (band.lista || []).forEach(function(it) {
+      if (!it || String(it.ranura || '').indexOf('ojos_') !== 0 || String(it.ranura || '').indexOf('cerrad') >= 0) return;
+      if (!it.pupila_dinamica || !Array.isArray(it.escleroticas) || !it.escleroticas.length) return;
+      const sha = String(it.sha256 || '').toLowerCase();
+      if (sha && it.escleroticas_sha && it.escleroticas_sha !== sha) return;
+      const kExact = (it.personajeId || it.entidad || '') + '|' + it.ranura + '|' + sha;
+      mapa[kExact] = { escleroticas: it.escleroticas, sha: sha };
+    });
+    escleroticasBandejaCont = mapa;
+  } catch (e) { escleroticasBandejaCont = {}; }
+}
+function inyectarEscleroticasEnPerCont(p) {
+  if (!p || !p.piezas || !Object.keys(escleroticasBandejaCont).length) return p;
+  let cambio = false;
+  const pzsOut = Object.assign({}, p.piezas);
+  Object.keys(pzsOut).forEach(function(sk) {
+    if (sk.indexOf('ojos_') !== 0 || sk.indexOf('cerrad') >= 0) return;
+    const pz = pzsOut[sk]; if (!pz || (pz.pupila_dinamica && Array.isArray(pz.escleroticas) && pz.escleroticas.length)) return;
+    const sha = String(pz.sha256 || '').toLowerCase();
+    if (!sha) return;
+    const hit = escleroticasBandejaCont[p.id + '|' + sk + '|' + sha];
+    if (hit) { pzsOut[sk] = Object.assign({}, pz, { pupila_dinamica: true, escleroticas: hit.escleroticas, escleroticas_sha: sha }); cambio = true; }
+  });
+  return cambio ? Object.assign({}, p, { piezas: pzsOut }) : p;
+}
 GeokatuDB.SecurityService.observarEstadoSesion(function(user) {
   if (user) { cargarBiblioteca(); sincronizarEstadoBovedaCont(); }
 });
