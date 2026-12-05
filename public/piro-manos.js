@@ -60,45 +60,64 @@ function oscurecerHexMano(hex, factor) {
   return 'rgb(' + r + ',' + g + ',' + b + ')';
 }
 
-function inferirColorDesdeTextoMano(txt) {
+function normalizarTxtMano(txt) {
+  return String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function inferirPaletaManoDesdeTexto(txt) {
   const raw = String(txt || '');
-  const idxH = raw.indexOf('#');
-  if (idxH >= 0 && raw.length >= idxH + 7) {
-    const cand = raw.slice(idxH, idxH + 7);
-    if (/^#[0-9a-fA-F]{6}$/.test(cand)) return cand;
+  const mHex = raw.match(/#[0-9a-fA-F]{6}\b/);
+  if (mHex) {
+    const h = mHex[0];
+    return { base: h, palma: h, dorso: oscurecerHexMano(h, 0.92), explicit: true };
   }
-  const s = raw.toLowerCase();
-  if (s.indexOf('doberman') >= 0 || s.indexOf('canela') >= 0 || s.indexOf('fuego') >= 0 || s.indexOf('tan') >= 0) return '#b9723c';
-  if (s.indexOf('cobriz') >= 0 || s.indexOf('cobre') >= 0 || s.indexOf('naranja') >= 0) return '#c87743';
-  if (s.indexOf('pizarra') >= 0 || s.indexOf('border') >= 0 || s.indexOf('gris') >= 0 || s.indexOf('gray') >= 0) return '#d8dde3';
-  if (s.indexOf('marfil') >= 0 || s.indexOf('crema') >= 0 || s.indexOf('blanco') >= 0 || s.indexOf('white') >= 0) return '#ebe4d6';
-  if (s.indexOf('negro') >= 0 || s.indexOf('azabache') >= 0 || s.indexOf('carbon') >= 0) return '#3b3736';
-  if (s.indexOf('cafe') >= 0 || s.indexOf('marron') >= 0 || s.indexOf('castan') >= 0 || s.indexOf('brown') >= 0) return '#8d5b3e';
-  if (s.indexOf('moren') >= 0 || s.indexOf('triguen') >= 0) return '#c48d69';
-  if (s.indexOf('oscuro') >= 0) return '#754c36';
-  return '#d6a580';
+  const s = normalizarTxtMano(raw);
+  if (/(doberman|canela|fuego|cobriz|cobre|oxido|caramel|naranja|\btan\b)/.test(s)) {
+    return { base: '#c47b45', palma: '#cc854f', dorso: '#b66c38', explicit: true };
+  }
+  if (/(pizarra|border|collie|gris|gray|plata)/.test(s)) {
+    return { base: '#d8dde3', palma: '#e2e6eb', dorso: '#6f7b88', explicit: true };
+  }
+  if (/(marfil|crema|blanco|white|beige)/.test(s)) {
+    return { base: '#ebe4d6', palma: '#f2ece0', dorso: '#dfd5c3', explicit: true };
+  }
+  if (/(cafe|marron|castan|brown|chocolate)/.test(s)) {
+    return { base: '#9b6644', palma: '#ad7755', dorso: '#855336', explicit: true };
+  }
+  if (/(moren|triguen|bronce)/.test(s)) {
+    return { base: '#c48d69', palma: '#d19d7b', dorso: '#b8805d', explicit: true };
+  }
+  if (/(negro|azabache|carbon|oscuro)/.test(s)) {
+    return { base: '#3b3736', palma: '#5c4b42', dorso: '#333030', explicit: true };
+  }
+  return { base: '#d6a580', palma: '#dfaf8c', dorso: '#c89772', explicit: false };
 }
 
 export function extraerEstiloManoPersonajePiro(personaje, moldes, pivBase) {
   const p = personaje || {};
   const est = (p.estilo_mano && typeof p.estilo_mano === 'object') ? p.estilo_mano : {};
   const enc = (p.encuesta_v2 && typeof p.encuesta_v2 === 'object') ? p.encuesta_v2 : {};
-  const txtCol = [est.colorBase, enc.guantes_manos, enc.tono_piel_pelaje, enc.patron_manchas, p.pelaje, p.raza].filter(Boolean).join(' ');
-  const colorBase = (est.colorBase && /^#[0-9a-fA-F]{3,6}$/.test(est.colorBase)) ? est.colorBase : inferirColorDesdeTextoMano(txtCol);
+  const palGuante = enc.guantes_manos ? inferirPaletaManoDesdeTexto(enc.guantes_manos) : { explicit: false };
+  const txtFicha = [p.raza, enc.subespecie_raza, enc.patron_manchas, enc.tono_piel_pelaje, p.pelaje].filter(Boolean).join(' ');
+  const pal = palGuante.explicit ? palGuante : inferirPaletaManoDesdeTexto(txtFicha);
+  const esHex = function(v) { return Boolean(v && /^#[0-9a-fA-F]{3,6}$/.test(String(v).trim())); };
+  const colorBase = esHex(est.colorBase) ? est.colorBase : pal.base;
+  const colorPalma = esHex(est.colorPalma) ? est.colorPalma : (esHex(est.colorBase) ? est.colorBase : pal.palma);
+  const colorDorso = esHex(est.colorDorso) ? est.colorDorso : (esHex(est.colorBase) ? oscurecerHexMano(est.colorBase, 0.92) : pal.dorso);
   const colorSombra = est.colorSombra || oscurecerHexMano(colorBase, 0.78);
   const colorLinea = est.colorLinea || '#0a0a0c';
   let escalaAuto = 1.0;
   const zs = moldes && moldes.cabeza_base && moldes.cabeza_base.zonas ? moldes.cabeza_base.zonas : null;
   const cajaM = zs && ((zs.mano && zs.mano.caja) || (zs.mano_tras && zs.mano_tras.caja));
   if (cajaM && cajaM.h > 30) {
-    escalaAuto = Math.max(0.68, Math.min(1.42, cajaM.h / 128));
+    escalaAuto = Math.max(0.65, Math.min(1.32, cajaM.h / 132));
   } else if (pivBase && pivBase.codo_delantero && pivBase.mano_delantera) {
     const lAnt = Math.hypot(pivBase.mano_delantera.x - pivBase.codo_delantero.x, pivBase.mano_delantera.y - pivBase.codo_delantero.y);
-    if (lAnt > 60) escalaAuto = Math.max(0.72, Math.min(1.35, (lAnt * 0.58) / 122));
+    if (lAnt > 60) escalaAuto = Math.max(0.70, Math.min(1.28, (lAnt * 0.56) / 122));
   }
   const escala = Number(est.escala) > 0.4 ? Number(est.escala) : Number(escalaAuto.toFixed(3));
   const grosorLinea = Number(est.grosorLinea) > 1 ? Number(est.grosorLinea) : Math.max(2.6, Math.min(4.2, 3.2 * escala));
-  return { colorBase: colorBase, colorSombra: colorSombra, colorLinea: colorLinea, grosorLinea: grosorLinea, escala: escala };
+  return { colorBase: colorBase, colorPalma: colorPalma, colorDorso: colorDorso, colorSombra: colorSombra, colorLinea: colorLinea, grosorLinea: grosorLinea, escala: escala };
 }
 
 export function evaluarPoseManoPiro(poseId, tSeg, opts) {
@@ -142,7 +161,7 @@ export function evaluarPoseManoPiro(poseId, tSeg, opts) {
 
 function calcularPuntosDedo(baseX, baseY, angBase, lens, flex, dirCurl, foreshorten) {
   const f = Math.max(0, Math.min(1, flex));
-  const kShort = foreshorten ? (1 - f * 0.42) : (1 - f * 0.14);
+    const kShort = foreshorten ? (1 - f * (f > 0.65 ? 0.64 : 0.42)) : (1 - f * (f > 0.72 ? 0.34 : 0.16));
   const a0 = angBase + dirCurl * f * 0.28;
   const a1 = a0 + dirCurl * f * (foreshorten ? 0.22 : 0.72);
   const a2 = a1 + dirCurl * f * (foreshorten ? 0.18 : 0.62);
@@ -186,7 +205,7 @@ function dibujarPalmaBase(ctx, sc, thSign, orient, est) {
   const wTop = 18 * sc;
   const wBot = (orient === 'canto' ? 21 : 27) * sc;
   const hPalm = 56 * sc;
-  const yTop = -8 * sc;
+    const yTop = -12 * sc;
   const buildPath = function() {
     ctx.beginPath();
     ctx.moveTo(-wTop * thSign, yTop);
@@ -198,7 +217,7 @@ function dibujarPalmaBase(ctx, sc, thSign, orient, est) {
   };
   ctx.save();
   buildPath();
-  ctx.fillStyle = est.colorBase;
+    ctx.fillStyle = orient === 'dorso' ? (est.colorDorso || est.colorBase) : (orient === 'palma' ? (est.colorPalma || est.colorBase) : est.colorBase);
   ctx.fill();
   if (orient === 'palma') {
     ctx.save();
@@ -256,16 +275,18 @@ export function dibujarManoRigPiro(ctx, opts) {
     return { sp: sp, flex: st.flex, pts: pts };
   });
 
+    const esPuno = pose.poseId === 'puno';
   const stPul = dMap.pulgar || { flex: 0.25, spread: 0.35 };
-  const angPul = (0.48 + stPul.spread * 0.65) * thSign;
-  const ptsPulgar = calcularPuntosDedo(spanX * 0.88 * thSign, hPalm * 0.40, angPul, [22 * sc, 18 * sc], stPul.flex, -thSign * 0.85, false);
+  const angPul = esPuno ? (0.24 * thSign) : ((0.48 + stPul.spread * 0.65) * thSign);
+  const ptsPulgar = calcularPuntosDedo(spanX * 0.88 * thSign, hPalm * (esPuno ? 0.56 : 0.40), angPul, [22 * sc, 18 * sc], stPul.flex, -thSign * (esPuno ? 1.15 : 0.85), false);
+  const colOrient = orient === 'dorso' ? (est.colorDorso || est.colorBase) : (orient === 'palma' ? (est.colorPalma || est.colorBase) : est.colorBase);
 
   const dibDedo = function(dg) {
-    const col = (dg.sp.bg && esCanto) ? est.colorSombra : est.colorBase;
+    const col = (dg.sp.bg && esCanto) ? est.colorSombra : colOrient;
     trazarDedoContinuo(ctx, dg.pts, dg.sp.w, col, est.colorLinea, est.grosorLinea, dg.sp.bg);
   };
   const dibPulgar = function() {
-    trazarDedoContinuo(ctx, ptsPulgar, 12.2 * sc, est.colorBase, est.colorLinea, est.grosorLinea, false);
+    trazarDedoContinuo(ctx, ptsPulgar, 12.2 * sc, colOrient, est.colorLinea, est.grosorLinea, false);
   };
 
   if (pasada === 'trasera') {
