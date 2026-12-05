@@ -701,9 +701,9 @@ window.setVistaFab = function(v) {
 };
 </script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=324';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js?v=324';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=324';
+import GeokatuDB from './core-db.js?v=327';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro } from './piro-compositor.js?v=327';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=327';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -1823,9 +1823,14 @@ function renderSelectorAmbientes() {
 }
 
 window.seleccionarAmbienteFab = function(id) {
-  ambIdActual = id; const e = obtenerAmbienteActual();
-  if (e && e.encuesta_25d) datosAmb = Object.assign({}, e.encuesta_25d);
-  renderEncuestaAmb(); renderVisorAmb25D();
+ ambIdActual = id; const e = obtenerAmbienteActual();
+ if (e && e.encuesta_25d) datosAmb = Object.assign({}, e.encuesta_25d);
+ renderEncuestaAmb();
+ if (e && e.blueprint_amb && Array.isArray(e.blueprint_amb.capas) && e.blueprint_amb.capas.length && subVistaAmb !== 'visor') {
+   window.setSubVistaAmb('visor');
+ } else {
+   renderVisorAmb25D();
+ }
 };
 
 window.nuevoAmbienteFab = function() {
@@ -5425,24 +5430,28 @@ window.addEventListener('message', function(e) {
     limpiarCacheCompositor();
     const hidrArr = Array.isArray(e.data.hidratadas) ? e.data.hidratadas : [];
     const repArr = Array.isArray(e.data.reparadas) ? e.data.reparadas : [];
-    const ctxH = { hidratadas: hidrArr, reparadas: repArr, hidrId: String(e.data.hidrId || '') };
-        cargarBandejaPorRevisarFab(ctxH).then(function() {
-      const allH = hidrArr.concat(repArr);
-      const nEscH = allH.filter(function(x) { return x && (x.tipo_entidad === 'escenario' || x.escenarioId || String(x.entidad || '').indexOf('esc_') === 0); }).length;
-      const nPerH = allH.length - nEscH;
-      if (vistaActual === 'amb') renderVisorAmb25D();
-      if (nPerH > 0) {
-        probarPorRevisarOn = true;
-        if (vistaActual !== 'rueda') window.setVistaFab('rueda');
-        else renderConsolaRueda();
-      } else if (nEscH > 0) {
-        if (vistaActual === 'amb') renderVisorAmb25D();
-        else toast('Buzón Drive: ' + nEscH + ' capa(s) de escenario hidratadas. Ábrelas en 3. Ambientes 2.5D.', 'exito', 4200);
-      } else {
-        renderBarraPorRevisarFab();
-        dibujarPersonajeOffline();
-      }
-    });
+     const soloEscEv = Boolean(e.data.soloEscenario);
+ const ctxH = { hidratadas: hidrArr, reparadas: repArr, hidrId: String(e.data.hidrId || ''), soloEscenario: soloEscEv, escenarioId: String(e.data.escenarioId || '') };
+ cargarBandejaPorRevisarFab(ctxH).then(function() {
+ const allH = hidrArr.concat(repArr);
+ const nEscH = allH.filter(function(x) { return x && (x.tipo_entidad === 'escenario' || x.escenarioId || String(x.entidad || '').indexOf('esc_') === 0); }).length;
+ const nPerH = allH.length - nEscH;
+ if (soloEscEv || vistaActual === 'amb') {
+   if (vistaActual === 'amb') renderVisorAmb25D();
+   else if (nEscH > 0) toast('Buzón Drive: ' + nEscH + ' capa(s) de escenario hidratadas. Ábrelas en 3. Ambientes 2.5D.', 'exito', 4200);
+   return;
+ }
+ if (nPerH > 0) {
+ probarPorRevisarOn = true;
+ if (vistaActual !== 'rueda') window.setVistaFab('rueda');
+ else renderConsolaRueda();
+ } else if (nEscH > 0) {
+ toast('Buzón Drive: ' + nEscH + ' capa(s) de escenario hidratadas. Ábrelas en 3. Ambientes 2.5D.', 'exito', 4200);
+ } else {
+ renderBarraPorRevisarFab();
+ dibujarPersonajeOffline();
+ }
+ });
   } else if (e.data.tipo === 'PIRO_FABRICA_ENFOCAR_PIEZA') {
     if (e.origin !== window.location.origin || e.source !== window.parent) return;
     enfocarPiezaDesdeCorreccionFab(e.data);
@@ -5536,10 +5545,15 @@ function renderBarraPorRevisarFab() {
     '</div>' +
     '<div class="casc-row">' + chips + '</div>' + ((revMap[revSlotSel] && revMap[revSlotSel].validacion_molde && revMap[revSlotSel].validacion_molde.ok === false) ? ('<div style="font-size:10px; color:#fca5a5; font-weight:800;">Guía ' + esc(revSlotSel) + ': ' + esc((revMap[revSlotSel].validacion_molde.motivos || []).join(' | ')) + '</div>') : '');
 }
-window.abrirBuzonDriveDesdeFab = function() {
-  if (bloquearSiColaAjustePendienteFab()) return;
-  if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE' }, '*');
-  else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
+window.abrirBuzonDriveDesdeFab = function(ctxOpt) {
+ if (bloquearSiColaAjustePendienteFab()) return;
+ let ctx = ctxOpt || null;
+ if (!ctx && vistaActual === 'amb') {
+   const eAmb = obtenerAmbienteActual();
+   ctx = { tipo: 'escenario', escenarioId: eAmb ? eAmb.id : '', nombre: eAmb ? (eAmb.nombre || eAmb.id) : '' };
+ }
+ if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_ABRIR_BUZON_DRIVE', contexto: ctx }, '*');
+ else toast('Abre PIRO Studio desde piro-shell para usar el Buzón Drive.', 'info');
 };
 window.setModoVistaLoteFab = function(modo) {
   const m = (modo === 'activo' || modo === 'solo_lote') ? modo : 'mezcla';
@@ -8103,7 +8117,13 @@ async function extraerBBoxYAlphaDeIdbUrlFab(idbUrl) {
   } catch (e) { return null; }
 }
 async function procesarBandejaDriveEnColaObligatoriaFab(p, entradaHidr) {
-  if (!p || p.id !== perIdActual) return;
+ const esObjH0 = Boolean(entradaHidr && !Array.isArray(entradaHidr) && typeof entradaHidr === 'object');
+ if (esObjH0 && entradaHidr.soloEscenario) {
+   const arrEsc = (Array.isArray(entradaHidr.hidratadas) ? entradaHidr.hidratadas : []).concat(Array.isArray(entradaHidr.reparadas) ? entradaHidr.reparadas : []).filter(function(h) { return h && (h.tipo_entidad === 'escenario' || h.escenarioId || String(h.entidad || '').indexOf('esc_') === 0); }).map(function(h) { return { id_entrega: h.id_entrega || '', escenarioId: h.escenarioId || h.entidad || '', ranura: h.ranura || h.slot || '' }; });
+   if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BUZON_COLA_CONFIRMADA', hidrId: String(entradaHidr.hidrId || ''), proyectoId: proyectoActivo.id, soloEscenario: true, encoladas: [], bloqueadas: [], reparadasMaestras: [], capasEscenario: arrEsc }, window.location.origin);
+   return;
+ }
+ if (!p || p.id !== perIdActual) return;
   const pTargetIdCola = p.id, proyTargetCola = proyectoActivo.id;
   const esObjH = Boolean(entradaHidr && !Array.isArray(entradaHidr) && typeof entradaHidr === 'object');
   const hidrArr = esObjH ? (Array.isArray(entradaHidr.hidratadas) ? entradaHidr.hidratadas : []) : (Array.isArray(entradaHidr) ? entradaHidr : []);
