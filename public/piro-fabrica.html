@@ -705,10 +705,10 @@ window.setVistaFab = function(v) {
 };
 </script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=351';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=351';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=351';
-import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, obtenerVistaDefV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=351';
+import GeokatuDB from './core-db.js?v=358';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=358';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=358';
+import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=358';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -8511,7 +8511,7 @@ window.aplicarTodasCapasBuzonAmbienteFab = async function() {
 // =========================================================================
 // BANCO DE CERTIFICACION V3 (5 VISTAS 360° x 6 ESTACIONES + CALIBRADOR REAL)
 // =========================================================================
-let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', manoProp: true, romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {} };
+let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', propSel: 'microfono', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {} };
 
 function detenerPlayCertV3Fab() {
   certV3St.playOn = false;
@@ -8569,9 +8569,12 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
   const vDef = obtenerVistaDefV3(certV3St.vista);
   const diagB = [];
   const t = Number(tSecOpt) || 0;
-    const esManos = certV3St.estacion === 'manos_5d';
+      const esManos = certV3St.estacion === 'manos_5d';
   const esEscMic = certV3St.estacion === 'bocas_escena' && certV3St.escena === 'microfono';
-  const esMicSand = (esManos && certV3St.manoProp) || esEscMic;
+  const propIdAct = esEscMic ? 'microfono' : (esManos ? (certV3St.propSel || '') : '');
+  const acProp = propIdAct ? normalizarAcoplePropV3(perEf, propIdAct) : null;
+  const esPropPatron = Boolean(propIdAct && PROPS_PATRON_V3[propIdAct]);
+  const esPropAccPer = Boolean(propIdAct && !esPropPatron && perEf.piezas && perEf.piezas[propIdAct] && perEf.piezas[propIdAct].url);
   const an = animOpt || null;
   const zVal = Math.max(1, Number(certV3St.zoom) || 1);
   ctx.save();
@@ -8604,14 +8607,16 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt) {
     brazoDel: 'auto',
     brazoTras: 'auto',
     modoManos: (esManos || esEscMic) ? 'rig_dedos' : (perEf.modo_manos || 'rig_dedos'),
-    mano: esEscMic ? 'agarre_cilindro' : (esManos ? certV3St.manoPose : (an && an.mano ? an.mano : '')),
+        mano: acProp ? acProp.poseMano : (esManos ? certV3St.manoPose : (an && an.mano ? an.mano : '')),
     manoTras: esManos ? certV3St.manoPose : '',
-    manoOrient: esManos ? certV3St.manoOrient : '',
-    propPatronV3: esMicSand ? 'microfono' : '',
+    manoOrient: (acProp && acProp.orient) ? acProp.orient : (esManos ? certV3St.manoOrient : ''),
+    propId: propIdAct || '',
+    propPatronV3: esPropPatron ? propIdAct : '',
+    acc: esPropAccPer ? propIdAct : '',
     rotCuerpo: an ? (an.rotCuerpo || 0) : 0,
     rotCab: an ? (an.rotCab || 0) : 0,
-    rotBrazo: esEscMic ? -16 : (esManos ? (an ? (an.rotBrazo || -18) : -18) : (an ? (an.rotBrazo || 0) : 0)),
-    rotAntebrazo: esEscMic ? -68 : (esManos ? (an ? (an.rotAntebrazo || -64) : -64) : (an ? (an.rotAntebrazo || 0) : 0)),
+    rotBrazo: acProp ? acProp.rotBrazo : (esManos ? (an ? (an.rotBrazo || -18) : -18) : (an ? (an.rotBrazo || 0) : 0)),
+    rotAntebrazo: acProp ? acProp.rotAntebrazo : (esManos ? (an ? (an.rotAntebrazo || -64) : -64) : (an ? (an.rotAntebrazo || 0) : 0)),
     rotMano: an ? (an.rotMano || 0) : 0,
     rotBrazoTras: an ? (an.rotBrazoTras || 0) : 0,
     rotAntebrazoTras: an ? (an.rotAntebrazoTras || 0) : 0,
@@ -8687,6 +8692,29 @@ window.v3SetEstiloOjos = function(campo, val) {
   p.estilo_ojos = eo;
   guardarBiblioteca(false);
   renderBancoCertV3Fab();
+};
+window.v3SetCalibRom = function(campo, val, refrescarUI) {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const vId = obtenerVistaDefV3(certV3St.vista).id;
+  if (!p.calibracion_rom || typeof p.calibracion_rom !== 'object') p.calibracion_rom = {};
+  const cur = normalizarCalibracionRomV3(p, vId);
+  cur[campo] = Number(val);
+  p.calibracion_rom[vId] = cur;
+  guardarBiblioteca(false);
+  if (refrescarUI) renderBancoCertV3Fab();
+  else dibujarCanvasCertV3Fab(0);
+};
+window.v3SetAcopleProp = function(campo, val, refrescarUI) {
+  const p = obtenerPersonajeActual(); if (!p || !certV3St.propSel) return;
+  if (!p.acoples_props || typeof p.acoples_props !== 'object') p.acoples_props = {};
+  const cur = normalizarAcoplePropV3(p, certV3St.propSel);
+  const numP = { dx: 1, dy: 1, rot: 1, escala: 1, rotBrazo: 1, rotAntebrazo: 1 };
+  cur[campo] = numP[campo] ? Number(val) : String(val);
+  p.acoples_props[certV3St.propSel] = cur;
+  p.modo_manos = 'rig_dedos';
+  guardarBiblioteca(false);
+  if (refrescarUI) renderBancoCertV3Fab();
+  else dibujarCanvasCertV3Fab(0);
 };
 window.v3CargarAudioRealFile = async function(file) {
   const p = obtenerPersonajeActual(); if (!file || !p) return;
@@ -8792,8 +8820,14 @@ window.v3AprobarEstacionActual = async function() {
   const perEf = construirPerEfectivoCertV3Fab(p);
   const v = certV3St.vista, e = certV3St.estacion;
   const chkPref = v + '|' + e + '|';
-    if (e === 'manos_5d' && !certV3St.checks[chkPref + 'manos_agarre']) {
-    toast('Confirma primero la casilla "Silueta orgánica + agarre cilíndrico sin corte".', 'error', 4200); return;
+      if (e === 'brazos_dojo' && !certV3St.checks[chkPref + 'dojo_ok']) {
+    toast('Confirma primero la casilla "Kata Dojo sin grietas en axila/codo".', 'error', 4200); return;
+  }
+  if (e === 'piernas_rom' && !certV3St.checks[chkPref + 'piernas_ok']) {
+    toast('Confirma primero la casilla "Correr/Cuclillas/Saltar/Sentarse sin claros ni costuras".', 'error', 4200); return;
+  }
+  if (e === 'manos_5d' && !certV3St.checks[chkPref + 'manos_agarre']) {
+    toast('Confirma primero la casilla "Silueta orgánica + acople de objeto sin corte".', 'error', 4200); return;
   }
   if (e === 'rostro_miradas' && !certV3St.checks[chkPref + 'solo_cab']) {
     toast('Confirma primero la casilla "Solo Cabeza sin sonrisa/comisura pintada".', 'error', 4200); return;
@@ -8843,25 +8877,43 @@ function renderBancoCertV3Fab() {
   }).join('');
   const chkPref = certV3St.vista + '|' + certV3St.estacion + '|';
   let ctrlEst = '';
+    const romC = normalizarCalibracionRomV3(p, certV3St.vista);
   if (certV3St.estacion === 'brazos_dojo') {
-    ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo(\'romAct\',\'rom_artes_marciales\');window.v3TogglePlayPrueba();">Kata Artes Marciales (5.2s)</button><button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'romAct\',\'saludar\');window.v3TogglePlayPrueba();">Saludar</button></div>';
+    ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">' +
+      '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo(\'romAct\',\'rom_artes_marciales\');window.v3TogglePlayPrueba();">Kata Artes Marciales (5.2s)</button>' +
+      '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'romAct\',\'saludar\');window.v3TogglePlayPrueba();">Saludar</button>' +
+      '<span style="font-size:10px;">Radio Codo:' + romC.joint_rad_codo + 'px <input type="range" min="16" max="74" step="2" value="' + romC.joint_rad_codo + '" style="width:64px;" oninput="window.v3SetCalibRom(\'joint_rad_codo\',this.value)" onchange="window.v3SetCalibRom(\'joint_rad_codo\',this.value,true)"></span>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'dojo_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'dojo_ok\',this.checked)"> Kata Dojo sin grietas en axila/codo</label></div>';
   } else if (certV3St.estacion === 'piernas_rom') {
-    ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + [['caminar','Caminar'],['correr','Correr'],['rom_cuclillas','Cuclillas'],['saltar','Saltar'],['sentarse','Sentarse']].map(function(x) {
+    ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">' + [['caminar','Caminar'],['correr','Correr'],['rom_cuclillas','Cuclillas'],['saltar','Saltar'],['sentarse','Sentarse']].map(function(x) {
       return '<button type="button" class="btn btn-xs ' + (certV3St.romAct === x[0] ? 'btn-primary' : 'btn-blue') + '" onclick="window.v3SetCampo(\'romAct\',\'' + x[0] + '\')">' + x[1] + '</button>';
-    }).join('') + '</div>';
-    } else if (certV3St.estacion === 'manos_5d') {
+    }).join('') +
+      '<span style="font-size:10px;">Rod:' + romC.joint_rad_rodilla + ' <input type="range" min="18" max="82" step="2" value="' + romC.joint_rad_rodilla + '" style="width:52px;" oninput="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value)" onchange="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value,true)"></span>' +
+      '<span style="font-size:10px;">Pelv rx:' + romC.pelvis_rx + ' <input type="range" min="26" max="115" step="2" value="' + romC.pelvis_rx + '" style="width:52px;" oninput="window.v3SetCalibRom(\'pelvis_rx\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_rx\',this.value,true)"> ry:' + romC.pelvis_ry + ' <input type="range" min="24" max="90" step="2" value="' + romC.pelvis_ry + '" style="width:50px;" oninput="window.v3SetCalibRom(\'pelvis_ry\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_ry\',this.value,true)"> dy:' + romC.pelvis_dy + ' <input type="range" min="-25" max="35" step="2" value="' + romC.pelvis_dy + '" style="width:46px;" oninput="window.v3SetCalibRom(\'pelvis_dy\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_dy\',this.value,true)"></span>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>';
+  } else if (certV3St.estacion === 'manos_5d') {
+    const accKeysPer = Object.keys(perEf.piezas || {}).filter(function(k) { return k.indexOf('acc_') === 0 && perEf.piezas[k] && perEf.piezas[k].url; });
+    const acSel = certV3St.propSel ? normalizarAcoplePropV3(p, certV3St.propSel) : null;
+    const propOpts = '<option value="">Sin objeto (Mano libre)</option>' +
+      Object.keys(PROPS_PATRON_V3).map(function(pk) { return '<option value="' + pk + '"' + (certV3St.propSel === pk ? ' selected' : '') + '>Objeto: ' + esc(PROPS_PATRON_V3[pk].nom) + '</option>'; }).join('') +
+      accKeysPer.map(function(ak) { return '<option value="' + esc(ak) + '"' + (certV3St.propSel === ak ? ' selected' : '') + '>Acc PNG: ' + esc(ak) + '</option>'; }).join('');
     ctrlEst = '<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">' +
       '<label style="font-size:10px;">Base <input type="color" value="' + esc(estM.colorBase) + '" onchange="window.v3SetEstiloMano(\'colorBase\',this.value,true)"></label>' +
       '<label style="font-size:10px;">Palma <input type="color" value="' + esc(estM.colorPalma) + '" onchange="window.v3SetEstiloMano(\'colorPalma\',this.value,true)"></label>' +
       '<label style="font-size:10px;">Dorso <input type="color" value="' + esc(estM.colorDorso) + '" onchange="window.v3SetEstiloMano(\'colorDorso\',this.value,true)"></label>' +
-      '<span style="font-size:10px;">Esc:' + estM.escala + ' <input type="range" min="0.50" max="1.30" step="0.02" value="' + estM.escala + '" style="width:54px;" oninput="window.v3SetEstiloMano(\'escala\',this.value)" onchange="window.v3SetEstiloMano(\'escala\',this.value,true)"></span>' +
-      '<span style="font-size:10px;">Lín:' + estM.grosorLinea + ' <input type="range" min="1.6" max="4.6" step="0.1" value="' + estM.grosorLinea + '" style="width:46px;" oninput="window.v3SetEstiloMano(\'grosorLinea\',this.value)" onchange="window.v3SetEstiloMano(\'grosorLinea\',this.value,true)"></span>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoPose\',this.value)">' + Object.keys(POSES_MANO_PIRO || {}).map(function(k) { return '<option value="' + k + '"' + (certV3St.manoPose === k ? ' selected' : '') + '>' + esc(POSES_MANO_PIRO[k].nombre) + '</option>'; }).join('') + '</select>' +
-      '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoOrient\',this.value)"><option value="palma"' + (certV3St.manoOrient === 'palma' ? ' selected' : '') + '>Palma</option><option value="canto"' + (certV3St.manoOrient === 'canto' ? ' selected' : '') + '>Canto</option><option value="dorso"' + (certV3St.manoOrient === 'dorso' ? ' selected' : '') + '>Dorso</option></select>' +
-      '<button type="button" class="btn btn-xs ' + (certV3St.manoProp ? 'btn-green' : '') + '" onclick="window.v3SetCampo(\'manoProp\',' + (!certV3St.manoProp) + ')">Mic Sándwich: ' + (certV3St.manoProp ? 'ON' : 'OFF') + '</button>' +
-      '<span style="font-size:10px;">Muñ dx:' + estM.dx + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dx + '" style="width:44px;" oninput="window.v3SetEstiloMano(\'dx\',this.value)" onchange="window.v3SetEstiloMano(\'dx\',this.value,true)"> dy:' + estM.dy + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dy + '" style="width:44px;" oninput="window.v3SetEstiloMano(\'dy\',this.value)" onchange="window.v3SetEstiloMano(\'dy\',this.value,true)"> °:' + estM.rot + ' <input type="range" min="-60" max="60" step="1" value="' + estM.rot + '" style="width:44px;" oninput="window.v3SetEstiloMano(\'rot\',this.value)" onchange="window.v3SetEstiloMano(\'rot\',this.value,true)"></span>' +
-      '<span style="font-size:10px;">Prop dx:' + estM.propDx + ' <input type="range" min="-45" max="45" step="1" value="' + estM.propDx + '" style="width:42px;" oninput="window.v3SetEstiloMano(\'propDx\',this.value)" onchange="window.v3SetEstiloMano(\'propDx\',this.value,true)"> dy:' + estM.propDy + ' <input type="range" min="-45" max="45" step="1" value="' + estM.propDy + '" style="width:42px;" oninput="window.v3SetEstiloMano(\'propDy\',this.value)" onchange="window.v3SetEstiloMano(\'propDy\',this.value,true)"> °:' + estM.propRot + ' <input type="range" min="-60" max="60" step="1" value="' + estM.propRot + '" style="width:42px;" oninput="window.v3SetEstiloMano(\'propRot\',this.value)" onchange="window.v3SetEstiloMano(\'propRot\',this.value,true)"> esc:' + estM.propEscala.toFixed(2) + ' <input type="range" min="0.55" max="1.65" step="0.05" value="' + estM.propEscala + '" style="width:44px;" oninput="window.v3SetEstiloMano(\'propEscala\',this.value)" onchange="window.v3SetEstiloMano(\'propEscala\',this.value,true)"></span>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'manos_agarre'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'manos_agarre\',this.checked)"> Silueta orgánica + agarre cilíndrico sin corte</label></div>';
+      '<span style="font-size:10px;">Esc:' + estM.escala + ' <input type="range" min="0.50" max="1.30" step="0.02" value="' + estM.escala + '" style="width:50px;" oninput="window.v3SetEstiloMano(\'escala\',this.value)" onchange="window.v3SetEstiloMano(\'escala\',this.value,true)"></span>' +
+      '<span style="font-size:10px;">Lín:' + estM.grosorLinea + ' <input type="range" min="1.6" max="4.6" step="0.1" value="' + estM.grosorLinea + '" style="width:42px;" oninput="window.v3SetEstiloMano(\'grosorLinea\',this.value)" onchange="window.v3SetEstiloMano(\'grosorLinea\',this.value,true)"></span>' +
+      '<select class="sel-top" style="font-size:10px; border-color:rgba(34,197,94,0.5);" onchange="window.v3SetCampo(\'propSel\',this.value)">' + propOpts + '</select>' +
+      (acSel ? (
+        '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetAcopleProp(\'poseMano\',this.value,true)">' + Object.keys(POSES_MANO_PIRO || {}).map(function(k) { return '<option value="' + k + '"' + (acSel.poseMano === k ? ' selected' : '') + '>Agarre: ' + esc(POSES_MANO_PIRO[k].nombre) + '</option>'; }).join('') + '</select>' +
+        '<span style="font-size:10px;">Obj dx:' + acSel.dx + ' <input type="range" min="-60" max="60" step="1" value="' + acSel.dx + '" style="width:42px;" oninput="window.v3SetAcopleProp(\'dx\',this.value)" onchange="window.v3SetAcopleProp(\'dx\',this.value,true)"> dy:' + acSel.dy + ' <input type="range" min="-60" max="60" step="1" value="' + acSel.dy + '" style="width:42px;" oninput="window.v3SetAcopleProp(\'dy\',this.value)" onchange="window.v3SetAcopleProp(\'dy\',this.value,true)"> °:' + acSel.rot + ' <input type="range" min="-90" max="90" step="1" value="' + acSel.rot + '" style="width:42px;" oninput="window.v3SetAcopleProp(\'rot\',this.value)" onchange="window.v3SetAcopleProp(\'rot\',this.value,true)"> esc:' + acSel.escala.toFixed(2) + ' <input type="range" min="0.45" max="1.85" step="0.05" value="' + acSel.escala + '" style="width:42px;" oninput="window.v3SetAcopleProp(\'escala\',this.value)" onchange="window.v3SetAcopleProp(\'escala\',this.value,true)"></span>' +
+        '<span style="font-size:10px;">Brz:' + acSel.rotBrazo + '° <input type="range" min="-120" max="60" step="2" value="' + acSel.rotBrazo + '" style="width:44px;" oninput="window.v3SetAcopleProp(\'rotBrazo\',this.value)" onchange="window.v3SetAcopleProp(\'rotBrazo\',this.value,true)"> Ant:' + acSel.rotAntebrazo + '° <input type="range" min="-135" max="20" step="2" value="' + acSel.rotAntebrazo + '" style="width:44px;" oninput="window.v3SetAcopleProp(\'rotAntebrazo\',this.value)" onchange="window.v3SetAcopleProp(\'rotAntebrazo\',this.value,true)"></span>'
+      ) : (
+        '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoPose\',this.value)">' + Object.keys(POSES_MANO_PIRO || {}).map(function(k) { return '<option value="' + k + '"' + (certV3St.manoPose === k ? ' selected' : '') + '>' + esc(POSES_MANO_PIRO[k].nombre) + '</option>'; }).join('') + '</select>' +
+        '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoOrient\',this.value)"><option value="palma"' + (certV3St.manoOrient === 'palma' ? ' selected' : '') + '>Palma</option><option value="canto"' + (certV3St.manoOrient === 'canto' ? ' selected' : '') + '>Canto</option><option value="dorso"' + (certV3St.manoOrient === 'dorso' ? ' selected' : '') + '>Dorso</option></select>'
+      )) +
+      '<span style="font-size:10px;">Muñ dx:' + estM.dx + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dx + '" style="width:40px;" oninput="window.v3SetEstiloMano(\'dx\',this.value)" onchange="window.v3SetEstiloMano(\'dx\',this.value,true)"> dy:' + estM.dy + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dy + '" style="width:40px;" oninput="window.v3SetEstiloMano(\'dy\',this.value)" onchange="window.v3SetEstiloMano(\'dy\',this.value,true)"></span>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'manos_agarre'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'manos_agarre\',this.checked)"> Silueta orgánica + acople de objeto sin corte</label></div>';
   } else if (certV3St.estacion === 'rostro_miradas') {
     const exprsOjo = [['ojos_neutro','Ojos: Neutro'],['ojos_feliz','Ojos: Feliz'],['ojos_enojado','Ojos: Enojado'],['ojos_triste','Ojos: Triste'],['ojos_duda','Ojos: Duda'],['ojos_indignado','Ojos: Sorpresa'],['ojos_cerrados','Ojos: Cerrados']];
     ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">' +
