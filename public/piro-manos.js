@@ -97,10 +97,11 @@ export function extraerEstiloManoPersonajePiro(personaje, moldes, pivBase) {
   const p = personaje || {};
   const est = (p.estilo_mano && typeof p.estilo_mano === 'object') ? p.estilo_mano : {};
   const enc = (p.encuesta_v2 && typeof p.encuesta_v2 === 'object') ? p.encuesta_v2 : {};
-  const gRaw = String(enc.guantes_manos || '').trim();
+    const gRaw = String(enc.guantes_manos || '').trim();
   const gNorm = normalizarTxtMano(gRaw);
   const niegaGuante = /\b(sin\s+guantes|ningun[oa]?|no\s+usa|no\s+lleva|descubiert[ao]s?|desnud[ao]s?|none|no\s+gloves|bare)\b/.test(gNorm);
-  const palGuante = (gRaw && !niegaGuante) ? inferirPaletaManoDesdeTexto(gRaw) : { explicit: false, regla: '' };
+  const mencionaPrendaGuante = /\b(guantes?|miton(?:es)?|manoplas?|gloves?|mittens?|vendajes?|vendas?|wraps?|munequeras?|protesis)\b/.test(gNorm);
+  const palGuante = (gRaw && !niegaGuante && mencionaPrendaGuante) ? inferirPaletaManoDesdeTexto(gRaw) : { explicit: false, regla: '' };
   const txtFicha = [p.raza, enc.subespecie_raza, enc.patron_manchas, enc.tono_piel_pelaje, p.pelaje, gRaw].filter(Boolean).join(' ');
   const palFicha = inferirPaletaManoDesdeTexto(txtFicha);
   const pal = palGuante.explicit ? palGuante : palFicha;
