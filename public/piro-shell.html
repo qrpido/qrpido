@@ -714,10 +714,11 @@
           <button type="button" class="vault-act-btn" onclick="window.PiroShell.guardarConfigBuzonUI()">Guardar</button>
         </div>
       </div>
-      <div style="display:flex; gap:6px;">
-        <button type="button" class="vault-act-btn green" id="sh-btn-hidratar-bz" style="flex:1;" onclick="window.PiroShell.hidratarBuzonAhora()">Hidratar desde Drive</button>
-        <button type="button" class="vault-act-btn" id="sh-btn-resumen-bz" onclick="window.PiroShell.consultarResumenBuzonUI()">Ver Resumen</button>
-      </div>
+      <div id="sh-bz-ctx-bar" style="display:none; align-items:center; justify-content:space-between; gap:6px; padding:6px 9px; border-radius:9px; border:1px solid rgba(34,197,94,0.45); background:rgba(34,197,94,0.1); font-size:11px; color:#86efac;"><span id="sh-bz-ctx-txt"></span><button type="button" onclick="window.PiroShell.limpiarFiltroBuzonDrive()" style="background:rgba(255,255,255,0.08); border:1px solid var(--border); color:#e2e8f0; border-radius:7px; padding:3px 7px; font-size:10px; font-weight:800; cursor:pointer;">Ver todo</button></div>
+ <div style="display:flex; gap:6px;">
+ <button type="button" class="vault-act-btn green" id="sh-btn-hidratar-bz" style="flex:1;" onclick="window.PiroShell.hidratarBuzonAhora()">Hidratar desde Drive</button>
+ <button type="button" class="vault-act-btn" id="sh-btn-resumen-bz" onclick="window.PiroShell.consultarResumenBuzonUI()">Ver Resumen</button>
+ </div>
       <div style="height:6px; border-radius:99px; background:rgba(255,255,255,0.08); overflow:hidden;"><div id="sh-bz-prog-bar" style="height:100%; width:0%; background:linear-gradient(90deg,var(--azul),var(--verde)); transition:width .2s;"></div></div>
       <div class="vault-status-msg" id="sh-bz-stat" style="color:#94a3b8;">Configura URL y Token para conectar PIRO_Buzon_Oficina.</div>
       <div style="border-top:1px solid var(--border); padding-top:8px;">
@@ -739,10 +740,10 @@
 
 <script type="module" src="./auth-mando.js"></script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=324';
-import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=324';
+import GeokatuDB from './core-db.js?v=327';
+import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=327';
 
-const PIRO_BUILD_V = '324';
+const PIRO_BUILD_V = '327';
 const RUTAS = {
   tickets: './piro-edt.html?embed=shell&v=' + PIRO_BUILD_V,
   contenido: './piro-contenido.html?embed=shell&v=' + PIRO_BUILD_V,
@@ -1375,10 +1376,10 @@ window.addEventListener('message', function(e) {
   } else if (d.tipo === 'PIRO_CORRECCION_FINALIZADA') {
     if (!contextoCorreccion || !esOrigenFrameValidoShell(e, contextoCorreccion.destino) || d.corrId !== contextoCorreccion.corrId) return;
     completarRetornoCorreccionShell(d.corrId, Boolean(d.guardado), d.recursoCambiado || null, d.error || '');
-  } else if (d.tipo === 'PIRO_ABRIR_BUZON_DRIVE') {
-    window.PiroShell.abrirBuzonDrive();
-  } else if (d.tipo === 'PIRO_SOLICITAR_HIDRATAR_BUZON') {
-    window.PiroShell.hidratarBuzonAhora(true);
+   } else if (d.tipo === 'PIRO_ABRIR_BUZON_DRIVE') {
+ window.PiroShell.abrirBuzonDrive(d.contexto || null);
+ } else if (d.tipo === 'PIRO_SOLICITAR_HIDRATAR_BUZON') {
+ window.PiroShell.hidratarBuzonAhora(true, d.contexto || null);
   } else if (d.tipo === 'PIRO_BUZON_COLA_CONFIRMADA') {
     if (!esOrigenFrameValidoShell(e, 'fabrica')) return;
     manejarConfirmacionColaBuzonShell(d);
@@ -1685,13 +1686,19 @@ async function renderListaPorRevisarShell() {
   const proyLbl = document.getElementById('sh-bz-proy-lbl');
   if (proyLbl) proyLbl.textContent = proyectoActivo ? proyectoActivo.nombre : '';
   if (!box) return;
-  const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
-  if (cnt) cnt.textContent = String(res.total || 0);
-  if (!res.lista.length) {
-    box.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:6px;">Sin piezas pendientes en bandeja "Por revisar" para este proyecto.</div>';
-    return;
-  }
-    box.innerHTML = res.lista.map(function(it) {
+   const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
+ const fCtx = buzonFiltroCtxShell;
+ const listaVis = (fCtx && fCtx.tipo === 'escenario') ? (res.lista || []).filter(function(it) {
+   const esE = Boolean(it && (it.tipo_entidad === 'escenario' || it.escenarioId || String(it.entidad || '').indexOf('esc_') === 0));
+   if (!esE) return false;
+   return !fCtx.escenarioId || String(it.escenarioId || it.entidad || '').toLowerCase() === String(fCtx.escenarioId).toLowerCase();
+ }) : (res.lista || []);
+ if (cnt) cnt.textContent = (fCtx && fCtx.tipo === 'escenario') ? (listaVis.length + ' esc / ' + (res.total || 0)) : String(res.total || 0);
+ if (!listaVis.length) {
+ box.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:6px;">' + (fCtx && fCtx.tipo === 'escenario' ? ('Sin capas hidratadas aún para ' + escShell(fCtx.escenarioId || 'escenarios') + '.') : 'Sin piezas pendientes en bandeja "Por revisar" para este proyecto.') + '</div>';
+ return;
+ }
+ box.innerHTML = listaVis.map(function(it) {
     const kb = Math.max(1, Math.round((it.bytes || 0) / 1024));
     const ctxStr = [it.vista, it.pose, it.encuadre].filter(Boolean).join('/');
     const mSha8 = it.molde_sha ? (' · M:' + String(it.molde_sha).slice(0, 8)) : '';
@@ -1702,73 +1709,113 @@ async function renderListaPorRevisarShell() {
   }).join('');
 }
 let buzonUltimaHidrShell = null;
+let buzonFiltroCtxShell = null;
+function actualizarBarraCtxBuzonShell() {
+ const bar = document.getElementById('sh-bz-ctx-bar'), txt = document.getElementById('sh-bz-ctx-txt');
+ if (!bar || !txt) return;
+ if (buzonFiltroCtxShell && buzonFiltroCtxShell.tipo === 'escenario') {
+   bar.style.display = 'flex';
+   txt.textContent = 'Filtro Escenario: ' + (buzonFiltroCtxShell.escenarioId || 'todos') + (buzonFiltroCtxShell.nombre ? (' · ' + buzonFiltroCtxShell.nombre) : '') + ' (aislado de personajes)';
+ } else {
+   bar.style.display = 'none';
+   txt.textContent = '';
+ }
+}
+window.PiroShell.limpiarFiltroBuzonDrive = function() {
+ buzonFiltroCtxShell = null;
+ actualizarBarraCtxBuzonShell();
+ renderListaPorRevisarShell();
+};
 function resumirDiagPerdidaBuzonShell(diagArr) {
-  const list = Array.isArray(diagArr) ? diagArr.filter(function(x) { return x && x.origen_perdida; }) : [];
-  if (!list.length) return '';
-  return ' | Diag: ' + list.slice(0, 2).map(function(x) { return (x.id_entrega || x.ranura) + '→' + x.origen_perdida; }).join(', ');
+ const list = Array.isArray(diagArr) ? diagArr.filter(function(x) { return x && x.origen_perdida; }) : [];
+ if (!list.length) return '';
+ return ' | Diag: ' + list.slice(0, 2).map(function(x) { return (x.id_entrega || x.ranura) + '→' + x.origen_perdida; }).join(', ');
 }
 function manejarConfirmacionColaBuzonShell(d) {
-  const encol = Array.isArray(d.encoladas) ? d.encoladas : [];
-  const bloq = Array.isArray(d.bloqueadas) ? d.bloqueadas : [];
-  const repM = Array.isArray(d.reparadasMaestras) ? d.reparadasMaestras : [];
-  const escC = Array.isArray(d.capasEscenario) ? d.capasEscenario : [];
-  const st = (buzonUltimaHidrShell && (!d.hidrId || buzonUltimaHidrShell.hidrId === d.hidrId)) ? buzonUltimaHidrShell : null;
-  actualizarBadgeBuzonShell();
-  if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
-  const diagTxt = st ? resumirDiagPerdidaBuzonShell(st.diagnostico) : '';
-  const hayErr = Boolean((st && st.tieneErrores) || bloq.length > 0);
-  if (encol.length > 0) {
-    const idsOk = encol.map(function(x) { return (x.id_entrega || x.ranura) + ' (' + x.ranura + ')'; }).join(', ');
-    if (!hayErr && st && st.abrirFabSiConfirmada) {
-      window.PiroShell.cerrarBuzonDrive();
-      window.PiroShell.irA('fabrica');
-      mostrarToastShell('Ajuste Obligatorio confirmado: ' + idsOk, 'exito', 4400);
-    } else {
-      setEstadoBuzonUI('En cola: ' + idsOk + (bloq.length ? (' · Bloqueadas: ' + bloq.map(function(b) { return (b.id_entrega || b.ranura) + ' (' + b.motivo + ')'; }).slice(0, 2).join('; ')) : '') + diagTxt, hayErr ? '#fcd34d' : '#86efac', 100);
-      mostrarToastShell('Cola confirmada (' + idsOk + ')' + (hayErr ? ' · panel abierto por avisos.' : '.'), hayErr ? 'info' : 'exito', 4600);
-    }
-    return;
-  }
-  if (bloq.length > 0) {
-    const msgB = 'Sin ajuste abierto · Bloqueadas: ' + bloq.map(function(b) { return (b.id_entrega || b.ranura) + ': ' + b.motivo; }).slice(0, 2).join(' | ') + diagTxt;
-    setEstadoBuzonUI(msgB, '#fca5a5', 100);
-    mostrarToastShell(msgB, 'error', 5200);
-  } else if (repM.length > 0) {
-    const msgM = 'Metadatos de maestra reparados sin redescargar PNG: ' + repM.map(function(m) { return m.id_entrega || m.ranura; }).join(', ');
-    setEstadoBuzonUI(msgM, '#86efac', 100);
-    mostrarToastShell(msgM, 'exito', 4000);
-  } else if (escC.length > 0) {
-    const msgE = 'Capas de escenario hidratadas (' + escC.length + '): ' + escC.map(function(x) { return (x.escenarioId || 'esc') + '/' + x.ranura; }).join(', ') + ' · Aplicalas en Fabrica -> 3. Ambientes 2.5D.';
-    setEstadoBuzonUI(msgE, '#86efac', 100);
-    mostrarToastShell(msgE, 'exito', 4600);
-  }
+ const encol = Array.isArray(d.encoladas) ? d.encoladas : [];
+ const bloq = Array.isArray(d.bloqueadas) ? d.bloqueadas : [];
+ const repM = Array.isArray(d.reparadasMaestras) ? d.reparadasMaestras : [];
+ const escC = Array.isArray(d.capasEscenario) ? d.capasEscenario : [];
+ const st = (buzonUltimaHidrShell && (!d.hidrId || buzonUltimaHidrShell.hidrId === d.hidrId)) ? buzonUltimaHidrShell : null;
+ const soloEsc = Boolean(d.soloEscenario || (st && st.soloEscenario));
+ const errsHidr = (st && Array.isArray(st.errores)) ? st.errores : [];
+ actualizarBadgeBuzonShell();
+ if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
+ if (soloEsc) {
+   const partes = [];
+   if (escC.length) partes.push('Capas hidratadas (' + escC.length + '): ' + escC.map(function(x) { return (x.id_entrega || ((x.escenarioId || 'esc') + '/' + x.ranura)) + ' [' + (x.escenarioId || 'esc') + '/' + x.ranura + ']'; }).join(', '));
+   if (errsHidr.length) partes.push('Errores: ' + errsHidr.slice(0, 3).join(' | '));
+   if (partes.length) {
+     const msgE = partes.join(' · ');
+     setEstadoBuzonUI(msgE, errsHidr.length ? '#fca5a5' : '#86efac', 100);
+     mostrarToastShell(msgE, errsHidr.length ? 'error' : 'exito', 5200);
+   }
+   return;
+ }
+ const diagTxt = st ? resumirDiagPerdidaBuzonShell(st.diagnostico) : '';
+ const errTxt = errsHidr.length ? (' · Errores descarga: ' + errsHidr.slice(0, 2).join(' | ')) : '';
+ const hayErr = Boolean(errsHidr.length > 0 || bloq.length > 0);
+ if (encol.length > 0) {
+ const idsOk = encol.map(function(x) { return (x.id_entrega || x.ranura) + ' (' + x.ranura + ')'; }).join(', ');
+ if (!hayErr && st && st.abrirFabSiConfirmada) {
+ window.PiroShell.cerrarBuzonDrive();
+ window.PiroShell.irA('fabrica');
+ mostrarToastShell('Ajuste Obligatorio confirmado: ' + idsOk, 'exito', 4400);
+ } else {
+ setEstadoBuzonUI('En cola: ' + idsOk + (bloq.length ? (' · Bloqueadas: ' + bloq.map(function(b) { return (b.id_entrega || b.ranura) + ' (' + b.motivo + ')'; }).slice(0, 2).join('; ')) : '') + errTxt + diagTxt, hayErr ? '#fcd34d' : '#86efac', 100);
+ mostrarToastShell('Cola confirmada (' + idsOk + ')' + (hayErr ? ' · panel abierto por avisos.' : '.'), hayErr ? 'info' : 'exito', 4600);
+ }
+ return;
+ }
+ if (errsHidr.length > 0) {
+ const msgErrAll = 'Errores hidratación: ' + errsHidr.slice(0, 3).join(' | ') + (bloq.length ? (' · Bloqueadas: ' + bloq.length) : '');
+ setEstadoBuzonUI(msgErrAll, '#fca5a5', 100);
+ mostrarToastShell(msgErrAll, 'error', 5600);
+ } else if (bloq.length > 0) {
+ const msgB = 'Sin ajuste abierto · Bloqueadas: ' + bloq.map(function(b) { return (b.id_entrega || b.ranura) + ': ' + b.motivo; }).slice(0, 2).join(' | ') + diagTxt;
+ setEstadoBuzonUI(msgB, '#fca5a5', 100);
+ mostrarToastShell(msgB, 'error', 5200);
+ } else if (repM.length > 0) {
+ const msgM = 'Metadatos de maestra reparados sin redescargar PNG: ' + repM.map(function(m) { return m.id_entrega || m.ranura; }).join(', ');
+ setEstadoBuzonUI(msgM, '#86efac', 100);
+ mostrarToastShell(msgM, 'exito', 4000);
+ } else if (escC.length > 0) {
+ const msgE2 = 'Capas de escenario hidratadas (' + escC.length + '): ' + escC.map(function(x) { return (x.id_entrega || x.ranura) + ' (' + (x.escenarioId || 'esc') + '/' + x.ranura + ')'; }).join(', ');
+ setEstadoBuzonUI(msgE2, '#86efac', 100);
+ mostrarToastShell(msgE2, 'exito', 4600);
+ }
 }
 function notificarHidratacionShell(res, abrirFabSiNuevas) {
-  const hidr = (res && Array.isArray(res.hidratadas)) ? res.hidratadas : [];
-  const rep = (res && Array.isArray(res.reparadas)) ? res.reparadas : [];
-  const errs = (res && Array.isArray(res.errores)) ? res.errores : [];
-  const n = hidr.length, nRep = rep.length;
-  const hidrId = 'hid_' + Date.now();
-  buzonUltimaHidrShell = { hidrId: hidrId, abrirFabSiConfirmada: Boolean(abrirFabSiNuevas && errs.length === 0), tieneErrores: errs.length > 0, errores: errs, diagnostico: (res && res.diagnostico) || [] };
-  actualizarBadgeBuzonShell();
-  if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
-  const payload = { tipo: 'PIRO_BUZON_HIDRATADO', hidrId: hidrId, proyectoId: proyectoActivo.id, hidratadas: hidr, reparadas: rep, total: n + nRep, tieneErrores: errs.length > 0 };
-  if (n > 0 || nRep > 0) enviarAFrame('fabrica', payload);
-  else if (cargados.fabrica) enviarAFrame('fabrica', payload);
-  if (cargados.editor) enviarAFrame('editor', payload);
-  if (cargados.tickets) enviarAFrame('tickets', payload);
+ const hidr = (res && Array.isArray(res.hidratadas)) ? res.hidratadas : [];
+ const rep = (res && Array.isArray(res.reparadas)) ? res.reparadas : [];
+ const errs = (res && Array.isArray(res.errores)) ? res.errores : [];
+ const soloEsc = Boolean(res && res.soloEscenario);
+ const escId = (res && res.escenarioId) || '';
+ const n = hidr.length, nRep = rep.length;
+ const hidrId = 'hid_' + Date.now();
+ buzonUltimaHidrShell = { hidrId: hidrId, soloEscenario: soloEsc, escenarioId: escId, abrirFabSiConfirmada: Boolean(abrirFabSiNuevas && !soloEsc && errs.length === 0), tieneErrores: errs.length > 0, errores: errs, diagnostico: (res && res.diagnostico) || [] };
+ actualizarBadgeBuzonShell();
+ if (document.getElementById('modal-buzon-drive-shell').classList.contains('open')) renderListaPorRevisarShell();
+ const payload = { tipo: 'PIRO_BUZON_HIDRATADO', hidrId: hidrId, proyectoId: proyectoActivo.id, soloEscenario: soloEsc, escenarioId: escId, hidratadas: hidr, reparadas: rep, total: n + nRep, tieneErrores: errs.length > 0 };
+ if (n > 0 || nRep > 0) enviarAFrame('fabrica', payload);
+ else if (cargados.fabrica) enviarAFrame('fabrica', payload);
+ if (cargados.editor) enviarAFrame('editor', payload);
+ if (cargados.tickets) enviarAFrame('tickets', payload);
 }
-window.PiroShell.abrirBuzonDrive = function() {
-  const cfg = obtenerConfigBuzonDrive();
-  const u = document.getElementById('sh-bz-url'), t = document.getElementById('sh-bz-tok'), p = document.getElementById('sh-bz-poll'), s = document.getElementById('sh-bz-seg');
-  if (u) u.value = cfg.urlExec || '';
-  if (t) { t.value = cfg.token || ''; t.type = 'password'; }
-  if (p) p.checked = Boolean(cfg.pollingActivo);
-  if (s) s.value = cfg.pollingSeg || 20;
-  const est = estadoConfigBuzonDrive();
-  setEstadoBuzonUI(est.configurado ? 'Buzón listo. Pulsa "Hidratar desde Drive" para traer entregas.' : 'Pega la URL Web App (/exec) y el Token del Buzón Drive.', est.configurado ? '#86efac' : '#94a3b8', 0);
-  renderListaPorRevisarShell();
-  document.getElementById('modal-buzon-drive-shell').classList.add('open');
+window.PiroShell.abrirBuzonDrive = function(ctx) {
+ buzonFiltroCtxShell = (ctx && ctx.tipo === 'escenario') ? { tipo: 'escenario', escenarioId: String(ctx.escenarioId || ''), nombre: String(ctx.nombre || '') } : null;
+ actualizarBarraCtxBuzonShell();
+ const cfg = obtenerConfigBuzonDrive();
+ const u = document.getElementById('sh-bz-url'), t = document.getElementById('sh-bz-tok'), p = document.getElementById('sh-bz-poll'), s = document.getElementById('sh-bz-seg');
+ if (u) u.value = cfg.urlExec || '';
+ if (t) { t.value = cfg.token || ''; t.type = 'password'; }
+ if (p) p.checked = Boolean(cfg.pollingActivo);
+ if (s) s.value = cfg.pollingSeg || 20;
+ const est = estadoConfigBuzonDrive();
+ const msgIni = est.configurado ? (buzonFiltroCtxShell ? ('Buzón filtrado a ' + (buzonFiltroCtxShell.escenarioId || 'escenarios') + '. Pulsa "Hidratar desde Drive".') : 'Buzón listo. Pulsa "Hidratar desde Drive" para traer entregas.') : 'Pega la URL Web App (/exec) y el Token del Buzón Drive.';
+ setEstadoBuzonUI(msgIni, est.configurado ? '#86efac' : '#94a3b8', 0);
+ renderListaPorRevisarShell();
+ document.getElementById('modal-buzon-drive-shell').classList.add('open');
 };
 window.PiroShell.cerrarBuzonDrive = function() {
   document.getElementById('modal-buzon-drive-shell').classList.remove('open');
@@ -1787,41 +1834,53 @@ window.PiroShell.guardarConfigBuzonUI = function() {
   mostrarToastShell(est.configurado ? 'Buzón Drive configurado.' : 'Falta URL /exec o Token.', est.configurado ? 'exito' : 'info');
 };
 window.PiroShell.consultarResumenBuzonUI = async function() {
-  const btn = document.getElementById('sh-btn-resumen-bz');
-  if (btn) { btn.disabled = true; btn.textContent = '...'; }
-  try {
-    const r = await consultarResumenBuzonDrive(proyectoActivo);
-    setEstadoBuzonUI('En Drive (' + proyectoActivo.nombre + '): ' + (r.vigentes || r.listasParaHtml).length + ' vigentes descargables · ' + r.delProyecto.length + ' del proyecto (' + r.totalRemoto + ' totales).', (r.vigentes || r.listasParaHtml).length ? '#7dd3fc' : '#86efac', 100);
-  } catch (err) {
-    setEstadoBuzonUI('Error resumen: ' + err.message, '#fca5a5', 0);
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Ver Resumen'; }
-  }
+ const btn = document.getElementById('sh-btn-resumen-bz');
+ if (btn) { btn.disabled = true; btn.textContent = '...'; }
+ try {
+ const r = await consultarResumenBuzonDrive(proyectoActivo);
+ const vig = r.vigentes || r.listasParaHtml || [];
+ if (buzonFiltroCtxShell && buzonFiltroCtxShell.tipo === 'escenario') {
+   const escF = String(buzonFiltroCtxShell.escenarioId || '').toLowerCase();
+   const delEsc = vig.filter(function(it) { const esE = Boolean(it && (it.tipo_entidad === 'escenario' || it.escenarioId || String(it.entidad || '').indexOf('esc_') === 0)); return esE && (!escF || String(it.escenarioId || it.entidad || '').toLowerCase() === escF); });
+   setEstadoBuzonUI('En Drive (' + (escF || 'escenarios') + '): ' + delEsc.length + ' entrega(s) de escenario [' + delEsc.map(function(x) { return x.id_entrega || x.ranura; }).slice(0, 4).join(', ') + '] · Total proyecto: ' + vig.length + '.', delEsc.length ? '#7dd3fc' : '#86efac', 100);
+ } else {
+   setEstadoBuzonUI('En Drive (' + proyectoActivo.nombre + '): ' + vig.length + ' vigentes descargables · ' + r.delProyecto.length + ' del proyecto (' + r.totalRemoto + ' totales).', vig.length ? '#7dd3fc' : '#86efac', 100);
+ }
+ } catch (err) {
+ setEstadoBuzonUI('Error resumen: ' + err.message, '#fca5a5', 0);
+ } finally {
+ if (btn) { btn.disabled = false; btn.textContent = 'Ver Resumen'; }
+ }
 };
-window.PiroShell.hidratarBuzonAhora = async function(silenciosoSiVacio) {
-  const btn = document.getElementById('sh-btn-hidratar-bz');
-  if (btn) { btn.disabled = true; btn.textContent = 'Hidratando...'; }
-  try {
-    const res = await hidratarDesdeBuzonDrive(proyectoActivo, {}, function(pct, msg) { setEstadoBuzonUI(msg, '#7dd3fc', pct); });
-    if (res.ocupado) { setEstadoBuzonUI('Ya hay una hidratación en curso.', '#fcd34d'); return; }
-        notificarHidratacionShell(res, !silenciosoSiVacio);
-    const nRepH = (res.reparadas && res.reparadas.length) || 0;
-    const nOmH = (res.omitidas && res.omitidas.length) || 0;
-    const diagH = resumirDiagPerdidaBuzonShell(res.diagnostico);
-    if (res.errores && res.errores.length) {
-      setEstadoBuzonUI('Hidratadas ' + res.hidratadas.length + (nRepH ? (' · Reparadas ' + nRepH) : '') + ' · Errores: ' + res.errores.slice(0, 2).join(' | ') + diagH, '#fca5a5', 100);
-    } else if (!res.hidratadas.length && !nRepH) {
-      setEstadoBuzonUI((nOmH > 0 ? ('Ya en IDB: ' + nOmH + ' entrega(s) vigentes (0 duplicadas).') : ('Sin entregas vigentes para ' + proyectoActivo.nombre + '.')) + diagH, diagH ? '#fcd34d' : (nOmH > 0 ? '#86efac' : '#94a3b8'), 100);
-      if (!silenciosoSiVacio) mostrarToastShell(diagH ? ('Metadatos faltantes en Drive' + diagH) : 'No había piezas nuevas para hidratar.', diagH ? 'error' : 'info', 4200);
-    } else {
-      setEstadoBuzonUI('Verificando cola en Fábrica: ' + res.hidratadas.length + ' nueva(s)' + (nRepH ? (', ' + nRepH + ' reparada(s)') : '') + (nOmH ? (', ' + nOmH + ' omitida(s)') : '') + diagH, '#7dd3fc', 100);
-    }
-  } catch (err) {
-    setEstadoBuzonUI('Error hidratando: ' + err.message, '#fca5a5', 0);
-    mostrarToastShell('Buzón Drive: ' + err.message, 'error', 4200);
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Hidratar desde Drive'; }
-  }
+window.PiroShell.hidratarBuzonAhora = async function(silenciosoSiVacio, ctxOpt) {
+ const btn = document.getElementById('sh-btn-hidratar-bz');
+ if (btn) { btn.disabled = true; btn.textContent = 'Hidratando...'; }
+ try {
+ const ctxEf = ctxOpt || buzonFiltroCtxShell;
+ const optsH = (ctxEf && ctxEf.tipo === 'escenario') ? { soloTipoEntidad: 'escenario', escenarioId: ctxEf.escenarioId || '' } : {};
+ const res = await hidratarDesdeBuzonDrive(proyectoActivo, optsH, function(pct, msg) { setEstadoBuzonUI(msg, '#7dd3fc', pct); });
+ if (res.ocupado) { setEstadoBuzonUI('Ya hay una hidratación en curso.', '#fcd34d'); return; }
+ notificarHidratacionShell(res, !silenciosoSiVacio);
+ const nRepH = (res.reparadas && res.reparadas.length) || 0;
+ const nOmH = (res.omitidas && res.omitidas.length) || 0;
+ const diagH = resumirDiagPerdidaBuzonShell(res.diagnostico);
+ if (res.errores && res.errores.length) {
+ setEstadoBuzonUI('Hidratadas ' + res.hidratadas.length + (nRepH ? (' · Reparadas ' + nRepH) : '') + ' · Errores: ' + res.errores.slice(0, 3).join(' | ') + diagH, '#fca5a5', 100);
+ } else if (!res.hidratadas.length && !nRepH) {
+ setEstadoBuzonUI((nOmH > 0 ? ('Ya en IDB: ' + nOmH + ' entrega(s) vigentes (0 duplicadas).') : ('Sin entregas vigentes para ' + (optsH.escenarioId || proyectoActivo.nombre) + '.')) + diagH, diagH ? '#fcd34d' : (nOmH > 0 ? '#86efac' : '#94a3b8'), 100);
+ if (!silenciosoSiVacio) mostrarToastShell(diagH ? ('Metadatos faltantes en Drive' + diagH) : 'No había capas nuevas para hidratar.', diagH ? 'error' : 'info', 4200);
+ } else if (optsH.soloTipoEntidad === 'escenario') {
+ const okEsc = res.hidratadas.map(function(x) { return (x.id_entrega || x.ranura) + ' [' + (x.escenarioId || x.entidad) + '/' + x.ranura + ']'; }).join(', ');
+ setEstadoBuzonUI('Capas escenario hidratadas (' + res.hidratadas.length + '): ' + okEsc, '#86efac', 100);
+ } else {
+ setEstadoBuzonUI('Verificando cola en Fábrica: ' + res.hidratadas.length + ' nueva(s)' + (nRepH ? (', ' + nRepH + ' reparada(s)') : '') + (nOmH ? (', ' + nOmH + ' omitida(s)') : '') + diagH, '#7dd3fc', 100);
+ }
+ } catch (err) {
+ setEstadoBuzonUI('Error hidratando: ' + err.message, '#fca5a5', 0);
+ mostrarToastShell('Buzón Drive: ' + err.message, 'error', 4200);
+ } finally {
+ if (btn) { btn.disabled = false; btn.textContent = 'Hidratar desde Drive'; }
+ }
 };
 window.PiroShell.descartarPiezaBuzonShell = async function(key) {
   if (!key) return;
