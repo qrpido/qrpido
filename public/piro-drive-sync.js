@@ -3,7 +3,7 @@
  * 100% Offline-First, cero CDNs, cero escrituras a Firebase Storage al hidratar.
  * Todas las llamadas usan POST text/plain;charset=utf-8 con token en el cuerpo JSON.
  */
-import GeokatuDB from './core-db.js';
+import GeokatuDB from './core-db.js?v=376';
 
 const CLAVE_CFG_BUZON = 'piro_buzon_drive_cfg_v1';
 const PREF_POR_REVISAR = 'por_revisar/';
