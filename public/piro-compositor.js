@@ -4508,13 +4508,17 @@ export async function componerEscenaPiro(ctx, params) {
     const renderMain = renderList.filter(r=>!r.cfg._remotoCfg);
     const renderRem = renderList.filter(r=>r.cfg._remotoCfg);
     const usoSplit = (sc.split_screen && sc.split_screen !== 'ninguno' && renderMain.length >= 2) ? await _dibujarSplitScreenPiro(ctx, sc, g, bib, W, H, esH, tEsc, durEscAct, params, luzEsc, cineOn, renderMain) : false;
-    if (usoSplit) { /* Split-Screen ya compuso ambos paneles */ }
-      else if (intercalarBrazos && renderMain.length >= 2) {
+    // Una sola ruta para el plano principal; Split omite el PiP.
     const sombraPisoOn = (g.sombra_piso !== false && sc.sombra_piso !== false);
-    if (sombraPisoOn) { for (let i = 0; i < renderMain.length; i++) _dibujarSombraPisoActorPiro(ctx, renderMain[i].cfg, luzEsc, renderMain[i].per); }
-    for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, Object.assign({}, renderMain[i].cfg, { soloCapa: 'base' }), W, H, luzEsc, cineOn, WOut, HOut);
-    for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, Object.assign({}, renderMain[i].cfg, { soloCapa: 'brazo_frente' }), W, H, luzEsc, cineOn, WOut, HOut);
-  }
+    if (usoSplit) { /* Split-Screen ya compuso ambos paneles */ }
+    else if (intercalarBrazos && renderMain.length >= 2) {
+      if (sombraPisoOn) { for (let i = 0; i < renderMain.length; i++) _dibujarSombraPisoActorPiro(ctx, renderMain[i].cfg, luzEsc, renderMain[i].per); }
+      for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, Object.assign({}, renderMain[i].cfg, { soloCapa: 'base' }), W, H, luzEsc, cineOn, WOut, HOut);
+      for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, Object.assign({}, renderMain[i].cfg, { soloCapa: 'brazo_frente' }), W, H, luzEsc, cineOn, WOut, HOut);
+    } else {
+      if (sombraPisoOn) { for (let i = 0; i < renderMain.length; i++) _dibujarSombraPisoActorPiro(ctx, renderMain[i].cfg, luzEsc, renderMain[i].per); }
+      for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, renderMain[i].cfg, W, H, luzEsc, cineOn, WOut, HOut);
+    }
     if (renderRem.length && !usoSplit) {
       const rr=renderRem[0], r=rr.cfg._remotoCfg;
       const pw=esH?246:186, ph=esH?168:228, px=W-pw-(esH?22:14), py=esH?52:66;
@@ -4539,11 +4543,14 @@ export async function componerEscenaPiro(ctx, params) {
         ctx.fillStyle='#f8fafc'; ctx.font='800 10px system-ui'; ctx.textAlign='left'; ctx.textBaseline='middle';
         ctx.fillText(String(r.lbl||'ENLACE').toUpperCase().slice(0,22),px+18,py+ph-11);
       } finally { ctx.restore(); }
-    } else {
-    const sombraPisoOn = (g.sombra_piso !== false && sc.sombra_piso !== false);
-    if (sombraPisoOn) { for (let i = 0; i < renderList.length; i++) _dibujarSombraPisoActorPiro(ctx, renderList[i].cfg, luzEsc, renderList[i].per); }
-    for (let i = 0; i < renderList.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderList[i].per, renderList[i].cfg, W, H, luzEsc, cineOn, WOut, HOut);
-  }
+      ctx.save();
+      try {
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px - 2, py - 2, pw + 4, ph + 4, 8); else ctx.rect(px - 2, py - 2, pw + 4, ph + 4);
+        ctx.stroke();
+      } finally { ctx.restore(); }
+    }
 
     _ultimoDiagFramePiro = { t: Number((tEsc || 0).toFixed(3)), clipId: sc.id || '', escenario: escObj ? escObj.id : '', escenarioNombre: escObj ? (escObj.nombre || escObj.id) : '', zona: zObj ? zObj.id : '', soloCabezaDiag: Boolean(params.soloCabezaDiag), actores: diagBucketFrame };
     if (imFrente) {
