@@ -1,0 +1,21 @@
+name: Deploy Firebase Hosting (rescate-mapas)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy_live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout rama rescate-mapas
+        uses: actions/checkout@v4
+        with:
+          ref: rescate-mapas
+
+      - name: Deploy a Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}'
+          channelId: live
+          projectId: geo-katu
