@@ -3,7 +3,7 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.3-362';
+export const PIRO_V3_MOTOR_VERSION = 'v3.4-366';
 
 export const PROPS_PATRON_V3 = {
   microfono: { id: 'microfono', nom: 'Micrófono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -68, dx: 0, dy: 0, rot: 0, escala: 1.0 },
@@ -191,41 +191,83 @@ function firmaPiezaV3(pzs, slotKey, estricto) {
   return 'url_' + hashCortoObjV3(String(pz.url) + '|' + (pz.assetRevision || pz.updatedAt || 0));
 }
 
+function normSlugV3(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+function esSlotMaestraValidoParaVistaV3(slot, v) {
+  const s = normSlugV3(slot);
+  if (s === normSlugV3(v.maestra)) return true;
+  if (!/^(maestro|maestra|calco)_/.test(s)) return false;
+  if (v.id === '3_4') return !/(frente|perfil|espalda)/.test(s);
+  if (v.id === 'espalda') return s.includes('espalda') && !s.includes('espalda_3_4');
+  return s.includes(v.id);
+}
+
+function resolverMaestraYSelloV3(p, v, pzs, estrictoVista, esV3) {
+  const ctx = p._contexto_v3 || {};
+  const pose = normSlugV3(ctx.pose || 'pose_a');
+  const enc = normSlugV3(ctx.encuadre || 'cuerpo_entero');
+  const proy = normSlugV3(ctx.proyecto);
+  const lote = normSlugV3(ctx.lote);
+  const matches = [];
+  for (const m of Object.values(estrictoVista || {})) {
+    if (!m || m.vista !== v.id || !m.aprobado_en || !m.zonas || !Object.keys(m.zonas).length) continue;
+    if (String(m.personaje_id || '') !== String(p.id || '')) continue;
+    if (normSlugV3(m.pose) !== pose || normSlugV3(m.encuadre) !== enc) continue;
+    if ((proy && proy !== normSlugV3(m.proyecto_id)) || (lote && lote !== normSlugV3(m.lote_id))) continue;
+    const ref = String(m.ref_slot || '').trim(), sha = shaNormalizadoV3(m.hash_imagen);
+    if (!sha || !esSlotMaestraValidoParaVistaV3(ref,v)) continue;
+    const slot = Array.from(new Set([ref,v.maestra])).find(function(k) {
+      const z=pzs[k];
+      if (!z || !z.url || firmaPiezaV3(pzs,k,esV3)!==sha) return false;
+      const meta=z.contexto_molde_v3 || {};
+      const fields=[[meta.proyecto,m.proyecto_id],[meta.lote || z.lote_id,m.lote_id],[meta.vista,m.vista],[meta.pose,m.pose],[meta.encuadre,m.encuadre]];
+      return fields.every(function(x){return !x[0] || normSlugV3(x[0])===normSlugV3(x[1]);}) &&
+        (!meta.molde || meta.molde===m.molde_id);
+    });
+    if (slot) matches.push({slot:slot,sha:sha,molde:m});
+  }
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) return Object.assign({},matches[0],{molde:null});
+  const names=['maestro_'+v.id+'_'+pose+'_'+enc, v.maestra];
+  if (!esV3) names.push(v.cuerpo);
+  for (const slot of names) {
+    const z=pzs[slot];
+    if (!z || !z.url) continue;
+    const m=z.contexto_molde_v3 || {};
+    const fields=[[m.vista,v.id],[m.pose,pose],[m.encuadre,enc],[m.proyecto,proy],[m.lote || z.lote_id,lote]];
+    if (fields.some(function(x){return x[0] && x[1] && normSlugV3(x[0])!==x[1];})) continue;
+    const sha=firmaPiezaV3(pzs,slot,esV3);
+    if (sha) return {slot:slot,sha:sha,molde:null};
+  }
+  return {slot:'',sha:'',molde:null};
+}
+
 export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const p = personaje || {};
   const pzs = p.piezas || {};
   const v = obtenerVistaDefV3(vistaId);
   const slots = obtenerSlotsEstacionVistaV3(v.id, estacionId);
     const esV3 = p.rig_estandar === 'v3';
-  const maestraSha = firmaPiezaV3(pzs, v.maestra, esV3) || (!esV3 ? firmaPiezaV3(pzs, v.cuerpo) : '') || '';
-  const piezasSha = {};
-  const faltantes = [];
-  for (let i = 0; i < slots.length; i++) {
-    const sk = slots[i];
-        const f = firmaPiezaV3(pzs, sk, esV3);
-    if (f) piezasSha[sk] = f;
-    else faltantes.push(sk);
-  }
-    let rawPiv = null;
+  let rawPiv = null;
   if (p.pivotes && typeof p.pivotes === 'object') rawPiv = p.pivotes;
   else if (p.pivotes_json) { try { rawPiv = JSON.parse(p.pivotes_json); } catch (eP) { rawPiv = null; } }
   const moldeVista = rawPiv && rawPiv._moldes ? (rawPiv._moldes[v.cabeza] || null) : null;
   const estrictoVista = rawPiv && rawPiv._moldes_estrictos ? Object.keys(rawPiv._moldes_estrictos).filter(function(k) { return k.indexOf(v.id + '|') === 0; }).reduce(function(acc, k) { acc[k] = rawPiv._moldes_estrictos[k]; return acc; }, {}) : null;
   const pivBaseSnap = (v.id === '3_4' && rawPiv) ? Object.keys(rawPiv).filter(function(k) { return k.indexOf('_') !== 0; }).reduce(function(acc, k) { acc[k] = rawPiv[k]; return acc; }, {}) : null;
-    const meta = (pzs[v.maestra] && pzs[v.maestra].contexto_molde_v3) || {};
-  const moldesValidos = Object.values(estrictoVista || {}).filter(function(m) {
-    return m && maestraSha && m.vista === v.id && m.aprobado_en && m.zonas &&
-      Object.keys(m.zonas).length > 0 && m.ref_slot === v.maestra &&
-      String(m.personaje_id || '') === String(p.id || '') &&
-      shaNormalizadoV3(m.hash_imagen) === maestraSha &&
-      (!meta.proyecto || m.proyecto_id === meta.proyecto) &&
-      (!meta.lote || m.lote_id === meta.lote) &&
-      (!meta.pose || m.pose === meta.pose) &&
-      (!meta.encuadre || m.encuadre === meta.encuadre) &&
-      (!meta.molde || m.molde_id === meta.molde);
-  });
-  const moldeSha = esV3
-    ? (moldesValidos.length === 1 ? hashCortoObjV3({ e: moldesValidos[0], p: pivBaseSnap }) : '')
+    const maestraRes = resolverMaestraYSelloV3(p, v, pzs, estrictoVista, esV3);
+  const maestraSha = maestraRes.sha;
+  const piezasSha = {};
+  const faltantes = [];
+  for (let i = 0; i < slots.length; i++) {
+    const sk = slots[i];
+        const f = sk === v.maestra ? maestraSha : firmaPiezaV3(pzs, sk, esV3);
+    if (f) piezasSha[sk] = f;
+    else faltantes.push(sk);
+  }
+    const moldeSha = esV3
+    ? (maestraRes.molde ? hashCortoObjV3({ e: maestraRes.molde, p: pivBaseSnap }) : '')
     : hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
   if (esV3 && !maestraSha && !faltantes.includes(v.maestra)) faltantes.unshift(v.maestra);
     const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3({ m: p.estilo_mano || {}, a: p.acoples_props || {} }) : '';
@@ -236,6 +278,7 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     vista: v.id,
     estacion: estacionId,
     motor_version: PIRO_V3_MOTOR_VERSION,
+    maestra_slot: maestraRes.slot,
     maestra_sha: maestraSha,
     molde_sha: moldeSha,
     piezas_sha: piezasSha,
@@ -264,7 +307,8 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   if (aprob.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Motor actualizado (' + (aprob.motor_version || '?') + ' -> ' + PIRO_V3_MOTOR_VERSION + ')');
     if (firmas.faltantes.length) motivos.push('Faltan piezas con firma válida: ' + firmas.faltantes.join(', '));
   if (personaje.rig_estandar === 'v3' && (!firmas.maestra_sha || !aprob.maestra_sha || !firmas.molde_sha)) motivos.push('Falta maestra o molde estricto del contexto vigente');
-    if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + v.maestra + ')');
+    if (firmas.maestra_slot && aprob.maestra_slot && aprob.maestra_slot !== firmas.maestra_slot) motivos.push('Cambio ref_slot de maestra (' + aprob.maestra_slot + ' -> ' + firmas.maestra_slot + ')');
+  if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + (firmas.maestra_slot || v.maestra) + ')');
   if (firmas.molde_sha && (!aprob.molde_sha || aprob.molde_sha !== firmas.molde_sha)) motivos.push('Cambio molde_sha (pivotes/cajas/mascaras)');
   const prevPzs = aprob.piezas_sha || {};
   const allKeys = Array.from(new Set(Object.keys(prevPzs).concat(Object.keys(firmas.piezas_sha))));
@@ -332,7 +376,8 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
     vista: firmas.vista,
     estacion: estacionId,
     motor_version: firmas.motor_version,
-        maestra_sha: firmas.maestra_sha,
+    maestra_slot: firmas.maestra_slot || '',
+    maestra_sha: firmas.maestra_sha,
     molde_sha: firmas.molde_sha,
     piezas_sha: firmas.piezas_sha,
         estilo_mano_hash: firmas.estilo_mano_hash,
