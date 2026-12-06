@@ -595,10 +595,10 @@
 <div id="toasts-ed"></div>
 
 <script type="module">
-import GeokatuDB from './core-db.js?v=362';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=362';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=362';
-import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=362';
+import GeokatuDB from './core-db.js?v=366';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=366';
+import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=366';
+import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=366';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -1026,6 +1026,7 @@ window.setVistaEditor = function(v) {
 window.seleccionarEpisodio = async function(id) {
   window.detenerTimeline();
   epIdActivo = id; clipSelIdx = 0; actorSelIdx = 0; tlToolActiva = null;
+  try { const u = new URL(window.location.href); u.searchParams.set('proyecto', proyectoActivo.id); u.searchParams.set('ep', epIdActivo); history.replaceState(null, '', u.toString()); } catch (eU) {}
   await hidratarEpisodioActivoEd();
   renderTodo();
 };
@@ -1668,6 +1669,7 @@ function renderDockTimeline() {
             (accKeys.length ? ('<select class="sel-mini" onchange="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'acc\',this.value)">' + accOpts + '</select>') : '') +
           '<input type="number" min="-25" max="25" class="sel-mini" style="width:54px; min-width:54px;" value="' + (a.rotCab || 0) + '" title="Giro cabeza" oninput="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'rotCab\',Number(this.value))">' +
         '<input type="number" min="-95" max="95" class="sel-mini" style="width:56px; min-width:56px;" value="' + (a.rotManoTras || 0) + '" title="Muñeca Izq °" oninput="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'rotManoTras\',Number(this.value))">' +
+        '<button type="button" class="btn btn-xs ' + (a.remoto ? 'btn-primary' : 'btn-blue') + '" title="Mostrar actor en recuadro PiP de enlace remoto" onclick="window.editActorClip(' + clipSelIdx + ',' + actorSelIdx + ',\'remoto\',' + (!a.remoto) + ')">' + (a.remoto ? 'PiP: ON' : 'PiP Remoto') + '</button>' +
         '<button type="button" class="btn btn-xs btn-purple" onclick="window.abrirModalObjetosClip()">Objetos (' + (Array.isArray(sc.eventos_objetos) ? sc.eventos_objetos.length : 0) + ')</button>' +
         '</div>' +
       '</div>';
@@ -3252,7 +3254,8 @@ async function _prepararRecursosExportPiro(g, fps, setProg) {
       if (uAud && !aBuf) fallosAud.push('Voz clip #' + (i + 1));
             const sfxU = resolverSfxUrlClip(sc), sBuf = sfxU ? await decodificar(sfxU) : null;
       const habIdP = (sc.hablante && sc.hablante !== 'ninguno') ? sc.hablante : sc.actor;
-      const perHabP = (biblioteca.personajes || []).find(function(x) { return x && x.id === habIdP; }) || null;
+      const aHabP = normalizarActoresEscena(sc).find(x=>x && x.id===habIdP) || null;
+      const perHabP = (aHabP ? resolverPersonajeEfectivoActorEd(aHabP) : null) || (biblioteca.personajes || []).find(function(x) { return x && x.id === habIdP; }) || null;
       const env = uAud ? await extraerEnvolventeAudio(uAud, fps, { personaje: perHabP }) : null;
       envsPorIdx.push(env);
       let durSpan = d; for (let k = i + 1; k < g.escenas.length; k++) { if (g.escenas[k].continuar_audio && !obtenerAudioClipIdioma(g.escenas[k], g)) durSpan += obtenerDurClipIdioma(g.escenas[k], g); else break; }
@@ -3728,7 +3731,8 @@ window.togglePlayTimeline = function() {
       const uAudPlay = evPre.clipAudio ? obtenerAudioClipIdioma(evPre.clipAudio, g) : '';
             if (uAudPlay) {
         const aIdxCap = evPre.clipAudioIdx;
-        const perHabLive = (biblioteca.personajes || []).find(function(x) { return x && x.id === evPre.hablanteId; }) || null;
+        const aHabLive = evPre.clipAudio ? normalizarActoresEscena(evPre.clipAudio).find(x=>x && x.id===evPre.hablanteId) : null;
+        const perHabLive = (aHabLive ? resolverPersonajeEfectivoActorEd(aHabLive) : null) || (biblioteca.personajes || []).find(function(x) { return x && x.id === evPre.hablanteId; }) || null;
         extraerEnvolventeAudio(uAudPlay, 24, { personaje: perHabLive }).then(function(env) { if (clipAudioOrigenIdx === aIdxCap) envolventeActiva = env; });
         aud.src = uAudPlay; aud.currentTime = Math.max(0, evPre.tLocalAudio); aud.play().catch(function() {});
       } else { aud.pause(); }
@@ -3949,7 +3953,7 @@ function resolverPersonajeEfectivoActorEd(a) {
     const itL = loteMap[rk], shaL = String((itL && itL.sha256) || '').toLowerCase();
     const esCerrO = rk.indexOf('cerrad') >= 0;
     const esclOk = Boolean(itL && rk.indexOf('ojos_') === 0 && !esCerrO && itL.pupila_dinamica && Array.isArray(itL.escleroticas) && itL.escleroticas.length && (!shaL || !itL.escleroticas_sha || String(itL.escleroticas_sha).toLowerCase() === shaL));
-    const pzObj = Object.assign({}, solo ? { etiqueta: rk } : (pzs[rk] || {}), { url: itL.idbUrl, por_revisar: true, alineado_1a1: true, lote_id: a.lotePrueba, sha256: shaL });
+    const pzObj = Object.assign({}, solo ? { etiqueta: rk } : (pzs[rk] || {}), { url: itL.idbUrl, por_revisar: true, alineado_1a1: true, lote_id: a.lotePrueba, sha256: shaL, estado_ajuste: itL.estado_ajuste || '', contexto_molde_v3: { proyecto: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), lote: a.lotePrueba, vista: itL.vista || '', pose: itL.pose || '', encuadre: itL.encuadre || '', molde: itL.molde_id || '' } });
     if (rk.indexOf('ojos_') === 0) { pzObj.pupila_dinamica = esclOk; pzObj.escleroticas = esclOk ? itL.escleroticas : []; pzObj.escleroticas_sha = esclOk ? shaL : ''; if (esCerrO) pzObj.es_cerrados = true; }
     if (itL && itL.lado) pzObj.lado = itL.lado;
     if (itL && itL.agarre_lado) pzObj.agarre_lado = itL.agarre_lado;
@@ -3981,12 +3985,15 @@ function resolverPersonajeEfectivoActorEd(a) {
   } else {
     ajCapasEf = (br && br.ajustes_capas) ? JSON.parse(JSON.stringify(br.ajustes_capas)) : base.ajustes_capas;
   }
-  return Object.assign({}, base, {
+  const efEd = Object.assign({}, base, {
     piezas: pzs,
     pivotes_json: (br && br.pivotes_json) ? br.pivotes_json : base.pivotes_json,
     ajustes_capas: ajCapasEf,
-    mano_trasera_ref: solo ? ((br && br.mano_trasera_ref && pzs[br.mano_trasera_ref]) ? br.mano_trasera_ref : '') : ((br && br.mano_trasera_ref) || base.mano_trasera_ref)
+    mano_trasera_ref: solo ? ((br && br.mano_trasera_ref && pzs[br.mano_trasera_ref]) ? br.mano_trasera_ref : '') : ((br && br.mano_trasera_ref) || base.mano_trasera_ref),
+    _contexto_v3: { proyecto: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), lote: a.lotePrueba, pose: 'pose_a', encuadre: 'cuerpo_entero', fuente: solo ? 'solo_lote' : 'mezcla' }
   });
+  if (solo && br && br.pivotes_json) delete efEd.pivotes;
+  return efEd;
 }
 function clipTieneLotePruebaEd(sc) {
   return Boolean(sc && normalizarActoresEscena(sc).some(function(a) { return Boolean(a && a.lotePrueba); }));
