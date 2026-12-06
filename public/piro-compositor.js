@@ -6,7 +6,7 @@
 
 import GeokatuDB from './core-db.js';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
-import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3 } from './piro-certificador-v3.js?v=358';
+import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3 } from './piro-certificador-v3.js?v=362';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -638,11 +638,11 @@ export function deformarPuntoCurva2HuesosPiro(qx, qy, p0, p1, p2, t0, ang0Deg, a
   const angRad = ((Number(ang1Deg) || 0) * Math.PI) / 180;
   const cross = ru0x * ru1y - ru0y * ru1x;
   const innerSign = cross >= 0 ? 1 : -1;
-  if (d * innerSign > 0 && Math.abs(angRad) > 0.35) {
+    if (d * innerSign > 0 && Math.abs(angRad) > 0.35) {
     const bell = Math.sin(u * Math.PI);
-    const maxIn = Math.max(8, J / Math.max(0.3, Math.tan(Math.min(1.42, Math.abs(angRad) * 0.5))));
-    if (Math.abs(d) > maxIn * 0.85) {
-      const dClamp = innerSign * (maxIn * 0.85 + (Math.abs(d) - maxIn * 0.85) * 0.25);
+    const maxIn = Math.max(18, J / Math.max(0.35, Math.tan(Math.min(1.28, Math.abs(angRad) * 0.5))));
+    if (Math.abs(d) > maxIn * 0.90) {
+      const dClamp = innerSign * (maxIn * 0.90 + (Math.abs(d) - maxIn * 0.90) * 0.48);
       d = d * (1 - bell) + dClamp * bell;
     }
   }
@@ -1085,7 +1085,7 @@ function calcularContactoSueloActorPiro(per, cfg, pivOpt) {
   const sombraY = z0Y;
   const gapPx = Number((sombraY - suelaY).toFixed(1));
   const vueloPx = pVuelo ? Number(Math.max(0, (pApoyo.y - pVuelo.y) * syAnim * sc).toFixed(1)) : 0;
-  return { ySueloBase: ySueloBase, dyAutoSuelo: Number(dyAutoSuelo.toFixed(2)), pieApoyo: pieApoyo, z0Y: z0Y, suelaX: suelaX, suelaY: suelaY, sombraX: sombraX, sombraY: sombraY, gapPx: gapPx, vueloPx: vueloPx };
+  return { ySueloBase: ySueloBase, dyAutoSuelo: Number(dyAutoSuelo.toFixed(2)), pieApoyo: gapPx > 6 ? 'vuelo' : pieApoyo, enVuelo: gapPx > 6, z0Y: z0Y, suelaX: suelaX, suelaY: suelaY, sombraX: sombraX, sombraY: sombraY, gapPx: gapPx, vueloPx: vueloPx };
 }
 function _dibujarSombraPisoActorPiro(ctx, cfg, luz, per) {
   const sc = Number(cfg.scale) || 0.44;
@@ -2231,8 +2231,12 @@ export function obtenerBocaLipSyncPiro(opts) {
   const env = o.envolvente || null;
   const texto = String(o.texto || '');
   const cabezaKey = o.cabezaKey || 'cabeza_base';
+  const resolverBoca = objetivo => {
+    if (typeof o.onMeta === 'function') o.onMeta(objetivo);
+    return elegirBocaDisponiblePiro(o.personaje, cabezaKey, objetivo);
+  };
   if (modo === 'volumen') {
-    return elegirBocaDisponiblePiro(o.personaje, cabezaKey, obtenerBocaDesdeEnvolvente(env, tVis, texto));
+    return resolverBoca(obtenerBocaDesdeEnvolvente(env, tVis, texto));
   }
     const tieneMarcasReales = Array.isArray(o.marcas) && o.marcas.length > 0;
   const tieneBandas = Boolean(env && env.lowR && env.frames && env.frames.length > 0);
@@ -2251,14 +2255,14 @@ export function obtenerBocaLipSyncPiro(opts) {
   if (env && Array.isArray(env.frames) && env.frames.length > 0) {
     const fpsE = env.fps || 24;
     const idxVis = Math.floor(tVis * fpsE);
-    if (idxVis >= env.frames.length) return elegirBocaDisponiblePiro(o.personaje, cabezaKey, 'boca_cerrada');
+    if (idxVis >= env.frames.length) return resolverBoca('boca_cerrada');
     amp = obtenerAmpSuavizadaEnvPiro(env, tVis);
     if (tieneAcustico) {
       bocaAcustica = acArr[idxVis] || 'boca_cerrada';
-      if (bocaAcustica === 'boca_cerrada') return elegirBocaDisponiblePiro(o.personaje, cabezaKey, 'boca_cerrada');
-      if (!tieneMarcasReales) return elegirBocaDisponiblePiro(o.personaje, cabezaKey, bocaAcustica);
+      if (bocaAcustica === 'boca_cerrada') return resolverBoca('boca_cerrada');
+      if (!tieneMarcasReales) return resolverBoca(bocaAcustica);
     } else if (amp < pvLS.lipsync.umbral_cerrar) {
-      return elegirBocaDisponiblePiro(o.personaje, cabezaKey, 'boca_cerrada');
+      return resolverBoca('boca_cerrada');
     }
   }
   let pista = tieneMarcasReales ? construirVisemasDesdeMarcasPiro(o.marcas, texto, o.duracion, null, pvLS.lipsync) : ((Array.isArray(o.visemas) && o.visemas.length > 0) ? o.visemas : null);
@@ -2270,14 +2274,14 @@ export function obtenerBocaLipSyncPiro(opts) {
         let bSel = it.b || 'boca_media';
         if (amp > 0.72 && (bSel === 'boca_media' || bSel === 'boca_ee' || bSel === 'boca_s')) bSel = 'boca_abierta';
         else if (amp >= 0 && amp < 0.20 && (bSel === 'boca_aa' || bSel === 'boca_abierta')) bSel = 'boca_media';
-        return elegirBocaDisponiblePiro(o.personaje, cabezaKey, bSel);
+        return resolverBoca(bSel);
       }
     }
-    if (bocaAcustica) return elegirBocaDisponiblePiro(o.personaje, cabezaKey, bocaAcustica);
-    if (amp >= 0.18) return elegirBocaDisponiblePiro(o.personaje, cabezaKey, amp >= 0.50 ? 'boca_abierta' : 'boca_media');
-    return elegirBocaDisponiblePiro(o.personaje, cabezaKey, 'boca_cerrada');
+    if (bocaAcustica) return resolverBoca(bocaAcustica);
+    if (amp >= 0.18) return resolverBoca(amp >= 0.50 ? 'boca_abierta' : 'boca_media');
+    return resolverBoca('boca_cerrada');
   }
-  return elegirBocaDisponiblePiro(o.personaje, cabezaKey, obtenerBocaDesdeEnvolvente(env, tVis, texto));
+  return resolverBoca(obtenerBocaDesdeEnvolvente(env, tVis, texto));
 }
 
 export const MIRADAS_PIRO = {
@@ -3329,7 +3333,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
           const bakeBT = _obtenerLimbUnificadoPiro(imgs.brazo_tras_sup, imgs.brazo_tras_ant, ptHTBM, ptCTBM, codoWTM, ajBTSupM, ajBTAntM, personaje.soldar_codos !== false);
           ctx.save();
           aplicarTransformAjuste(ctx, ajCapas.brazo, ptHT.x, ptHT.y);
-                  const jRadBTM = Math.max(18, romCfgV3.joint_rad_codo || Math.max(24, (codoWTM || 52) * 0.68));
+                  const jRadBTM = Math.max(28, romCfgV3.joint_rad_codo || Math.max(30, (codoWTM || 52) * 0.72));
         if (bakeBT && dibujarMalla2HuesosPiro(ctx, bakeBT, bakeBT._bakeKey, ptHTBM, ptCTBM, ptMTBM, ptHT, rotBrazoTras + rotTorsoSpine, rotAntebrazoTras, { jointRad: jRadBTM, halfW: 185, padTop: 95, padBot: 130 })) {
             capasDibujadas += 2;
             const manoTrasSlotM = (manoTrasKey === 'ninguno') ? '' : ((manoTrasKey && imgs[manoTrasKey]) ? manoTrasKey : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : 'mano_relajada')));
@@ -3506,17 +3510,18 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const torsoImg = usarPiernasArt ? (imgs[torsoKey] || (esEstrictoV3 ? null : (imgs.torso_base || null))) : null;
   const ajCuerpoTot = combinarAjustesPiro(ajCapas.cuerpo, parsearAjustePiezaPiro(personaje, torsoImg ? torsoKey : cuerpoKey));
   if (usarPiernasArt) {
-        if (torsoImg && cuerpoImg) {
+            if (torsoImg && cuerpoImg) {
       const cxPelv = (piv.cadera_delantera.x + piv.cadera_trasera.x) / 2;
       const cyPelv = (piv.cadera_delantera.y + piv.cadera_trasera.y) / 2;
       const hipSpan = Math.abs(piv.cadera_trasera.x - piv.cadera_delantera.x);
-      const flexDeep = Math.max(Math.abs(rotRodillaDel), Math.abs(rotRodillaTras)) > 55 ? 1.28 : 1.0;
-      const rxPelv = Math.max(26, Math.min(125, (romCfgV3.pelvis_rx || Math.min(68, hipSpan * 0.66)) * flexDeep));
-      const ryPelv = Math.max(26, Math.min(105, (romCfgV3.pelvis_ry || Math.min(44, hipSpan * 0.56)) * flexDeep));
+      const flex = Math.max(Math.abs(rotRodillaDel), Math.abs(rotRodillaTras));
+      const deep = Math.max(0, Math.min(1, (flex - 45) / 30));
+      const rxPelv = Math.max(26, Math.min(115, (romCfgV3.pelvis_rx || Math.min(68, hipSpan * 0.66)) * (1 + 0.12 * deep)));
+      const ryPelv = Math.max(22, Math.min(52 - 16 * deep, romCfgV3.pelvis_ry || Math.min(42, hipSpan * 0.52)));
       ctx.save();
       aplicarTransformAjuste(ctx, ajCuerpoTot, 500, piv.cadera_delantera.y);
       ctx.beginPath();
-      ctx.ellipse(cxPelv, cyPelv + (romCfgV3.pelvis_dy || -2), rxPelv, ryPelv, 0, 0, Math.PI * 2);
+      ctx.ellipse(cxPelv, cyPelv + (romCfgV3.pelvis_dy ?? -2) - 8 * deep, rxPelv, ryPelv, 0, 0, Math.PI * 2);
       ctx.clip();
       ctx.drawImage(cuerpoImg, 0, 0, 1000, 1600);
       ctx.restore();
@@ -3688,7 +3693,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         const bakeBD = _obtenerLimbUnificadoPiro(imgs.brazo_del_sup, imgs.brazo_del_ant, ptHDBM, ptCDBM, codoWDM, ajBDSupM, ajBDAntM, personaje.soldar_codos !== false);
         ctx.save();
         aplicarTransformAjuste(ctx, ajCapas.brazo, ptHombro.x, ptHombro.y);
-                const jRadDM = Math.max(18, romCfgV3.joint_rad_codo || Math.max(24, (codoWDM || 52) * 0.68));
+                const jRadDM = Math.max(28, romCfgV3.joint_rad_codo || Math.max(30, (codoWDM || 52) * 0.72));
         const ptWrDMBase = deformarPuntoCurva2HuesosPiro(ptMDBM.x, ptMDBM.y, ptHDBM, ptCDBM, ptMDBM, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, jRadDM);
         wrDelResuelto = { x: ptWrDMBase.x, y: ptWrDMBase.y, rot: rotBrazo + rotTorsoSpine + rotAntebrazo + rotMano };
         if (bakeBD && dibujarMalla2HuesosPiro(ctx, bakeBD, bakeBD._bakeKey, ptHDBM, ptCDBM, ptMDBM, ptHombro, rotBrazo + rotTorsoSpine, rotAntebrazo, { jointRad: jRadDM, halfW: 185, padTop: 95, padBot: 130 })) {
