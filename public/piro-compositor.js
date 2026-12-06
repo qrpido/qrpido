@@ -4,7 +4,7 @@
  * múltiples actores simultáneos en plano, L-cuts y lip-sync por envolvente real.
  */
 
-import GeokatuDB from './core-db.js';
+import GeokatuDB from './core-db.js?v=376';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3 } from './piro-certificador-v3.js?v=372';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
@@ -41,6 +41,7 @@ function lruSet(map, k, v, maxSize) {
 
 export function limpiarCacheCompositor() {
   _imgCache.clear();
+  _imgInFlight.clear();
   _envCache.clear();
   _weldCache.clear();
   _hocMaskValCache.clear();
@@ -1537,7 +1538,10 @@ export async function resolverUrlRecursoPiro(url) {
 export function invalidarImagenCachePiro(url) {
   if (!url) return;
   _imgCache.delete(url);
+  _imgInFlight.delete(url);
+  _imgInFlight.delete(url + '|strict');
   _corsBloqueadas.delete(url);
+  if (String(url).startsWith('piro-idb://')) GeokatuDB?.PirobonianosService?.invalidarUrlActivoLocalPiro?.(url);
 }
 
 export function cargarImagenPiro(url, opts) {
@@ -1549,11 +1553,16 @@ export function cargarImagenPiro(url, opts) {
   if (_imgInFlight.has(fKey)) return _imgInFlight.get(fKey);
   if (String(url).indexOf('piro-idb://') === 0) {
     const promIdb = resolverUrlRecursoPiro(url).then(function(blobUrl) {
+      if (_imgInFlight.get(fKey) !== promIdb) return cargarImagenPiro(url, opts);
       if (!blobUrl) { _imgInFlight.delete(fKey); return null; }
       return new Promise(function(resolve) {
-        const finIdb = function(res) { _imgInFlight.delete(fKey); resolve(res); };
+        const finIdb = function(res) {
+          if (_imgInFlight.get(fKey) !== promIdb) return resolve(cargarImagenPiro(url, opts));
+          _imgInFlight.delete(fKey); resolve(res);
+        };
         const imIdb = new Image();
         imIdb.onload = function() {
+          if (_imgInFlight.get(fKey) !== promIdb) return finIdb(null);
           imIdb._corsOk = true;
           imIdb._idbKey = url;
           _corsBloqueadas.delete(url);
@@ -1568,16 +1577,21 @@ export function cargarImagenPiro(url, opts) {
     return promIdb;
   }
   const prom = new Promise(function(resolve) {
-    const fin = function(res) { _imgInFlight.delete(fKey); resolve(res); };
+    const fin = function(res) {
+      if (_imgInFlight.get(fKey) !== prom) return resolve(cargarImagenPiro(url, opts));
+      _imgInFlight.delete(fKey); resolve(res);
+    };
     const im = new Image();
     im.crossOrigin = 'anonymous';
     im.onload = function() {
+      if (_imgInFlight.get(fKey) !== prom) return fin(null);
       im._corsOk = true;
       _corsBloqueadas.delete(url);
       lruSet(_imgCache, url, im, MAX_IMG_CACHE);
       fin(im);
     };
     im.onerror = function() {
+      if (_imgInFlight.get(fKey) !== prom) return fin(null);
       if (strictCors) {
         _corsBloqueadas.add(url);
         fin(null);
@@ -1585,6 +1599,7 @@ export function cargarImagenPiro(url, opts) {
       }
       const im2 = new Image();
       im2.onload = function() {
+        if (_imgInFlight.get(fKey) !== prom) return fin(null);
         im2._corsOk = false;
         lruSet(_imgCache, url, im2, MAX_IMG_CACHE);
         fin(im2);
