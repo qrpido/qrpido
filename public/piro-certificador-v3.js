@@ -3,7 +3,7 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.4-366';
+export const PIRO_V3_MOTOR_VERSION = 'v3.5-372';
 
 export const PROPS_PATRON_V3 = {
   microfono: { id: 'microfono', nom: 'Micrófono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -68, dx: 0, dy: 0, rot: 0, escala: 1.0 },
@@ -244,6 +244,61 @@ function resolverMaestraYSelloV3(p, v, pzs, estrictoVista, esV3) {
   return {slot:'',sha:'',molde:null};
 }
 
+export function obtenerChecksRequeridosEstacionV3(e) {
+  return ({brazos_dojo:['dojo_ok'],piernas_rom:['piernas_ok'],manos_5d:['manos_agarre'],rostro_miradas:['solo_cab'],bocas_escena:['dos_fondos','escenas_reales']})[e] || [];
+}
+export function esPersonajeHocicoV3(p) {
+  if (p?.modo_boca === 'calcomania') return false;
+  if (p?.modo_boca === 'hocico') return true;
+  const e=p?.encuesta_v2 || {};
+  return /perro|canin|dalmat|collie|lobo|zorro|gato|animal|caballo|hocico|antropomorf|dog|wolf|fox|cat|muzzle|snout/i.test([e.especie,e.subespecie_raza,e.forma_rostro,p?.raza,p?.pelaje].join(' '));
+}
+function cajaValidaV3(c) {
+  return c && [c.x,c.y,c.w,c.h].every(Number.isFinite) && c.x>=0 && c.y>=0 && c.w>=10 && c.h>=8 && c.x+c.w<=1000 && c.y+c.h<=1600;
+}
+export function evaluarGeometriaEstacionV3(p,vista,e,m,pzs=p?.piezas||{}) {
+  const v=obtenerVistaDefV3(vista), zs=m?.zonas||{}, ps=m?.pivotes||{}, falt=[];
+  if (!m) return {ok:false,faltantes:['molde_estricto']};
+  const box=(...ks)=>ks.forEach(k=>{if(!cajaValidaV3(zs[k]?.caja))falt.push('caja:'+k);});
+  const pts=(...ks)=>ks.forEach(k=>{
+    const pt=ps[k] || (k==='cuello' ? m.cuello : null);
+    const x=Array.isArray(pt)?pt[0]:pt?.x,y=Array.isArray(pt)?pt[1]:pt?.y;
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>=1000||y<0||y>=1600)falt.push('pivote:'+k);
+  });
+  if(e==='base'){box('cuerpo','cabeza');pts('cuello');}
+  if(e==='brazos_dojo'){pts('hombro_delantero','codo_delantero','mano_delantera');if(v.id!=='perfil')pts('hombro_trasero','codo_trasero','mano_trasera');}
+  if(e==='piernas_rom'){pts('cadera_delantera','rodilla_delantera','tobillo_delantero');if(v.id!=='perfil')pts('cadera_trasera','rodilla_trasera','tobillo_trasero');}
+  if(e==='manos_5d'){pts('mano_delantera');if(v.id!=='perfil')pts('mano_trasera');}
+  if(v.tieneCara && e==='rostro_miradas'){
+    box('ojos','cejas');
+    const k=v.id==='3_4'?'ojos_neutro':'ojos_'+v.id+'_neutro', o=pzs[k];
+    if(o?.pupila_dinamica!==true || !Array.isArray(o?.escleroticas) || !o.escleroticas.length || !o.escleroticas.every(q=>[q?.cx,q?.cy,q?.rx,q?.ry].every(Number.isFinite)&&q.rx>0&&q.ry>0&&q.cx-q.rx>=0&&q.cy-q.ry>=0&&q.cx+q.rx<=1000&&q.cy+q.ry<=1600) || !firmaPiezaV3(pzs,k,true) || shaNormalizadoV3(o.escleroticas_sha)!==firmaPiezaV3(pzs,k,true)) falt.push('pupila_dinamica:'+k);
+  }
+  if(v.tieneCara && e==='bocas_escena')box('boca');
+  if(v.tieneCara && esPersonajeHocicoV3(p)){
+    if(['base','rostro_miradas','bocas_escena'].includes(e)) box('trufa_fija');
+    if(e==='base'||e==='bocas_escena'){
+      box('mandibula_mascara');
+      const a=zs.trufa_fija?.caja,b=zs.mandibula_mascara?.caja;
+      if(cajaValidaV3(a)&&cajaValidaV3(b)&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h)falt.push('mandibula_invade_trufa');
+    }
+  }
+  return {ok:!falt.length,faltantes:falt};
+}
+function pruebaV3Faltantes(v,e,f,ch,a) {
+  const fallos=[];
+  if(f.geometria_faltantes.length) fallos.push('Falta geometría: '+f.geometria_faltantes.join(', '));
+  const checks=obtenerChecksRequeridosEstacionV3(e).filter(k=>ch?.[k]!==true);
+  if(checks.length)fallos.push('Faltan confirmaciones visuales: '+checks.join(', '));
+  if(v.tieneCara && (e==='rostro_miradas' || e==='bocas_escena')){
+    const h=a?.shas_auditados, keys=f.slots_auditoria;
+    if(a?.estadoAuto!=='aprobado'||a?.okAuto!==true||!Array.isArray(a.bloqueos)||a.bloqueos.length||!Array.isArray(a.noVerificables)||a.noVerificables.length)fallos.push('Auditoría 1:1 no aprobada');
+    else if(!h||!f.cabeza_sha||h.maestra_sha!==f.maestra_sha||h.cabeza_sha!==f.cabeza_sha||h.molde_sha!==f.molde_sha||
+      keys.some(k=>!f.piezas_sha[k]||h.piezas_sha?.[k]!==f.piezas_sha[k]))fallos.push('Falta evidencia 1:1 con los SHA actuales');
+  }
+  return fallos;
+}
+
 export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const p = personaje || {};
   const pzs = p.piezas || {};
@@ -279,6 +334,9 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     estacion: estacionId,
     motor_version: PIRO_V3_MOTOR_VERSION,
     maestra_slot: maestraRes.slot,
+    cabeza_sha: firmaPiezaV3(pzs, v.cabeza, esV3),
+    slots_auditoria: estacionId==='bocas_escena' ? slots.filter(k=>k!==v.cabeza) : [],
+    geometria_faltantes: esV3 ? evaluarGeometriaEstacionV3(p,v.id,estacionId,maestraRes.molde,pzs).faltantes : [],
     maestra_sha: maestraSha,
     molde_sha: moldeSha,
     piezas_sha: piezasSha,
@@ -301,9 +359,10 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   const cert = personaje && personaje.certificacion_v3 && personaje.certificacion_v3.vistas && personaje.certificacion_v3.vistas[v.id];
   const aprob = (cert && cert[estacionId]) ? cert[estacionId] : null;
   if (!aprob || !aprob.aprobado) {
+    if (firmas.geometria_faltantes.length) return {estado:'pendiente',motivos:['Falta geometría: '+firmas.geometria_faltantes.join(', ')],firmasActuales:firmas,aprobacion:aprob};
     return { estado: 'pendiente', motivos: firmas.faltantes.length ? ['Faltan piezas con SHA-256: ' + firmas.faltantes.join(', ')] : (personaje.rig_estandar === 'v3' && !firmas.molde_sha ? ['Falta sello único de la maestra y contexto vigentes'] : ['Pendiente de aprobacion visual']), firmasActuales: firmas, aprobacion: aprob };
   }
-  const motivos = [];
+  const motivos = personaje?.rig_estandar==='v3' ? pruebaV3Faltantes(v,estacionId,firmas,aprob.checks_visuales,aprob.auditoria_resumen) : [];
   if (aprob.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Motor actualizado (' + (aprob.motor_version || '?') + ' -> ' + PIRO_V3_MOTOR_VERSION + ')');
     if (firmas.faltantes.length) motivos.push('Faltan piezas con firma válida: ' + firmas.faltantes.join(', '));
   if (personaje.rig_estandar === 'v3' && (!firmas.maestra_sha || !aprob.maestra_sha || !firmas.molde_sha)) motivos.push('Falta maestra o molde estricto del contexto vigente');
@@ -371,6 +430,10 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
   if (personaje && personaje.rig_estandar === 'v3' && (firmas.faltantes.length || !firmas.maestra_sha || !firmas.molde_sha)) {
     throw new Error('V3 Estricto: faltan piezas con SHA-256 o sello de la maestra vigente');
   }
+  if(personaje?.rig_estandar==='v3'){
+    const f=pruebaV3Faltantes(obtenerVistaDefV3(vistaId),estacionId,firmas,checksVisuales,auditoriaOpt);
+    if(f.length)throw new Error('V3 Estricto: '+f.join(' | '));
+  }
   return {
     aprobado: true,
     vista: firmas.vista,
@@ -385,7 +448,7 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
     estilo_ojos_hash: firmas.estilo_ojos_hash,
     perfil_vocal_hash: firmas.perfil_vocal_hash,
     checks_visuales: Object.assign({}, checksVisuales || {}),
-    auditoria_resumen: auditoriaOpt ? { okAuto: Boolean(auditoriaOpt.okAuto), avisos: (auditoriaOpt.avisos || []).slice(0, 6), bloqueos: (auditoriaOpt.bloqueos || []).slice(0, 6) } : null,
+    auditoria_resumen: auditoriaOpt ? {estadoAuto:auditoriaOpt.estadoAuto,okAuto:auditoriaOpt.okAuto===true,shas_auditados:auditoriaOpt.shas_auditados||null,avisos:(auditoriaOpt.avisos||[]).slice(0,6),bloqueos:(auditoriaOpt.bloqueos||[]).slice(0,6),noVerificables:(auditoriaOpt.noVerificables||[]).slice(0,6)} : null,
     aprobado_en: new Date().toISOString()
   };
 }
@@ -416,37 +479,60 @@ function iouCajasV3(a, b) {
   return uni > 0 ? (inter / uni) : 0;
 }
 
-export function auditarRostroEnEspacioCabezaV3(cabezaImg, visemasMap, moldeCab) {
-  const out = { okAuto: false, avisos: [], bloqueos: [], bboxes: {}, trufaDiff: {}, tintaCabezaBocaPx: 0, nota: 'La caja alfa y la tinta son avisos; no sustituyen la revision visual sobre ambos fondos.' };
-  if (typeof document === 'undefined' || !cabezaImg) {
-    out.bloqueos.push('Falta cabeza modular para auditar en espacio 1000x1600.');
-    return out;
+export function compararTrufaRgbaV3(a,b,c) {
+  const r={comparables:0,identicos:0,diffPx:0,borrados:0,agregados:0,alphaCambiados:0,colorCambiados:0,exacto:false};
+  if(!cajaValidaV3(c)||a?.length!==6400000||b?.length!==6400000)return r;
+  const x0=Math.floor(c.x),x1=Math.ceil(c.x+c.w),y0=Math.floor(c.y),y1=Math.ceil(c.y+c.h);
+  let fuenteVisible=false;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const i=(y*1000+x)*4, aa=a[i+3], ab=b[i+3];
+    if(!aa&&!ab)continue;
+    if(aa)fuenteVisible=true;
+    r.comparables++;
+    if(aa===ab&&a[i]===b[i]&&a[i+1]===b[i+1]&&a[i+2]===b[i+2]){r.identicos++;continue;}
+    r.diffPx++;
+    if(aa&&!ab)r.borrados++;else if(!aa&&ab)r.agregados++;else if(aa!==ab)r.alphaCambiados++;else r.colorCambiados++;
   }
-  if (cabezaImg._corsOk === false) {
-    out.avisos.push('Cabeza sin CORS para lectura de pixeles (realizar verificacion visual estricta).');
-    out.okAuto = true;
-    return out;
+  r.exacto=fuenteVisible&&r.diffPx===0;
+  return r;
+}
+export function auditarRostroEnEspacioCabezaV3(cabezaImg, visemasMap, moldeCab, maestraImg, meta) {
+  const out={okAuto:false,estadoAuto:'no_verificable',shas_auditados:null,avisos:[],bloqueos:[],noVerificables:[],bboxes:{},trufaDiff:{},trufaCabezaVsMaestra:null,tintaCabezaBocaPx:0};
+  const leer=(ctx,img,nombre)=>{
+    if(!ctx||!img||img._corsOk===false||(img.naturalWidth||img.width)!==1000||(img.naturalHeight||img.height)!==1600){
+      out.noVerificables.push(nombre+': ausente, sin acceso RGBA o fuera de lienzo 1:1');return null;
+    }
+    try {ctx.clearRect(0,0,1000,1600);ctx.drawImage(img,0,0);return ctx.getImageData(0,0,1000,1600).data;}
+    catch(e){out.noVerificables.push(nombre+': lectura RGBA fallida');return null;}
+  };
+  if(typeof document==='undefined'){out.noVerificables.push('Sin Canvas');return out;}
+  const cv=document.createElement('canvas');cv.width=1000;cv.height=1600;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  const dCab=leer(ctx,cabezaImg,'Cabeza');
+  if(!dCab)return out;
+  const zs=moldeCab?.zonas||{};
+  const trufaCaja=moldeCab?.zona_trufa_fija||zs.trufa_fija?.caja||null;
+  if(meta?.requiereTrufa||trufaCaja){
+    if(!cajaValidaV3(trufaCaja))out.noVerificables.push('Falta caja trufa_fija válida');
+    else {
+      const dMae=leer(ctx,maestraImg,'Maestra');
+      if(dMae){
+        const cmp=compararTrufaRgbaV3(dMae,dCab,trufaCaja);
+        out.trufaCabezaVsMaestra=cmp;
+        if(!cmp.exacto)out.bloqueos.push('Trufa vs maestra: '+cmp.diffPx+'/'+cmp.comparables+' px distintos o referencia vacía');
+      }
+    }
   }
-  const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
-  ctx.clearRect(0, 0, 1000, 1600);
-  ctx.drawImage(cabezaImg, 0, 0, 1000, 1600);
-  const dCab = ctx.getImageData(0, 0, 1000, 1600).data;
-
-  const zs = (moldeCab && moldeCab.zonas) || {};
-  const trufaCaja = (moldeCab && moldeCab.zona_trufa_fija) || (zs.trufa_fija && zs.trufa_fija.caja) || null;
   const mandCaja = (moldeCab && moldeCab.mascara_mandibula) || (zs.mandibula_mascara && zs.mandibula_mascara.caja) || (zs.boca && zs.boca.caja) || null;
 
-  const vKeys = Object.keys(visemasMap || {}).filter(function(k) { return Boolean(visemasMap[k]); });
+  const vKeys = Array.from(new Set(Object.keys(visemasMap||{}).concat(meta?.slotsRequeridos||[])));
   const cvV = document.createElement('canvas'); cvV.width = 1000; cvV.height = 1600;
   const ctxV = cvV.getContext('2d', { willReadFrequently: true });
 
   vKeys.forEach(function(vk) {
     const imV = visemasMap[vk];
-    if (!imV || imV._corsOk === false) { out.avisos.push(vk + ': sin CORS para medir caja alfa.'); return; }
-    ctxV.clearRect(0, 0, 1000, 1600);
-    ctxV.drawImage(imV, 0, 0, 1000, 1600);
-    const dV = ctxV.getImageData(0, 0, 1000, 1600).data;
+    const dV=leer(ctxV,imV,vk);
+    if(!dV){cvV.width=1000;return;}
     const bb = bboxAlfaCanvas1000(dV);
     out.bboxes[vk] = bb;
     if (!bb) { out.bloqueos.push(vk + ': PNG vacio (0 px visibles).'); return; }
@@ -458,14 +544,14 @@ export function auditarRostroEnEspacioCabezaV3(cabezaImg, visemasMap, moldeCab) 
         const ro = py * 1000;
         for (let px = x0; px < x1; px++) {
           const i4 = (ro + px) * 4;
-          if (dV[i4 + 3] > 28) {
+          if (dV[i4 + 3] > 0) {
             const dr = Math.abs(dV[i4] - dCab[i4]), dg = Math.abs(dV[i4 + 1] - dCab[i4 + 1]), db = Math.abs(dV[i4 + 2] - dCab[i4 + 2]);
-            if (dr > 6 || dg > 6 || db > 6 || dCab[i4 + 3] < 20) diffT++;
+            if (dr || dg || db || dV[i4+3] !== dCab[i4+3]) diffT++;
           }
         }
       }
       out.trufaDiff[vk] = diffT;
-      if (diffT > 4) out.bloqueos.push(vk + ': altera ' + diffT + ' px en trufa_fija (espacio cabeza 1:1).');
+      if (diffT > 0) out.bloqueos.push(vk + ': altera ' + diffT + ' px en trufa_fija (espacio cabeza 1:1).');
     }
   });
 
@@ -531,7 +617,9 @@ export function auditarRostroEnEspacioCabezaV3(cabezaImg, visemasMap, moldeCab) 
   }
 
   cv.width = 1; cv.height = 1; cvV.width = 1; cvV.height = 1;
-  out.okAuto = out.bloqueos.length === 0;
+  out.estadoAuto = out.bloqueos.length ? 'fallo' : out.noVerificables.length ? 'no_verificable' : 'aprobado';
+  out.okAuto = out.estadoAuto==='aprobado';
+  if(out.okAuto && meta?.shas) out.shas_auditados=meta.shas;
   return out;
 }
 
