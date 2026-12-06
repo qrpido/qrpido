@@ -705,9 +705,9 @@ window.setVistaFab = function(v) {
 };
 </script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=372';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=372';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=372';
+import GeokatuDB from './core-db.js?v=376';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=376';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
 import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=372';
 
 const BLOQUES_60 = [
@@ -1722,6 +1722,20 @@ function detectarYVaciarPupilasOjo(cvCanon, vaciar) {
   }
   return elegidas.map(function(e) { return { cx: Math.round(e.cx), cy: Math.round(e.cy), rx: Math.round(e.rx), ry: Math.round(e.ry) }; });
 }
+// Las ediciones locales conservan ajuste y pivotes; solo transfieren el SHA de la pieza editada.
+async function actualizarHashesEdicionLocalFab(p,proy,lote,cambios) {
+  if (!cambios.length || !lote || proyectoActivo.id!==proy || obtenerPersonajeActual()?.id!==p.id || obtenerLoteActivoIdFab(p)!==lote) return;
+  const br=await leerBorradorCalibracion(proy,p.id,lote);
+  if(!br || proyectoActivo.id!==proy || obtenerPersonajeActual()?.id!==p.id || obtenerLoteActivoIdFab(p)!==lote)return;
+  const h={...br.hashesPiezas}, a={...br.ajustes_piezas};
+  for(const [k,antes,ahora] of cambios){
+    if(h[k] && h[k]!==antes)continue;
+    h[k]=ahora;
+    if(a[k]?.sha256===antes)a[k]={...a[k],sha256:ahora};
+  }
+  const guardado=await persistirBorradorCalFab(p,{...br,hashesPiezas:h,ajustes_piezas:a,aprobado:false});
+  if(!guardado?.success)throw Error('No se pudo actualizar el borrador de calibración');
+}
 window.convertirOjosActualesAPupilaDinamica = async function() {
   const p = obtenerPersonajeActual(); if (!p || ocupandoApi) return;
   const enBorOjos = vistaActual === 'v3' ? certV3St.fuente !== 'activo' : Boolean(probarPorRevisarOn || esModoBorradorPorRevisar(p));
@@ -1731,6 +1745,7 @@ window.convertirOjosActualesAPupilaDinamica = async function() {
     if (!clavesLote.length) { toast('No hay ojos abiertos en el lote seleccionado.', 'info'); return; }
     ocupandoApi = true;
     let okL = 0;
+    const cambiosO=[], proyO=proyectoActivo.id, loteO=obtenerLoteActivoIdFab(p), vistaO=certV3St.vista;
     try {
       for (const sk of clavesLote) {
         const it = rev[sk];
@@ -1753,9 +1768,12 @@ window.convertirOjosActualesAPupilaDinamica = async function() {
         const st = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(reg.key,blob,meta);
         if (!st || !st.success) throw Error('No se pudo guardar '+sk+' en IndexedDB');
         invalidarImagenCachePiro(it.idbUrl); okL++;
+        cambiosO.push([sk,reg.sha256,sha]);
       }
       limpiarCacheCompositor();
+      await actualizarHashesEdicionLocalFab(p,proyO,loteO,cambiosO);
       await cargarBandejaPorRevisarFab();
+      if(okL && proyectoActivo.id===proyO && obtenerPersonajeActual()?.id===p.id && obtenerLoteActivoIdFab(p)===loteO && vistaActual==='v3' && certV3St.vista===vistaO && certV3St.fuente!=='activo' && ['rostro_miradas','bocas_escena'].includes(certV3St.estacion))await window.v3EjecutarAuditoriaRostro();
       if (window.parent && window.parent !== window) window.parent.postMessage({tipo:'PIRO_BANDEJA_POR_REVISAR_CAMBIO',origen:'fabrica',proyectoId:proyectoActivo.id},'*');
       if (okL) toast('Pupilas limpiadas en lote ('+okL+' ojos).','exito',4400);
       else toast('No se detectaron pupilas que pudieran limpiarse en el lote.','info');
@@ -8919,7 +8937,7 @@ window.v3EjecutarAuditoriaRostro = async function() {
 };
 window.v3BloquearTrufaDesdeMaestraBorrador = async function() {
   const p=obtenerPersonajeActual();if(!p||ocupandoApi||certV3St.fuente==='activo')return;
-  const clave=claveV3Fab(p), lote=obtenerLoteActivoIdFab(p);
+  const clave=claveV3Fab(p), lote=obtenerLoteActivoIdFab(p), proy=proyectoActivo.id;
   ocupandoApi=true;
   try{
     const {v,f,molde,pzs}=contextoAuditoriaPiro372(p);
@@ -8965,10 +8983,9 @@ window.v3BloquearTrufaDesdeMaestraBorrador = async function() {
     if(!guardado?.success)throw Error('No se pudo guardar la cabeza en el borrador');
     invalidarImagenCachePiro(it.idbUrl);
     limpiarCacheCompositor();
+    await actualizarHashesEdicionLocalFab(p,proy,lote,[[v.cabeza,f.cabeza_sha,sha]]);
     await cargarBandejaPorRevisarFab();
-    if(claveV3Fab(obtenerPersonajeActual()) && obtenerPersonajeActual()?.id===p.id && certV3St.vista===v.id && obtenerLoteActivoIdFab(p)===lote && certV3St.fuente!=='activo'){
-      const br=await asegurarBorradorCalCargadoFab(p);
-      if(br){br.hashesPiezas=capturarHashesLoteFab(obtenerPiezasLoteActivoDePerFab(p));br.aprobado=false;await persistirBorradorCalFab(p,br);}
+    if(proyectoActivo.id===proy && obtenerPersonajeActual()?.id===p.id && certV3St.vista===v.id && obtenerLoteActivoIdFab(p)===lote && certV3St.fuente!=='activo'){
       await window.v3EjecutarAuditoriaRostro();
     }
   }catch(e){toast('Bloquear Trufa: '+e.message,'error',4700);}
