@@ -5598,7 +5598,8 @@ esperarResolucionFiscal: (idNegocio, ticketFirestoreId, timeoutMs = 4000) => {
 const DB_NAME_PIRO_EDT = 'GeokatuPiroEdtDB';
 const STORE_PIRO_EDT = 'proyectos_edt';
 const STORE_PIRO_ACTIVOS = 'activos_blob';
-const _piroBlobUrlCache = new Map();
+const _piroBlobUrlCache = globalThis.__piroBlobUrlCache ||= new Map();
+const _piroBlobUrlPendientes = globalThis.__piroBlobUrlPendientes ||= new Map();
 const _piroEpHashes = {};
 
 function _abrirDBPiroEdt() {
@@ -5756,10 +5757,7 @@ Object.assign(GeokatuDB.PirobonianosService, {
       } catch (e) { res(false); }
     });
     if (!ok) return { success: false, error: 'No se pudo guardar blob en IndexedDB.' };
-    if (_piroBlobUrlCache.has(k)) {
-      try { URL.revokeObjectURL(_piroBlobUrlCache.get(k)); } catch (eR) {}
-      _piroBlobUrlCache.delete(k);
-    }
+    GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro(k);
     return { success: true, key: k, idbUrl: 'piro-idb://' + k, sha256: sha256, bytes: reg.bytes };
   },
   leerActivoLocalPiro: async (claveRuta) => {
@@ -5809,17 +5807,14 @@ Object.assign(GeokatuDB.PirobonianosService, {
     if (k.indexOf('piro-idb://') === 0) k = k.slice(11);
     while (k.charAt(0) === '/') k = k.slice(1);
     if (!k) return false;
-    if (_piroBlobUrlCache.has(k)) {
-      try { URL.revokeObjectURL(_piroBlobUrlCache.get(k)); } catch (eR) {}
-      _piroBlobUrlCache.delete(k);
-    }
+    GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro(k);
     const dbI = await _abrirDBPiroEdt();
     if (!dbI) return false;
     return await new Promise(function(res) {
       try {
         const tx = dbI.transaction(STORE_PIRO_ACTIVOS, 'readwrite');
         tx.objectStore(STORE_PIRO_ACTIVOS).delete(k);
-        tx.oncomplete = function() { res(true); };
+        tx.oncomplete = function() { GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro(k); res(true); };
         tx.onerror = function() { res(false); };
       } catch (e) { res(false); }
     });
@@ -5835,19 +5830,37 @@ Object.assign(GeokatuDB.PirobonianosService, {
       _piroBlobUrlCache.set(k, u);
       return u;
     }
-    const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(k);
-    if (!reg || !reg.blob) return null;
-    const urlObj = URL.createObjectURL(reg.blob);
-    while (_piroBlobUrlCache.size >= 110) {
-      const oldK = _piroBlobUrlCache.keys().next().value;
-      const oldU = _piroBlobUrlCache.get(oldK);
-      _piroBlobUrlCache.delete(oldK);
-      try { URL.revokeObjectURL(oldU); } catch (eRev) {}
-    }
-    _piroBlobUrlCache.set(k, urlObj);
-    return urlObj;
+    if (_piroBlobUrlPendientes.has(k)) return _piroBlobUrlPendientes.get(k);
+    const espera = Promise.resolve().then(async function() {
+      const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(k);
+      if (_piroBlobUrlPendientes.get(k) !== espera) return GeokatuDB.PirobonianosService.resolverUrlActivoLocalPiro(k);
+      if (!reg || !reg.blob) return null;
+      const urlObj = URL.createObjectURL(reg.blob);
+      while (_piroBlobUrlCache.size >= 110) {
+        const oldK = _piroBlobUrlCache.keys().next().value;
+        const oldU = _piroBlobUrlCache.get(oldK);
+        _piroBlobUrlCache.delete(oldK);
+        try { URL.revokeObjectURL(oldU); } catch (eRev) {}
+      }
+      _piroBlobUrlCache.set(k, urlObj);
+      return urlObj;
+    }).finally(function() {
+      if (_piroBlobUrlPendientes.get(k) === espera) _piroBlobUrlPendientes.delete(k);
+    });
+    _piroBlobUrlPendientes.set(k, espera);
+    return espera;
+  },
+  invalidarUrlActivoLocalPiro: (claveOUri) => {
+    const k = String(claveOUri || '').trim().replace(/^piro-idb:\/\//, '').replace(/^\/+/, '');
+    if (!k) return false;
+    _piroBlobUrlPendientes.delete(k);
+    if (!_piroBlobUrlCache.has(k)) return false;
+    try { URL.revokeObjectURL(_piroBlobUrlCache.get(k)); } catch (eR) {}
+    _piroBlobUrlCache.delete(k);
+    return true;
   },
   liberarUrlsActivosLocalesPiro: () => {
+    _piroBlobUrlPendientes.clear();
     _piroBlobUrlCache.forEach(function(u) { try { URL.revokeObjectURL(u); } catch (eR) {} });
     _piroBlobUrlCache.clear();
   },
