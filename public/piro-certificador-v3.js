@@ -3,7 +3,7 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.2-358';
+export const PIRO_V3_MOTOR_VERSION = 'v3.3-362';
 
 export const PROPS_PATRON_V3 = {
   microfono: { id: 'microfono', nom: 'Micrófono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -68, dx: 0, dy: 0, rot: 0, escala: 1.0 },
@@ -178,9 +178,15 @@ function hashCortoObjV3(obj) {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-function firmaPiezaV3(pzs, slotKey) {
+function shaNormalizadoV3(s) {
+  const h = String(s || '').trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(h) ? h : '';
+}
+
+function firmaPiezaV3(pzs, slotKey, estricto) {
   const pz = pzs && pzs[slotKey];
   if (!pz || !pz.url) return '';
+    if (estricto) return shaNormalizadoV3(pz.sha256);
   if (pz.sha256 && String(pz.sha256).trim().length >= 8) return String(pz.sha256).trim().toLowerCase();
   return 'url_' + hashCortoObjV3(String(pz.url) + '|' + (pz.assetRevision || pz.updatedAt || 0));
 }
@@ -190,12 +196,13 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const pzs = p.piezas || {};
   const v = obtenerVistaDefV3(vistaId);
   const slots = obtenerSlotsEstacionVistaV3(v.id, estacionId);
-  const maestraSha = firmaPiezaV3(pzs, v.maestra) || firmaPiezaV3(pzs, v.cuerpo) || '';
+    const esV3 = p.rig_estandar === 'v3';
+  const maestraSha = firmaPiezaV3(pzs, v.maestra, esV3) || (!esV3 ? firmaPiezaV3(pzs, v.cuerpo) : '') || '';
   const piezasSha = {};
   const faltantes = [];
   for (let i = 0; i < slots.length; i++) {
     const sk = slots[i];
-    const f = firmaPiezaV3(pzs, sk);
+        const f = firmaPiezaV3(pzs, sk, esV3);
     if (f) piezasSha[sk] = f;
     else faltantes.push(sk);
   }
@@ -205,7 +212,22 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const moldeVista = rawPiv && rawPiv._moldes ? (rawPiv._moldes[v.cabeza] || null) : null;
   const estrictoVista = rawPiv && rawPiv._moldes_estrictos ? Object.keys(rawPiv._moldes_estrictos).filter(function(k) { return k.indexOf(v.id + '|') === 0; }).reduce(function(acc, k) { acc[k] = rawPiv._moldes_estrictos[k]; return acc; }, {}) : null;
   const pivBaseSnap = (v.id === '3_4' && rawPiv) ? Object.keys(rawPiv).filter(function(k) { return k.indexOf('_') !== 0; }).reduce(function(acc, k) { acc[k] = rawPiv[k]; return acc; }, {}) : null;
-  const moldeSha = hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
+    const meta = (pzs[v.maestra] && pzs[v.maestra].contexto_molde_v3) || {};
+  const moldesValidos = Object.values(estrictoVista || {}).filter(function(m) {
+    return m && maestraSha && m.vista === v.id && m.aprobado_en && m.zonas &&
+      Object.keys(m.zonas).length > 0 && m.ref_slot === v.maestra &&
+      String(m.personaje_id || '') === String(p.id || '') &&
+      shaNormalizadoV3(m.hash_imagen) === maestraSha &&
+      (!meta.proyecto || m.proyecto_id === meta.proyecto) &&
+      (!meta.lote || m.lote_id === meta.lote) &&
+      (!meta.pose || m.pose === meta.pose) &&
+      (!meta.encuadre || m.encuadre === meta.encuadre) &&
+      (!meta.molde || m.molde_id === meta.molde);
+  });
+  const moldeSha = esV3
+    ? (moldesValidos.length === 1 ? hashCortoObjV3({ e: moldesValidos[0], p: pivBaseSnap }) : '')
+    : hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
+  if (esV3 && !maestraSha && !faltantes.includes(v.maestra)) faltantes.unshift(v.maestra);
     const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3({ m: p.estilo_mano || {}, a: p.acoples_props || {} }) : '';
   const romHash = (estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') ? hashCortoObjV3(normalizarCalibracionRomV3(p, v.id)) : '';
   const estiloOjosHash = estacionId === 'rostro_miradas' ? hashCortoObjV3(normalizarEstiloOjosV3(p)) : '';
@@ -236,11 +258,12 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   const cert = personaje && personaje.certificacion_v3 && personaje.certificacion_v3.vistas && personaje.certificacion_v3.vistas[v.id];
   const aprob = (cert && cert[estacionId]) ? cert[estacionId] : null;
   if (!aprob || !aprob.aprobado) {
-    return { estado: 'pendiente', motivos: firmas.faltantes.length ? ['Faltan: ' + firmas.faltantes.join(', ')] : ['Pendiente de aprobacion visual'], firmasActuales: firmas, aprobacion: aprob };
+    return { estado: 'pendiente', motivos: firmas.faltantes.length ? ['Faltan piezas con SHA-256: ' + firmas.faltantes.join(', ')] : (personaje.rig_estandar === 'v3' && !firmas.molde_sha ? ['Falta sello único de la maestra y contexto vigentes'] : ['Pendiente de aprobacion visual']), firmasActuales: firmas, aprobacion: aprob };
   }
   const motivos = [];
   if (aprob.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Motor actualizado (' + (aprob.motor_version || '?') + ' -> ' + PIRO_V3_MOTOR_VERSION + ')');
-  if (firmas.faltantes.length) motivos.push('Faltan piezas: ' + firmas.faltantes.join(', '));
+    if (firmas.faltantes.length) motivos.push('Faltan piezas con firma válida: ' + firmas.faltantes.join(', '));
+  if (personaje.rig_estandar === 'v3' && (!firmas.maestra_sha || !aprob.maestra_sha || !firmas.molde_sha)) motivos.push('Falta maestra o molde estricto del contexto vigente');
     if (firmas.maestra_sha && aprob.maestra_sha && aprob.maestra_sha !== firmas.maestra_sha) motivos.push('Cambio SHA de maestra (' + v.maestra + ')');
   if (firmas.molde_sha && (!aprob.molde_sha || aprob.molde_sha !== firmas.molde_sha)) motivos.push('Cambio molde_sha (pivotes/cajas/mascaras)');
   const prevPzs = aprob.piezas_sha || {};
@@ -300,7 +323,10 @@ export function evaluarCertificacionV3Personaje(personaje, vistasFiltro) {
 }
 
 export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, checksVisuales, auditoriaOpt) {
-  const firmas = calcularFirmasEstacionV3(personaje, vistaId, estacionId);
+    const firmas = calcularFirmasEstacionV3(personaje, vistaId, estacionId);
+  if (personaje && personaje.rig_estandar === 'v3' && (firmas.faltantes.length || !firmas.maestra_sha || !firmas.molde_sha)) {
+    throw new Error('V3 Estricto: faltan piezas con SHA-256 o sello de la maestra vigente');
+  }
   return {
     aprobado: true,
     vista: firmas.vista,
@@ -539,8 +565,21 @@ export function dibujarOverlayEscenaRealV3(ctx, modoEscena, wrDel) {
     if (ctx.roundRect) ctx.roundRect(-24, -108, 48, 46, 6);
     else ctx.rect(-24, -108, 48, 46);
     ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#334155';
+            ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.arc(0, -138, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (modoEscena === 'asiento') {
+    const y = 1095;
+    ctx.fillStyle = 'rgba(30,41,59,0.55)';
+    ctx.fillRect(260,y,480,34);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12,8]);
+    ctx.beginPath(); ctx.moveTo(220,y); ctx.lineTo(780,y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 22px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GUÍA ASIENTO (Y=' + y + ')',500,y-10);
   }
   ctx.restore();
 }
