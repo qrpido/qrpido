@@ -10,6 +10,51 @@ const PREF_POR_REVISAR = 'por_revisar/';
 const PREF_BORRADOR_CAL = 'borrador_cal/';
 const CLAVE_DEV_ID_BUZON = 'piro_buzon_device_id_v1';
 const ESTADOS_EXCLUIDOS_BUZON = { descartado: 1, archivado: 1, publicado: 1, error: 1 };
+const CLAVE_RECHAZOS_BUZON = 'piro_buzon_rechazos_v1';
+
+function leerMapaRechazosBuzon() {
+  try {
+    const raw = localStorage.getItem(CLAVE_RECHAZOS_BUZON);
+    const obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  } catch (e) { return {}; }
+}
+
+function claveRechazoBuzon(proy, ent, lote, ranura) {
+  return [normalizarSlugBuzon(proy || 'pirobonianos'), normalizarSlugBuzon(ent || ''), normalizarSlugBuzon(lote || 'lote_base'), normalizarSlugBuzon(ranura || '')].join('|');
+}
+
+function entradasRechazoBuzon(reg) {
+  return Array.isArray(reg) ? reg : (reg && typeof reg === 'object' ? [reg] : []);
+}
+
+export function registrarRechazoBuzonLocal(item) {
+  if (!item) return false;
+  const sha = String(item.sha256_remoto || item.sha256 || '').trim().toLowerCase();
+  const idEnt = String(item.id_entrega || item.entrega_id || '').trim();
+  const ent = item.personajeId || item.escenarioId || item.entidad;
+  const slot = item.ranura || item.slot;
+  if ((!sha && !idEnt) || !normalizarSlugBuzon(ent) || !normalizarSlugBuzon(slot)) return false;
+  const k = claveRechazoBuzon(item.proyectoId || item.proyecto, ent, item.loteId || item.lote_id, slot);
+  const mp = leerMapaRechazosBuzon();
+  const regs = entradasRechazoBuzon(mp[k]);
+  if (regs.some(function(r) { return r && r.sha === sha && r.id === idEnt; })) return true;
+  mp[k] = regs.concat({ sha: sha, id: idEnt, ts: Date.now() });
+  try { localStorage.setItem(CLAVE_RECHAZOS_BUZON, JSON.stringify(mp)); }
+  catch (e) { return false; }
+  return true;
+}
+
+export function esEntregaRechazadaLocal(proy, ent, lote, ranura, sha, idEnt) {
+  const mp = leerMapaRechazosBuzon();
+  const s = String(sha || '').trim().toLowerCase();
+  const id = String(idEnt || '').trim();
+  return entradasRechazoBuzon(mp[claveRechazoBuzon(proy, ent, lote, ranura)]).some(function(reg) {
+    if (!reg) return false;
+    if (reg.sha && s) return reg.sha === s;
+    return Boolean(reg.id && id && reg.id === id);
+  });
+}
 
 export async function detectarEscleroticasEnBlobPiro(blob, ranura, opts) {
   const sk = normalizarSlugBuzon(ranura || '');
@@ -311,6 +356,7 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
           throw new Error('Nombre no cumple proyecto__entidad__slot.png (' + it.nombre + ')');
         }
         const claveIdbPre = PREF_POR_REVISAR + proyIdNorm + '/' + entKey + '/' + loteKey + '/' + ranuraKey;
+        if (esEntregaRechazadaLocal(proyIdNorm, entKey, loteKey, ranuraKey, it.sha256, it.id_entrega)) { omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: it.sha256 || '', proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, ranura: ranuraKey, nombre: it.nombre, rechazadaLocal: true }); continue; }
         const localPrev = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(claveIdbPre);
         const idLocalPrev = localPrev ? String(localPrev.id_entrega || localPrev.entrega_id || '') : '';
         const shaLocalPrev = localPrev ? String(localPrev.sha256 || '').toLowerCase() : '';
@@ -380,6 +426,7 @@ export async function hidratarDesdeBuzonDrive(proyectoObj, opts, onProg) {
         const blob = dataUrlABlobBinario(dataUrl, rPng.mime || 'image/png');
         const shaCalc = await GeokatuDB.PirobonianosService.obtenerHashSha256Blob(blob);
         const shaEsperado = String(rPng.sha256 || it.sha256 || '').trim().toLowerCase();
+        if (esEntregaRechazadaLocal(proyIdNorm, entKey, loteKey, ranuraKey, shaCalc, it.id_entrega)) { omitidas.push({ key: claveIdbPre, id_entrega: it.id_entrega, sha256: shaCalc || '', proyectoId: proyIdNorm, personajeId: it.personajeId || '', entidad: entKey, loteId: loteKey, ranura: ranuraKey, nombre: it.nombre, rechazadaLocal: true }); continue; }
         if (shaEsperado && shaCalc && shaEsperado !== shaCalc) {
           throw new Error('Integridad SHA-256 invalida en ' + it.nombre);
         }
