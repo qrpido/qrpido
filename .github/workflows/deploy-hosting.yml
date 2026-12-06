@@ -16,8 +16,8 @@ on:
       solo_validar:
         description: 'Si es true, ejecuta node --check y omite Firebase Hosting'
         required: false
-        default: 'false'
-        type: string
+        default: true
+        type: boolean
 
 jobs:
   deploy_live:
@@ -47,7 +47,7 @@ jobs:
           node -e 'const fs=require("fs"),cp=require("child_process");for(const f of["public/piro-fabrica.html","public/piro-editor.html"]){const h=fs.readFileSync(f,"utf8");const m=[...h.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)];m.forEach((x,i)=>{if(/\bsrc\s*=/i.test(x[1]||"")||!x[2].trim())return;const esm=/type\s*=\s*["\x27]module/i.test(x[1]||"");const tmp="/tmp/chk_v3_"+i+(esm?".mjs":".cjs");fs.writeFileSync(tmp,x[2]);cp.execFileSync("node",["--check",tmp],{stdio:"inherit"});fs.unlinkSync(tmp);});console.log("node --check OK:",f);}'
 
       - name: Deploy a Firebase Hosting
-        if: ${{ inputs.solo_validar != 'true' && inputs.solo_validar != true }}
+        if: ${{ inputs.solo_validar == false }}
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
@@ -56,5 +56,5 @@ jobs:
           projectId: geo-katu
 
       - name: Resultado sin publicación (solo_validar)
-        if: ${{ inputs.solo_validar == 'true' || inputs.solo_validar == true }}
+        if: ${{ inputs.solo_validar != false }}
         run: echo "Validación completada. Se omitió Firebase Hosting porque solo_validar=true."
