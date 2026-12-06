@@ -1,0 +1,60 @@
+name: Deploy Firebase Hosting (rescate-mapas)
+
+on:
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: 'Etiqueta o tanda del despliegue (ej. CHG-362-365)'
+        required: false
+        default: 'manual'
+        type: string
+      alcance:
+        description: 'Alcance del deploy (hosting)'
+        required: false
+        default: 'hosting'
+        type: string
+      solo_validar:
+        description: 'Si es true, ejecuta node --check y omite Firebase Hosting'
+        required: false
+        default: 'false'
+        type: string
+
+jobs:
+  deploy_live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mostrar parámetros recibidos
+        run: |
+          echo "Etiqueta: ${{ inputs.etiqueta }}"
+          echo "Alcance: ${{ inputs.alcance }}"
+          echo "Solo validar: ${{ inputs.solo_validar }}"
+
+      - name: Checkout rama rescate-mapas
+        uses: actions/checkout@v4
+        with:
+          ref: rescate-mapas
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validar sintaxis JS y HTML (node --check)
+        run: |
+          node --check public/piro-certificador-v3.js
+          node --check public/piro-manos.js
+          node --check public/piro-compositor.js
+          node -e 'const fs=require("fs"),cp=require("child_process");for(const f of["public/piro-fabrica.html","public/piro-editor.html"]){const h=fs.readFileSync(f,"utf8");const m=[...h.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)];m.forEach((x,i)=>{if(/\bsrc\s*=/i.test(x[1]||"")||!x[2].trim())return;const esm=/type\s*=\s*["\x27]module/i.test(x[1]||"");const tmp="/tmp/chk_v3_"+i+(esm?".mjs":".cjs");fs.writeFileSync(tmp,x[2]);cp.execFileSync("node",["--check",tmp],{stdio:"inherit"});fs.unlinkSync(tmp);});console.log("node --check OK:",f);}'
+
+      - name: Deploy a Firebase Hosting
+        if: ${{ inputs.solo_validar != 'true' && inputs.solo_validar != true }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}'
+          channelId: live
+          projectId: geo-katu
+
+      - name: Resultado sin publicación (solo_validar)
+        if: ${{ inputs.solo_validar == 'true' || inputs.solo_validar == true }}
+        run: echo "Validación completada. Se omitió Firebase Hosting porque solo_validar=true."
