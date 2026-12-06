@@ -705,10 +705,10 @@ window.setVistaFab = function(v) {
 };
 </script>
 <script type="module">
-import GeokatuDB from './core-db.js?v=362';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=362';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=362';
-import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=362';
+import GeokatuDB from './core-db.js?v=366';
+import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=366';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=366';
+import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=366';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -1022,6 +1022,8 @@ function limpiarEstadoContextoFab(opts) {
   if (o.mostrarCargando) {
     cargandoContextoPerFab = true;
     pintarEstadoCargandoRuedaFab(o.textoCargando || 'Cargando...');
+    const secV3Load = document.getElementById('vista-cert-v3');
+    if (secV3Load && vistaActual === 'v3') secV3Load.innerHTML = '<div style="padding:16px; color:var(--muted);">' + esc(o.textoCargando || 'Cargando...') + '</div>';
   } else {
     cargandoContextoPerFab = false;
     const cv = document.getElementById('cv-fabrica');
@@ -1721,7 +1723,47 @@ function detectarYVaciarPupilasOjo(cvCanon, vaciar) {
   return elegidas.map(function(e) { return { cx: Math.round(e.cx), cy: Math.round(e.cy), rx: Math.round(e.rx), ry: Math.round(e.ry) }; });
 }
 window.convertirOjosActualesAPupilaDinamica = async function() {
-  const p = obtenerPersonajeActual(); if (!p || !p.piezas || ocupandoApi) return;
+  const p = obtenerPersonajeActual(); if (!p || ocupandoApi) return;
+  const enBorOjos = vistaActual === 'v3' ? certV3St.fuente !== 'activo' : Boolean(probarPorRevisarOn || esModoBorradorPorRevisar(p));
+  if (enBorOjos) {
+    const rev = obtenerPiezasPorRevisarDePer(p) || {};
+    const clavesLote = Object.keys(rev).filter(k=>k.startsWith('ojos_') && !k.includes('cerrad') && rev[k] && rev[k].idbUrl);
+    if (!clavesLote.length) { toast('No hay ojos abiertos en el lote seleccionado.', 'info'); return; }
+    ocupandoApi = true;
+    let okL = 0;
+    try {
+      for (const sk of clavesLote) {
+        const it = rev[sk];
+        const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(it.idbUrl);
+        if (!reg || !reg.blob) continue;
+        const uTmp = URL.createObjectURL(reg.blob);
+        let im;
+        try { im = await cargarImg(uTmp); } finally { URL.revokeObjectURL(uTmp); }
+        const cv = document.createElement('canvas');
+        cv.width = 1000; cv.height = 1600;
+        const cx = cv.getContext('2d', {willReadFrequently:true});
+        cx.drawImage(im,0,0,1000,1600); quitarChromaExterior(cx,1000,1600,true);
+        const escl = detectarYVaciarPupilasOjo(cv,true);
+        if (!escl.length) continue;
+        const blob = await canvasABlob(cv);
+        const sha = await calcularSha256BytesFab(blob);
+        if (!sha) throw Error('No se pudo comprobar el SHA de '+sk);
+        const meta = Object.assign({},reg,{sha256_remoto:reg.sha256_remoto || reg.sha256,sha256:sha,pupila_dinamica:true,escleroticas:escl,escleroticas_sha:sha,ojos_limpiados:true});
+        delete meta.blob;
+        const st = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(reg.key,blob,meta);
+        if (!st || !st.success) throw Error('No se pudo guardar '+sk+' en IndexedDB');
+        invalidarImagenCachePiro(it.idbUrl); okL++;
+      }
+      limpiarCacheCompositor();
+      await cargarBandejaPorRevisarFab();
+      if (window.parent && window.parent !== window) window.parent.postMessage({tipo:'PIRO_BANDEJA_POR_REVISAR_CAMBIO',origen:'fabrica',proyectoId:proyectoActivo.id},'*');
+      if (okL) toast('Pupilas limpiadas en lote ('+okL+' ojos).','exito',4400);
+      else toast('No se detectaron pupilas que pudieran limpiarse en el lote.','info');
+    } catch (e) { toast('Error limpiando ojos en lote: '+e.message,'error'); }
+    finally { ocupandoApi=false; renderConsolaRueda(); if (vistaActual==='v3') renderBancoCertV3Fab(); }
+    return;
+  }
+  if (!p.piezas) return;
   const claves = Object.keys(p.piezas).filter(function(k) { return k.indexOf('ojos_') === 0 && k.indexOf('cerrad') < 0 && (cacheLocalUrls[k] || (p.piezas[k] && p.piezas[k].url)); });
   if (!claves.length) { toast('No hay ojos abiertos guardados todavía.', 'info'); return; }
   ocupandoApi = true; toast('Vaciando pupilas y detectando cavidades en ' + claves.length + ' ojos...', 'info');
@@ -5651,6 +5693,7 @@ window.limpiarChromaPorRevisarFab = async function(sk) {
 window.descartarPorRevisarFab = async function(sk) {
   const p = obtenerPersonajeActual(), revMap = obtenerPiezasPorRevisarDePer(p), it = revMap[sk];
   if (!it) return;
+  if (!registrarRechazoBuzonLocal(it)) { toast('No se guardó el rechazo local; no se descartó la pieza.', 'error'); return; }
   await descartarPiezaPorRevisar(it.key);
   invalidarImagenCachePiro(it.idbUrl);
   if (revSlotSel === sk) revSlotSel = '';
@@ -7862,7 +7905,13 @@ window.ajObRechazarActualFab = async function() {
   const p = obtenerPersonajeActual(), st = ajObStateFab; if (!p || !st) return;
   const sk = st.slotKey;
   if (st.enBorrador) {
-    if (st.item && st.item.revKey) await descartarPiezaPorRevisar(st.item.revKey);
+    if (st.item && st.item.revKey) {
+      const loteMap = obtenerLoteMapDeAjObFab(p,st);
+      const it = loteMap && loteMap[st.slotKey];
+      const info = Object.assign({proyectoId:proyectoActivo.id,personajeId:p.id,loteId:st.loteId || 'lote_base',ranura:st.slotKey},st.item,it || {});
+      if (!registrarRechazoBuzonLocal(info)) { toast('No se guardó el rechazo local; no se descartó la pieza.', 'error'); return; }
+      await descartarPiezaPorRevisar(st.item.revKey);
+    }
     if (st.item && st.item.idbUrl) invalidarImagenCachePiro(st.item.idbUrl);
     await cargarBandejaPorRevisarFab();
     if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
@@ -8585,14 +8634,17 @@ function construirPerEfectivoCertV3Fab(p) {
     Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
     Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   }
+  const lidActV3 = (esSolo || esMezcla) ? obtenerLoteActivoIdFab(p) : '';
+  const proyActV3 = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
   if (esSolo || esMezcla) {
         revKs.forEach(function(rk) {
       const it = revM[rk];
       pzsOff[rk] = construirPiezaDesdeRevItemFab(it, rk, esSolo ? null : pzsOff[rk]);
-      pzsOff[rk].contexto_molde_v3 = { proyecto: proyectoActivo.id, lote: obtenerLoteActivoIdFab(p), pose: it.pose, encuadre: it.encuadre, molde: it.molde_id };
+      pzsOff[rk].contexto_molde_v3 = { proyecto: proyActV3, lote: lidActV3, vista: it.vista || '', pose: it.pose || '', encuadre: it.encuadre || '', molde: it.molde_id || '' };
     });
   }
-    const ef = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), (esSolo || esMezcla) && esModoBorradorPorRevisar(p), false, esSolo);
+    const ef = aplicarBorradorSobreCopiaPerFab(Object.assign({}, p, { piezas: pzsOff }), (esSolo || esMezcla), false, esSolo);
+  ef._contexto_v3 = { proyecto: proyActV3, lote: lidActV3, pose: 'pose_a', encuadre: 'cuerpo_entero', fuente: certV3St.fuente };
   if (esSolo && ef.pivotes_json !== p.pivotes_json) delete ef.pivotes;
   return ef;
 }
@@ -8743,9 +8795,18 @@ window.v3SetEstiloMano = function(campo, val, refrescarUI) {
   const numCols = { escala: 1, grosorLinea: 1, dx: 1, dy: 1, rot: 1, propDx: 1, propDy: 1, propRot: 1, propEscala: 1 };
   p.estilo_mano[campo] = numCols[campo] ? Number(val) : String(val);
   p.modo_manos = 'rig_dedos';
-  guardarBiblioteca(false);
+  guardarBiblioteca(Boolean(refrescarUI));
   if (refrescarUI) renderBancoCertV3Fab();
   else dibujarCanvasCertV3Fab(0);
+};
+window.v3GuardarEstiloManoExplicit = async function() {
+  const p=obtenerPersonajeActual(); if (!p) return;
+  p.modo_manos='rig_dedos';
+  const st=await guardarBiblioteca(true);
+  if (!st || !st.success || st.offline) {
+    toast('Estilo 5D sin confirmación de nube. No se verificó en Editor.','info',4200); return;
+  }
+  toast('Estilo 5D guardado en nube. Reabre Editor para comprobarlo.','exito',3400);
 };
 window.v3SetEstiloOjos = function(campo, val) {
   const p = obtenerPersonajeActual(); if (!p) return;
@@ -9013,12 +9074,14 @@ function renderBancoCertV3Fab() {
         '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'manoOrient\',this.value)"><option value="palma"' + (certV3St.manoOrient === 'palma' ? ' selected' : '') + '>Palma</option><option value="canto"' + (certV3St.manoOrient === 'canto' ? ' selected' : '') + '>Canto</option><option value="dorso"' + (certV3St.manoOrient === 'dorso' ? ' selected' : '') + '>Dorso</option></select>'
       )) +
       '<span style="font-size:10px;">Muñ dx:' + estM.dx + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dx + '" style="width:40px;" oninput="window.v3SetEstiloMano(\'dx\',this.value)" onchange="window.v3SetEstiloMano(\'dx\',this.value,true)"> dy:' + estM.dy + ' <input type="range" min="-30" max="30" step="1" value="' + estM.dy + '" style="width:40px;" oninput="window.v3SetEstiloMano(\'dy\',this.value)" onchange="window.v3SetEstiloMano(\'dy\',this.value,true)"></span>' +
+      '<button type="button" class="btn btn-xs btn-green" onclick="window.v3GuardarEstiloManoExplicit()">Guardar Estilo 5D</button>' +
       '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'manos_agarre'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'manos_agarre\',this.checked)"> Silueta orgánica + acople de objeto sin corte</label></div>';
   } else if (certV3St.estacion === 'rostro_miradas') {
     const exprsOjo = [['ojos_neutro','Ojos: Neutro'],['ojos_feliz','Ojos: Feliz'],['ojos_enojado','Ojos: Enojado'],['ojos_triste','Ojos: Triste'],['ojos_duda','Ojos: Duda'],['ojos_indignado','Ojos: Sorpresa'],['ojos_cerrados','Ojos: Cerrados']];
     ctrlEst = '<div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">' +
       '<button type="button" class="btn btn-xs ' + (certV3St.soloCab ? 'btn-purple' : '') + '" onclick="window.v3SetCampo(\'soloCab\',' + (!certV3St.soloCab) + ')">Solo Cabeza: ' + (certV3St.soloCab ? 'ON' : 'OFF') + '</button>' +
       '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3EjecutarAuditoriaRostro()">Auditar Píxeles 1:1</button>' +
+      '<button type="button" class="btn btn-xs btn-green" onclick="window.convertirOjosActualesAPupilaDinamica()">Limpiar Ojos</button>' +
       '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'ojos\',this.value)">' + exprsOjo.map(function(x) { return '<option value="' + x[0] + '"' + (certV3St.ojos === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
       '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'soloCab\',false);window.v3SetCampo(\'cejas\',this.value)"><option value="">Cejas: Auto</option>' + Object.keys(CEJAS_PIRO).map(function(ck) { return '<option value="cejas_' + ck + '"' + (certV3St.cejas === ('cejas_' + ck) ? ' selected' : '') + '>Cej: ' + esc(CEJAS_PIRO[ck]) + '</option>'; }).join('') + '</select>' +
       '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'mirada\',this.value)">' + Object.keys(MIRADAS_PIRO).map(function(m) { return '<option value="' + m + '"' + (certV3St.mirada === m ? ' selected' : '') + '>' + esc(MIRADAS_PIRO[m].nombre) + '</option>'; }).join('') + '</select>' +
