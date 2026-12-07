@@ -3,7 +3,13 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.5-372';
+export const PIRO_V3_MOTOR_VERSION = 'v3.6-381';
+export const PIRO_GUION_PRUEBA_V3_VERSION = 'guion8s-v2';
+
+export const PERFILES_PRODUCCION_V3 = {
+  noticiero: { id: 'noticiero', nom: 'Noticiero (0°/45°/90°)', vistas: ['frente', '3_4', 'perfil'], es360: false },
+  completo_360: { id: 'completo_360', nom: '360° Completo (5 vistas)', vistas: ['frente', '3_4', 'perfil', 'espalda_3_4', 'espalda'], es360: true }
+};
 
 export const PROPS_PATRON_V3 = {
   microfono: { id: 'microfono', nom: 'Micrófono', poseMano: 'agarre_cilindro', orden: 'sandwich', rotBrazo: -16, rotAntebrazo: -68, dx: 0, dy: 0, rot: 0, escala: 1.0 },
@@ -157,17 +163,83 @@ export function obtenerVistaDefV3(vistaId) {
   return VISTAS_360_V3.find(function(v) { return v.id === s; }) || VISTAS_360_V3[1];
 }
 
+export function obtenerLadosVisiblesVistaV3(vistaId) {
+  const v = obtenerVistaDefV3(vistaId);
+  return v.id === 'perfil'
+    ? { delantero: 'visible', trasero: 'oculto' }
+    : { delantero: 'visible', trasero: 'visible' };
+}
+
+export function esReusoAutorizadoSlotV3(personaje, vistaId, slotKey) {
+  const v = obtenerVistaDefV3(vistaId);
+  const map = personaje && personaje.reutilizaciones_autorizadas && personaje.reutilizaciones_autorizadas[v.id];
+  return Boolean(map && map[slotKey] === true);
+}
+
+export function resolverSegmentoVistaV3(personaje, vistaId, slotBase, opts) {
+  const v = obtenerVistaDefV3(vistaId);
+  const o = opts || {};
+  const esV3 = Boolean(o.estrictoV3 !== undefined ? o.estrictoV3 : (personaje && personaje.rig_estandar === 'v3'));
+  const esTrasero = String(slotBase || '').indexOf('_tras_') >= 0;
+  if (v.id === 'perfil' && esTrasero) {
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'oculto', slotUsado: '', sha: '', origen: 'oculto', autorizado: true, motivo: '' };
+  }
+  const pzs = (personaje && personaje.piezas) || {};
+  const esSeg = String(slotBase || '').indexOf('brazo_') === 0 || String(slotBase || '').indexOf('pierna_') === 0;
+  const skNat = (esSeg && v.id !== '3_4') ? (slotBase + '_' + v.id) : slotBase;
+  const pzNat = pzs[skNat];
+  if (esSeg && v.id !== '3_4' && pzNat && pzNat.url) {
+    const vNat = normSlugV3(pzNat.contexto_molde_v3 && pzNat.contexto_molde_v3.vista);
+    if (!vNat || vNat === v.id) {
+      const fNat = firmaPiezaV3(pzs, skNat, esV3);
+      if (fNat || !esV3) {
+        return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: skNat, sha: fNat, origen: 'nativo', autorizado: true, motivo: '' };
+      }
+      return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'sin_sha', autorizado: false, motivo: skNat + '(sin_sha256)' };
+    }
+  }
+  const pzGen = pzs[slotBase];
+  if (!pzGen || !pzGen.url) {
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'faltante', autorizado: false, motivo: '' };
+  }
+  const vGen = normSlugV3(pzGen.contexto_molde_v3 && pzGen.contexto_molde_v3.vista);
+  const fGen = firmaPiezaV3(pzs, slotBase, esV3);
+  if (v.id === '3_4') {
+    if (esV3 && vGen && vGen !== '3_4') {
+      if (esReusoAutorizadoSlotV3(personaje, v.id, slotBase)) {
+        return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: fGen ? slotBase : '', sha: fGen, origen: fGen ? 'reutilizado_autorizado' : 'sin_sha', autorizado: Boolean(fGen), motivo: fGen ? '' : (slotBase + '(sin_sha256)') };
+      }
+      return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'reuso_no_autorizado', autorizado: false, motivo: slotBase + '(de_' + vGen + ')' };
+    }
+    if (esV3 && !fGen) return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'sin_sha', autorizado: false, motivo: slotBase + '(sin_sha256)' };
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: slotBase, sha: fGen, origen: 'nativo', autorizado: true, motivo: '' };
+  }
+  if (vGen === v.id) {
+    if (esV3 && !fGen) return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'sin_sha', autorizado: false, motivo: slotBase + '(sin_sha256)' };
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: slotBase, sha: fGen, origen: 'nativo', autorizado: true, motivo: '' };
+  }
+  if (!esV3) {
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: slotBase, sha: fGen, origen: 'legado', autorizado: true, motivo: '' };
+  }
+  if (esReusoAutorizadoSlotV3(personaje, v.id, slotBase)) {
+    if (!fGen) return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'sin_sha', autorizado: false, motivo: slotBase + '(sin_sha256)' };
+    return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: slotBase, sha: fGen, origen: 'reutilizado_autorizado', autorizado: true, motivo: '' };
+  }
+  return { slotBase: slotBase, vista: v.id, visibilidad: 'visible', slotUsado: '', sha: '', origen: 'reuso_no_autorizado', autorizado: false, motivo: slotBase + '(de_' + (vGen || 'sin_vista') + ')' };
+}
+
 export function obtenerSlotsEstacionVistaV3(vistaId, estacionId) {
   const v = obtenerVistaDefV3(vistaId);
+  const dosLados = v.id !== 'perfil';
   const prefO = v.id === '3_4' ? 'ojos_' : ('ojos_' + v.id + '_');
   const prefC = v.id === '3_4' ? 'cejas_' : ('cejas_' + v.id + '_');
   const prefB = v.id === '3_4' ? 'boca_' : ('boca_' + v.id + '_');
   if (estacionId === 'base') return [v.maestra, v.cuerpo, v.cabeza];
-  if (estacionId === 'brazos_dojo') return ['brazo_del_sup', 'brazo_del_ant', 'brazo_tras_sup', 'brazo_tras_ant'];
-  if (estacionId === 'piernas_rom') return [v.torso, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf'];
-  if (estacionId === 'manos_5d') return ['brazo_del_ant', 'brazo_tras_ant'];
+  if (estacionId === 'brazos_dojo') return dosLados ? ['brazo_del_sup', 'brazo_del_ant', 'brazo_tras_sup', 'brazo_tras_ant'] : ['brazo_del_sup', 'brazo_del_ant'];
+  if (estacionId === 'piernas_rom') return dosLados ? [v.torso, 'pierna_del_sup', 'pierna_del_inf', 'pierna_tras_sup', 'pierna_tras_inf'] : [v.torso, 'pierna_del_sup', 'pierna_del_inf'];
+  if (estacionId === 'manos_5d') return dosLados ? ['brazo_del_ant', 'brazo_tras_ant'] : ['brazo_del_ant'];
   if (estacionId === 'rostro_miradas') return v.tieneCara ? [v.cabeza, prefO + 'neutro', prefO + 'cerrados', prefC + 'neutro'] : [];
-  if (estacionId === 'bocas_escena') return v.tieneCara ? [v.cabeza, prefB + 'cerrada', prefB + 'aa', prefB + 'oh'] : [];
+  if (estacionId === 'bocas_escena') return v.tieneCara ? [v.cabeza, prefB + 'cerrada', prefB + 'aa', prefB + 'oh', prefB + 'sonrisa', prefB + 'risa'] : [];
   return [];
 }
 
@@ -314,18 +386,34 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     const maestraRes = resolverMaestraYSelloV3(p, v, pzs, estrictoVista, esV3);
   const maestraSha = maestraRes.sha;
   const piezasSha = {};
+  const piezasSlots = {};
   const faltantes = [];
+  const reusosNoAut = [];
   for (let i = 0; i < slots.length; i++) {
     const sk = slots[i];
-        const f = sk === v.maestra ? maestraSha : firmaPiezaV3(pzs, sk, esV3);
-    if (f) piezasSha[sk] = f;
+    if (sk === v.maestra) {
+      if (maestraSha) { piezasSha[sk] = maestraSha; piezasSlots[sk] = { slotUsado: maestraRes.slot || sk, origen: 'maestra' }; }
+      else faltantes.push(sk);
+      continue;
+    }
+    if (sk.indexOf('brazo_') === 0 || sk.indexOf('pierna_') === 0) {
+      const seg = resolverSegmentoVistaV3(p, v.id, sk, { estrictoV3: esV3 });
+      if (seg.visibilidad === 'oculto') continue;
+      if (seg.origen === 'reuso_no_autorizado') { reusosNoAut.push(seg.motivo || sk); continue; }
+      if (seg.sha) { piezasSha[sk] = seg.sha; piezasSlots[sk] = { slotUsado: seg.slotUsado, origen: seg.origen }; }
+      else faltantes.push(sk);
+      continue;
+    }
+    const f = firmaPiezaV3(pzs, sk, esV3);
+    if (f) { piezasSha[sk] = f; piezasSlots[sk] = { slotUsado: sk, origen: 'nativo' }; }
     else faltantes.push(sk);
   }
-    const moldeSha = esV3
+  const moldeSha = esV3
     ? (maestraRes.molde ? hashCortoObjV3({ e: maestraRes.molde, p: pivBaseSnap }) : '')
     : hashCortoObjV3({ m: moldeVista, e: estrictoVista, p: pivBaseSnap });
   if (esV3 && !maestraSha && !faltantes.includes(v.maestra)) faltantes.unshift(v.maestra);
-    const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3({ m: p.estilo_mano || {}, a: p.acoples_props || {} }) : '';
+  const reusoHash = hashCortoObjV3((p.reutilizaciones_autorizadas && p.reutilizaciones_autorizadas[v.id]) || {});
+  const estiloManoHash = estacionId === 'manos_5d' ? hashCortoObjV3({ m: p.estilo_mano || {}, a: p.acoples_props || {} }) : '';
   const romHash = (estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') ? hashCortoObjV3(normalizarCalibracionRomV3(p, v.id)) : '';
   const estiloOjosHash = estacionId === 'rostro_miradas' ? hashCortoObjV3(normalizarEstiloOjosV3(p)) : '';
   const perfilVocalHash = estacionId === 'bocas_escena' ? hashCortoObjV3(normalizarPerfilVocalV3(p)) : '';
@@ -333,13 +421,17 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     vista: v.id,
     estacion: estacionId,
     motor_version: PIRO_V3_MOTOR_VERSION,
+    lados_visibles: obtenerLadosVisiblesVistaV3(v.id),
     maestra_slot: maestraRes.slot,
     cabeza_sha: firmaPiezaV3(pzs, v.cabeza, esV3),
     slots_auditoria: estacionId==='bocas_escena' ? slots.filter(k=>k!==v.cabeza) : [],
     geometria_faltantes: esV3 ? evaluarGeometriaEstacionV3(p,v.id,estacionId,maestraRes.molde,pzs).faltantes : [],
+    reusos_no_autorizados: reusosNoAut,
+    reuso_hash: reusoHash,
     maestra_sha: maestraSha,
     molde_sha: moldeSha,
     piezas_sha: piezasSha,
+    piezas_slots: piezasSlots,
     faltantes: faltantes,
     estilo_mano_hash: estiloManoHash,
     rom_hash: romHash,
@@ -359,6 +451,7 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   const cert = personaje && personaje.certificacion_v3 && personaje.certificacion_v3.vistas && personaje.certificacion_v3.vistas[v.id];
   const aprob = (cert && cert[estacionId]) ? cert[estacionId] : null;
   if (!aprob || !aprob.aprobado) {
+    if (firmas.reusos_no_autorizados && firmas.reusos_no_autorizados.length) return { estado: 'pendiente', motivos: ['Reuso no autorizado en ' + v.id + ': ' + firmas.reusos_no_autorizados.join(', ')], firmasActuales: firmas, aprobacion: aprob };
     if (firmas.geometria_faltantes.length) return {estado:'pendiente',motivos:['Falta geometría: '+firmas.geometria_faltantes.join(', ')],firmasActuales:firmas,aprobacion:aprob};
     return { estado: 'pendiente', motivos: firmas.faltantes.length ? ['Faltan piezas con SHA-256: ' + firmas.faltantes.join(', ')] : (personaje.rig_estandar === 'v3' && !firmas.molde_sha ? ['Falta sello único de la maestra y contexto vigentes'] : ['Pendiente de aprobacion visual']), firmasActuales: firmas, aprobacion: aprob };
   }
@@ -378,6 +471,8 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   if (cambiadas.length) motivos.push('Cambio SHA en: ' + cambiadas.join(', '));
     if (estacionId === 'manos_5d' && aprob.estilo_mano_hash && aprob.estilo_mano_hash !== firmas.estilo_mano_hash) motivos.push('Cambio estilo_mano / acoples_props');
   if ((estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') && aprob.rom_hash && aprob.rom_hash !== firmas.rom_hash) motivos.push('Cambio calibracion_rom');
+  if (firmas.reusos_no_autorizados && firmas.reusos_no_autorizados.length) motivos.push('Reuso no autorizado en ' + v.id + ': ' + firmas.reusos_no_autorizados.join(', '));
+  if (aprob.reuso_hash && aprob.reuso_hash !== firmas.reuso_hash) motivos.push('Cambio autorizacion de reuso');
   if (estacionId === 'rostro_miradas' && aprob.estilo_ojos_hash && aprob.estilo_ojos_hash !== firmas.estilo_ojos_hash) motivos.push('Cambio estilo_ojos');
   if (estacionId === 'bocas_escena' && aprob.perfil_vocal_hash && aprob.perfil_vocal_hash !== firmas.perfil_vocal_hash) motivos.push('Cambio perfil_vocal');
   return {
@@ -427,6 +522,9 @@ export function evaluarCertificacionV3Personaje(personaje, vistasFiltro) {
 
 export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, checksVisuales, auditoriaOpt) {
     const firmas = calcularFirmasEstacionV3(personaje, vistaId, estacionId);
+  if (personaje && personaje.rig_estandar === 'v3' && firmas.reusos_no_autorizados && firmas.reusos_no_autorizados.length) {
+    throw new Error('V3 Estricto: reuso no autorizado (' + firmas.reusos_no_autorizados.join(', ') + ')');
+  }
   if (personaje && personaje.rig_estandar === 'v3' && (firmas.faltantes.length || !firmas.maestra_sha || !firmas.molde_sha)) {
     throw new Error('V3 Estricto: faltan piezas con SHA-256 o sello de la maestra vigente');
   }
@@ -445,6 +543,7 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
     piezas_sha: firmas.piezas_sha,
         estilo_mano_hash: firmas.estilo_mano_hash,
     rom_hash: firmas.rom_hash,
+    reuso_hash: firmas.reuso_hash || '',
     estilo_ojos_hash: firmas.estilo_ojos_hash,
     perfil_vocal_hash: firmas.perfil_vocal_hash,
     checks_visuales: Object.assign({}, checksVisuales || {}),
@@ -750,4 +849,506 @@ export function dibujarOndaYVisemasV3(canvas, env, acusticoArr, tActualSeg, boca
   ctx.fillRect(4, 3, 215, 16);
   ctx.fillStyle = '#fde68a'; ctx.font = '800 10px monospace'; ctx.textAlign = 'left';
   ctx.fillText('t=' + (Number(tActualSeg) || 0).toFixed(2) + 's/' + dur.toFixed(1) + 's · ' + String(bocaActual || 'boca_cerrada'), 8, 14);
+}
+
+let _audioPatron8sUrlCache = '';
+export function crearAudioPatronIntegrado8sV3() {
+  const marcas = [
+    { t: 2.15, d: 0.48, w: 'mama', tipo: 'bilabial' },
+    { t: 2.82, d: 0.52, w: 'como', tipo: 'pregunta' },
+    { t: 3.55, d: 0.78, w: 'jajaja', tipo: 'risa', visema: 'boca_risa' },
+    { t: 5.20, d: 0.48, w: 'papa', tipo: 'bilabial' },
+    { t: 6.05, d: 0.55, w: 'ooo', tipo: 'vocal' }
+  ];
+  const ventanas = {
+    bilabial: [[2.15, 2.24], [5.20, 5.29]],
+    vocal_abierta: [[2.34, 2.58], [6.12, 6.52]],
+    risa: [[3.58, 4.30]],
+    caminata_prop: [[4.58, 7.25]]
+  };
+  if (_audioPatron8sUrlCache) return { url: _audioPatron8sUrlCache, duracion: 8.0, marcas: marcas, ventanas: ventanas };
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return { url: '', duracion: 8.0, marcas: marcas, ventanas: ventanas };
+  }
+  const sr = 22050, dur = 8.0, len = Math.floor(sr * dur);
+  const segs = [
+    { t0: 2.28, t1: 2.62, f0: 155, f1: 780, f2: 1220, amp: 0.68 },
+    { t0: 2.84, t1: 3.34, f0: 150, f1: 470, f2: 910, amp: 0.64 },
+    { t0: 3.56, t1: 3.74, f0: 170, f1: 810, f2: 1320, amp: 0.72 },
+    { t0: 3.84, t1: 4.02, f0: 175, f1: 820, f2: 1340, amp: 0.70 },
+    { t0: 4.12, t1: 4.32, f0: 168, f1: 790, f2: 1290, amp: 0.66 },
+    { t0: 5.32, t1: 5.68, f0: 158, f1: 770, f2: 1240, amp: 0.66 },
+    { t0: 6.06, t1: 6.60, f0: 144, f1: 450, f2: 860, amp: 0.62 }
+  ];
+  const dataBytes = len * 2, buf = new Uint8Array(44 + dataBytes), dv = new DataView(buf.buffer);
+  const wrS = function(off, s) { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i); };
+  wrS(0, 'RIFF'); dv.setUint32(4, 36 + dataBytes, true); wrS(8, 'WAVE'); wrS(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  wrS(36, 'data'); dv.setUint32(40, dataBytes, true);
+  let pos = 44;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    let val = 0;
+    for (let s = 0; s < segs.length; s++) {
+      const g = segs[s];
+      if (t >= g.t0 && t <= g.t1) {
+        const edge = Math.min(1, (t - g.t0) / 0.03, (g.t1 - t) / 0.03);
+        val = (Math.sin(2 * Math.PI * g.f0 * t) * 0.40 + Math.sin(2 * Math.PI * g.f1 * t) * 0.38 + Math.sin(2 * Math.PI * g.f2 * t) * 0.22) * g.amp * edge;
+        break;
+      }
+    }
+    const clamped = Math.max(-0.95, Math.min(0.95, val));
+    dv.setInt16(pos, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    pos += 2;
+  }
+  _audioPatron8sUrlCache = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return { url: _audioPatron8sUrlCache, duracion: 8.0, marcas: marcas, ventanas: ventanas };
+}
+
+export function crearGuionPruebaIntegrada8sV3(personaje, opts) {
+  const o = opts || {};
+  const perId = (personaje && personaje.id) || 'per_v3';
+  const perfilId = PERFILES_PRODUCCION_V3[o.perfil] ? o.perfil : 'noticiero';
+  const propId = String(o.propId || 'microfono').trim();
+  const esPatron = Boolean(PROPS_PATRON_V3[propId]);
+  const ac = propId ? normalizarAcoplePropV3(personaje, propId) : null;
+  const aud = crearAudioPatronIntegrado8sV3();
+  const evs = [
+    { t: 0.00, actorId: perId, angulo: 'frente', cabeza: 'cabeza_frente', mirada: 'camara', ojos: 'neutro', cejas: 'cejas_neutro' },
+    { t: 0.65, actorId: perId, angulo: '3_4_der', cabeza: 'cabeza_base', mirada: 'interlocutor' },
+    { t: 1.30, actorId: perId, angulo: 'perfil_der', cabeza: 'cabeza_perfil', mirada: 'interlocutor' },
+    { t: 1.85, actorId: perId, angulo: 'frente', cabeza: 'cabeza_frente', mirada: 'camara' },
+    { t: 2.75, actorId: perId, cejas: 'cejas_duda_izq', mirada: 'camara' },
+    { t: 3.50, dur: 0.90, actorId: perId, actuacion: 'reir', ojos: 'feliz', mirada: 'camara' },
+    { t: 4.50, dur: 2.85, actorId: perId, angulo: '3_4_der', cabeza: 'cabeza_base', actuacion: 'caminar', ojos: 'neutro', cejas: 'cejas_neutro', manoTras: 'abierta', mirada: 'camara' },
+    { t: 7.35, dur: 0.65, actorId: perId, angulo: 'frente', cabeza: 'cabeza_frente', actuacion: 'ninguna', mirada: 'camara' }
+  ];
+  if (perfilId === 'completo_360') {
+    evs.splice(3, 0,
+      { t: 1.52, actorId: perId, angulo: 'espalda_3_4_der', cabeza: 'cabeza_espalda_3_4' },
+      { t: 1.70, actorId: perId, angulo: 'espalda', cabeza: 'cabeza_espalda' }
+    );
+  }
+  const actorCfg = {
+    id: perId, posicion: 'centro', cabeza: 'cabeza_frente', cuerpo: 'cuerpo_frente',
+    angulo: 'frente', ojos: 'neutro', cejas: 'cejas_neutro', boca: 'boca_cerrada',
+    mirada: 'camara', brazo: 'auto', brazoTras: 'auto', modoManos: 'rig_dedos',
+    mano: ac ? ac.poseMano : 'agarre_cilindro', manoTras: 'relajada',
+    rotBrazo: ac ? ac.rotBrazo : -16, rotAntebrazo: ac ? ac.rotAntebrazo : -68,
+    propPatronV3: esPatron ? propId : '',
+    acc: (!esPatron && propId && propId.indexOf('acc_') === 0) ? propId : '',
+    prop: (!esPatron && propId && propId.indexOf('acc_') !== 0) ? propId : '',
+    escala: 1
+  };
+  const escena = {
+    id: 'v3_prueba_8s_' + perfilId,
+    modo: 'rig', actor: perId, hablante: perId, camara: 'centro',
+    duracion: 8.0, texto: 'Mama, ¿como? Jajaja, papa ooo.',
+    marcas_voz: aud.marcas, audio_url: o.audioUrl || aud.url,
+    vida_auto: true, cine_fx: false, on2s: false,
+    actores: [actorCfg], eventos_actuacion: evs
+  };
+  const episodio = { id: 'ep_v3_banco_8s', aspecto: '9:16', idioma_activo: 'es', modo_lipsync: 'visemas', cine_fx: false, on2s: false, escenas: [escena] };
+  return { version: PIRO_GUION_PRUEBA_V3_VERSION, perfil: PERFILES_PRODUCCION_V3[perfilId], propId: propId, duracion: 8.0, fps: 24, totalCuadros: 192, audio: aud, episodio: episodio, escena: escena };
+}
+
+export function medirBBoxSiluetaCanvasV3(ctx, W, H, bgRgb) {
+  if (!ctx || !W || !H) return { ok: false, motivo: 'Sin contexto 2D' };
+  try {
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const bg = Array.isArray(bgRgb) ? bgRgb : [13, 17, 23];
+    let minX = W, minY = H, maxX = -1, maxY = -1, px = 0;
+    for (let y = 0; y < H; y += 2) {
+      const ro = y * W;
+      for (let x = 0; x < W; x += 2) {
+        const i = (ro + x) * 4;
+        if (d[i + 3] < 20) continue;
+        if ((Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2])) > 26) {
+          px++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || px < 25) return { ok: true, vacio: true, x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0, px: px };
+    return { ok: true, vacio: false, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, cx: Math.round((minX + maxX) / 2), cy: Math.round((minY + maxY) / 2), px: px };
+  } catch (e) {
+    return { ok: false, motivo: 'Canvas sin lectura RGBA (CORS)' };
+  }
+}
+
+function calcularDependenciasSelloIntegradoV3(personaje, perfilId, propId) {
+  const perf = PERFILES_PRODUCCION_V3[perfilId] || PERFILES_PRODUCCION_V3.noticiero;
+  const estFirmas = {};
+  perf.vistas.forEach(function(vid) {
+    estFirmas[vid] = {};
+    const v = obtenerVistaDefV3(vid);
+    ESTACIONES_V3.forEach(function(e) {
+      if (e.requiereCara && !v.tieneCara) return;
+      const f = calcularFirmasEstacionV3(personaje, vid, e.id);
+      estFirmas[vid][e.id] = { maestra_sha: f.maestra_sha, molde_sha: f.molde_sha, piezas_sha: f.piezas_sha, reuso_hash: f.reuso_hash, rom_hash: f.rom_hash, estilo_mano_hash: f.estilo_mano_hash, estilo_ojos_hash: f.estilo_ojos_hash, perfil_vocal_hash: f.perfil_vocal_hash };
+    });
+  });
+  return {
+    perfil: perf.id,
+    vistas: perf.vistas.slice(),
+    prop_hash: hashCortoObjV3(propId ? normalizarAcoplePropV3(personaje, propId) : {}),
+    estaciones: estFirmas
+  };
+}
+
+export function capturarHuellaCorridaIntegradaV3(personaje, opts) {
+  const o = opts || {};
+  const p = personaje || {};
+  const ctxP = (p._contexto_v3 && typeof p._contexto_v3 === 'object') ? p._contexto_v3 : {};
+  const perf = PERFILES_PRODUCCION_V3[o.perfil] || PERFILES_PRODUCCION_V3.noticiero;
+  const propId = String(o.propId || 'microfono').trim();
+  const deps = calcularDependenciasSelloIntegradoV3(p, perf.id, propId);
+  const base = {
+    personaje_id: String(p.id || ''),
+    proyecto_id: normSlugV3(o.proyectoId || ctxP.proyecto || ''),
+    fuente: String(o.fuente || ctxP.fuente || ''),
+    lote_id: normSlugV3(o.loteId || ctxP.lote || ''),
+    perfil: perf.id,
+    prop_id: propId,
+    motor_version: PIRO_V3_MOTOR_VERSION,
+    compositor_version: String(o.compositorVersion || ''),
+    guion_prueba_version: PIRO_GUION_PRUEBA_V3_VERSION,
+    dependencias: deps
+  };
+  base.huella_hash = hashCortoObjV3(base);
+  return base;
+}
+
+export function compararHuellaCorridaIntegradaV3(hA, hB) {
+  const mots = [];
+  if (!hA || !hB) return { igual: false, motivos: ['Falta huella inmutable de corrida'] };
+  const campos = [
+    ['personaje_id', 'Cambio de personaje'],
+    ['proyecto_id', 'Cambio de proyecto'],
+    ['fuente', 'Cambio de fuente'],
+    ['lote_id', 'Cambio de lote'],
+    ['perfil', 'Cambio de perfil de sello'],
+    ['prop_id', 'Cambio de objeto/prop probado'],
+    ['motor_version', 'Cambio de motor V3'],
+    ['compositor_version', 'Cambio de compositor'],
+    ['guion_prueba_version', 'Cambio de guion de prueba 8s']
+  ];
+  campos.forEach(function(c) {
+    if (String(hA[c[0]] || '') !== String(hB[c[0]] || '')) mots.push(c[1] + ' (' + (hA[c[0]] || '?') + '->' + (hB[c[0]] || '?') + ')');
+  });
+  const dA = hA.dependencias || {}, dB = hB.dependencias || {};
+  if (dA.prop_hash !== dB.prop_hash) mots.push('Cambio acople de prop (' + (hB.prop_id || 'prop') + ')');
+  const vistas = Array.from(new Set((dA.vistas || []).concat(dB.vistas || [])));
+  vistas.forEach(function(vid) {
+    const eA = (dA.estaciones && dA.estaciones[vid]) || {};
+    const eB = (dB.estaciones && dB.estaciones[vid]) || {};
+    const eIds = Array.from(new Set(Object.keys(eA).concat(Object.keys(eB))));
+    eIds.forEach(function(eid) {
+      if (JSON.stringify(eA[eid] || {}) !== JSON.stringify(eB[eid] || {})) mots.push('Cambio dependencia en ' + vid + '/' + eid);
+    });
+  });
+  return { igual: mots.length === 0, motivos: mots };
+}
+
+export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
+  const c = ctx || {};
+  const fps = Math.max(1, Number(c.fps) || 24);
+  const durEsperada = Math.max(0.5, Number(c.duracionSeg) || 8.0);
+  const esperadosCuadros = Math.max(1, Number(c.esperadosCuadros) || Math.round(durEsperada * fps));
+  const arr = Array.isArray(muestras) ? muestras : [];
+  const perfDef = PERFILES_PRODUCCION_V3[c.perfil] || PERFILES_PRODUCCION_V3.noticiero;
+  const crearRegla = function(id, nom, estRet) {
+    return { id: id, nom: nom, estacionRetorno: estRet, estado: 'aprobado', primerCuadro: null, peorCuadro: null, duracionCuadros: 0, duracionSeg: 0, maxError: 0, vista: '', pieza: '', pivote: '', motivos: [], _frames: new Set() };
+  };
+  const marcar = function(reg, est, fIdx, tSeg, errVal, info) {
+    if (est === 'fallo') reg.estado = 'fallo';
+    else if (est === 'no_verificable' && reg.estado !== 'fallo') reg.estado = 'no_verificable';
+    const fk = Number.isFinite(Number(fIdx)) ? Number(fIdx) : -1;
+    if (fk >= 0 && !reg._frames.has(fk)) {
+      reg._frames.add(fk);
+      reg.duracionCuadros = reg._frames.size;
+      reg.duracionSeg = Number((reg.duracionCuadros / fps).toFixed(2));
+    }
+    if (reg.primerCuadro === null) reg.primerCuadro = { cuadro: Math.max(0, fk), t: Number((tSeg || 0).toFixed(2)) };
+    const evN = Number.isFinite(Number(errVal)) ? Number(errVal) : 1;
+    if (reg.peorCuadro === null || evN >= reg.maxError) {
+      reg.maxError = Number(evN.toFixed(2));
+      reg.peorCuadro = { cuadro: Math.max(0, fk), t: Number((tSeg || 0).toFixed(2)), valor: reg.maxError };
+      if (info && info.vista) reg.vista = info.vista;
+      if (info && info.pieza) reg.pieza = info.pieza;
+      if (info && info.pivote) reg.pivote = info.pivote;
+    }
+    if (info && info.motivo && reg.motivos.indexOf(info.motivo) < 0 && reg.motivos.length < 5) reg.motivos.push(info.motivo);
+  };
+  const rVistas = crearRegla('vistas_sin_sustitucion', 'Vistas y segmentos efectivos sin sustituciones', 'base');
+  const rSilueta = crearRegla('continuidad_giro_silueta', 'Continuidad de silueta al girar', 'base');
+  const rBrazos = crearRegla('pivotes_calibrados_brazos', 'Pivotes calibrados de brazos', 'brazos_dojo');
+  const rPiernas = crearRegla('piernas_contacto_patinaje', 'Piernas: tobillo, apoyo y deriva en suelo', 'piernas_rom');
+  const rManos = crearRegla('agarre_prop_y_mano_libre', 'Manos 5D: agarre relativo (pos/rot/esc) + mano libre', 'manos_5d');
+  const rRostro = crearRegla('ojos_mirada_trufa_1a1', 'Rostro: ojos visibles, parpadeo, mirada y trufa 1:1', 'rostro_miradas');
+  const rBocas = crearRegla('bocas_bilabial_risa', 'Bocas: bilabiales, vocales y boca de risa', 'bocas_escena');
+
+  if (arr.length < esperadosCuadros) {
+    marcar(rVistas, 'no_verificable', arr.length, arr.length / fps, esperadosCuadros - arr.length, { motivo: 'Cobertura incompleta: ' + arr.length + '/' + esperadosCuadros + ' cuadros' });
+  }
+
+  let prev = null, minMirX = 9, maxMirX = -9, minBrDel = 999, maxBrDel = -999, minBrTras = 999, maxBrTras = -999;
+  let relBaseProp = null, nFramesProp = 0, nFramesPropTel = 0;
+  let nFramesOjosVisibles = 0, nFramesParpadeo = 0, nFramesMirada = 0;
+  let nFramesBilabial = 0, nFramesVocalAbierta = 0, nFramesRisa = 0;
+  let huboCambioVista = false, lecturaSiluetaOk = false;
+  let apoyoActivoPie = '', apoyoInicio = null;
+  const vistasObservadas = new Set();
+
+  for (let i = 0; i < arr.length; i++) {
+    const m = arr[i], d = m && m.diagActor;
+    const f = Number.isFinite(Number(m && m.cuadro)) ? Number(m.cuadro) : i;
+    const t = Number.isFinite(Number(m && m.t)) ? Number(m.t) : (f / fps);
+    const vAct = (m && m.vista) || '3_4';
+    const vDefAct = obtenerVistaDefV3(vAct);
+    vistasObservadas.add(vDefAct.id);
+    if (!d) {
+      marcar(rVistas, 'no_verificable', f, t, 1, { vista: vDefAct.id, motivo: 'Sin diagnóstico de actor en cuadro ' + f });
+      prev = m; continue;
+    }
+    if (d.cabezaFallback || d.cuerpoFallback || d.cabezaEfectiva === 'ninguna' || d.cuerpoEfectivo === 'ninguna') {
+      marcar(rVistas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: d.cabezaFallback ? d.cabezaSolicitada : d.cuerpoSolicitado, motivo: 'Sustitución/ausencia: ' + d.cabezaSolicitada + '->' + d.cabezaEfectiva + ' / ' + d.cuerpoSolicitado + '->' + d.cuerpoEfectivo });
+    }
+    if (d.segmentosEfectivos) {
+      Object.keys(d.segmentosEfectivos).forEach(function(sk) {
+        const sg = d.segmentosEfectivos[sk];
+        if (!sg || sg.visibilidad === 'oculto') return;
+        if (sg.origen === 'reuso_no_autorizado') marcar(rVistas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: sk, motivo: 'Segmento con reuso no autorizado: ' + (sg.motivo || sk) });
+      });
+    }
+    if (m.silueta && m.silueta.ok === false) {
+      marcar(rSilueta, 'no_verificable', f, t, 1, { vista: vDefAct.id, motivo: m.silueta.motivo || 'Silueta no legible' });
+    } else if (m.silueta && m.silueta.ok && !m.silueta.vacio) {
+      lecturaSiluetaOk = true;
+      if (prev && prev.diagActor && prev.silueta && prev.silueta.ok && !prev.silueta.vacio && prev.diagActor.cabezaEfectiva !== d.cabezaEfectiva) {
+        huboCambioVista = true;
+        const dTop = Math.abs(m.silueta.y - prev.silueta.y);
+        const dCx = Math.abs(m.silueta.cx - prev.silueta.cx);
+        const ratioH = Math.abs(m.silueta.h - prev.silueta.h) / Math.max(1, prev.silueta.h);
+        if (dTop > 22 || dCx > 32 || ratioH > 0.16) {
+          marcar(rSilueta, 'fallo', f, t, Math.max(dTop, dCx), { vista: vDefAct.id, pieza: d.cabezaEfectiva, motivo: 'Salto de silueta al girar (' + prev.diagActor.cabezaEfectiva + '->' + d.cabezaEfectiva + ': ΔY=' + dTop + 'px ΔX=' + dCx + 'px)' });
+        }
+      }
+    }
+    const po = d.pivotesOrigen || null;
+    if (!po) {
+      marcar(rBrazos, 'no_verificable', f, t, 1, { vista: vDefAct.id, motivo: 'Sin telemetría pivotesOrigen' });
+    } else {
+      const reqBr = vDefAct.id === 'perfil' ? ['hombroDel', 'codoDel', 'manoDel'] : ['hombroDel', 'codoDel', 'manoDel', 'hombroTras', 'codoTras', 'manoTras'];
+      reqBr.forEach(function(pk) {
+        if (po[pk] === 'default') marcar(rBrazos, 'fallo', f, t, 1, { vista: vDefAct.id, pivote: pk, motivo: 'Pivote ' + pk + ' en default (' + vDefAct.id + ')' });
+      });
+    }
+    if (d.piernas && d.piernas.tobilloDel) {
+      if (d.piernas.tobilloDel.origen === 'default') marcar(rPiernas, 'fallo', f, t, 1, { vista: vDefAct.id, pivote: 'tobillo_delantero', motivo: 'tobillo_delantero en default (' + vDefAct.id + ')' });
+      if (vDefAct.id !== 'perfil' && d.piernas.tobilloTras && d.piernas.tobilloTras.origen === 'default') marcar(rPiernas, 'fallo', f, t, 1, { vista: vDefAct.id, pivote: 'tobillo_trasero', motivo: 'tobillo_trasero en default (' + vDefAct.id + ')' });
+    } else {
+      marcar(rPiernas, 'no_verificable', f, t, 1, { vista: vDefAct.id, motivo: 'Sin telemetría de tobillos' });
+    }
+    if (!d.suelo || !d.suelo.suelaMundo || !Number.isFinite(d.suelo.suelaMundo.x) || !Number.isFinite(d.suelo.suelaMundo.y)) {
+      marcar(rPiernas, 'no_verificable', f, t, 1, { vista: vDefAct.id, motivo: 'Sin telemetría de suelo en coordenadas de mundo' });
+      apoyoActivoPie = ''; apoyoInicio = null;
+    } else if (!d.suelo.enVuelo && d.suelo.pieApoyo !== 'vuelo') {
+      const gAbs = Math.abs(Number(d.suelo.gapPx) || 0);
+      if (gAbs > 3.0) marcar(rPiernas, 'fallo', f, t, gAbs, { vista: vDefAct.id, pivote: 'suela_' + d.suelo.pieApoyo, motivo: 'Separación vertical en apoyo: Δ' + gAbs.toFixed(1) + 'px' });
+      if (d.suelo.pieApoyo === 'delantero' || d.suelo.pieApoyo === 'trasero') {
+        const sAct = d.suelo.suelaMundo;
+        if (apoyoActivoPie !== d.suelo.pieApoyo || !apoyoInicio) {
+          apoyoActivoPie = d.suelo.pieApoyo;
+          apoyoInicio = { x: sAct.x, y: sAct.y };
+        } else {
+          const prevS = (prev && prev.diagActor && prev.diagActor.suelo && prev.diagActor.suelo.suelaMundo) ? prev.diagActor.suelo.suelaMundo : null;
+          const stepSlip = prevS ? Math.abs(sAct.x - prevS.x) : 0;
+          const acumSlip = Math.hypot(sAct.x - apoyoInicio.x, sAct.y - apoyoInicio.y);
+          if (stepSlip > 3.0) marcar(rPiernas, 'fallo', f, t, stepSlip, { vista: vDefAct.id, pivote: 'suela_' + apoyoActivoPie, motivo: 'Patinaje de pie en apoyo (' + apoyoActivoPie + '): ' + stepSlip.toFixed(1) + 'px/f' });
+          if (acumSlip > 3.0) marcar(rPiernas, 'fallo', f, t, acumSlip, { vista: vDefAct.id, pivote: 'suela_' + apoyoActivoPie, motivo: 'Deriva acumulada en apoyo (' + apoyoActivoPie + '): ' + acumSlip.toFixed(1) + 'px' });
+        }
+      } else {
+        apoyoActivoPie = ''; apoyoInicio = null;
+      }
+    } else {
+      apoyoActivoPie = ''; apoyoInicio = null;
+    }
+    if (m.esperaProp) {
+      nFramesProp++;
+      const pa = d.propAnclaje;
+      if (!pa) {
+        marcar(rManos, 'no_verificable', f, t, 1, { vista: vDefAct.id, pieza: c.propId || 'prop', motivo: 'Sin telemetría propAnclaje en caminata' });
+      } else if (!pa.dibujado) {
+        marcar(rManos, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: pa.propId || c.propId || 'prop', motivo: 'Objeto no dibujado en mano durante caminata' });
+      } else if (![pa.relDx, pa.relDy, pa.relRot, pa.relEscala, pa.munecaX, pa.munecaY, pa.munecaRot].every(Number.isFinite)) {
+        marcar(rManos, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: pa.propId || 'prop', motivo: 'Transformación aplicada de prop inválida/NaN' });
+      } else {
+        nFramesPropTel++;
+        if (!relBaseProp) relBaseProp = { dx: pa.relDx, dy: pa.relDy, rot: pa.relRot, escala: pa.relEscala };
+        const dPosRot = Math.max(Math.abs(pa.relDx - relBaseProp.dx), Math.abs(pa.relDy - relBaseProp.dy), Math.abs(pa.relRot - relBaseProp.rot));
+        const dEsc = Math.abs(pa.relEscala - relBaseProp.escala);
+        if (dPosRot > 1.0) marcar(rManos, 'fallo', f, t, dPosRot, { vista: vDefAct.id, pieza: pa.propId, motivo: 'Desfase relativo objeto-mano: ' + dPosRot.toFixed(1) });
+        if (dEsc > 0.02) marcar(rManos, 'fallo', f, t, dEsc, { vista: vDefAct.id, pieza: pa.propId, motivo: 'Cambio inesperado de escala en objeto: ' + relBaseProp.escala.toFixed(2) + '->' + pa.relEscala.toFixed(2) });
+      }
+      if (d.angulosBrazos && Number.isFinite(d.angulosBrazos.rotBrazo) && Number.isFinite(d.angulosBrazos.rotBrazoTras)) {
+        minBrDel = Math.min(minBrDel, d.angulosBrazos.rotBrazo); maxBrDel = Math.max(maxBrDel, d.angulosBrazos.rotBrazo);
+        minBrTras = Math.min(minBrTras, d.angulosBrazos.rotBrazoTras); maxBrTras = Math.max(maxBrTras, d.angulosBrazos.rotBrazoTras);
+      }
+    }
+    if (vDefAct.tieneCara) {
+      const ojEf = String(d.ojosEfectivos || '');
+      if (!ojEf || ojEf === 'ninguno') {
+        marcar(rRostro, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: 'ojos_' + vDefAct.id, motivo: 'Ojos solicitados ausentes en vista facial (' + vDefAct.id + ')' });
+      } else if (ojEf.indexOf('cerrad') >= 0) {
+        nFramesParpadeo++;
+      } else {
+        nFramesOjosVisibles++;
+        if (t <= 2.0) {
+          nFramesMirada++;
+          if (!d.ojosPupilas) marcar(rRostro, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: ojEf, motivo: 'Sin pupila dinámica en ' + ojEf });
+          if (d.miradaVec && Number.isFinite(d.miradaVec.x)) { minMirX = Math.min(minMirX, d.miradaVec.x); maxMirX = Math.max(maxMirX, d.miradaVec.x); }
+        }
+      }
+    }
+    if (m.esperaBilabial) {
+      nFramesBilabial++;
+      const bkB = String(d.bocaEfectiva || '');
+      if (bkB.indexOf('cerrada') < 0 && bkB.indexOf('mbp') < 0) marcar(rBocas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: bkB, motivo: 'Bilabial sin cierre (' + bkB + ')' });
+    }
+    if (m.esperaVocalAbierta) {
+      nFramesVocalAbierta++;
+      const bkA = String(d.bocaEfectiva || '');
+      if (bkA === 'ninguno' || bkA.indexOf('cerrada') >= 0 || bkA.indexOf('mbp') >= 0 || d.bocaFallback) {
+        marcar(rBocas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: bkA, motivo: 'Vocal abierta falló o usó otra vista (' + bkA + ')' });
+      }
+    }
+    if (m.esperaRisa) {
+      nFramesRisa++;
+      const bkR = String(d.bocaEfectiva || '');
+      const ojR = String(d.ojosEfectivos || '');
+      if (ojR.indexOf('feliz') < 0) marcar(rBocas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: ojR || 'ojos', motivo: 'Risa sin expresión feliz en ojos (' + ojR + ')' });
+      if ((bkR.indexOf('risa') < 0 && bkR.indexOf('carcajada') < 0) || d.bocaFallback) {
+        marcar(rBocas, 'fallo', f, t, 1, { vista: vDefAct.id, pieza: bkR || 'boca_risa', motivo: 'Risa sin boca de risa efectiva (' + bkR + ')' });
+      }
+    }
+    prev = m;
+  }
+
+  perfDef.vistas.forEach(function(vReq) {
+    if (!vistasObservadas.has(vReq)) marcar(rVistas, 'no_verificable', 0, 0, 1, { vista: vReq, motivo: 'Vista requerida del perfil no cubierta en la corrida: ' + vReq });
+  });
+  if (!lecturaSiluetaOk) marcar(rSilueta, 'no_verificable', 0, 0, 1, { motivo: 'No se pudo medir silueta en lienzo' });
+  if (!huboCambioVista) marcar(rSilueta, 'no_verificable', 0, 0, 1, { motivo: 'No hubo cambio de vista efectivo en el recorrido' });
+  if (nFramesProp === 0 || nFramesPropTel < 4) {
+    marcar(rManos, 'no_verificable', 0, 4.5, 1, { motivo: 'Sin cobertura suficiente de caminata con telemetría válida de prop' });
+  } else {
+    if ((maxBrTras - minBrTras) < 2.5) marcar(rManos, 'fallo', arr[arr.length - 1].cuadro, 6.0, 0, { vista: '3_4', pivote: 'hombro_trasero', motivo: 'Brazo libre sin movimiento independiente en caminata' });
+    if ((maxBrDel - minBrDel) > 26) marcar(rManos, 'fallo', arr[arr.length - 1].cuadro, 6.0, maxBrDel - minBrDel, { vista: '3_4', pivote: 'hombro_delantero', motivo: 'Brazo portador de prop oscila en exceso (' + (maxBrDel - minBrDel).toFixed(1) + '°)' });
+  }
+  if (nFramesOjosVisibles === 0 || nFramesMirada === 0) {
+    marcar(rRostro, 'no_verificable', 0, 0, 1, { vista: 'frente', motivo: 'Cero cuadros con ojos visibles para verificar mirada' });
+  } else {
+    if (nFramesParpadeo === 0) marcar(rRostro, 'fallo', 0, 0.7, 1, { vista: 'frente', motivo: 'No se observó ningún cuadro de parpadeo real (ojos_cerrados)' });
+    if ((maxMirX - minMirX) < 0.12) marcar(rRostro, 'fallo', 0, 0.7, maxMirX - minMirX, { vista: 'frente', motivo: 'Pupila sin recorrido medible entre cámara e interlocutor' });
+  }
+  const aud1a1 = c.auditorias1a1PorVista || {};
+  perfDef.vistas.forEach(function(vid) {
+    const vd = obtenerVistaDefV3(vid);
+    if (!vd.tieneCara) return;
+    const aV = aud1a1[vid] || null;
+    if (!aV || aV.estadoAuto === 'no_verificable') marcar(rRostro, 'no_verificable', 0, 0, 1, { vista: vid, pieza: vd.cabeza, motivo: 'Trufa 1:1 RGBA no verificable en ' + vid });
+    else if (aV.estadoAuto !== 'aprobado') marcar(rRostro, 'fallo', 0, 0, (aV.trufaCabezaVsMaestra && aV.trufaCabezaVsMaestra.diffPx) || 1, { vista: vid, pieza: vd.cabeza, motivo: 'Trufa 1:1 RGBA falló en ' + vid });
+  });
+  if (c.sinAudioDecodificado || nFramesBilabial === 0 || nFramesVocalAbierta === 0 || nFramesRisa === 0) {
+    marcar(rBocas, 'no_verificable', 0, 2.2, 1, { motivo: 'Cobertura de audio/ventanas incompleta (bilabial:' + nFramesBilabial + ', vocal:' + nFramesVocalAbierta + ', risa:' + nFramesRisa + ')' });
+  }
+  const reglas = [rVistas, rSilueta, rBrazos, rPiernas, rManos, rRostro, rBocas].map(function(rg) {
+    const cl = Object.assign({}, rg);
+    delete cl._frames;
+    return cl;
+  });
+  const hayFallo = reglas.some(function(r) { return r.estado === 'fallo'; });
+  const hayNoVer = reglas.some(function(r) { return r.estado === 'no_verificable'; });
+  return {
+    estado: hayFallo ? 'fallo' : (hayNoVer ? 'no_verificable' : 'aprobado'),
+    perfil: perfDef.id,
+    propId: c.propId || 'microfono',
+    compositor_version: c.compositorVersion || '',
+    guion_prueba_version: PIRO_GUION_PRUEBA_V3_VERSION,
+    motor_version: PIRO_V3_MOTOR_VERSION,
+    fps: fps,
+    totalCuadros: arr.length,
+    esperadosCuadros: esperadosCuadros,
+    huella_corrida: c.huellaCorrida || null,
+    reglas: reglas,
+    fallos: reglas.filter(function(r) { return r.estado === 'fallo'; }),
+    noVerificables: reglas.filter(function(r) { return r.estado === 'no_verificable'; })
+  };
+}
+
+export function construirSelloIntegradoV3(personaje, perfilId, propId, compositorVersion, resPrueba8s, checksVisuales) {
+  const perf = PERFILES_PRODUCCION_V3[perfilId] || PERFILES_PRODUCCION_V3.noticiero;
+  const cert = evaluarCertificacionV3Personaje(personaje, perf.vistas);
+  if (!cert.okTodas) throw new Error('Faltan estaciones vigentes en ' + perf.nom + ': ' + cert.faltantesResumen);
+  if (!resPrueba8s || resPrueba8s.estado !== 'aprobado') {
+    throw new Error('Prueba integrada 8s debe estar en APROBADO (actual: ' + ((resPrueba8s && resPrueba8s.estado) || 'ausente') + ')');
+  }
+  if (!resPrueba8s.huella_corrida) {
+    throw new Error('La corrida 8s no incluye huella inmutable de dependencias.');
+  }
+  const huellaActual = capturarHuellaCorridaIntegradaV3(personaje, { perfil: perf.id, propId: propId, compositorVersion: compositorVersion });
+  const cmpH = compararHuellaCorridaIntegradaV3(resPrueba8s.huella_corrida, huellaActual);
+  if (!cmpH.igual) {
+    throw new Error('Evidencia no corresponde al estado actual: ' + cmpH.motivos.join('; '));
+  }
+  const ch = checksVisuales || {};
+  if (!ch.sin_doble_contorno || !ch.gesto_natural) {
+    throw new Error('Faltan confirmaciones visuales (sin doble contorno + gesto/agarre natural)');
+  }
+  return {
+    aprobado: true,
+    perfil: perf.id,
+    perfil_nombre: perf.nom,
+    es_360: perf.es360,
+    vistas_cubiertas: perf.vistas.slice(),
+    prop_probado: propId || 'microfono',
+    motor_version: PIRO_V3_MOTOR_VERSION,
+    compositor_version: String(compositorVersion || ''),
+    guion_prueba_version: PIRO_GUION_PRUEBA_V3_VERSION,
+    huella_corrida_hash: resPrueba8s.huella_corrida.huella_hash,
+    dependencias: resPrueba8s.huella_corrida.dependencias,
+    checks_visuales: { sin_doble_contorno: true, gesto_natural: true },
+    resumen_8s: { estado: 'aprobado', totalCuadros: resPrueba8s.totalCuadros || 0, fps: resPrueba8s.fps || 24 },
+    aprobado_en: new Date().toISOString()
+  };
+}
+
+export function evaluarSelloIntegradoV3(personaje, perfilId, compositorVersionActual) {
+  const perf = PERFILES_PRODUCCION_V3[perfilId] || PERFILES_PRODUCCION_V3.noticiero;
+  const cert = evaluarCertificacionV3Personaje(personaje, perf.vistas);
+  const sello = personaje && personaje.certificacion_v3 && personaje.certificacion_v3.sello_integrado && personaje.certificacion_v3.sello_integrado[perf.id];
+  if (!sello || !sello.aprobado) {
+    return { estado: 'pendiente', perfil: perf, motivos: cert.okTodas ? ['Falta ejecutar y sellar Prueba Base 8s'] : ['Estaciones pendientes: ' + cert.faltantesResumen], sello: null };
+  }
+  const motivos = [];
+  if (sello.motor_version !== PIRO_V3_MOTOR_VERSION) motivos.push('Cambio motor (' + sello.motor_version + '->' + PIRO_V3_MOTOR_VERSION + ')');
+  if (compositorVersionActual && sello.compositor_version !== compositorVersionActual) motivos.push('Cambio compositor (' + (sello.compositor_version || '?') + '->' + compositorVersionActual + ')');
+  if (sello.guion_prueba_version !== PIRO_GUION_PRUEBA_V3_VERSION) motivos.push('Cambio guion de prueba 8s');
+  if (!cert.okTodas) motivos.push('Estaciones vencidas/pendientes: ' + cert.faltantesResumen);
+  const depAct = calcularDependenciasSelloIntegradoV3(personaje, perf.id, sello.prop_probado);
+  const depPrev = sello.dependencias || {};
+  if (depPrev.prop_hash !== depAct.prop_hash) motivos.push('Cambio acople de objeto (' + (sello.prop_probado || 'prop') + ')');
+  perf.vistas.forEach(function(vid) {
+    const pV = (depPrev.estaciones && depPrev.estaciones[vid]) || {};
+    const aV = (depAct.estaciones && depAct.estaciones[vid]) || {};
+    Object.keys(aV).forEach(function(eid) {
+      if (JSON.stringify(pV[eid] || {}) !== JSON.stringify(aV[eid] || {})) motivos.push('Cambio dependencia en ' + vid + '/' + eid);
+    });
+  });
+  return { estado: motivos.length === 0 ? 'vigente' : 'vencida', perfil: perf, motivos: motivos, sello: sello };
 }
