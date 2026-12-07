@@ -706,9 +706,9 @@ window.setVistaFab = function(v) {
 </script>
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
-import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPiro, dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=388';
+import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPiro, dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=392';
 import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
-import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=388';
+import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3 } from './piro-certificador-v3.js?v=392';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -8711,7 +8711,15 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
   const acProp = propIdAct ? normalizarAcoplePropV3(perEf, propIdAct) : null;
   const esPropPatron = Boolean(propIdAct && PROPS_PATRON_V3[propIdAct]);
   const esPropAccPer = Boolean(propIdAct && !esPropPatron && perEf.piezas && perEf.piezas[propIdAct] && perEf.piezas[propIdAct].url);
-  const an = animOpt || null;
+  const esCaminataFab = certV3St.estacion === 'piernas_rom' && certV3St.romAct === 'caminar';
+  const tCaminataFab = esCaminataFab ? t % 3.2 : t;
+  // El visor y el medidor usan el mismo cuadro y la misma escala en mundo.
+  const an = esCaminataFab ? evaluarAnimacionActorPiro(
+    { id: p.id, actuacion: 'caminar', cabeza: vDef.cabeza, angulo: vDef.angulo, modoManos: 'rig_dedos' },
+    { id: 'v3_rom', vida_auto: false, actuacion: 'caminar', duracion: 3.2, on2s: false,
+      eventos_actuacion: [{ t: 0, actuacion: 'caminar', dur: 3.2, actorId: p.id }] },
+    tCaminataFab, false, perEf, 0
+  ) : (animOpt || null);
   const zVal = Math.max(1, Number(certV3St.zoom) || 1);
   ctx.save();
   if (zVal > 1.05) {
@@ -8730,8 +8738,23 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
     ctx.scale(zVal, zVal);
     ctx.translate(-fx, -fy);
   }
+  // En caminar, conserva el zoom habitual sin alterar los px/s de escena.
+  if (esCaminataFab) {
+    ctx.translate(500, 800);
+    ctx.scale(1.5, 1.5);
+    ctx.translate(-500, -800);
+  }
   const cfgDraw = {
-    modoLienzoCompleto: true,
+    modoLienzoCompleto: !esCaminataFab,
+    ...(esCaminataFab ? {
+      x: 275, y: 800, scale: 0.44,
+      flipX: Boolean(ANGULOS_360_PIRO[vDef.angulo]?.flipAuto),
+      anclarSuelo: true,
+      caminataSpans: an.caminataSpans,
+      tEvalCaminata: an.tEvalCaminata,
+      stepDtCaminata: an.stepDtCaminata,
+      perfilCaminata: an.perfilCaminata
+    } : {}),
     estrictoV3: true,
     soloPerspectiva: true,
     angulo360: vDef.angulo,
@@ -8749,6 +8772,7 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
     propId: propIdAct || '',
     propPatronV3: esPropPatron ? propIdAct : '',
     acc: esPropAccPer ? propIdAct : '',
+    actuacionActiva: (certV3St.estacion === 'piernas_rom' || certV3St.estacion === 'brazos_dojo') ? (certV3St.romAct || '') : '',
     rotCuerpo: an ? (an.rotCuerpo || 0) : 0,
     rotCab: an ? (an.rotCab || 0) : 0,
     rotBrazo: acProp ? acProp.rotBrazo : (esManos ? (an ? (an.rotBrazo || -18) : -18) : (an ? (an.rotBrazo || 0) : 0)),
@@ -8779,7 +8803,11 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
   if (certV3St.estacion === 'bocas_escena') redibujarOndaCertV3Fab(t, bocaDynOpt || certV3St.boca);
   const tel = document.getElementById('v3-telemetria-bar');
   if (tel && dA) {
-    const sT = dA.suelo ? (' · Z0:' + dA.suelo.z0 + ' Δ' + dA.suelo.gapPx + 'px (' + dA.suelo.pieApoyo + ')') : '';
+    const _cDiagV3 = esCaminataFab && dA.suelo ? dA.suelo.caminataDiag : null;
+    const _cTxtV3 = _cDiagV3 ? (' · Cam[' + _cDiagV3.estilo + ' ' + _cDiagV3.ritmo + 'x]: ' + _cDiagV3.velocidadMundoPxSeg + 'px/s · ' + _cDiagV3.cadenciaPasosSeg + '/s · paso ' + _cDiagV3.longitudPasoPx + 'px') : '';
+    const _elMetCam = document.getElementById('v3-cam-metricas');
+    if (_elMetCam) _elMetCam.textContent = _cDiagV3 ? (_cDiagV3.velocidadMundoPxSeg + ' px/s · ' + _cDiagV3.cadenciaPasosSeg + ' pasos/s · paso ' + _cDiagV3.longitudPasoPx + ' px (' + _cDiagV3.durCicloEfSeg + 's/ciclo)') : 'Sin muestra de caminata';
+    const sT = (dA.suelo ? (' · Z0:' + dA.suelo.z0 + ' Δ' + dA.suelo.gapPx + 'px (' + dA.suelo.pieApoyo + ')') : '') + _cTxtV3;
     const mT = dA.manoEstilo ? (' · 5D:' + dA.manoEstilo.base + ' [' + dA.manoEstilo.origen + ']') : '';
         tel.textContent = vDef.nom + ' · f' + Math.round(t*24) + ' · Cab:' + dA.cabezaEfectiva + ' · Cue:' + dA.cuerpoEfectivo + ' · Ojos:' + dA.ojosEfectivos + ' · Boca:' + (bocaMeta || bocaDynOpt || certV3St.boca) + ' → ' + dA.bocaEfectiva + sT + (dA.piernas?.tobilloDel ? ' · TobD: '+Math.round(dA.piernas.tobilloDel.x)+','+Math.round(dA.piernas.tobilloDel.y)+' ['+dA.piernas.tobilloDel.origen+']' : '') + mT;
   }
@@ -8840,6 +8868,36 @@ window.v3SetEstiloOjos = function(campo, val) {
   p.estilo_ojos = eo;
   guardarBiblioteca(false);
   renderBancoCertV3Fab();
+};
+window.v3ProbarCaminata = function() {
+  if (certV3St.playOn && certV3St.romAct === 'caminar') return window.v3TogglePlayPrueba();
+  detenerPlayCertV3Fab();
+  certV3St.romAct = 'caminar';
+  renderBancoCertV3Fab();
+  return window.v3TogglePlayPrueba();
+};
+window.v3SetPerfilCaminata = function(campo, val, refrescarUI) {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const cur = normalizarPerfilCaminataV3(p);
+  if (campo === 'estilo') {
+    const pre = ESTILOS_CAMINATA_V3[val] || ESTILOS_CAMINATA_V3.normal;
+    cur.estilo = pre.id; cur.ritmo = pre.ritmo; cur.zancada = pre.zancada; cur.rebote = pre.rebote; cur.torso = pre.torso; cur.braceo = pre.braceo; cur.modo_personalizado = false;
+  } else {
+    cur[campo] = Number(val);
+    cur.modo_personalizado = true;
+  }
+  const norm = normalizarPerfilCaminataV3(cur);
+  p.perfil_caminata = { version: 1, estilo: norm.estilo, ritmo: norm.ritmo, zancada: norm.zancada, rebote: norm.rebote, torso: norm.torso, braceo: norm.braceo, modo_personalizado: Boolean(norm.modo_personalizado) };
+  guardarBiblioteca(Boolean(refrescarUI));
+  if (refrescarUI) renderBancoCertV3Fab();
+  else dibujarCanvasCertV3Fab(certV3St.tCursor || 0);
+};
+window.v3ResetPerfilCaminata = function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  delete p.perfil_caminata;
+  guardarBiblioteca(true);
+  renderBancoCertV3Fab();
+  toast('Perfil de caminata restablecido a Normal (1.00 · neutro).', 'info', 2800);
 };
 window.v3SetCalibRom = function(campo, val, refrescarUI) {
   const p = obtenerPersonajeActual(); if (!p) return;
@@ -9255,7 +9313,26 @@ function renderBancoCertV3Fab() {
             '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'verAsiento\',' + (!certV3St.verAsiento) + ')">Guía Asiento</button>' +
       '<span style="font-size:10px;">Rod:' + romC.joint_rad_rodilla + ' <input type="range" min="18" max="82" step="2" value="' + romC.joint_rad_rodilla + '" style="width:52px;" oninput="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value)" onchange="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value,true)"></span>' +
       '<span style="font-size:10px;">Pelv rx:' + romC.pelvis_rx + ' <input type="range" min="26" max="115" step="2" value="' + romC.pelvis_rx + '" style="width:52px;" oninput="window.v3SetCalibRom(\'pelvis_rx\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_rx\',this.value,true)"> ry:' + romC.pelvis_ry + ' <input type="range" min="24" max="90" step="2" value="' + romC.pelvis_ry + '" style="width:50px;" oninput="window.v3SetCalibRom(\'pelvis_ry\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_ry\',this.value,true)"> dy:' + romC.pelvis_dy + ' <input type="range" min="-25" max="35" step="2" value="' + romC.pelvis_dy + '" style="width:46px;" oninput="window.v3SetCalibRom(\'pelvis_dy\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_dy\',this.value,true)"></span>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>';
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>' +
+      (function() {
+        const pfC = normalizarPerfilCaminataV3(perEf);
+        const estOptsC = Object.keys(ESTILOS_CAMINATA_V3).map(function(ek) {
+          return '<option value="' + ek + '"' + (pfC.estilo === ek ? ' selected' : '') + '>' + esc(ESTILOS_CAMINATA_V3[ek].nom) + '</option>';
+        }).join('');
+        const metTxt = 'Sin muestra de caminata';
+        return '<div style="margin-top:4px;padding:5px 7px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(8,14,26,0.82);display:flex;gap:5px;flex-wrap:wrap;align-items:center;">' +
+          '<strong style="font-size:10px;color:#7dd3fc;">Caminata:</strong>' +
+          '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetPerfilCaminata(\'estilo\',this.value,true)">' + estOptsC + '</select>' +
+          '<span style="font-size:10px;">Rit:' + pfC.ritmo.toFixed(2) + 'x <input type="range" min="0.50" max="1.80" step="0.02" value="' + pfC.ritmo + '" style="width:52px;" oninput="window.v3SetPerfilCaminata(\'ritmo\',this.value)" onchange="window.v3SetPerfilCaminata(\'ritmo\',this.value,true)"></span>' +
+          '<span style="font-size:10px;">Zan:' + pfC.zancada.toFixed(2) + 'x <input type="range" min="0.65" max="1.35" step="0.02" value="' + pfC.zancada + '" style="width:50px;" oninput="window.v3SetPerfilCaminata(\'zancada\',this.value)" onchange="window.v3SetPerfilCaminata(\'zancada\',this.value,true)"></span>' +
+          '<span style="font-size:10px;">Reb:' + pfC.rebote.toFixed(2) + 'x <input type="range" min="0.30" max="1.40" step="0.05" value="' + pfC.rebote + '" style="width:46px;" oninput="window.v3SetPerfilCaminata(\'rebote\',this.value)" onchange="window.v3SetPerfilCaminata(\'rebote\',this.value,true)"></span>' +
+          '<span style="font-size:10px;">Tor:' + pfC.torso.toFixed(2) + ' <input type="range" min="-1.00" max="2.50" step="0.05" value="' + pfC.torso + '" style="width:46px;" oninput="window.v3SetPerfilCaminata(\'torso\',this.value)" onchange="window.v3SetPerfilCaminata(\'torso\',this.value,true)"></span>' +
+          '<span style="font-size:10px;">Brz:' + pfC.braceo.toFixed(2) + 'x <input type="range" min="0.20" max="1.50" step="0.05" value="' + pfC.braceo + '" style="width:46px;" oninput="window.v3SetPerfilCaminata(\'braceo\',this.value)" onchange="window.v3SetPerfilCaminata(\'braceo\',this.value,true)"></span>' +
+          '<button type="button" class="btn btn-xs btn-green" onclick="window.v3ProbarCaminata();">Probar Caminar</button>' +
+          '<button type="button" class="btn btn-xs" onclick="window.v3ResetPerfilCaminata()">Restablecer</button>' +
+          '<span id="v3-cam-metricas" style="font-family:monospace;font-size:9.5px;color:#86efac;">' + esc(metTxt) + '</span>' +
+          '</div>';
+      })();
   } else if (certV3St.estacion === 'manos_5d') {
     const accKeysPer = Object.keys(perEf.piezas || {}).filter(function(k) { return k.indexOf('acc_') === 0 && perEf.piezas[k] && perEf.piezas[k].url; });
     const acSel = certV3St.propSel ? normalizarAcoplePropV3(p, certV3St.propSel) : null;
@@ -9345,7 +9422,7 @@ function renderBancoCertV3Fab() {
             '<label><input type="checkbox"' + (certV3St.prueba8sChecks.gesto_natural ? ' checked' : '') + ' onchange="window.v3ToggleCheck8s(\'gesto_natural\',this.checked)"> Gesto natural + agarre/mano libre OK</label>' +
             '<span style="color:' + (selloEv.estado === 'vigente' ? '#86efac' : '#fde68a') + ';">Sello ' + esc(selloEv.perfil.nom) + ': ' + esc(selloEv.estado.toUpperCase()) + (selloEv.motivos.length ? (' · ' + esc(selloEv.motivos[0])) : '') + '</span>' +
           '</div>' +
-          (r8 ? ('<div style="padding-top:3px;border-top:1px solid rgba(255,255,255,0.1);"><b style="font-size:10px;color:' + (r8.estado === 'aprobado' ? '#86efac' : (r8.estado === 'no_verificable' ? '#fde68a' : '#fca5a5')) + ';">VEREDICTO 8s: ' + r8.estado.toUpperCase() + ' (' + r8.totalCuadros + '/' + r8.esperadosCuadros + 'f · ' + PIRO_COMPOSITOR_VERSION + ')</b>' + rows8 + '</div>') : '') +
+          (r8 ? ('<div style="padding-top:3px;border-top:1px solid rgba(255,255,255,0.1);"><b style="font-size:10px;color:' + (r8.estado === 'aprobado' ? '#86efac' : (r8.estado === 'no_verificable' ? '#fde68a' : '#fca5a5')) + ';">VEREDICTO 8s: ' + r8.estado.toUpperCase() + ' (' + r8.totalCuadros + '/' + r8.esperadosCuadros + 'f · ' + PIRO_COMPOSITOR_VERSION + ')</b>' + rows8 + (r8.resumen_caminata ? ('<div style="font-size:9.5px;color:#7dd3fc;margin-top:2px;">Caminata [' + esc(r8.resumen_caminata.estilo) + ' · ' + r8.resumen_caminata.ritmo + 'x]: ' + r8.resumen_caminata.velocidadMundoPxSegProm + ' px/s · ' + r8.resumen_caminata.cadenciaPasosSeg + ' pasos/s · paso ' + r8.resumen_caminata.longitudPasoPxProm + ' px (prof: ' + r8.resumen_caminata.velocidadProfundidadMaxPxSeg + ' px/s)</div>') : '') + '</div>') : '') +
         '</div>';
       })();
   } else {
