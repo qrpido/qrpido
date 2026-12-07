@@ -4,7 +4,7 @@
  */
 
 export const PIRO_V3_MOTOR_VERSION = 'v3.6-381';
-export const PIRO_GUION_PRUEBA_V3_VERSION = 'guion8s-v2';
+export const PIRO_GUION_PRUEBA_V3_VERSION = 'guion8s-v3';
 
 export const PERFILES_PRODUCCION_V3 = {
   noticiero: { id: 'noticiero', nom: 'Noticiero (0°/45°/90°)', vistas: ['frente', '3_4', 'perfil'], es360: false },
@@ -854,16 +854,18 @@ export function dibujarOndaYVisemasV3(canvas, env, acusticoArr, tActualSeg, boca
 let _audioPatron8sUrlCache = '';
 export function crearAudioPatronIntegrado8sV3() {
   const marcas = [
-    { t: 2.15, d: 0.48, w: 'mama', tipo: 'bilabial' },
+    { t: 2.15, d: 0.14, w: 'm', tipo: 'bilabial', visema: 'boca_cerrada' },
+    { t: 2.29, d: 0.36, w: 'aaa', tipo: 'vocal', visema: 'boca_aa' },
     { t: 2.82, d: 0.52, w: 'como', tipo: 'pregunta' },
     { t: 3.55, d: 0.78, w: 'jajaja', tipo: 'risa', visema: 'boca_risa' },
-    { t: 5.20, d: 0.48, w: 'papa', tipo: 'bilabial' },
-    { t: 6.05, d: 0.55, w: 'ooo', tipo: 'vocal' }
+    { t: 5.20, d: 0.14, w: 'p', tipo: 'bilabial', visema: 'boca_cerrada' },
+    { t: 5.34, d: 0.36, w: 'aaa', tipo: 'vocal', visema: 'boca_aa' },
+    { t: 6.05, d: 0.55, w: 'ooo', tipo: 'vocal', visema: 'boca_oh' }
   ];
   const ventanas = {
-    bilabial: [[2.15, 2.24], [5.20, 5.29]],
-    vocal_abierta: [[2.34, 2.58], [6.12, 6.52]],
-    risa: [[3.58, 4.30]],
+    bilabial: [[2.15, 2.22], [5.20, 5.27]],
+    vocal_abierta: [[2.34, 2.56], [6.12, 6.50]],
+    risa: [[3.58, 4.26]],
     caminata_prop: [[4.58, 7.25]]
   };
   if (_audioPatron8sUrlCache) return { url: _audioPatron8sUrlCache, duracion: 8.0, marcas: marcas, ventanas: ventanas };
@@ -1092,8 +1094,37 @@ export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
   const rRostro = crearRegla('ojos_mirada_trufa_1a1', 'Rostro: ojos visibles, parpadeo, mirada y trufa 1:1', 'rostro_miradas');
   const rBocas = crearRegla('bocas_bilabial_risa', 'Bocas: bilabiales, vocales y boca de risa', 'bocas_escena');
 
-  if (arr.length < esperadosCuadros) {
-    marcar(rVistas, 'no_verificable', arr.length, arr.length / fps, esperadosCuadros - arr.length, { motivo: 'Cobertura incompleta: ' + arr.length + '/' + esperadosCuadros + ' cuadros' });
+  const vistosCuadros = new Set();
+  const cobProblemas = [];
+  if (arr.length !== esperadosCuadros) {
+    cobProblemas.push('Cantidad de cuadros ' + arr.length + ' != ' + esperadosCuadros);
+  }
+  for (let ci = 0; ci < arr.length; ci++) {
+    const mc = arr[ci];
+    const fc = Number(mc && mc.cuadro);
+    const tc = Number(mc && mc.t);
+    if (!Number.isInteger(fc) || fc < 0 || fc >= esperadosCuadros) {
+      cobProblemas.push('Cuadro fuera de rango en pos ' + ci + ': ' + String(mc && mc.cuadro));
+      break;
+    }
+    if (vistosCuadros.has(fc)) {
+      cobProblemas.push('Cuadro duplicado: f' + fc);
+      break;
+    }
+    vistosCuadros.add(fc);
+    if (fc !== ci) {
+      cobProblemas.push('Secuencia desordenada o con hueco en pos ' + ci + ' (recibido f' + fc + ')');
+      break;
+    }
+    const tEsp = fc / fps;
+    if (!Number.isFinite(tc) || Math.abs(tc - tEsp) > 0.0025) {
+      cobProblemas.push('Tiempo desfasado en f' + fc + ' (' + String(mc && mc.t) + ' vs ' + tEsp.toFixed(4) + ')');
+      break;
+    }
+  }
+  const coberturaValida = cobProblemas.length === 0 && vistosCuadros.size === esperadosCuadros;
+  if (!coberturaValida) {
+    marcar(rVistas, 'no_verificable', arr.length, arr.length / fps, Math.max(1, Math.abs(esperadosCuadros - vistosCuadros.size)), { motivo: 'Cobertura invalida 0..' + (esperadosCuadros - 1) + ': ' + cobProblemas[0] });
   }
 
   let prev = null, minMirX = 9, maxMirX = -9, minBrDel = 999, maxBrDel = -999, minBrTras = 999, maxBrTras = -999;
@@ -1284,6 +1315,7 @@ export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
     fps: fps,
     totalCuadros: arr.length,
     esperadosCuadros: esperadosCuadros,
+    cobertura_exacta: { ok: coberturaValida, unicos: vistosCuadros.size, esperados: esperadosCuadros, problemas: cobProblemas.slice(0, 4) },
     huella_corrida: c.huellaCorrida || null,
     reglas: reglas,
     fallos: reglas.filter(function(r) { return r.estado === 'fallo'; }),
@@ -1297,6 +1329,10 @@ export function construirSelloIntegradoV3(personaje, perfilId, propId, composito
   if (!cert.okTodas) throw new Error('Faltan estaciones vigentes en ' + perf.nom + ': ' + cert.faltantesResumen);
   if (!resPrueba8s || resPrueba8s.estado !== 'aprobado') {
     throw new Error('Prueba integrada 8s debe estar en APROBADO (actual: ' + ((resPrueba8s && resPrueba8s.estado) || 'ausente') + ')');
+  }
+  const cobS = resPrueba8s.cobertura_exacta;
+  if (!cobS || cobS.ok !== true || cobS.unicos !== resPrueba8s.esperadosCuadros || resPrueba8s.totalCuadros !== resPrueba8s.esperadosCuadros) {
+    throw new Error('La corrida 8s no cumple cobertura exacta 0..' + ((resPrueba8s.esperadosCuadros || 192) - 1) + ' sin huecos ni duplicados.');
   }
   if (!resPrueba8s.huella_corrida) {
     throw new Error('La corrida 8s no incluye huella inmutable de dependencias.');
