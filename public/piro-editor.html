@@ -597,8 +597,8 @@
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
 import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=376';
-import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=388';
-import { evaluarCertificacionV3Personaje, evaluarSelloIntegradoV3 } from './piro-certificador-v3.js?v=388';
+import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=392';
+import { evaluarCertificacionV3Personaje, evaluarSelloIntegradoV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3, resolverPerfilCaminataEventoV3 } from './piro-certificador-v3.js?v=392';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -1573,7 +1573,11 @@ function renderTimeline() {
     cFx.className = 'tl-fx';
     cFx.style.width = wPx + 'px';
     cFx.onclick = function() { window.seleccionarClip(idx); };
-    const nEv = Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion.length : 0; cFx.textContent = [sc.actuacion && sc.actuacion !== 'ninguna' ? sc.actuacion : '', nEv > 0 ? (nEv + ' REC') : '', sc.gobo ? ('G:' + sc.gobo) : '', sc.crowd ? ('M:' + sc.crowd.split('_')[0]) : '', sc.split_screen ? 'Split' : '', sc.prop || '', sc.sfx_nombre || sc.sfx || ''].filter(Boolean).join(' + ') || '-';
+    const nEv = Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion.length : 0;
+    const camFx = resumenCaminataFxEd(sc);
+    const actFx = sc.actuacion && sc.actuacion !== 'ninguna' && sc.actuacion !== 'caminar' ? sc.actuacion : '';
+    cFx.title = camFx.detalles.join(' | ');
+    cFx.textContent = [actFx, camFx.etiqueta, nEv > 0 ? (nEv + ' REC') : '', sc.gobo ? ('G:' + sc.gobo) : '', sc.crowd ? ('M:' + sc.crowd.split('_')[0]) : '', sc.split_screen ? 'Split' : '', sc.prop || '', sc.sfx_nombre || sc.sfx || ''].filter(Boolean).join(' + ') || '-';
     tf.appendChild(cFx);
   });
 
@@ -1684,6 +1688,11 @@ function renderDockTimeline() {
     const intActual = sc.interaccion || 'ninguna';
     const intOpts = Object.keys(INTERACCIONES_PIRO).map(function(k) { return '<option value="' + k + '"' + (intActual === k ? ' selected' : '') + '>' + esc(INTERACCIONES_PIRO[k].nombre) + '</option>'; }).join('') + (biblioteca.poses_custom || []).map(function(x) { return '<option value="' + esc(x.id) + '"' + (intActual === x.id ? ' selected' : '') + '>[Pose] ' + esc(x.nombre || x.id) + '</option>'; }).join('');
     const nEvs = Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion.length : 0;
+    const evsCam = eventosCaminataEd(sc, aSelAct);
+    const selCam = seleccionEventoCaminataEd && seleccionEventoCaminataEd.sc === sc && seleccionEventoCaminataEd.actorId === aSelAct?.id
+      ? evsCam.find(x => x.ev === seleccionEventoCaminataEd.ev) : null;
+    const ctrlCamHtml = aSelAct && (actActual === 'caminar' || evsCam.length)
+      ? controlesCaminataEd(sc, aSelAct, evsCam, selCam) : '';
     const vidaOn = sc.vida_auto !== false;
     const pads = [
       ['Cargada', 'interaccion', 'cargar_telenovela'], ['Beso+Abrazo', 'interaccion', 'saludo_beso_abrazo'], ['Abrazo', 'interaccion', 'abrazo_fuerte'], ['Empujon', 'interaccion', 'empujon_comico'], ['Esquina 5s', 'interaccion', 'esquina_romance'], ['Cantar', 'actuacion', 'cantar_feliz'], ['Llorar', 'actuacion', 'llorar_triste'], ['Rabieta', 'actuacion', 'rabieta_enojado'],
@@ -1699,7 +1708,8 @@ function renderDockTimeline() {
           '<div style="display:flex; gap:4px; align-items:center; overflow-x:auto;">' +
             '<button type="button" class="btn btn-xs ' + (grabandoActuacion ? 'btn-danger' : 'btn-primary') + '" onclick="window.toggleRecActuacion()">' + (grabandoActuacion ? 'STOP REC' : 'REC Vivo') + '</button>' +
             tabsActActuar + '<button type="button" class="btn btn-xs btn-purple" onclick="window.abrirEstudioPoses()">Poses</button><select class="sel-mini" onchange="window.setActuacionBaseClip(' + clipSelIdx + ',this.value)">' + actOpts + '</select><select class="sel-mini" onchange="window.setInteraccionClip(' + clipSelIdx + ',this.value)">' + intOpts + '</select>' +
-            '<button type="button" class="btn btn-xs ' + (vidaOn ? 'btn-green' : '') + '" onclick="window.editEscena(' + clipSelIdx + ',\'vida_auto\',' + (!vidaOn) + ')">Vida: ' + (vidaOn ? 'ON' : 'OFF') + '</button>' +
+            ctrlCamHtml +
+          '<button type="button" class="btn btn-xs ' + (vidaOn ? 'btn-green' : '') + '" onclick="window.editEscena(' + clipSelIdx + ',\'vida_auto\',' + (!vidaOn) + ')">Vida: ' + (vidaOn ? 'ON' : 'OFF') + '</button>' +
             (nEvs > 0 ? '<button type="button" class="btn btn-xs btn-danger" onclick="window.limpiarEventosActuacion(' + clipSelIdx + ')">Borrar ' + nEvs + '</button>' : '') +
           '</div>' +
           '<button type="button" class="btn btn-green btn-xs" onclick="window.cerrarToolTL()">Listo</button>' +
@@ -2704,6 +2714,102 @@ window.setInteraccionClip = function(idx, intId) {
   guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
 };
 
+const CAMPOS_CAMINATA_ED = ['caminata', 'perfilCaminata', 'estiloCaminata', 'ritmoCaminata', 'zancadaCaminata', 'reboteCaminata', 'torsoCaminata', 'braceoCaminata'];
+let seleccionEventoCaminataEd = null;
+function tieneAjusteCaminataEd(obj) {
+  return Boolean(obj && CAMPOS_CAMINATA_ED.some(k => obj[k] !== undefined && obj[k] !== null && obj[k] !== '' && (k !== 'estiloCaminata' || obj[k] !== 'heredar')));
+}
+function eventosCaminataEd(sc, a) {
+  return (Array.isArray(sc.eventos_actuacion) ? sc.eventos_actuacion : []).map((ev, i) => ({ ev, i }))
+    .filter(x => x.ev && x.ev.actuacion === 'caminar' && Number.isFinite(x.ev.t) && (!a || !x.ev.actorId || x.ev.actorId === a.id));
+}
+function perfilActorCaminataEd(sc, a, indice) {
+  const per = resolverPersonajeEfectivoActorEd(a);
+  const raw = Array.isArray(sc.actores) && sc.actores[indice] ? sc.actores[indice] : a;
+  return resolverPerfilCaminataEventoV3(per, raw);
+}
+function controlesCaminataEd(sc, a, eventos, sel) {
+  const base = perfilActorCaminataEd(sc, a, actorSelIdx);
+  const raw = sel ? sel.ev : (sc.actores?.[actorSelIdx] || a);
+  const heredado = sel ? base : normalizarPerfilCaminataV3(resolverPersonajeEfectivoActorEd(a));
+  const actual = sel ? resolverPerfilCaminataEventoV3(heredado, raw) : base;
+  const tiene = tieneAjusteCaminataEd(raw);
+  const call = sel ? ('window.setCaminataEventoClip(' + clipSelIdx + ',' + actorSelIdx + ',' + sel.i + ',') : ('window.setCaminataActorClip(' + clipSelIdx + ',' + actorSelIdx + ',');
+  const selector = eventos.length ? (
+    '<select class="sel-mini" title="Ámbito de caminata" onchange="window.seleccionarEventoCaminata(' + clipSelIdx + ',' + actorSelIdx + ',this.value)">' +
+    '<option value="">Actor · base del clip</option>' + eventos.map(x => '<option value="' + x.i + '"' + (sel === x ? ' selected' : '') +
+      '>Evento #' + (x.i + 1) + ' · ' + x.ev.t.toFixed(2) + 's' + (x.ev.actorId ? '' : ' · compartido') + '</option>').join('') + '</select>'
+  ) : '';
+  return selector + (sel && !sel.ev.actorId ? '<span title="Este ajuste se aplica a todos los actores del evento">Compartido</span>' : '') +
+    '<select class="sel-mini" title="Estilo de caminata en escena" onchange="' + call + '\'estilo\',this.value)">' +
+    '<option value=""' + (!tiene ? ' selected' : '') + '>Cam: Heredar (' + esc(heredado.estilo) + ')</option>' +
+    Object.keys(ESTILOS_CAMINATA_V3).map(k => '<option value="' + k + '"' + (tiene && actual.estilo === k ? ' selected' : '') + '>Cam: ' + esc(ESTILOS_CAMINATA_V3[k].nom) + '</option>').join('') + '</select>' +
+    '<input type="number" step="0.05" min="0.50" max="1.80" class="sel-mini" style="width:58px" title="Ritmo caminata" value="' + actual.ritmo.toFixed(2) + '" onchange="' + call + '\'ritmo\',this.value)">' +
+    '<input type="number" step="0.05" min="0.65" max="1.35" class="sel-mini" style="width:58px" title="Zancada caminata" value="' + actual.zancada.toFixed(2) + '" onchange="' + call + '\'zancada\',this.value)">' +
+    (tiene ? '<button type="button" class="btn btn-xs" onclick="' + call + '\'heredar\',\'\')">Heredar</button>' : '');
+}
+function resumenCaminataFxEd(sc) {
+  const actores = normalizarActoresEscena(sc), detalles = [], estilos = new Set();
+  const agregar = (a, pf, ev) => {
+    estilos.add(pf.estilo);
+    detalles.push((ev ? (ev.t.toFixed(2) + 's' + (ev.actorId ? '' : ' compartido')) : 'Base') + ' · ' + a.id + ' · ' + pf.estilo + ' ' + pf.ritmo + '×');
+  };
+  actores.forEach((a,i) => {
+    const base = perfilActorCaminataEd(sc, a, i);
+    if ((a.actuacion || (i === 0 ? sc.actuacion : '')) === 'caminar') agregar(a, base, null);
+    eventosCaminataEd(sc, a).forEach(x => agregar(a, resolverPerfilCaminataEventoV3(base, x.ev), x.ev));
+  });
+  return { detalles, etiqueta: estilos.size ? 'Cam: ' + Array.from(estilos).join('/') : '' };
+}
+function actualizarAjusteCaminataEd(obj, base, campo, val) {
+  const heredar = campo === 'heredar' || (campo === 'estilo' && !val);
+  let pf;
+  if (!heredar) {
+    if (campo === 'estilo') {
+      if (!Object.prototype.hasOwnProperty.call(ESTILOS_CAMINATA_V3, val)) return false;
+      pf = normalizarPerfilCaminataV3({ estilo: val });
+    } else {
+      if ((campo !== 'ritmo' && campo !== 'zancada') || val === '' || !Number.isFinite(Number(val))) return false;
+      pf = normalizarPerfilCaminataV3({ ...base, [campo]: Number(val), modo_personalizado: true });
+    }
+  }
+  CAMPOS_CAMINATA_ED.forEach(k => delete obj[k]);
+  if (pf) obj.caminata = pf;
+  return true;
+}
+window.seleccionarEventoCaminata = function(idx, aIdx, valor) {
+  const sc = getEp()?.escenas?.[idx], a = normalizarActoresEscena(sc)[aIdx];
+  const ev = a && valor !== '' ? eventosCaminataEd(sc, a).find(x => x.i === Number(valor))?.ev : null;
+  seleccionEventoCaminataEd = ev ? { sc, actorId: a.id, ev } : null;
+  renderDockTimeline();
+};
+window.setCaminataActorClip = function(idx, aIdx, campo, val) {
+  const sc = getEp()?.escenas?.[idx], a = normalizarActoresEscena(sc)[aIdx];
+  if (!a) return;
+  const orig = sc.actores?.[aIdx];
+  const target = orig || a;
+  if (!actualizarAjusteCaminataEd(target, perfilActorCaminataEd(sc, a, aIdx), campo, val)) return;
+  if (!orig) sc.actores = [target];
+  guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
+};
+window.setCaminataEventoClip = function(idx, aIdx, evIdx, campo, val) {
+  const sc = getEp()?.escenas?.[idx], a = normalizarActoresEscena(sc)[aIdx];
+  const sel = seleccionEventoCaminataEd;
+  const ev = a && eventosCaminataEd(sc, a).find(x => x.i === evIdx)?.ev;
+  if (!ev || !sel || sel.sc !== sc || sel.actorId !== a.id || sel.ev !== ev) return;
+  // En eventos compartidos, los campos no editados siguen heredando por actor.
+  if (!ev.actorId && (campo === 'ritmo' || campo === 'zancada')) {
+    if (val === '' || !Number.isFinite(Number(val))) return;
+    const actual = resolverPerfilCaminataEventoV3(perfilActorCaminataEd(sc, a, aIdx), ev);
+    const pf = normalizarPerfilCaminataV3({ ...actual, [campo]: Number(val), modo_personalizado: true });
+    ev[campo + 'Caminata'] = pf[campo];
+  } else {
+    const actual = resolverPerfilCaminataEventoV3(perfilActorCaminataEd(sc, a, aIdx), ev);
+    if (!actualizarAjusteCaminataEd(ev, actual, campo, val)) return;
+  }
+  guardarBiblioteca(false); renderTimeline(); window.renderPreviewCanvas();
+};
+
 window.setActuacionBaseClip = function(idx, actId) {
   const g = getEp(); const sc = g && g.escenas ? g.escenas[idx] : null;
   if (!sc) return;
@@ -2747,17 +2853,22 @@ window.toggleRecActuacion = function() {
 window.dispararPadActuacion = function(campo, valor) {
   const g = getEp(); const sc = g && g.escenas ? g.escenas[clipSelIdx] : null;
   if (!sc) return;
-  sc.actores = normalizarActoresEscena(sc);
-  const aObj = sc.actores[actorSelIdx] || sc.actores[0];
+  const actoresRawRec = sc.actores;
+  const actoresRec = normalizarActoresEscena(sc);
+  const aObj = actoresRec[actorSelIdx] || actoresRec[0];
   if (grabandoActuacion && reproduciendo) {
     if (!Array.isArray(sc.eventos_actuacion)) sc.eventos_actuacion = [];
     const tLoc = Number(Math.max(0, playOffsetSeg - inicioSegDeClip(clipSelIdx)).toFixed(2));
     const ev = { t: tLoc, actorId: aObj ? aObj.id : sc.actor };
     ev[campo] = valor;
-    if (campo === 'actuacion') ev.dur = 2.6;
+    if (campo === 'actuacion') {
+      ev.dur = 2.6;
+      if (valor === 'caminar' && aObj && tieneAjusteCaminataEd(actoresRawRec?.[actorSelIdx] || aObj)) ev.caminata = perfilActorCaminataEd(sc, aObj, actorSelIdx);
+    }
     sc.eventos_actuacion.push(ev);
     sc.eventos_actuacion.sort(function(x, y) { return x.t - y.t; });
     guardarBiblioteca(false);
+    if (valor === 'caminar' && campo === 'actuacion') renderTimeline();
     toast('REC @' + tLoc.toFixed(1) + 's: ' + valor, 'exito');
   } else {
     if (campo === 'interaccion') { window.setInteraccionClip(clipSelIdx, valor); } else if (campo === 'actuacion') { window.setActuacionBaseClip(clipSelIdx, valor); }
@@ -4228,7 +4339,8 @@ function actualizarHudDiagFrameEd() {
         const fMD = (a.manoDelSustituida && Array.isArray(a.manoDelFaltantes) && a.manoDelFaltantes.length) ? (' faltan:' + a.manoDelFaltantes.join('+')) : '';
     const fMI = (a.manoTrasSustituida && Array.isArray(a.manoTrasFaltantes) && a.manoTrasFaltantes.length) ? (' faltan:' + a.manoTrasFaltantes.join('+')) : '';
         const mPalInf = (a.manoEstilo && (a.manoDelModo === 'rig_dedos' || a.manoTrasModo === 'rig_dedos')) ? ('Paleta 5D: B:<b>' + esc(a.manoEstilo.base) + '</b> P:<b>' + esc(a.manoEstilo.palma) + '</b> D:<b>' + esc(a.manoEstilo.dorso) + '</b> [' + esc(a.manoEstilo.origen || 'auto') + ' · x' + a.manoEstilo.escala + ']<br>') : '';
-        const sInf = a.suelo ? ('Z0:' + a.suelo.z0 + ' · ' + (a.suelo.pieApoyo === 'vuelo' ? '<b style="color:#fde68a">Fase: VUELO</b>' : 'Apoyo:<b>' + esc(a.suelo.pieApoyo) + '</b>') + ' · Suela:' + a.suelo.suela.x + ',' + a.suelo.suela.y + ' · Sombra:' + a.suelo.sombra.x + ',' + a.suelo.sombra.y + ' (Δ' + a.suelo.gapPx + 'px' + (a.suelo.vueloPx > 0 ? (' · pie libre:' + a.suelo.vueloPx + 'px') : '') + ')<br>') : '';
+        const _camEdInf = (a.suelo && a.suelo.caminataDiag) ? (' · Cam:<b>' + esc(a.suelo.caminataDiag.estilo) + '</b> ' + a.suelo.caminataDiag.ritmo + 'x · ' + a.suelo.caminataDiag.velocidadMundoPxSeg + 'px/s · ' + a.suelo.caminataDiag.cadenciaPasosSeg + '/s · paso ' + a.suelo.caminataDiag.longitudPasoPx + 'px') : '';
+    const sInf = a.suelo ? ('Z0:' + a.suelo.z0 + ' · ' + (a.suelo.pieApoyo === 'vuelo' ? '<b style="color:#fde68a">Fase: VUELO</b>' : 'Apoyo:<b>' + esc(a.suelo.pieApoyo) + '</b>') + ' · Suela:' + a.suelo.suela.x + ',' + a.suelo.suela.y + ' · Sombra:' + a.suelo.sombra.x + ',' + a.suelo.sombra.y + ' (Δ' + a.suelo.gapPx + 'px' + (a.suelo.vueloPx > 0 ? (' · pie libre:' + a.suelo.vueloPx + 'px') : '') + ')' + _camEdInf + '<br>') : '';
     return '<b>' + esc(a.nombre) + '</b> t=' + d.t + 's | <span style="' + cabStyle + '">Cab: ' + esc(a.cabezaSolicitada + '→' + a.cabezaEfectiva) + '</span> | <span style="' + cueStyle + '">Cue: ' + esc(a.cuerpoSolicitado + '→' + a.cuerpoEfectivo) + '</span> | Ojos: ' + esc(ojTxt) + '<br>' +
       'M.Der: <b>' + esc((a.manoDelSolicitada || 'auto') + '→' + (a.manoDelEfectiva || '—') + (a.manoDelSustituida ? (' [SUST' + fMD + ']') : '')) + '</b> (' + esc(wrD) + ') · M.Izq: <b>' + esc((a.manoTrasSolicitada || 'auto') + '→' + a.manoTrasEfectiva + (a.manoTrasSustituida ? (' [SUST' + fMI + ']') : '')) + '</b> (' + esc(wrI) + ') · Acc: ' + esc(a.accEfectivo || 'ninguno') + ' · Boca: ' + esc(a.bocaEfectiva) + '<br>' +
       mPalInf + sInf + 'Capas: ' + esc((a.ordenCapas || []).join(' > '));
