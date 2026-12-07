@@ -135,10 +135,24 @@
   .tab-body {
     flex: 1; min-height: 0; overflow-y: auto;
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-    padding: 10px; display: flex; flex-direction: column; gap: 8px;
+        padding: 10px; display: flex; flex-direction: column; gap: 8px;
   }
+  #edt-marca[hidden], #sel-marca-vista[hidden], #btn-marca-ticket[hidden] { display:none; }
+  #edt-marca { border:1px solid var(--border); border-radius:10px; padding:10px; font-size:12px; }
+  #edt-marca :is(summary,legend) { font-weight:800; margin:4px 0; }
+  .geo-brand-title,.geo-brand-actions { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .geo-brand-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:8px; margin:8px 0; }
+  .geo-brand-grid[hidden], #edt-marca div[hidden] { display:none; }
+  .geo-brand-grid label { min-width:0; display:flex; flex-direction:column; gap:4px; }
+  .geo-brand-grid input:not([type="checkbox"]), .geo-brand-grid select { min-width:0; width:100%; }
+  .geo-brand-grid input[type="checkbox"] { align-self:flex-start; }
+  .geo-brand-grid fieldset { min-width:0; }
+  .geo-brand-grid p, .geo-brand-status { grid-column:1 / -1; color:var(--muted); }
+  #edt-marca a { color:var(--azul); }
+  html.geokatu-marca-mode #btn-edt-rev, html.geokatu-marca-mode .upload-box { display:none; }
   .instr-text {
     white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; color: #e2e8f0;
+
   }
   .bitacora-area {
     flex: 1; width: 100%; min-height: 120px; resize: none; padding: 10px;
@@ -214,10 +228,12 @@
       <span id="badge-prog" class="pill ok">0%</span>
       <span id="badge-sync" class="pill">...</span>
     </div>
-    <div class="top-grp">
+        <div class="top-grp">
       <button type="button" class="btn btn-primary btn-xs" onclick="window.abrirModal('modal-ingesta')">+ EDT</button>
+      <button type="button" id="btn-marca-ticket" class="btn btn-xs" hidden>+ Comercio</button>
       <button type="button" id="btn-edt-rev" class="btn btn-xs" style="border-color:rgba(255,179,0,0.45); color:#fde68a;" onclick="window.abrirBuzonDriveDesdeEdt()">Rev (<span id="cnt-rev-edt">0</span>)</button>
       <button type="button" class="btn btn-blue btn-xs" onclick="window.abrirBoveda()">Bóveda (<span id="cnt-boveda">0</span>)</button>
+
       <button type="button" class="btn btn-xs" onclick="window.abrirModal('modal-opciones')">Más</button>
     </div>
   </header>
@@ -231,10 +247,16 @@
           <input type="checkbox" id="chk-saltar" checked style="accent-color:var(--naranja);" onchange="window.renderizarRiel()"> Libre
         </label>
       </div>
-      <div style="display:flex; align-items:center; gap:4px; min-width:0;"><input id="inp-buscar-tk" class="sel-compact" style="padding:3px 6px; font-size:10.5px; width:76px; max-width:92px;" placeholder="Buscar..." oninput="window.filtrarTicketsRiel(this.value)"><span id="badge-prog-mision" class="pill">0/0</span><button type="button" class="btn btn-xs btn-blue" onclick="window.irAlSiguientePendiente()">Sig.</button><button type="button" class="btn btn-xs btn-danger" title="Borrar todos los tickets del tablero" onclick="window.pedirConfirmacionVaciarTickets()">Vaciar</button></div>
+            <div style="display:flex; align-items:center; gap:4px; min-width:0;"><input id="inp-buscar-tk" class="sel-compact" style="padding:3px 6px; font-size:10.5px; width:76px; max-width:92px;" placeholder="Buscar..." oninput="window.filtrarTicketsRiel(this.value)"><span id="badge-prog-mision" class="pill">0/0</span><button type="button" class="btn btn-xs btn-blue" onclick="window.irAlSiguientePendiente()">Sig.</button><button type="button" class="btn btn-xs btn-danger" title="Borrar todos los tickets del tablero" onclick="window.pedirConfirmacionVaciarTickets()">Vaciar</button></div>
     </div>
+    <select id="sel-marca-vista" class="sel-compact" aria-label="Vista de verificación comercial" hidden>
+      <option value="">Todos los comercios (sin pruebas)</option>
+      <option value="radar">Radar</option><option value="preparacion">En preparación</option>
+      <option value="lista">Lista para publicar</option><option value="prueba">Pruebas</option>
+    </select>
     <div class="rail-track" id="rail-tickets"></div>
   </section>
+
 
   <!-- 3. ESPACIO CENTRAL DEL TICKET ACTIVO (3 PESTAÑAS INTERNAS) -->
   <main class="ticket-stage" id="ticket-stage">
@@ -256,9 +278,12 @@
     </div>
 
     <!-- PESTAÑA A: INSTRUCCIONES -->
-    <div class="tab-body" id="body-instr">
+        <div class="tab-body" id="body-instr">
       <div class="instr-text" id="tk-detalle">Usa el botón "+ EDT" en la esquina superior para pegar tu bloque de misiones y comenzar.</div>
+      <section id="edt-marca" hidden aria-label="Verificación comercial de Geokatu"></section>
     </div>
+
+
 
     <!-- PESTAÑA B: ARCHIVOS Y SUBIDA SIN DOBLE CARGA -->
     <div class="tab-body hidden" id="body-arch">
@@ -385,26 +410,237 @@
   </div>
 </div>
 
+<div id="modal-nueva-marca" class="modal-ov">
+  <form id="frm-nueva-marca" class="modal-card">
+    <div class="modal-head"><strong>Nuevo comercio en EDT</strong><button type="button" class="btn btn-xs" onclick="window.cerrarModal('modal-nueva-marca')">Cerrar</button></div>
+    <label>Nombre <input id="nuevo-marca-nombre" class="inp" required maxlength="180" autocomplete="off"></label>
+    <label><input id="nuevo-marca-prueba" type="checkbox"> Este registro es una prueba</label>
+    <button type="submit" class="btn btn-primary">Crear ticket</button>
+  </form>
+</div>
 <div id="toasts-edt"></div>
+
+
 
 <script type="module">
 import GeokatuDB from './core-db.js';
 import { listarBandejaPorRevisar, estadoConfigBuzonDrive, subirReporteEdtADrive } from './piro-drive-sync.js?v=319';
 
-const CLAVE_LOCAL_TAB = 'piro_edt_tableros_v2';
-const CLAVE_UI_EDT = 'piro_edt_ui_sesion_v1';
-const ES_EMBEBIDO = (window.self !== window.top) || (new URLSearchParams(window.location.search).get('embed') === 'shell');
+const EDT_PARAM = new URLSearchParams(window.location.search);
+const ES_EMBEBIDO = (window.self !== window.top) || EDT_PARAM.get('embed') === 'shell';
+const EDT_MARCA = !ES_EMBEBIDO && EDT_PARAM.get('modo') === 'geokatu-marca';
+const CLAVE_LOCAL_TAB = EDT_MARCA ? 'geokatu_marca_edt_tableros_v1' : 'piro_edt_tableros_v2';
+const CLAVE_UI_EDT = EDT_MARCA ? 'geokatu_marca_edt_ui_v1' : 'piro_edt_ui_sesion_v1';
 
+const GEOKATU_MARCA_PACK = (() => {
+const PROYECTO_MARCA = 'geokatu_marca';
+const MARCA_CLASES = Object.freeze({radar:'Radar', preparacion:'En preparación', lista:'Lista para publicar', prueba:'Prueba'});
+const TIPOS = ['logo', 'portada', 'menu', 'fotos'];
+const MEDIOS = {logo:'Logo', portada:'Portada', menu:'Menú', fotos:'Fotos'};
+const IDS = /^[A-Za-z0-9_-]{15,180}$/;
+const IMG_NAME = /^[^/\\\x00-\x1f]{1,190}\.(png|jpe?g|webp)$/i;
+
+const s = (v,n=300) => typeof v === 'string' ? v.trim().slice(0,n) : '';
+const pick = (v, choices, fallback) => choices.includes(v) ? v : fallback;
+function enlaceHttps(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : '';
+  } catch (_) { return ''; }
+}
+function idDriveCartel(raw) {
+  const href=enlaceHttps(raw);
+  if(!href) return '';
+  const u=new URL(href);
+  if(u.hostname!=='drive.google.com' || u.port) return '';
+  const m=/^\/file\/d\/([A-Za-z0-9_-]+)\/(?:view|preview)\/?$/.exec(u.pathname);
+  const id=m ? m[1] : u.pathname==='/open' ? u.searchParams.get('id') : '';
+  return IDS.test(id || '') ? id : '';
+}
+const URLDrive = (id) => IDS.test(id || '') ? 'https://drive.google.com/file/d/'+id+'/view' : '';
+function celdaComercio(raw) {
+  const m=/^(?:Directorio_Comercial!)?A([1-9]\d{0,6})$/i.exec(s(raw,40));
+  return m && +m[1]>=2 ? 'A'+m[1] : '';
+}
+function nombreCartel(raw) { const n=s(raw,196); return IMG_NAME.test(n)? n : ''; }
+function urlBuzonMarca(raw) {
+  const u = enlaceHttps(raw);
+  if (!u) return '';
+  const x=new URL(u);
+  return x.hostname==='script.google.com' && !x.port && /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(x.pathname) && !x.search && !x.hash ? x.href : '';
+}
+function marcaNormal(raw = {}) {
+  const r=raw && typeof raw==='object' ? raw : {};
+  const piezas={};
+  TIPOS.forEach(k=>{
+    const a=r.piezas?.[k] || {};
+    piezas[k]={
+      estado:pick(a.estado,['sin_material','pista','atribuido'],'sin_material'),
+      fuente:enlaceHttps(a.fuente), detalle:s(a.detalle),
+      permiso:pick(a.permiso,['pendiente','autorizado','no_usar'],'pendiente'),
+      evidencia:s(a.evidencia,460)
+    };
+  });
+  const c=r.cartel || {}; const fid=idDriveCartel(c.link);
+  return {version:1, prueba:r.prueba===true, comercio:s(r.comercio,180), direccion:s(r.direccion),
+    rubro:s(r.rubro,100), idComercio:s(r.idComercio,100), fila:celdaComercio(r.fila),
+    identidad:pick(r.identidad,['sin_corrob','probable','corroborada','descartada'],'sin_corrob'),
+    evidencia:s(r.evidencia,460), busqueda:pick(r.busqueda,['pendiente','en_curso','sin_opciones','con_opciones'],'pendiente'),
+    contactos:pick(r.contactos,['pendientes','verificados','sin_fuente'],'pendientes'),
+    fuenteContactos:enlaceHttps(r.fuenteContactos),
+    siguiente:s(r.siguiente), responsable:s(r.responsable,100), revision:r.revision===true,
+    piezas, cartel:fid ? {link:URLDrive(fid), nombre:nombreCartel(c.nombre), origen:pick(c.origen,['manual','buzon'],'manual'), uso:'evidencia_interna'} : null};
+}
+function clasificarMarca(raw) {
+  const m=marcaNormal(raw);
+  if(m.prueba) return 'prueba';
+  if(m.identidad!=='corroborada' || !m.comercio || !m.direccion || !m.evidencia) return 'radar';
+  const listo=(k)=>{ const a=m.piezas[k]; return a.estado==='atribuido' && a.fuente && a.permiso==='autorizado' && a.evidencia; };
+  const opcionalesOk=['menu','fotos'].every(k=> m.piezas[k].estado==='sin_material' || listo(k));
+  return m.revision && listo('logo') && listo('portada') && opcionalesOk ? 'lista' : 'preparacion';
+}
+function permiteCartelBruto(raw) {
+  const m=marcaNormal(raw);
+  return m.busqueda==='sin_opciones' && !Object.values(m.piezas).some(x=>x.estado==='atribuido' && x.fuente);
+}
+function hidratarReferencia(raw, respuesta, solicitud) {
+  const m=marcaNormal(raw);
+  const a=respuesta?.data; const row=celdaComercio(solicitud?.fila); const filename=nombreCartel(solicitud?.archivo);
+  const fid=idDriveCartel(a?.cartelLink);
+  if(respuesta?.ok!==true || !solicitud || !row || a?.fila!==row || !filename || a?.archivo!==filename || !fid || !s(a?.comercio)) throw new Error('El Buzón no devolvió la misma fila y el mismo archivo.');
+  const same=(q,w)=>s(q).normalize('NFKC').toLocaleLowerCase('es')===s(w).normalize('NFKC').toLocaleLowerCase('es');
+  if((m.fila && m.fila!==row) || (m.direccion && !same(m.direccion,a.direccion)) || !same(solicitud.comercio,a.comercio) || (m.comercio && !same(m.comercio,a.comercio)) || (m.idComercio && m.idComercio!==s(a.idComercio,100))) throw new Error('La sede no coincide con el ticket; no se cambió nada.');
+  return marcaNormal({...m, comercio:m.comercio||a.comercio, direccion:m.direccion||a.direccion, rubro:m.rubro||a.rubro,
+    idComercio:m.idComercio||a.idComercio, fila:row, cartel:{link:a.cartelLink,nombre:filename,origen:'buzon'}});
+}
+async function leerBuzon(solicitud, config) {
+  const url=urlBuzonMarca(config.url);const token=s(config.token,160);
+  if(!url || token.length<32) throw new Error('Configura la URL /exec y la clave temporal del Buzón de Geokatu.');
+  const c=new AbortController();const timer=setTimeout(()=>c.abort(),18000);
+  try {
+    const r=await fetch(url,{method:'POST',body:JSON.stringify({...solicitud,accion:'buscar_cartel',token}),headers:{'Content-Type':'text/plain;charset=UTF-8'},credentials:'omit',referrerPolicy:'no-referrer',signal:c.signal});
+    if(!r.ok) throw new Error('No se pudo consultar el Buzón de Geokatu.');
+    let j;try {j=await r.json();}catch(_){throw new Error('El Buzón no devolvió JSON. Revisa acceso e implementación.');}
+    if(j.ok!==true) throw new Error('Buzón: '+(ERRORES[j.error]||'respuesta no válida'));
+    return j;
+  } finally {clearTimeout(timer);}
+}
+const ERRORES={NO_AUTORIZADO:'clave no válida.',FILA_NO_COINCIDE:'el comercio de la fila no coincide.',ARCHIVO_NO_ENCONTRADO:'no se encontró un archivo con ese nombre.',ARCHIVO_DUPLICADO:'hay dos archivos con el mismo nombre; usa un nombre único.',ORIGEN_INVALIDO:'usa la convención «Nombre exacto__A42.png».',CONFIG_INCOMPLETA:'faltan las propiedades del buzón.',ARCHIVO_INVALIDO:'el archivo no es una imagen compatible.',OPERACION_INVALIDA:'datos no válidos.'};
+const identidad = [['sin_corrob','Sin corroborar'],['probable','Probable'],['corroborada','Corroborada'],['descartada','Descartada']];
+const busqueda = [['pendiente','Sin buscar'],['en_curso','Buscando'],['sin_opciones','Sin material publicable encontrado'],['con_opciones','Hay material de marca']];
+const contacto = [['pendientes','Por verificar'],['verificados','Verificados con fuente'],['sin_fuente','Sin fuente']];
+const estado = [['sin_material','Sin material'],['pista','Pista'],['atribuido','Atribuido a la sede']];
+const permiso = [['pendiente','Pendiente'],['autorizado','Autorizado'],['no_usar','No usar']];
+const E = (tag,txt,props={})=>{const el=document.createElement(tag);if(txt) el.textContent=txt;Object.assign(el,props);return el;};
+function link(parent, txt, href) { if(enlaceHttps(href)) parent.append(E('a',txt,{href,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'})); }
+function field(parent,label,value,options,attrs={}) {
+  const labelEl=E('label',label);let input;
+  if(Array.isArray(options)){input=E('select','',{className:'sel-compact'}); options.forEach(([v,t])=>input.append(E('option',t,{value:v})));}
+  else input=E('input','',{className:'inp',type:options||'text',autocomplete:'off',...attrs});
+  if(input.type==='checkbox') input.checked=!!value; else input.value=value??'';
+  labelEl.append(input);parent.append(labelEl);return input;
+}
+function montarMarcaGeokatu(root, api) {
+  let viewConfig={url:'',token:''}, current=null, seq=0;
+  const status=(form,msg)=>{form.textContent=msg;};
+  function render(ticket,visible) {
+    root.hidden=!visible || !ticket;
+    current=ticket; const renderId=++seq; root.replaceChildren();
+    if(root.hidden) return;
+    const m=marcaNormal(ticket.marca_geokatu);
+    const title=E('div','',{className:'geo-brand-title'});
+    title.append(E('strong','Verificación de comercio y marca'),E('span',MARCA_CLASES[clasificarMarca(m)],{className:'pill'}));root.append(title);
+    const body=E('details');body.open=true;body.append(E('summary','Identidad, material y permisos'));root.append(body);
+    const info=E('div','',{className:'geo-brand-grid'});body.append(info);
+    const F={comercio:field(info,'Comercio',m.comercio,null,{maxLength:180}),direccion:field(info,'Dirección / sede',m.direccion),rubro:field(info,'Rubro',m.rubro),
+      fila:field(info,'Fila en Directorio_Comercial (A42)',m.fila,null,{maxLength:42}),identidad:field(info,'Identidad',m.identidad,identidad),evidencia:field(info,'Evidencia de identidad',m.evidencia),
+      busqueda:field(info,'Búsqueda de material',m.busqueda,busqueda),contactos:field(info,'WhatsApp y redes',m.contactos,contacto),fuenteContactos:field(info,'Enlace de confirmación de contactos',m.fuenteContactos,'url'),
+      siguiente:field(info,'Próximo paso',m.siguiente),responsable:field(info,'Responsable',m.responsable),
+      prueba:field(info,'Ticket de prueba',m.prueba,'checkbox'),revision:field(info,'Revisión final hecha (no publica)',m.revision,'checkbox')};
+    const parts={};
+    const detail=E('details'); detail.append(E('summary','Logo · portada · material opcional'));body.append(detail);
+    for(const k of TIPOS) {
+      const title=E('fieldset','',{className:'geo-brand-grid'});title.append(E('legend',MEDIOS[k]));detail.append(title);
+      const a=m.piezas[k]; parts[k]={estado:field(title,'Estado',a.estado,estado),fuente:field(title,'Enlace de origen',a.fuente,'url'),detalle:field(title,'Página o nota',a.detalle),
+        permiso:field(title,'Permiso',a.permiso,permiso),evidencia:field(title,'Evidencia de permiso',a.evidencia)};
+    }
+    const notice=E('div','',{className:'geo-brand-status'});notice.setAttribute('role','status');
+    const actions=E('div','',{className:'geo-brand-actions'});body.append(actions,notice);
+    const read = () => marcaNormal({...m,...Object.fromEntries(Object.entries(F).map(([k,v])=>[k,v.type==='checkbox'?v.checked:v.value])),
+      piezas:Object.fromEntries(Object.entries(parts).map(([k,x])=>[k,Object.fromEntries(Object.entries(x).map(([n,e])=>[n,e.value]))]))});
+    const persist = (next) => {if(current!==ticket||renderId!==seq||!api.canSave(ticket)) return false;api.save(ticket,next);return true;};
+    const save=E('button','Guardar verificación',{type:'button',className:'btn btn-xs'});actions.append(save);
+    save.addEventListener('click',()=>{const next=read();if(next.contactos==='verificados'&&!next.fuenteContactos){status(notice,'Añade la fuente pública que confirma los contactos.');return;}
+      if (F.fila.value && !next.fila) {status(notice,'Usa la celda de nombre en columna A, por ejemplo A42.');return;}
+      if(persist(next)) {title.lastChild.textContent=MARCA_CLASES[clasificarMarca(next)]; status(notice,'Verificación guardada en el ticket. No se publicó nada.');}
+    });
+    const rawButton=E('button','Añadir cartel bruto',{type:'button',className:'btn btn-xs'});actions.append(rawButton);
+    const raw=E('div','',{className:'geo-brand-grid',hidden:true});body.append(raw);
+    raw.append(E('p','Evidencia interna: sube a tu carpeta privada una foto propia o autorizada y pega su enlace de Drive. No se usa como logo, portada ni catálogo. Para Street View, guarda solo el enlace de referencia en el ticket.'));
+    const rl=field(raw,'Enlace privado del archivo Drive',m.cartel?.link,'url');
+    const rn=field(raw,'Nombre del archivo (opcional)',m.cartel?.nombre);
+    const rr=field(raw,'Es material propio o tengo permiso para almacenarlo',false,'checkbox');
+    const manual=E('button','Vincular como evidencia interna',{type:'button',className:'btn btn-xs'});raw.append(manual);
+    const rawLink=E('div','Evidencia interna registrada. ');body.append(rawLink);
+    rawLink.hidden=!m.cartel;
+    link(rawLink,'Abrir cartel',m.cartel?.link);
+    const rawUpdate=()=>{rawButton.disabled=!permiteCartelBruto(read());rawButton.title=rawButton.disabled?'Disponible al terminar la búsqueda sin opciones de marca atribuibles.':'';if(rawButton.disabled)raw.hidden=true;};
+    body.addEventListener('change',rawUpdate); rawUpdate();
+    rawButton.addEventListener('click',()=>{if(!rawButton.disabled)raw.hidden=!raw.hidden;});
+    manual.addEventListener('click',()=>{
+      const next=read();if(!permiteCartelBruto(next))return;
+      const id=idDriveCartel(rl.value);
+      if(!rr.checked || !id || (rn.value && !nombreCartel(rn.value))) {status(notice,'Indica un archivo directo de Drive (.png, .jpg o .webp) y confirma que puedes guardarlo.');return;}
+      if(persist(marcaNormal({...next,cartel:{link:URLDrive(id),nombre:rn.value,origen:'manual'}}))) {api.refresh(); }
+    });
+    const drive=E('details');drive.append(E('summary','Hidratar referencia de Drive y Sheets'));body.append(drive);
+    const dr=E('div','',{className:'geo-brand-grid'});drive.append(dr);
+    const endpoint=field(dr,'Buzón Geokatu /exec (solo esta sesión)',viewConfig.url,'url');
+    const token=field(dr,'Clave del buzón (no se guarda)',viewConfig.token,'password');
+    const file=field(dr,'Nombre exacto en Drive (Nombre del comercio__A42.png)',m.cartel?.nombre);
+    const dp=field(dr,'El cartel es propio o tengo permiso para almacenarlo',false,'checkbox');
+    const fetchBtn=E('button','Hidratar desde Drive',{type:'button',className:'btn btn-xs'});dr.append(fetchBtn);
+    const driveNotice=E('div','',{className:'geo-brand-status'});driveNotice.setAttribute('role','status');dr.append(driveNotice);
+    fetchBtn.addEventListener('click',async()=>{
+      const snap=read();
+      if(!dp.checked){status(driveNotice,'Confirma que puedes guardar el material.');return;}
+      if(!snap.comercio || !snap.fila || !nombreCartel(file.value)){status(driveNotice,'Completa nombre del comercio, celda de nombre y archivo exacto.');return;}
+      const req={comercio:snap.comercio,direccion:snap.direccion,idComercio:snap.idComercio,fila:snap.fila,archivo:nombreCartel(file.value)};
+      viewConfig={url:endpoint.value,token:token.value};
+      fetchBtn.disabled=true;status(driveNotice,'Comprobando la fila y el archivo privado…');
+      try{
+        const resp=await leerBuzon(req,viewConfig);
+        if(current!==ticket || renderId!==seq || !api.canSave(ticket))return;
+        const next=hidratarReferencia(read(),resp,req);
+        if(persist(next)) api.refresh();
+      }catch(err){if(current===ticket)status(driveNotice,err.name==='AbortError'?'El Buzón no respondió a tiempo.':err.message);}
+      finally{fetchBtn.disabled=false;}
+    });
+  }
+  return {render};
+}
+  return Object.freeze({PROYECTO_MARCA,MARCA_CLASES,marcaNormal,clasificarMarca,montarMarcaGeokatu});
+})();
+const {PROYECTO_MARCA,MARCA_CLASES,marcaNormal,clasificarMarca,montarMarcaGeokatu} = GEOKATU_MARCA_PACK;
+document.documentElement.classList.toggle('geokatu-marca-mode',EDT_MARCA);
+const marcaVista=document.getElementById('sel-marca-vista');
+const marcaNuevo=document.getElementById('btn-marca-ticket');
+marcaVista.hidden=!EDT_MARCA;
+marcaNuevo.hidden=!EDT_MARCA;
+if(EDT_MARCA) document.title='GEOKATU · EDT de comercio y marca';
 function guardarEstadoUIEdt() {
   try {
+
     localStorage.setItem(CLAVE_UI_EDT, JSON.stringify({
       tableroId: proyectoActual ? proyectoActual.id : null,
       ticketActivoId: ticketActivoId,
       subTabActiva: subTabActiva,
-      ticketEsperandoEstudioId: ticketEsperandoEstudioId,
+            ticketEsperandoEstudioId: ticketEsperandoEstudioId,
       filtroMision: document.getElementById('sel-mision') ? document.getElementById('sel-mision').value : '',
+      ...(EDT_MARCA ? {marcaVista:marcaVista.value} : {}),
       libre: document.getElementById('chk-saltar') ? document.getElementById('chk-saltar').checked : true,
       editarPng: document.getElementById('chk-editar-png') ? document.getElementById('chk-editar-png').checked : true
+
     }));
   } catch (e) {}
 }
@@ -418,10 +654,18 @@ function leerEstadoUIEdt() {
 
 const CLAVE_PROY_ACTIVO_EDT = 'piro_proyecto_activo_v1';
 let proyectoActivoEdt = { id: 'pirobonianos', nombre: 'Pirobonianos' };
-try { const rpE = localStorage.getItem(CLAVE_PROY_ACTIVO_EDT); if (rpE) { const oP = JSON.parse(rpE); if (oP && oP.id) proyectoActivoEdt = oP; } } catch (eP) {}
+try { const rpE = localStorage.getItem(CLAVE_PROY_ACTIVO_EDT); if (!EDT_MARCA && rpE) { const oP = JSON.parse(rpE); if (oP && oP.id) proyectoActivoEdt = oP; } } catch (eP) {}
+if(EDT_MARCA) proyectoActivoEdt = {id:PROYECTO_MARCA,nombre:'Geokatu · Comercio y Marca'};
 let filtroBusquedaTk = '';
+function esTableroMarca(t) { return EDT_MARCA && t && obtenerProyIdTablero(t)===PROYECTO_MARCA; }
+function perteneceVistaMarca(t) {
+  if(!esTableroMarca(proyectoActual)) return true;
+  const c=clasificarMarca(t.marca_geokatu);
+  return marcaVista.value ? c===marcaVista.value : c!=='prueba';
+}
 function obtenerProyIdTablero(t) { return (t && t.proyecto_id) ? String(t.proyecto_id) : 'pirobonianos'; }
 function obtenerTablerosProyectoActivo() {
+
   const pid = (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
   return (listaProyectos || []).filter(function(p) { return p && obtenerProyIdTablero(p) === pid; });
 }
@@ -466,8 +710,32 @@ let debounceSave = null;
 let accionConfirmPendiente = null;
 let ticketEsperandoEstudioId = null;
 
+const panelMarca = montarMarcaGeokatu(document.getElementById('edt-marca'),{
+  canSave:t=>esTableroMarca(proyectoActual) && obtenerTicketActual()===t,
+  save:(t,next)=>{if(esTableroMarca(proyectoActual) && obtenerTicketActual()===t){t.marca_geokatu=marcaNormal(next);programarGuardadoProyecto(true);window.renderizarRiel();}},
+  refresh:()=>renderTicketActivo()
+});
+if(EDT_MARCA){
+  marcaVista.addEventListener('change',()=>{ detenerTimer(); ticketActivoId=null; actualizarUIProyecto(); guardarEstadoUIEdt(); });
+  marcaNuevo.addEventListener('click',()=>window.abrirModal('modal-nueva-marca'));
+  document.getElementById('frm-nueva-marca').addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!esTableroMarca(proyectoActual)) return;
+    const f=document.getElementById('nuevo-marca-nombre'),p=document.getElementById('nuevo-marca-prueba');
+    const nombre=f.value.trim().slice(0,180);
+    if(!nombre) return;
+    const num=(proyectoActual.tickets||[]).length+1;
+    const nuevo={id:'tk_marca_'+crypto.randomUUID(),orden:num,codigo:'GEO-'+num,mision:'Validar comercio y marca',titulo:nombre,
+      detalle:'Misión: corroborar la sede y encontrar material de marca. Resultado: clasificación del ticket. Evidencia: fuentes, permisos y próximo paso.',
+      completado:false,notas:'',segundos_invertidos:0,adjuntos:[],marca_geokatu:marcaNormal({comercio:nombre,prueba:p.checked})};
+    proyectoActual.tickets.push(nuevo);marcaVista.value=p.checked?'prueba':'';
+    ticketActivoId=nuevo.id;f.value='';p.checked=false;window.cerrarModal('modal-nueva-marca');
+    programarGuardadoProyecto(true);actualizarUIProyecto();guardarEstadoUIEdt();
+  });
+}
 function esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 }
 
 function toast(msg, tipo) {
@@ -512,9 +780,10 @@ window.ejecutarConfirmacion = function() {
 // =========================================================================
 function crearTableroVacio(nombre, proyIdOpt) {
   return {
-    id: 'edt_' + Date.now(),
+    id: EDT_MARCA ? 'edt_geokatu_marca_v1' : 'edt_' + Date.now(),
     tipo_doc: 'edt',
     proyecto_id: String(proyIdOpt || (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos'),
+
     nombre: nombre || 'EDT Maestro - Pirobonianos',
     tickets: [],
     fecha_actualizacion: new Date().toISOString()
@@ -536,8 +805,10 @@ async function vaciarGuardadoPendienteEdt() {
 
 function programarGuardadoProyecto(inmediato) {
   if (!proyectoActual) return Promise.resolve({ success: false, error: 'Sin tablero' });
+  if(EDT_MARCA && !esTableroMarca(proyectoActual)) return Promise.resolve({success:false,error:'Tablero fuera de alcance'});
   proyectoActual.tipo_doc = 'edt';
   if (!proyectoActual.proyecto_id) proyectoActual.proyecto_id = (proyectoActivoEdt && proyectoActivoEdt.id) || 'pirobonianos';
+
   proyectoActual.fecha_actualizacion = new Date().toISOString();
   const snapId = proyectoActual.id;
   const snapDoc = JSON.parse(JSON.stringify(proyectoActual));
@@ -568,16 +839,23 @@ async function cargarTableros() {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)) listaProyectos = arr;
     }
-  } catch (e) {}
+    } catch (e) {}
 
-  if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.listarProyectosEDT && navigator.onLine) {
+  if (EDT_MARCA && GeokatuDB.PirobonianosService?.obtenerProyectoEDT && navigator.onLine) {
+    listaProyectos=listaProyectos.filter(esTableroMarca);
+    const directo=await GeokatuDB.PirobonianosService.obtenerProyectoEDT('edt_geokatu_marca_v1');
+    const unico=directo?.data;
+    if(unico && esTableroMarca(unico)){listaProyectos=[unico];guardarLocalTableros();}
+    setSync(directo?.success && directo?.origen==='nube'?'Nube OK':'Local',directo?.success && directo?.origen==='nube'?'ok':'warn');
+  } else if (GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.listarProyectosEDT && navigator.onLine) {
     const res = await GeokatuDB.PirobonianosService.listarProyectosEDT();
     const rawLista = (res && res.success) ? (Array.isArray(res.data) ? res.data : (Array.isArray(res.proyectos) ? res.proyectos : null)) : null;
     if (rawLista) {
       const nube = rawLista.filter(function(d) {
-        return d && d.tipo_doc !== 'biblioteca' && String(d.id || '').indexOf('__') !== 0;
+        return d && d.tipo_doc !== 'biblioteca' && String(d.id || '').indexOf('__') !== 0 && (EDT_MARCA ? obtenerProyIdTablero(d)===PROYECTO_MARCA : obtenerProyIdTablero(d)!==PROYECTO_MARCA);
       });
       if (nube.length > 0) {
+
         listaProyectos = nube;
         guardarLocalTableros();
       }
@@ -594,10 +872,12 @@ async function cargarTableros() {
   if (false && listaProyectos.length === 0) {
     listaProyectos.push(crearTableroVacio('EDT Maestro - Pirobonianos'));
   }
-  const uiSaved = leerEstadoUIEdt();
+    const uiSaved = leerEstadoUIEdt();
   if (uiSaved) {
+    if(EDT_MARCA && ['',...Object.keys(MARCA_CLASES)].includes(uiSaved.marcaVista)) marcaVista.value=uiSaved.marcaVista;
     if (!ticketEsperandoEstudioId && uiSaved.ticketEsperandoEstudioId) ticketEsperandoEstudioId = uiSaved.ticketEsperandoEstudioId;
     if (typeof uiSaved.libre === 'boolean') document.getElementById('chk-saltar').checked = uiSaved.libre;
+
     if (typeof uiSaved.editarPng === 'boolean') document.getElementById('chk-editar-png').checked = uiSaved.editarPng;
   }
   const targetTabId = (proyectoActual && proyectoActual.id) || (uiSaved && uiSaved.tableroId);
@@ -622,19 +902,23 @@ async function cargarTableros() {
 }
 
 window.seleccionarTablero = async function(id) {
-  detenerTimer();
+    detenerTimer();
   await vaciarGuardadoPendienteEdt();
-  const f = listaProyectos.find(function(p) { return p.id === id; });
+  const f = listaProyectos.find(function(p) { return p.id === id && (!EDT_MARCA || esTableroMarca(p)); });
   if (!f) return;
   proyectoActual = f;
+
   ticketActivoId = null;
   actualizarUIProyecto();
   guardarEstadoUIEdt();
 };
 
+
 window.crearNuevoTablero = function() {
+  if (EDT_MARCA) { toast('Usa + Comercio en este tablero dedicado.', 'info'); return; }
   const inp = document.getElementById('inp-nuevo-tablero');
   const nom = inp.value.trim();
+
   if (!nom) { toast('Escribe un nombre para el tablero.', 'info'); return; }
   const nuevo = crearTableroVacio(nom);
   listaProyectos.unshift(nuevo);
@@ -782,8 +1066,11 @@ function obtenerTicketActual() {
 
 function obtenerPrimerPendiente() {
   if (!proyectoActual || !Array.isArray(proyectoActual.tickets)) return null;
-  return proyectoActual.tickets.find(function(t) { return !t.completado; }) || proyectoActual.tickets[0] || null;
+  const tks=proyectoActual.tickets.filter(perteneceVistaMarca);
+  return tks.find(function(t) { return !t.completado; }) || tks[0] || null;
 }
+
+
 
 function actualizarContadorBoveda() {
   const tot = (proyectoActual && proyectoActual.tickets)
@@ -814,11 +1101,12 @@ function actualizarUIProyecto() {
   const prevM = selM.value;
   selM.innerHTML = '<option value="">Todas (' + tks.length + ')</option>' + misiones.map(function(m) {
     return '<option value="' + esc(m) + '"' + (m === prevM ? ' selected' : '') + '>' + esc(m) + '</option>';
-  }).join('');
+    }).join('');
 
-  if (!ticketActivoId || !tks.some(function(t) { return t.id === ticketActivoId; })) {
+  if (!ticketActivoId || !tks.some(function(t) { return t.id === ticketActivoId && perteneceVistaMarca(t); })) {
     const p = obtenerPrimerPendiente();
     ticketActivoId = p ? p.id : null;
+
   }
 
   actualizarContadorBoveda();
@@ -831,31 +1119,37 @@ window.renderizarRiel = function() {
   if (!proyectoActual || !rail) return;
   const filtroM = document.getElementById('sel-mision').value;
   const libre = document.getElementById('chk-saltar').checked;
-  const primerPend = obtenerPrimerPendiente();
+    const primerPend = obtenerPrimerPendiente();
     const tks = (proyectoActual.tickets || []).filter(function(t) {
-    if (filtroM && t.mision !== filtroM) return false;
+    if (!perteneceVistaMarca(t) || (filtroM && t.mision !== filtroM)) return false;
     if (!filtroBusquedaTk) return true;
-    const hay = (String(t.codigo || '') + ' ' + String(t.titulo || '') + ' ' + String(t.mision || '') + ' ' + String(t.notas || '')).toLowerCase();
+    const marca=esTableroMarca(proyectoActual)?marcaNormal(t.marca_geokatu):null;
+    const hay = (String(t.codigo || '') + ' ' + String(t.titulo || '') + ' ' + String(t.mision || '') + ' ' + String(t.notas || '')+
+      (marca?' '+marca.comercio+' '+marca.direccion+' '+marca.fila+' '+marca.rubro:'')).toLowerCase();
     return hay.indexOf(filtroBusquedaTk) >= 0;
   });
+
   const bMis = document.getElementById('badge-prog-mision');
   if (bMis) { const hm = tks.filter(function(x){ return x.completado; }).length; const pm = tks.length ? Math.round((hm / tks.length) * 100) : 0; bMis.textContent = hm + '/' + tks.length + ' (' + pm + '%)'; bMis.className = 'pill ' + (pm === 100 && tks.length ? 'ok' : (hm > 0 ? 'warn' : '')); }
 
+  
   if (tks.length === 0) {
-    rail.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:16px 8px;">Sin tickets. Pulsa "+ EDT" arriba.</div>';
+    rail.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:16px 8px;">'+(EDT_MARCA?'No hay comercios en esta vista.':'Sin tickets. Pulsa "+ EDT" arriba.')+'</div>';
     return;
   }
+
 
   rail.innerHTML = tks.map(function(t) {
     const activo = t.id === ticketActivoId;
     const bloq = !libre && !t.completado && primerPend && t.id !== primerPend.id;
     const adjN = (t.adjuntos || []).length;
     return '<button type="button" class="tk-card' + (activo ? ' activo' : '') + (t.completado ? ' hecho' : '') + (bloq ? ' bloqueado' : '') + '" onclick="window.seleccionarTicket(\'' + esc(t.id) + '\')">' +
-      '<div class="tk-card-top"><span class="tk-code">' + esc(t.codigo) + '</span><span style="font-size:9.5px; color:var(--muted);">' + (t.completado ? 'Listo' : (adjN > 0 ? (adjN + ' arch.') : 'Pend.')) + '</span></div>' +
+            '<div class="tk-card-top"><span class="tk-code">' + esc(t.codigo) + '</span><span style="font-size:9.5px; color:var(--muted);">' + (t.completado ? 'Listo' : (adjN > 0 ? (adjN + ' arch.') : 'Pend.')) + '</span></div>' +
       '<div class="tk-title">' + esc(t.titulo) + '</div>' +
-      '<div class="tk-sub">' + esc(t.mision || 'General') + '</div>' +
+      '<div class="tk-sub">' + esc(EDT_MARCA?MARCA_CLASES[clasificarMarca(t.marca_geokatu)]:(t.mision || 'General')) + '</div>' +
     '</button>';
   }).join('');
+
 };
 
 window.seleccionarTicket = function(id) {
@@ -898,8 +1192,10 @@ function fmtTiempo(seg) {
 
 function renderTicketActivo() {
   const t = obtenerTicketActual();
+  panelMarca.render(t,esTableroMarca(proyectoActual));
   if (!t) {
     document.getElementById('tk-titulo').textContent = 'Sin tickets cargados';
+
     document.getElementById('tk-mision').textContent = 'Pulsa "+ EDT" arriba para comenzar.';
     document.getElementById('tk-detalle').textContent = 'No hay ticket activo.';
     document.getElementById('cnt-adj-tk').textContent = '0';
@@ -955,10 +1251,14 @@ window.guardarNotasTicket = function(val) {
 };
 
 window.toggleCompletarTicket = function() {
-  const t = obtenerTicketActual();
+    const t = obtenerTicketActual();
   if (!t) return;
+  if(EDT_MARCA && !t.completado && !['lista','prueba'].includes(clasificarMarca(t.marca_geokatu)) && marcaNormal(t.marca_geokatu).identidad!=='descartada'){
+    toast('Este comercio aún está en revisión. Completar no publica.', 'info'); return;
+  }
   detenerTimer();
   t.completado = !t.completado;
+
   t.fecha_completado = t.completado ? new Date().toISOString() : null;
   if (t.completado) {
     const sig = obtenerPrimerPendiente();
@@ -1038,8 +1338,10 @@ window.pedirConfirmacionEliminarTicket = function() {
 // 5. SUBIDA DE ARCHIVOS (PUENTE DIRECTO A ESTUDIO PNG SIN DOBLE CARGA)
 // =========================================================================
 window.manejarArchivoTicket = async function(fileObj) {
+  if (EDT_MARCA) { toast('El material bruto va como evidencia privada de Drive, no como adjunto de producción.', 'info'); return; }
   const t = obtenerTicketActual();
   if (!t || !fileObj) return;
+
   const esImagen = String(fileObj.type || '').indexOf('image/') === 0;
   const editarAntes = document.getElementById('chk-editar-png').checked;
 
@@ -1323,9 +1625,12 @@ window.exportarRespaldoJSON = function() {
   toast('Respaldo JSON descargado.', 'exito');
 };
 
+
 window.importarRespaldoJSON = function(file) {
+  if (EDT_MARCA) { toast('Usa + Comercio o + EDT para incorporar registros en este tablero.', 'info'); return; }
   if (!file) return;
   const r = new FileReader();
+
   r.onload = function(ev) {
     try {
       const obj = JSON.parse(ev.target.result);
@@ -1351,8 +1656,10 @@ window.importarRespaldoJSON = function(file) {
 // 6. PUENTE POSTMESSAGE CON PIRO-SHELL, CONTENIDO Y ESTUDIO PNG
 // =========================================================================
 window.addEventListener('message', async function(e) {
-  if (!e.data || !e.data.tipo) return;
+  if (EDT_MARCA || !e.data || !e.data.tipo) return;
   const d = e.data;
+
+
 
   if (d.tipo === 'PIRO_SHELL_AUTH' || d.tipo === 'PIRO_SHELL_CAMBIAR_PROYECTO') {
     if (d.proyecto && d.proyecto.id) {
