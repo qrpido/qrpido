@@ -7,7 +7,7 @@
 import GeokatuDB from './core-db.js?v=376';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, resolverSegmentoVistaV3 } from './piro-certificador-v3.js?v=381';
-export const PIRO_COMPOSITOR_VERSION = 'comp-382';
+export const PIRO_COMPOSITOR_VERSION = 'comp-383';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -1064,6 +1064,74 @@ function rotarSuela2HuesosPiro(pC, pR, pS, rM, rK) {
   const ry = pC.y + (pR.x - pC.x) * Math.sin(a0) + (pR.y - pC.y) * Math.cos(a0);
   return { x: rx + (pS.x - pR.x) * Math.cos(a1) - (pS.y - pR.y) * Math.sin(a1), y: ry + (pS.x - pR.x) * Math.sin(a1) + (pS.y - pR.y) * Math.cos(a1) };
 }
+export function calcularDesplazamientoCaminataPiro(per, cfg, pivAct, capsAct) {
+  const spans = cfg && Array.isArray(cfg.caminataSpans) ? cfg.caminataSpans : [];
+  const actDef = ACTUACIONES_PIRO && ACTUACIONES_PIRO.caminar;
+  if (!spans.length || !actDef || !per) return 0;
+  const stepDt = Math.max(1 / 60, Math.min(1 / 12, Number(cfg.stepDtCaminata) || (1 / 24)));
+  const esV3 = Boolean(cfg.estrictoV3 || per.rig_estandar === 'v3');
+  const cabCur = cfg.cabeza || 'cabeza_base';
+  let dxTotal = 0;
+  for (let si = 0; si < spans.length; si++) {
+    const sp = spans[si];
+    if (!sp) continue;
+    const t0 = Math.max(0, Number(sp.t0) || 0);
+    const tFin = Math.max(t0, Number(sp.tFin) || t0);
+    const tRelFin = tFin - t0;
+    if (tRelFin <= 1e-6) continue;
+    const durEv = Math.max(0, Number(sp.durEv) || 0);
+    const angSp = resolverAngulo360Piro(sp.angulo);
+    const cabSp = (angSp && angSp.cabeza) ? angSp.cabeza : (sp.cabeza || cabCur);
+    const vistaSp = vistaIdDesdeCabezaPiro(cabSp);
+    const trasOcSp = vistaSp === 'perfil';
+    const pivSp = (cabSp === cabCur && pivAct) ? pivAct : parsearPivotes(per, cabSp);
+    const suelasSp = obtenerSuelasBaseRigPiro(per, pivSp, cabSp);
+    const capsSp = (capsAct && capsAct.vistaId === vistaSp && capsAct.estrictoV3 === esV3)
+      ? capsAct
+      : resolverCapacidadesRigPiro(per, vistaSp, { estrictoV3: esV3 });
+    const baseOn = Boolean(cfg.piernas !== false && cfg.cuerpo !== 'cuerpo_sentado' && cfg.modoPiernas !== 'fijas');
+    const usaDel = Boolean(baseOn && capsSp.piernasArtDel);
+    const usaTras = Boolean(baseOn && !trasOcSp && capsSp.piernasArtTras);
+    if (!usaDel && !usaTras) continue;
+    const sDel0 = { x: pivSp.pie_delantero.x, y: suelasSp.yDel };
+    const sTras0 = { x: pivSp.pie_trasero.x, y: suelasSp.yTras };
+    const evalPaso = function(ts) {
+      const ps = interpolarActuacion(actDef, ts, durEv);
+      if (!ps) return { pie: trasOcSp ? 'delantero' : 'ambos', xD: sDel0.x - 500, xT: sTras0.x - 500 };
+      const hayD = usaDel && (Math.abs(ps.rotMusloDel) + Math.abs(ps.rotRodillaDel)) > 0.5;
+      const hayT = usaTras && (Math.abs(ps.rotMusloTras) + Math.abs(ps.rotRodillaTras)) > 0.5;
+      const pD = hayD ? rotarSuela2HuesosPiro(pivSp.cadera_delantera, pivSp.rodilla_delantera, sDel0, ps.rotMusloDel, ps.rotRodillaDel) : sDel0;
+      const pT = hayT ? rotarSuela2HuesosPiro(pivSp.cadera_trasera, pivSp.rodilla_trasera, sTras0, ps.rotMusloTras, ps.rotRodillaTras) : sTras0;
+      let pie = trasOcSp ? 'delantero' : 'ambos';
+      if (!trasOcSp && (hayD || hayT) && Math.abs(pD.y - pT.y) > 8) {
+        pie = pD.y >= pT.y ? 'delantero' : 'trasero';
+      }
+      const sx = Number(ps.scaleX) || 1;
+      return { pie: pie, xD: (pD.x - 500) * sx, xT: (pT.x - 500) * sx };
+    };
+    const nSteps = Math.min(1440, Math.floor(tRelFin / stepDt + 1e-6));
+    let prev = evalPaso(0);
+    for (let s = 1; s <= nSteps; s++) {
+      const cur = evalPaso(s * stepDt);
+      if (cur.pie === 'delantero' && prev.pie === 'delantero') {
+        if (!trasOcSp || cur.xD <= prev.xD) dxTotal -= (cur.xD - prev.xD);
+      } else if (cur.pie === 'trasero' && prev.pie === 'trasero') {
+        dxTotal -= (cur.xT - prev.xT);
+      }
+      prev = cur;
+    }
+    const rem = tRelFin - nSteps * stepDt;
+    if (rem > 1e-5 && nSteps < 1440) {
+      const cur = evalPaso(tRelFin);
+      if (cur.pie === 'delantero' && prev.pie === 'delantero') {
+        if (!trasOcSp || cur.xD <= prev.xD) dxTotal -= (cur.xD - prev.xD);
+      } else if (cur.pie === 'trasero' && prev.pie === 'trasero') {
+        dxTotal -= (cur.xT - prev.xT);
+      }
+    }
+  }
+  return dxTotal;
+}
 export function calcularContactoSueloActorPiro(per, cfgIn, pivOpt, capsOpt) {
   const cfg = cfgIn || {};
   const angC = resolverAngulo360Piro(cfg.angulo360);
@@ -1109,10 +1177,9 @@ export function calcularContactoSueloActorPiro(per, cfgIn, pivOpt, capsOpt) {
   const kAereo = oyAnim >= -6 ? 1 : (oyAnim <= -24 ? 0 : ((oyAnim + 24) / 18));
   if (usaPiernasArt && hayFlex && cfg.anclarSuelo !== false && kAereo > 0 && oyAnim < 65 && Math.abs(rotCue) <= 24) {
     dyAutoSuelo = Math.max(-42, Math.min(limSueloPos, (ySueloBase - pApoyo.y) * syAnim)) * kAereo;
-    if (pieApoyo === 'delantero' || pieApoyo === 'trasero') {
-      const xRefApoyo = (pieApoyo === 'delantero') ? sDel0.x : sTras0.x;
-      dxAutoSuelo = (xRefApoyo - pApoyo.x) * sxAnim * kAereo;
-    }
+  }
+  if (Array.isArray(cfg.caminataSpans) && cfg.caminataSpans.length && cfg.anclarSuelo !== false && !cfg.modoLienzoCompleto) {
+    dxAutoSuelo = calcularDesplazamientoCaminataPiro(per, cfg, piv, capsP);
   }
   const oyEf = oyAnim + dyAutoSuelo;
   const sc = Number(cfg.scale) || 0.44;
@@ -2694,13 +2761,13 @@ export const ACTUACIONES_PIRO = {
   senalar: { id: 'senalar', nombre: 'Senalar', durCiclo: 1.2, loop: false, curva: 'easeOut', ojos: 'indignado', mano: 'mano_senalando', frames: [{ p: 0, rotCab: 2, rotBrazo: 6, rotAntebrazo: 0, rotMano: 0, scaleX: 1.02, scaleY: 0.98, offsetY: 3 }, { p: 0.35, rotCab: -5, rotBrazo: -44, rotAntebrazo: -10, rotMano: 8, scaleX: 0.97, scaleY: 1.03, offsetY: -8 }, { p: 1, rotCab: -3, rotBrazo: -36, rotAntebrazo: -6, rotMano: 4, scaleX: 1, scaleY: 1, offsetY: 0 }] },
   asentir: { id: 'asentir', nombre: 'Asentir', durCiclo: 0.9, loop: true, curva: 'easeInOut', frames: [{ p: 0, rotCab: -4, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }, { p: 0.45, rotCab: 12, rotBrazo: 2, rotAntebrazo: 0, rotMano: 0, scaleX: 1.01, scaleY: 0.99, offsetY: 3 }, { p: 1, rotCab: -4, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }] },
     negar: { id: 'negar', nombre: 'Negar', durCiclo: 0.85, loop: true, curva: 'easeInOut', ojos: 'duda', frames: [{ p: 0, rotCab: -11, rotBrazo: -6, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }, { p: 0.5, rotCab: 11, rotBrazo: 6, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }, { p: 1, rotCab: -11, rotBrazo: -6, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }] },
-  caminar: { id: 'caminar', nombre: 'Caminar', durCiclo: 1.04, loop: true, curva: 'easeInOut', anclarSuelo: true, frames: [
-  { p: 0, rotCuerpo: 2, rotCab: -1.5, rotBrazo: 14, rotAntebrazo: -12, rotBrazoTras: -14, rotAntebrazoTras: -14, rotMusloDel: -16, rotRodillaDel: 4, rotMusloTras: 14, rotRodillaTras: 14, scaleX: 1, scaleY: 1, offsetY: 0 },
-  { p: 0.25, rotCuerpo: 3, rotCab: 0.5, rotBrazo: 0, rotAntebrazo: -10, rotBrazoTras: 0, rotAntebrazoTras: -10, rotMusloDel: 2, rotRodillaDel: 4, rotMusloTras: -8, rotRodillaTras: 26, scaleX: 0.995, scaleY: 1.005, offsetY: 0 },
-  { p: 0.5, rotCuerpo: 2, rotCab: -1.5, rotBrazo: -15, rotAntebrazo: -16, rotBrazoTras: 14, rotAntebrazoTras: -12, rotMusloDel: 14, rotRodillaDel: 14, rotMusloTras: -16, rotRodillaTras: 4, scaleX: 1, scaleY: 1, offsetY: 0 },
-  { p: 0.75, rotCuerpo: 3, rotCab: 0.5, rotBrazo: 0, rotAntebrazo: -10, rotBrazoTras: 0, rotAntebrazoTras: -10, rotMusloDel: -8, rotRodillaDel: 26, rotMusloTras: 2, rotRodillaTras: 4, scaleX: 0.995, scaleY: 1.005, offsetY: 0 },
-  { p: 1, rotCuerpo: 2, rotCab: -1.5, rotBrazo: 14, rotAntebrazo: -12, rotBrazoTras: -14, rotAntebrazoTras: -14, rotMusloDel: -16, rotRodillaDel: 4, rotMusloTras: 14, rotRodillaTras: 14, scaleX: 1, scaleY: 1, offsetY: 0 }
-] },
+  caminar: { id: 'caminar', nombre: 'Caminar', durCiclo: 1.16, loop: true, curva: 'easeInOut', anclarSuelo: true, rampInSeg: 0.22, rampOutSeg: 0.22, frames: [
+    { p: 0, rotCuerpo: 2, rotCab: -1, rotBrazo: 14, rotAntebrazo: -12, rotBrazoTras: -14, rotAntebrazoTras: -14, rotMusloDel: 0, rotRodillaDel: 2, rotMusloTras: -3, rotRodillaTras: 26, scaleX: 0.996, scaleY: 1.004, offsetY: 0 },
+    { p: 0.25, rotCuerpo: 3, rotCab: 0.5, rotBrazo: 0, rotAntebrazo: -10, rotBrazoTras: 0, rotAntebrazoTras: -10, rotMusloDel: 6.5, rotRodillaDel: 5.5, rotMusloTras: -6.5, rotRodillaTras: 3, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 0.5, rotCuerpo: 2, rotCab: -1, rotBrazo: -15, rotAntebrazo: -16, rotBrazoTras: 14, rotAntebrazoTras: -12, rotMusloDel: -3, rotRodillaDel: 26, rotMusloTras: 0, rotRodillaTras: 2, scaleX: 0.996, scaleY: 1.004, offsetY: 0 },
+    { p: 0.75, rotCuerpo: 3, rotCab: 0.5, rotBrazo: 0, rotAntebrazo: -10, rotBrazoTras: 0, rotAntebrazoTras: -10, rotMusloDel: -6.5, rotRodillaDel: 3, rotMusloTras: 6.5, rotRodillaTras: 5.5, scaleX: 1, scaleY: 1, offsetY: 0 },
+    { p: 1, rotCuerpo: 2, rotCab: -1, rotBrazo: 14, rotAntebrazo: -12, rotBrazoTras: -14, rotAntebrazoTras: -14, rotMusloDel: 0, rotRodillaDel: 2, rotMusloTras: -3, rotRodillaTras: 26, scaleX: 0.996, scaleY: 1.004, offsetY: 0 }
+  ] },
     correr: { id: 'correr', nombre: 'Correr', durCiclo: 0.62, loop: true, curva: 'easeInOut', frames: [
     { p: 0, rotCuerpo: 10, rotCab: -5, rotBrazo: 38, rotAntebrazo: -62, rotBrazoTras: -40, rotAntebrazoTras: -68, rotMusloDel: -44, rotRodillaDel: 24, rotMusloTras: 40, rotRodillaTras: 64, scaleX: 0.98, scaleY: 1.02, offsetY: -26 },
     { p: 0.25, rotCuerpo: 12, rotCab: -4, rotBrazo: 0, rotAntebrazo: -56, rotBrazoTras: 0, rotAntebrazoTras: -56, rotMusloDel: 4, rotRodillaDel: 24, rotMusloTras: -12, rotRodillaTras: 74, scaleX: 1.03, scaleY: 0.97, offsetY: 0 },
@@ -2912,7 +2979,7 @@ export function evaluarPoseCustomPiro(poseDef, rolIdx, tLocalSeg, durSeg, esH) {
   };
 }
 
-function interpolarActuacion(actDef, tLocal) {
+function interpolarActuacion(actDef, tLocal, durEvOpt) {
   if (!actDef || !Array.isArray(actDef.frames) || !actDef.frames.length) return null;
   const dur = Math.max(0.2, Number(actDef.durCiclo) || 1), tPos = Math.max(0, Number(tLocal) || 0);
   const uCiclo = actDef.loop ? ((tPos % dur) / dur) : Math.min(1, tPos / dur), fs = actDef.frames;
@@ -2921,8 +2988,12 @@ function interpolarActuacion(actDef, tLocal) {
   const curvaTv = (actDef.curva === 'easeOut') ? 'tvOvershoot' : ((actDef.id === 'saludar' || actDef.id === 'patear' || actDef.id === 'senalar') ? 'tvAnticipate' : (actDef.curva || 'easeInOut'));
   const k = evaluarCurvaPiro(curvaTv, (uCiclo - a.p) / Math.max(0.0001, b.p - a.p));
   const lr = function(v0, v1) { return v0 + (v1 - v0) * k; };
+  const rIn = Number(actDef.rampInSeg) || 0, rOut = Number(actDef.rampOutSeg) || 0, dEv = Number(durEvOpt) || 0;
+  const envIn = rIn > 0 ? evaluarCurvaPiro('easeInOut', Math.min(1, tPos / rIn)) : 1;
+  const envOut = (rOut > 0 && dEv > 0) ? evaluarCurvaPiro('easeInOut', Math.min(1, Math.max(0, dEv - tPos) / rOut)) : 1;
+  const env = envIn * envOut;
   const tieneBT = (a.rotBrazoTras !== undefined || b.rotBrazoTras !== undefined || a.rotAntebrazoTras !== undefined || b.rotAntebrazoTras !== undefined);
-  return { rotCuerpo: lr(a.rotCuerpo || 0, b.rotCuerpo || 0), rotCab: lr(a.rotCab || 0, b.rotCab || 0), rotBrazo: lr(a.rotBrazo || 0, b.rotBrazo || 0), rotAntebrazo: lr(a.rotAntebrazo || 0, b.rotAntebrazo || 0), rotMano: lr(a.rotMano || 0, b.rotMano || 0), tieneBrazoTras: tieneBT, rotBrazoTras: lr(a.rotBrazoTras || 0, b.rotBrazoTras || 0), rotAntebrazoTras: lr(a.rotAntebrazoTras || 0, b.rotAntebrazoTras || 0), rotMusloDel: lr(a.rotMusloDel || 0, b.rotMusloDel || 0), rotRodillaDel: lr(a.rotRodillaDel || 0, b.rotRodillaDel || 0), rotMusloTras: lr(a.rotMusloTras || 0, b.rotMusloTras || 0), rotRodillaTras: lr(a.rotRodillaTras || 0, b.rotRodillaTras || 0), scaleX: lr(a.scaleX || 1, b.scaleX || 1), scaleY: lr(a.scaleY || 1, b.scaleY || 1), offsetY: lr(a.offsetY || 0, b.offsetY || 0) };
+  return { rotCuerpo: lr(a.rotCuerpo || 0, b.rotCuerpo || 0) * env, rotCab: lr(a.rotCab || 0, b.rotCab || 0) * env, rotBrazo: lr(a.rotBrazo || 0, b.rotBrazo || 0) * env, rotAntebrazo: lr(a.rotAntebrazo || 0, b.rotAntebrazo || 0) * env, rotMano: lr(a.rotMano || 0, b.rotMano || 0) * env, tieneBrazoTras: tieneBT, rotBrazoTras: lr(a.rotBrazoTras || 0, b.rotBrazoTras || 0) * env, rotAntebrazoTras: lr(a.rotAntebrazoTras || 0, b.rotAntebrazoTras || 0) * env, rotMusloDel: lr(a.rotMusloDel || 0, b.rotMusloDel || 0) * env, rotRodillaDel: lr(a.rotRodillaDel || 0, b.rotRodillaDel || 0) * env, rotMusloTras: lr(a.rotMusloTras || 0, b.rotMusloTras || 0) * env, rotRodillaTras: lr(a.rotRodillaTras || 0, b.rotRodillaTras || 0) * env, scaleX: 1 + (lr(a.scaleX || 1, b.scaleX || 1) - 1) * env, scaleY: 1 + (lr(a.scaleY || 1, b.scaleY || 1) - 1) * env, offsetY: lr(a.offsetY || 0, b.offsetY || 0) * env };
 }
 export function calcularVidaAutonomaPiro(tSeg, seedStr, estaHablando, personaje) {
   const pvV = normalizarPerfilVocalV3(personaje);
@@ -3012,15 +3083,29 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
   const esMultiAct = Boolean(sc && Array.isArray(sc.actores) && sc.actores.length > 1);
   const actScFallback = esMultiAct ? ((estaHablando || (sc.actores[0] && sc.actores[0].id === a.id && (!sc.hablante || sc.hablante === 'ninguno'))) ? sc.actuacion : 'ninguna') : (sc && sc.actuacion);
   const out = { cabeza: a.cabeza || 'cabeza_base', angulo: a.angulo || (sc && sc.angulo) || '', cejas: a.cejas || (sc && sc.cejas) || '', cejasOffsetY: 0, ojos: a.ojos || 'neutro', bocaDef: a.boca || 'boca_cerrada', mano: a.mano || '', manoTras: (a.manoTras ? String(a.manoTras) : ''), rotCab: Number(a.rotCab) || 0, rotBrazo: Number(a.rotBrazo) || 0, rotAntebrazo: Number(a.rotAntebrazo) || 0, rotMano: Number(a.rotMano) || 0, rotBrazoTras: Number(a.rotBrazoTras) || 0, rotAntebrazoTras: Number(a.rotAntebrazoTras) || 0, rotManoTras: Number(a.rotManoTras) || 0, rotCuerpo: 0, rotMusloDel: Number(a.rotMusloDel) || 0, rotRodillaDel: Number(a.rotRodillaDel) || 0, rotMusloTras: Number(a.rotMusloTras) || 0, rotRodillaTras: Number(a.rotRodillaTras) || 0, scaleX: 1, scaleY: 1, offsetY: 0, actuacionActiva: a.actuacion || actScFallback || 'ninguna' };
-  let tActInicio = 0, tGiroCambio = -1;
+  let tActInicio = 0, durActEv = 0, tGiroCambio = -1;
+  const caminataSpans = [];
+  let spanCamAct = out.actuacionActiva === 'caminar' ? { t0: 0, tFin: t, durEv: 0, cabeza: out.cabeza, angulo: out.angulo } : null;
   const evs = (sc && Array.isArray(sc.eventos_actuacion)) ? sc.eventos_actuacion : [];
   for (let i = 0; i < evs.length; i++) {
     const ev = evs[i]; if (!ev || typeof ev.t !== 'number' || (ev.actorId && ev.actorId !== a.id)) continue;
     if (t >= ev.t) {
       if (ev.cabeza && ev.cabeza !== out.cabeza) { out.cabeza = ev.cabeza; tGiroCambio = ev.t; } if (ev.angulo && ev.angulo !== out.angulo) { out.angulo = ev.angulo; tGiroCambio = ev.t; } if (ev.cejas !== undefined) out.cejas = ev.cejas; if (ev.ojos) out.ojos = ev.ojos; if (ev.mano !== undefined) out.mano = ev.mano; if (ev.manoTras !== undefined) out.manoTras = ev.manoTras; if (typeof ev.rotManoTras === 'number') out.rotManoTras = ev.rotManoTras;
-      const durEv = Number(ev.dur) || 0; if (ev.actuacion && (!durEv || t <= ev.t + durEv)) { out.actuacionActiva = ev.actuacion; tActInicio = ev.t; }
+      const durEv = Number(ev.dur) || 0;
+      if (ev.actuacion) {
+        if (spanCamAct) { spanCamAct.tFin = Math.min(spanCamAct.tFin, ev.t); caminataSpans.push(spanCamAct); spanCamAct = null; }
+        if (ev.actuacion === 'caminar') {
+          const sp = { t0: ev.t, tFin: durEv > 0 ? Math.min(t, ev.t + durEv) : t, durEv: durEv, cabeza: out.cabeza, angulo: out.angulo };
+          if (durEv > 0 && t > ev.t + durEv) caminataSpans.push(sp);
+          else spanCamAct = sp;
+        }
+        if (!durEv || t <= ev.t + durEv) { out.actuacionActiva = ev.actuacion; tActInicio = ev.t; durActEv = durEv; }
+      }
     }
   }
+  if (spanCamAct) caminataSpans.push(spanCamAct);
+  out.caminataSpans = caminataSpans;
+  out.stepDtCaminata = usarOn2s ? (1 / 12) : (1 / 24);
   const angAnimObj = resolverAngulo360Piro(out.angulo);
   const cabAnimEf = (angAnimObj && angAnimObj.cabeza) ? angAnimObj.cabeza : out.cabeza;
   const vistaAnim = vistaIdDesdeCabezaPiro(cabAnimEf, out.angulo);
@@ -3076,8 +3161,8 @@ export function evaluarAnimacionActorPiro(actorObj, sc, tLocalSeg, estaHablando,
   const actDef = ACTUACIONES_PIRO[out.actuacionActiva];
   if (actDef && actDef.frames && actDef.frames.length > 0) {
     const tActRel = Math.max(0, t - tActInicio);
-    const pose = interpolarActuacion(actDef, tActRel);
-    const posePrev = interpolarActuacion(actDef, Math.max(0, tActRel - 0.084));
+    const pose = interpolarActuacion(actDef, tActRel, durActEv);
+    const posePrev = interpolarActuacion(actDef, Math.max(0, tActRel - 0.084), durActEv);
     const esRigMA = Boolean(a.modoManos === 'rig_dedos' || (personaje && personaje.modo_manos === 'rig_dedos'));
     const modRigA = resolverModoBrazosPiro(personaje, a.brazo || '', a.brazoTras || '', Boolean(a.prop || a.propPatronV3), { vistaId: vistaAnim, estrictoV3: esV3Anim, segmentos: capsAnim.segmentos, requiereManoDel: Boolean(esRigMA || a.mano || out.mano), requiereManoTras: Boolean(esRigMA || (a.manoTras && a.manoTras !== 'ninguno') || (out.manoTras && out.manoTras !== 'ninguno')) });
     const usaArtDel = modRigA.brazoDel === 'articulado' && modRigA.caps.artDelCompleto;
@@ -4677,6 +4762,8 @@ export async function componerEscenaPiro(ctx, params) {
       dedosDel: a.dedosDel || null,
       dedosTras: a.dedosTras || null,
       actuacionActiva: anim.actuacionActiva || '',
+      caminataSpans: anim.caminataSpans || [],
+      stepDtCaminata: anim.stepDtCaminata || (1 / 24),
       forzarManoSuelta: Boolean(a.mano),
         forzarManoTrasSuelta: Boolean(manoTrasFinal && manoTrasFinal !== 'ninguno'),
         acc: a.acc || '',
