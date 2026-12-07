@@ -3,7 +3,7 @@
  * Aprobaciones vinculadas a SHA granular, Audio Patron $0 y Perfil Vocal por Personaje.
  */
 
-export const PIRO_V3_MOTOR_VERSION = 'v3.7-388';
+export const PIRO_V3_MOTOR_VERSION = 'v3.8-392';
 export const PIRO_GUION_PRUEBA_V3_VERSION = 'guion8s-v4';
 
 export const PERFILES_PRODUCCION_V3 = {
@@ -133,6 +133,75 @@ export function normalizarCalibracionRomV3(personaje, vistaId) {
     pelvis_ry: clamp(raw.pelvis_ry, 24, 96, 42),
     pelvis_dy: clamp(raw.pelvis_dy, -30, 40, -2)
   };
+}
+
+export const ESTILOS_CAMINATA_V3 = {
+  normal:        { id: 'normal',        nom: 'Normal (Base)',   ritmo: 1.00, zancada: 1.00, rebote: 1.00, torso:  1.00, braceo: 1.00 },
+  lento_cansado: { id: 'lento_cansado', nom: 'Lento / Cansado', ritmo: 0.68, zancada: 0.78, rebote: 0.65, torso:  1.85, braceo: 0.45 },
+  apuro_marcha:  { id: 'apuro_marcha',  nom: 'Apuro / Marcha',  ritmo: 1.35, zancada: 1.18, rebote: 1.15, torso:  1.45, braceo: 1.30 },
+  arrogante:     { id: 'arrogante',     nom: 'Arrogante',       ritmo: 0.92, zancada: 1.08, rebote: 1.25, torso: -0.50, braceo: 0.85 },
+  sigilo:        { id: 'sigilo',        nom: 'Sigilo',          ritmo: 0.72, zancada: 0.82, rebote: 0.40, torso:  2.20, braceo: 0.30 }
+};
+
+export function esPerfilCaminataNeutroV3(perf) {
+  if (!perf || typeof perf !== 'object') return true;
+  const est = String(perf.estilo || 'normal');
+  const eq1 = function(v) { return Math.abs((Number.isFinite(Number(v)) ? Number(v) : 1) - 1) < 1e-6; };
+  return est === 'normal' && eq1(perf.ritmo) && eq1(perf.zancada) && eq1(perf.rebote) && eq1(perf.torso) && eq1(perf.braceo);
+}
+
+export function normalizarPerfilCaminataV3(entrada) {
+  const esPer = Boolean(entrada && typeof entrada === 'object' && ('piezas' in entrada || 'perfil_caminata' in entrada || 'rig_estandar' in entrada));
+  const raw = esPer
+    ? ((entrada.perfil_caminata && typeof entrada.perfil_caminata === 'object') ? entrada.perfil_caminata : null)
+    : ((entrada && typeof entrada === 'object') ? entrada : null);
+  if (!raw) {
+    return { version: 1, estilo: 'normal', ritmo: 1, zancada: 1, rebote: 1, torso: 1, braceo: 1, modo_personalizado: false, esNeutro: true };
+  }
+  const estKey = ESTILOS_CAMINATA_V3[raw.estilo] ? raw.estilo : 'normal';
+  const base = ESTILOS_CAMINATA_V3[estKey];
+  const clampC = function(val, mn, mx, def) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Number(Math.max(mn, Math.min(mx, n)).toFixed(3)) : def;
+  };
+  const out = {
+    version: 1,
+    estilo: estKey,
+    ritmo: clampC(raw.ritmo, 0.50, 1.80, base.ritmo),
+    zancada: clampC(raw.zancada, 0.65, 1.35, base.zancada),
+    rebote: clampC(raw.rebote, 0.30, 1.40, base.rebote),
+    torso: clampC(raw.torso, -1.00, 2.50, base.torso),
+    braceo: clampC(raw.braceo, 0.20, 1.50, base.braceo),
+    modo_personalizado: Boolean(raw.modo_personalizado)
+  };
+  out.esNeutro = esPerfilCaminataNeutroV3(out);
+  return out;
+}
+
+export function resolverPerfilCaminataEventoV3(personaje, evOpt) {
+  const basePer = normalizarPerfilCaminataV3(personaje);
+  if (!evOpt || typeof evOpt !== 'object') return basePer;
+  const sub = (evOpt.caminata && typeof evOpt.caminata === 'object')
+    ? evOpt.caminata
+    : ((evOpt.perfilCaminata && typeof evOpt.perfilCaminata === 'object') ? evOpt.perfilCaminata : null);
+  const estEvRaw = String(evOpt.estiloCaminata || (sub && sub.estilo) || '').trim();
+  const hayEstEv = Boolean(estEvRaw && estEvRaw !== 'heredar' && ESTILOS_CAMINATA_V3[estEvRaw]);
+  const base = hayEstEv ? Object.assign({ version: 1, modo_personalizado: false }, ESTILOS_CAMINATA_V3[estEvRaw]) : basePer;
+  const pick = function(kEv, kSub, fallback) {
+    if (evOpt[kEv] !== undefined && evOpt[kEv] !== '' && evOpt[kEv] !== null) return evOpt[kEv];
+    if (sub && sub[kSub] !== undefined && sub[kSub] !== '' && sub[kSub] !== null) return sub[kSub];
+    return fallback;
+  };
+  const merged = {
+    estilo: hayEstEv ? estEvRaw : base.estilo,
+    ritmo: pick('ritmoCaminata', 'ritmo', base.ritmo),
+    zancada: pick('zancadaCaminata', 'zancada', base.zancada),
+    rebote: pick('reboteCaminata', 'rebote', base.rebote),
+    torso: pick('torsoCaminata', 'torso', base.torso),
+    braceo: pick('braceoCaminata', 'braceo', base.braceo),
+    modo_personalizado: Boolean((sub && sub.modo_personalizado) || evOpt.ritmoCaminata !== undefined || evOpt.zancadaCaminata !== undefined || evOpt.reboteCaminata !== undefined || evOpt.torsoCaminata !== undefined || evOpt.braceoCaminata !== undefined || base.modo_personalizado)
+  };
+  return normalizarPerfilCaminataV3(merged);
 }
 
 export function normalizarAcoplePropV3(personaje, propId) {
@@ -447,6 +516,8 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
   const romHash = (estacionId === 'brazos_dojo' || estacionId === 'piernas_rom') ? hashCortoObjV3(normalizarCalibracionRomV3(p, v.id)) : '';
   const estiloOjosHash = estacionId === 'rostro_miradas' ? hashCortoObjV3(normalizarEstiloOjosV3(p)) : '';
   const perfilVocalHash = estacionId === 'bocas_escena' ? hashCortoObjV3(normalizarPerfilVocalV3(p)) : '';
+  const _perfCamF = estacionId === 'piernas_rom' ? normalizarPerfilCaminataV3(p) : null;
+  const perfilCaminataHash = (_perfCamF && !_perfCamF.esNeutro) ? hashCortoObjV3({ e: _perfCamF.estilo, r: _perfCamF.ritmo, z: _perfCamF.zancada, b: _perfCamF.rebote, t: _perfCamF.torso, a: _perfCamF.braceo }) : '';
   return {
     vista: v.id,
     estacion: estacionId,
@@ -466,7 +537,8 @@ export function calcularFirmasEstacionV3(personaje, vistaId, estacionId) {
     estilo_mano_hash: estiloManoHash,
     rom_hash: romHash,
     estilo_ojos_hash: estiloOjosHash,
-    perfil_vocal_hash: perfilVocalHash
+    perfil_vocal_hash: perfilVocalHash,
+    perfil_caminata_hash: perfilCaminataHash
   };
 }
 
@@ -505,6 +577,7 @@ export function evaluarVigenciaEstacionV3(personaje, vistaId, estacionId) {
   if (aprob.reuso_hash && aprob.reuso_hash !== firmas.reuso_hash) motivos.push('Cambio autorizacion de reuso');
   if (estacionId === 'rostro_miradas' && aprob.estilo_ojos_hash && aprob.estilo_ojos_hash !== firmas.estilo_ojos_hash) motivos.push('Cambio estilo_ojos');
   if (estacionId === 'bocas_escena' && aprob.perfil_vocal_hash && aprob.perfil_vocal_hash !== firmas.perfil_vocal_hash) motivos.push('Cambio perfil_vocal');
+  if (estacionId === 'piernas_rom' && (aprob.perfil_caminata_hash || '') !== (firmas.perfil_caminata_hash || '')) motivos.push('Cambio perfil_caminata');
   return {
     estado: motivos.length === 0 ? 'vigente' : 'vencida',
     motivos: motivos,
@@ -576,6 +649,7 @@ export function construirAprobacionEstacionV3(personaje, vistaId, estacionId, ch
     reuso_hash: firmas.reuso_hash || '',
     estilo_ojos_hash: firmas.estilo_ojos_hash,
     perfil_vocal_hash: firmas.perfil_vocal_hash,
+    perfil_caminata_hash: firmas.perfil_caminata_hash || '',
     checks_visuales: Object.assign({}, checksVisuales || {}),
     auditoria_resumen: auditoriaOpt ? {estadoAuto:auditoriaOpt.estadoAuto,okAuto:auditoriaOpt.okAuto===true,shas_auditados:auditoriaOpt.shas_auditados||null,avisos:(auditoriaOpt.avisos||[]).slice(0,6),bloqueos:(auditoriaOpt.bloqueos||[]).slice(0,6),noVerificables:(auditoriaOpt.noVerificables||[]).slice(0,6)} : null,
     aprobado_en: new Date().toISOString()
@@ -953,7 +1027,7 @@ export function crearGuionPruebaIntegrada8sV3(personaje, opts) {
     { t: 1.85, actorId: perId, angulo: 'frente', cabeza: 'cabeza_frente', mirada: 'camara' },
     { t: 2.75, actorId: perId, cejas: 'cejas_duda_izq', mirada: 'camara' },
     { t: 3.50, dur: 0.90, actorId: perId, actuacion: 'reir', ojos: 'feliz', mirada: 'camara' },
-    { t: 4.50, dur: 2.85, actorId: perId, angulo: '3_4_der', cabeza: 'cabeza_base', actuacion: 'caminar', ojos: 'neutro', cejas: 'cejas_neutro', manoTras: 'abierta', mirada: 'camara' },
+    Object.assign({ t: 4.50, dur: 2.85, actorId: perId, angulo: '3_4_der', cabeza: 'cabeza_base', actuacion: 'caminar', ojos: 'neutro', cejas: 'cejas_neutro', manoTras: 'abierta', mirada: 'camara' }, o.perfilCaminata ? { caminata: o.perfilCaminata } : (o.estiloCaminata ? { estiloCaminata: o.estiloCaminata } : {})),
     { t: 7.35, dur: 0.65, actorId: perId, angulo: 'frente', cabeza: 'cabeza_frente', actuacion: 'ninguna', mirada: 'camara' }
   ];
   if (perfilId === 'completo_360') {
@@ -1028,7 +1102,9 @@ function calcularDependenciasSelloIntegradoV3(personaje, perfilId, propId) {
     ESTACIONES_V3.forEach(function(e) {
       if (e.requiereCara && !v.tieneCara) return;
       const f = calcularFirmasEstacionV3(personaje, vid, e.id);
-      estFirmas[vid][e.id] = { maestra_sha: f.maestra_sha, molde_sha: f.molde_sha, piezas_sha: f.piezas_sha, reuso_hash: f.reuso_hash, rom_hash: f.rom_hash, estilo_mano_hash: f.estilo_mano_hash, estilo_ojos_hash: f.estilo_ojos_hash, perfil_vocal_hash: f.perfil_vocal_hash };
+      const _depEst = { maestra_sha: f.maestra_sha, molde_sha: f.molde_sha, piezas_sha: f.piezas_sha, reuso_hash: f.reuso_hash, rom_hash: f.rom_hash, estilo_mano_hash: f.estilo_mano_hash, estilo_ojos_hash: f.estilo_ojos_hash, perfil_vocal_hash: f.perfil_vocal_hash };
+      if (f.perfil_caminata_hash) _depEst.perfil_caminata_hash = f.perfil_caminata_hash;
+      estFirmas[vid][e.id] = _depEst;
     });
   });
   return {
@@ -1170,6 +1246,7 @@ export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
   let nFramesBilabial = 0, nFramesVocalAbierta = 0, nFramesRisa = 0;
   let huboCambioVista = false, lecturaSiluetaOk = false;
   let apoyoActivoPie = '', apoyoInicio = null;
+  const _camSum = { frames: 0, framesLat: 0, framesProf: 0, estilo: 'normal', ritmo: 1, cadenciaPasosSeg: 0, velLatSum: 0, velLatMax: 0, pasoSum: 0, velProfMax: 0 };
   const vistasObservadas = new Set();
 
   for (let i = 0; i < arr.length; i++) {
@@ -1236,6 +1313,25 @@ export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
       marcar(rPiernas, 'fallo', f, t, Number(d.suelo.ikErrReachPx), { vista: vDefAct.id, pivote: 'ik_alcance', motivo: 'Objetivo IK fuera de alcance (' + Number(d.suelo.ikErrReachPx).toFixed(2) + 'px)' });
       apoyoActivoPie = ''; apoyoInicio = null;
     } else if (!d.suelo.enVuelo && d.suelo.pieApoyo !== 'vuelo') {
+      const _cdAct = d.suelo.caminataDiag || null;
+      if (_cdAct) {
+        _camSum.frames++;
+        _camSum.estilo = _cdAct.estilo || _camSum.estilo;
+        _camSum.ritmo = Number(_cdAct.ritmo) || _camSum.ritmo;
+        _camSum.cadenciaPasosSeg = Number(_cdAct.cadenciaPasosSeg) || _camSum.cadenciaPasosSeg;
+        const _vPx = Number(_cdAct.velocidadMundoPxSeg) || 0;
+        const _pPx = Number(_cdAct.longitudPasoPx) || 0;
+        if (vDefAct.id === 'frente' || vDefAct.id === 'espalda') {
+          _camSum.framesProf++;
+          _camSum.velProfMax = Math.max(_camSum.velProfMax, Math.abs(_vPx));
+          if (Math.abs(_vPx) > 0.1) marcar(rPiernas, 'fallo', f, t, Math.abs(_vPx), { vista: vDefAct.id, pivote: 'velocidad_profundidad', motivo: 'Velocidad lateral no nula en ' + vDefAct.id + ': ' + _vPx.toFixed(2) + 'px/s' });
+        } else {
+          _camSum.framesLat++;
+          _camSum.velLatSum += _vPx;
+          _camSum.velLatMax = Math.max(_camSum.velLatMax, _vPx);
+          _camSum.pasoSum += _pPx;
+        }
+      }
       const gAbs = Math.abs(Number(d.suelo.gapPx) || 0);
       if (gAbs > 3.0) marcar(rPiernas, 'fallo', f, t, gAbs, { vista: vDefAct.id, pivote: 'suela_' + d.suelo.pieApoyo, motivo: 'Separación vertical en apoyo: Δ' + gAbs.toFixed(1) + 'px' });
       if (d.suelo.pieApoyo === 'delantero' || d.suelo.pieApoyo === 'trasero') {
@@ -1371,6 +1467,7 @@ export function evaluarResultadoPruebaIntegrada8sV3(muestras, ctx) {
     esperadosCuadros: esperadosCuadros,
     cobertura_exacta: { ok: coberturaValida, unicos: vistosCuadros.size, esperados: esperadosCuadros, problemas: cobProblemas.slice(0, 4) },
     huella_corrida: c.huellaCorrida || null,
+    resumen_caminata: _camSum.frames ? { estilo: _camSum.estilo, ritmo: _camSum.ritmo, cadenciaPasosSeg: _camSum.cadenciaPasosSeg, framesMedidos: _camSum.frames, framesLateral: _camSum.framesLat, framesProfundidad: _camSum.framesProf, velocidadMundoPxSegProm: _camSum.framesLat ? Number((_camSum.velLatSum / _camSum.framesLat).toFixed(2)) : 0, velocidadMundoPxSegMax: Number(_camSum.velLatMax.toFixed(2)), longitudPasoPxProm: _camSum.framesLat ? Number((_camSum.pasoSum / _camSum.framesLat).toFixed(2)) : 0, velocidadProfundidadMaxPxSeg: Number(_camSum.velProfMax.toFixed(2)) } : null,
     reglas: reglas,
     fallos: reglas.filter(function(r) { return r.estado === 'fallo'; }),
     noVerificables: reglas.filter(function(r) { return r.estado === 'no_verificable'; })
