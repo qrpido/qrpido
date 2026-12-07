@@ -7,7 +7,7 @@
 import GeokatuDB from './core-db.js?v=376';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, resolverSegmentoVistaV3 } from './piro-certificador-v3.js?v=381';
-export const PIRO_COMPOSITOR_VERSION = 'comp-381';
+export const PIRO_COMPOSITOR_VERSION = 'comp-382';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
 const MAX_IMG_CACHE = 90;
@@ -1103,17 +1103,22 @@ export function calcularContactoSueloActorPiro(per, cfgIn, pivOpt, capsOpt) {
     else { pieApoyo = 'trasero'; pApoyo = pT; pVuelo = pD; }
   }
   let dyAutoSuelo = 0;
+  let dxAutoSuelo = 0;
   const maxRodFlex = trasOculto ? Math.abs(rRD) : Math.max(Math.abs(rRD), Math.abs(rRT));
   const limSueloPos = maxRodFlex > 45 ? 280 : 95;
   const kAereo = oyAnim >= -6 ? 1 : (oyAnim <= -24 ? 0 : ((oyAnim + 24) / 18));
   if (usaPiernasArt && hayFlex && cfg.anclarSuelo !== false && kAereo > 0 && oyAnim < 65 && Math.abs(rotCue) <= 24) {
     dyAutoSuelo = Math.max(-42, Math.min(limSueloPos, (ySueloBase - pApoyo.y) * syAnim)) * kAereo;
+    if (pieApoyo === 'delantero' || pieApoyo === 'trasero') {
+      const xRefApoyo = (pieApoyo === 'delantero') ? sDel0.x : sTras0.x;
+      dxAutoSuelo = (xRefApoyo - pApoyo.x) * sxAnim * kAereo;
+    }
   }
   const oyEf = oyAnim + dyAutoSuelo;
   const sc = Number(cfg.scale) || 0.44;
   const cfgX = Number(cfg.x) || 270, cfgY = Number(cfg.y) || 530;
   const flipSign = cfg.flipX ? -1 : 1;
-  const suelaRigX = 500 + (pApoyo.x - 500) * sxAnim;
+  const suelaRigX = 500 + dxAutoSuelo + (pApoyo.x - 500) * sxAnim;
   const suelaRigY = ySueloBase + oyEf + (pApoyo.y - ySueloBase) * syAnim;
   const z0Y = cfgY + (ySueloBase - 800) * sc;
   const suelaX = cfgX + (suelaRigX - 500) * sc * flipSign;
@@ -1124,7 +1129,7 @@ export function calcularContactoSueloActorPiro(per, cfgIn, pivOpt, capsOpt) {
   const sombraY = z0Y;
   const gapPx = Number((sombraY - suelaY).toFixed(1));
   const vueloPx = pVuelo ? Number(Math.max(0, (pApoyo.y - pVuelo.y) * syAnim * sc).toFixed(1)) : 0;
-  return { vistaId: vistaId, ySueloBase: ySueloBase, tobilloDel, tobilloTras, origenSuelaDel: suelas.origenDel, origenSuelaTras: suelas.origenTras, dyAutoSuelo: Number(dyAutoSuelo.toFixed(2)), pieApoyo: gapPx > 6 ? 'vuelo' : pieApoyo, enVuelo: gapPx > 6, z0Y: z0Y, suelaX: suelaX, suelaY: suelaY, suelaMundoX: suelaMundoX, suelaMundoY: suelaMundoY, sombraX: sombraX, sombraY: sombraY, gapPx: gapPx, vueloPx: vueloPx };
+  return { vistaId: vistaId, ySueloBase: ySueloBase, tobilloDel, tobilloTras, origenSuelaDel: suelas.origenDel, origenSuelaTras: suelas.origenTras, dxAutoSuelo: Number(dxAutoSuelo.toFixed(2)), dyAutoSuelo: Number(dyAutoSuelo.toFixed(2)), pieApoyo: gapPx > 6 ? 'vuelo' : pieApoyo, enVuelo: gapPx > 6, z0Y: z0Y, suelaX: suelaX, suelaY: suelaY, suelaMundoX: suelaMundoX, suelaMundoY: suelaMundoY, sombraX: sombraX, sombraY: sombraY, gapPx: gapPx, vueloPx: vueloPx };
 }
 function _dibujarSombraPisoActorPiro(ctx, cfg, luz, per) {
   const sc = Number(cfg.scale) || 0.44;
@@ -2683,7 +2688,7 @@ export const ACTUACIONES_PIRO = {
   cantar_feliz: { id: 'cantar_feliz', nombre: 'Feliz Cantando', durCiclo: 1.2, loop: true, curva: 'easeInOut', ojos: 'feliz', mano: 'mano_abierta', frames: [{ p: 0, rotCab: -9, rotBrazo: -18, rotAntebrazo: -14, rotMano: 8, scaleX: 1.03, scaleY: 0.97, offsetY: 4 }, { p: 0.25, rotCab: 2, rotBrazo: -30, rotAntebrazo: -6, rotMano: -8, scaleX: 0.97, scaleY: 1.04, offsetY: -12 }, { p: 0.5, rotCab: 9, rotBrazo: -14, rotAntebrazo: -18, rotMano: 10, scaleX: 1.03, scaleY: 0.97, offsetY: 4 }, { p: 0.75, rotCab: -2, rotBrazo: -28, rotAntebrazo: -8, rotMano: -8, scaleX: 0.97, scaleY: 1.04, offsetY: -12 }, { p: 1, rotCab: -9, rotBrazo: -18, rotAntebrazo: -14, rotMano: 8, scaleX: 1.03, scaleY: 0.97, offsetY: 4 }] },
   llorar_triste: { id: 'llorar_triste', nombre: 'Triste Llorando', durCiclo: 1.5, loop: true, curva: 'easeInOut', ojos: 'triste', bocaDef: 'boca_triste', mano: 'mano_pecho', frames: [{ p: 0, rotCab: 11, rotBrazo: 14, rotAntebrazo: -18, rotMano: 0, scaleX: 1.02, scaleY: 0.97, offsetY: 6 }, { p: 0.22, rotCab: 15, rotBrazo: 18, rotAntebrazo: -22, rotMano: -4, scaleX: 1.04, scaleY: 0.95, offsetY: 10 }, { p: 0.45, rotCab: 9, rotBrazo: 12, rotAntebrazo: -15, rotMano: 3, scaleX: 1, scaleY: 0.99, offsetY: 3 }, { p: 0.7, rotCab: 15, rotBrazo: 17, rotAntebrazo: -22, rotMano: -4, scaleX: 1.04, scaleY: 0.95, offsetY: 10 }, { p: 1, rotCab: 11, rotBrazo: 14, rotAntebrazo: -18, rotMano: 0, scaleX: 1.02, scaleY: 0.97, offsetY: 6 }] },
   rabieta_enojado: { id: 'rabieta_enojado', nombre: 'Enojado Rabieta', durCiclo: 0.65, loop: true, curva: 'bounce', ojos: 'enojado', bocaDef: 'boca_grito', mano: 'mano_puno', frames: [{ p: 0, rotCab: -10, rotBrazo: -42, rotAntebrazo: -18, rotMano: -10, scaleX: 1.06, scaleY: 0.94, offsetY: 8 }, { p: 0.35, rotCab: 10, rotBrazo: -10, rotAntebrazo: 12, rotMano: 12, scaleX: 0.95, scaleY: 1.06, offsetY: -14 }, { p: 0.7, rotCab: -8, rotBrazo: -46, rotAntebrazo: -22, rotMano: -14, scaleX: 1.06, scaleY: 0.94, offsetY: 8 }, { p: 1, rotCab: -10, rotBrazo: -42, rotAntebrazo: -18, rotMano: -10, scaleX: 1.06, scaleY: 0.94, offsetY: 8 }] },
-  reir: { id: 'reir', nombre: 'Reir', durCiclo: 0.55, loop: true, curva: 'easeOut', ojos: 'feliz', bocaDef: 'boca_risa', frames: [{ p: 0, rotCab: -8, rotBrazo: -10, rotAntebrazo: -6, rotMano: 0, scaleX: 1.03, scaleY: 0.97, offsetY: 4 }, { p: 0.5, rotCab: -15, rotBrazo: -18, rotAntebrazo: -12, rotMano: 6, scaleX: 0.97, scaleY: 1.04, offsetY: -10 }, { p: 1, rotCab: -8, rotBrazo: -10, rotAntebrazo: -6, rotMano: 0, scaleX: 1.03, scaleY: 0.97, offsetY: 4 }] },
+  reir: { id: 'reir', nombre: 'Reir', durCiclo: 0.55, loop: true, curva: 'easeOut', ojos: 'feliz', bocaDef: 'boca_risa', frames: [{ p: 0, rotCab: -8, rotBrazo: -10, rotAntebrazo: -6, rotMano: 0, scaleX: 1.03, scaleY: 0.97, offsetY: 0 }, { p: 0.5, rotCab: -15, rotBrazo: -18, rotAntebrazo: -12, rotMano: 6, scaleX: 0.97, scaleY: 1.04, offsetY: 0 }, { p: 1, rotCab: -8, rotBrazo: -10, rotAntebrazo: -6, rotMano: 0, scaleX: 1.03, scaleY: 0.97, offsetY: 0 }] },
   sorprenderse: { id: 'sorprenderse', nombre: 'Sorprenderse', durCiclo: 1.1, loop: false, curva: 'elastic', ojos: 'indignado', bocaDef: 'boca_o_u', mano: 'mano_abierta', frames: [{ p: 0, rotCab: 0, rotBrazo: 0, rotAntebrazo: 0, rotMano: 0, scaleX: 1, scaleY: 1, offsetY: 0 }, { p: 0.25, rotCab: -12, rotBrazo: -36, rotAntebrazo: -20, rotMano: 14, scaleX: 0.92, scaleY: 1.09, offsetY: -18 }, { p: 1, rotCab: -6, rotBrazo: -24, rotAntebrazo: -12, rotMano: 6, scaleX: 0.98, scaleY: 1.02, offsetY: -4 }] },
   pensar: { id: 'pensar', nombre: 'Pensar', durCiclo: 2.2, loop: true, curva: 'easeInOut', ojos: 'duda', mano: 'mano_pecho', frames: [{ p: 0, rotCab: -8, rotBrazo: -24, rotAntebrazo: -28, rotMano: -8, scaleX: 1, scaleY: 1, offsetY: 0 }, { p: 0.5, rotCab: -13, rotBrazo: -28, rotAntebrazo: -32, rotMano: -12, scaleX: 0.99, scaleY: 1.01, offsetY: -2 }, { p: 1, rotCab: -8, rotBrazo: -24, rotAntebrazo: -28, rotMano: -8, scaleX: 1, scaleY: 1, offsetY: 0 }] },
   senalar: { id: 'senalar', nombre: 'Senalar', durCiclo: 1.2, loop: false, curva: 'easeOut', ojos: 'indignado', mano: 'mano_senalando', frames: [{ p: 0, rotCab: 2, rotBrazo: 6, rotAntebrazo: 0, rotMano: 0, scaleX: 1.02, scaleY: 0.98, offsetY: 3 }, { p: 0.35, rotCab: -5, rotBrazo: -44, rotAntebrazo: -10, rotMano: 8, scaleX: 0.97, scaleY: 1.03, offsetY: -8 }, { p: 1, rotCab: -3, rotBrazo: -36, rotAntebrazo: -6, rotMano: 4, scaleX: 1, scaleY: 1, offsetY: 0 }] },
@@ -3428,8 +3433,9 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const ySueloRig = contactoSueloDiag.ySueloBase;
   const dyAutoSuelo = contactoSueloDiag.dyAutoSuelo;
   const oyEf = oyAnim + dyAutoSuelo;
-  if (sxAnim !== 1 || syAnim !== 1 || oyEf !== 0) {
-    ctx.translate(500, ySueloRig + oyEf);
+  const dxAutoSuelo = contactoSueloDiag.dxAutoSuelo || 0;
+  if (sxAnim !== 1 || syAnim !== 1 || oyEf !== 0 || dxAutoSuelo !== 0) {
+    ctx.translate(500 + dxAutoSuelo, ySueloRig + oyEf);
     ctx.scale(sxAnim, syAnim);
     ctx.translate(-500, -ySueloRig);
   }
