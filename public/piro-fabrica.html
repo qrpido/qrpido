@@ -706,9 +706,9 @@ window.setVistaFab = function(v) {
 </script>
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
-import { dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=376';
+import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPiro, dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=381';
 import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
-import { PIRO_V3_MOTOR_VERSION, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=372';
+import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3 } from './piro-certificador-v3.js?v=381';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -8608,7 +8608,7 @@ window.aplicarTodasCapasBuzonAmbienteFab = async function() {
 // =========================================================================
 // BANCO DE CERTIFICACION V3 (5 VISTAS 360° x 6 ESTACIONES + CALIBRADOR REAL)
 // =========================================================================
-let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', propSel: 'microfono', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {}, auditKey: '', auditSeq: 0, frameSeq: 0, paused: false, tCursor: 0, verAsiento: false };
+let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', propSel: 'microfono', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {}, auditKey: '', auditSeq: 0, frameSeq: 0, paused: false, tCursor: 0, verAsiento: false, perfilSello: 'noticiero', prueba8sRes: null, prueba8sCorriendo: false, prueba8sChecks: {} };
 function claveV3Fab(p, perEf) {
   if (!p) return '';
   const ef = perEf || construirPerEfectivoCertV3Fab(p);
@@ -8633,6 +8633,8 @@ function invalidarV3Fab() {
   certV3St.auditRes = null;
   certV3St.auditKey = '';
   certV3St.checks = {};
+  certV3St.prueba8sRes = null;
+  certV3St.prueba8sChecks = {};
 }
 
 function detenerPlayCertV3Fab(conservar) {
@@ -9058,6 +9060,117 @@ window.v3SaltarTiempoOnda = function(ev) {
   const r = ev.currentTarget.getBoundingClientRect();
   return buscarCuadroV3Fab(Math.max(0,Math.min(1,(ev.clientX-r.left)/Math.max(1,r.width))),true);
 };
+window.v3SaltarADiagnosticoFallo = function(vistaId, estacionId) {
+  detenerPlayCertV3Fab();
+  if (vistaId) certV3St.vista = vistaId;
+  if (estacionId) certV3St.estacion = estacionId;
+  renderBancoCertV3Fab();
+};
+window.v3ToggleCheck8s = function(k, on) { certV3St.prueba8sChecks[k] = Boolean(on); };
+window.v3EjecutarPruebaIntegrada8s = async function() {
+  const p = obtenerPersonajeActual();
+  if (!p || certV3St.prueba8sCorriendo) return;
+  detenerPlayCertV3Fab();
+  certV3St.prueba8sCorriendo = true;
+  certV3St.prueba8sRes = null;
+  certV3St.prueba8sChecks = {};
+  renderBancoCertV3Fab();
+  try {
+    const perEf = construirPerEfectivoCertV3Fab(p);
+    const perfilId = PERFILES_PRODUCCION_V3[certV3St.perfilSello] ? certV3St.perfilSello : 'noticiero';
+    const propId = certV3St.propSel || 'microfono';
+    const huellaInicio = capturarHuellaCorridaIntegradaV3(perEf, { perfil: perfilId, propId: propId, compositorVersion: PIRO_COMPOSITOR_VERSION });
+    const guion = crearGuionPruebaIntegrada8sV3(perEf, { perfil: perfilId, propId: propId });
+    const env8s = guion.audio.url ? await extraerEnvolventeAudio(guion.audio.url, 24, { personaje: perEf }) : null;
+    const bibSim = { personajes: [perEf], escenarios: [], props: [] };
+    const cvSim = document.createElement('canvas'); cvSim.width = 540; cvSim.height = 960;
+    const ctxSim = cvSim.getContext('2d', { willReadFrequently: true });
+    const cvVis = document.getElementById('cv-cert-v3');
+    const ctxVis = cvVis ? cvVis.getContext('2d') : null;
+    const muestras = [];
+    const totalF = guion.totalCuadros || 192;
+    const vents = (guion.audio && guion.audio.ventanas) || {};
+    const enVentana = function(lista, tS) {
+      if (!Array.isArray(lista)) return false;
+      for (let vi = 0; vi < lista.length; vi++) {
+        if (tS >= lista[vi][0] && tS <= lista[vi][1]) return true;
+      }
+      return false;
+    };
+    const tel = document.getElementById('v3-telemetria-bar');
+    for (let f = 0; f < totalF; f++) {
+      const t = f / 24;
+      const evT = evaluarEpisodioEnTiempoPiro(guion.episodio, bibSim, t, { envolventesPorIdx: [env8s], modoLipSync: 'visemas', idioma: 'es' });
+      if (!evT) break;
+      await componerEscenaPiro(ctxSim, { escena: evT.clipVisual, episodio: guion.episodio, biblioteca: bibSim, ancho: 540, alto: 960, esHorizontal: false, bocaHablante: evT.bocaHablante, ampHabla: evT.ampHabla, hablanteActivoId: evT.hablanteId, subtituloOverride: '', idioma: 'es', safeZones: false, tiempoLocal: evT.tLocalVisual, estrictoV3: true, soloPerspectiva: true });
+      const dF = obtenerUltimoDiagnosticoFramePiro();
+      const dA = (dF && Array.isArray(dF.actores) && dF.actores[0]) ? dF.actores[0] : null;
+      const sil = medirBBoxSiluetaCanvasV3(ctxSim, 540, 960, [13, 17, 23]);
+      const vCur = (dA && dA.vistaEfectiva) ? dA.vistaEfectiva : (dA && dA.cabezaSolicitada === 'cabeza_frente' ? 'frente' : (dA && dA.cabezaSolicitada === 'cabeza_perfil' ? 'perfil' : (dA && dA.cabezaSolicitada === 'cabeza_espalda_3_4' ? 'espalda_3_4' : (dA && dA.cabezaSolicitada === 'cabeza_espalda' ? 'espalda' : '3_4'))));
+      muestras.push({
+        cuadro: f, t: t, vista: vCur,
+        esperaProp: enVentana(vents.caminata_prop, t),
+        esperaBilabial: enVentana(vents.bilabial, t),
+        esperaVocalAbierta: enVentana(vents.vocal_abierta, t),
+        esperaRisa: enVentana(vents.risa, t),
+        diagActor: dA, silueta: sil
+      });
+      if (ctxVis && (f % 8 === 0 || f === totalF - 1)) {
+        ctxVis.setTransform(1, 0, 0, 1, 0, 0); ctxVis.fillStyle = '#0d1117'; ctxVis.fillRect(0, 0, 1000, 1600);
+        ctxVis.drawImage(cvSim, 50, 0, 900, 1600);
+        if (tel) tel.textContent = 'Prueba Base 8s (192f · Ruta Editor) · f' + (f + 1) + '/' + totalF + ' (' + t.toFixed(2) + 's) · ' + vCur;
+        await new Promise(function(r) { setTimeout(r, 0); });
+      }
+    }
+    const auds1a1 = {};
+    const vList = PERFILES_PRODUCCION_V3[perfilId].vistas;
+    for (let i = 0; i < vList.length; i++) {
+      const vd = obtenerVistaDefV3(vList[i]);
+      if (!vd.tieneCara) continue;
+      const fV = calcularFirmasEstacionV3(perEf, vd.id, 'rostro_miradas');
+      let rawP = {}; try { rawP = perEf.pivotes || JSON.parse(perEf.pivotes_json || '{}'); } catch (eP) {}
+      const moldeV = rawP._moldes_estrictos && rawP._moldes_estrictos[vd.id + '|pose_a|cuerpo_entero'];
+      const pzsV = perEf.piezas || {};
+      const cabIm = await imagenAuditoriaPiro372(pzsV[vd.cabeza] && pzsV[vd.cabeza].url);
+      const maeIm = await imagenAuditoriaPiro372(pzsV[fV.maestra_slot] && pzsV[fV.maestra_slot].url);
+      auds1a1[vd.id] = auditarRostroEnEspacioCabezaV3(cabIm, {}, moldeV || null, maeIm, { requiereTrufa: esPersonajeHocicoV3(perEf), slotsRequeridos: [] });
+    }
+    const res8 = evaluarResultadoPruebaIntegrada8sV3(muestras, {
+      fps: 24, duracionSeg: 8.0, esperadosCuadros: totalF,
+      perfil: perfilId, propId: propId, compositorVersion: PIRO_COMPOSITOR_VERSION,
+      huellaCorrida: huellaInicio, auditorias1a1PorVista: auds1a1, sinAudioDecodificado: !env8s
+    });
+    const huellaFin = capturarHuellaCorridaIntegradaV3(construirPerEfectivoCertV3Fab(obtenerPersonajeActual()), { perfil: perfilId, propId: propId, compositorVersion: PIRO_COMPOSITOR_VERSION });
+    const cmpFin = compararHuellaCorridaIntegradaV3(huellaInicio, huellaFin);
+    if (!cmpFin.igual) {
+      res8.estado = 'no_verificable';
+      res8.noVerificables.push({ id: 'mutacion_en_corrida', nom: 'El rig cambió durante la corrida', estado: 'no_verificable', motivos: cmpFin.motivos });
+    }
+    certV3St.prueba8sRes = res8;
+    toast('Prueba Base 8s (' + PERFILES_PRODUCCION_V3[perfilId].nom + '): ' + res8.estado.toUpperCase(), res8.estado === 'aprobado' ? 'exito' : 'error', 4800);
+  } catch (err8) {
+    toast('Error en Prueba Base 8s: ' + err8.message, 'error', 4800);
+  } finally {
+    certV3St.prueba8sCorriendo = false;
+    renderBancoCertV3Fab();
+  }
+};
+window.v3SellarPerfilIntegrado = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return;
+  const perEf = construirPerEfectivoCertV3Fab(p);
+  const perfilId = PERFILES_PRODUCCION_V3[certV3St.perfilSello] ? certV3St.perfilSello : 'noticiero';
+  try {
+    const sello = construirSelloIntegradoV3(perEf, perfilId, certV3St.propSel || 'microfono', PIRO_COMPOSITOR_VERSION, certV3St.prueba8sRes, certV3St.prueba8sChecks);
+    if (!p.certificacion_v3 || typeof p.certificacion_v3 !== 'object') p.certificacion_v3 = { version: 3, vistas: {} };
+    if (!p.certificacion_v3.sello_integrado) p.certificacion_v3.sello_integrado = {};
+    p.certificacion_v3.sello_integrado[perfilId] = sello;
+    await guardarBiblioteca(true);
+    renderBancoCertV3Fab();
+    toast('Sello ' + sello.perfil_nombre + ' guardado (' + PIRO_COMPOSITOR_VERSION + ' / ' + PIRO_GUION_PRUEBA_V3_VERSION + ').', 'exito', 4800);
+  } catch (eS) {
+    toast('Bloqueado: ' + eS.message, 'error', 5200);
+  }
+};
 window.v3AprobarEstacionActual = async function() {
   const p = obtenerPersonajeActual(); if (!p) return;
   const perEf = construirPerEfectivoCertV3Fab(p);
@@ -9210,7 +9323,31 @@ function renderBancoCertV3Fab() {
       '<span style="font-size:10px;">Brz:' + pv.ritmo_actuacion.amplitud_brazos.toFixed(2) + ' <input type="range" min="0.2" max="1.5" step="0.05" value="' + pv.ritmo_actuacion.amplitud_brazos + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'ritmo_actuacion\',\'amplitud_brazos\',this.value)"></span>' +
       '<span style="font-size:10px;">Boca(' + vK + ') dx:' + cvV.dx + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dx + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'dx\',this.value)"> dy:' + cvV.dy + ' <input type="range" min="-20" max="20" step="1" value="' + cvV.dy + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'dy\',this.value)"> sc:' + cvV.escala_boca.toFixed(2) + ' <input type="range" min="0.7" max="1.35" step="0.02" value="' + cvV.escala_boca + '" style="width:44px;" onchange="window.v3SetPerfilVocal(\'vista\',\'escala_boca\',this.value)"></span>' +
       '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'dos_fondos'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'dos_fondos\',this.checked)"> 2 fondos</label>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'escenas_reales'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'escenas_reales\',this.checked)"> Mesa+Mic</label></div>';
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'escenas_reales'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'escenas_reales\',this.checked)"> Mesa+Mic</label></div>' +
+      (function() {
+        const selloEv = evaluarSelloIntegradoV3(perEf, certV3St.perfilSello, PIRO_COMPOSITOR_VERSION);
+        const r8 = certV3St.prueba8sRes;
+        const rows8 = r8 ? r8.reglas.map(function(rg) {
+          const col = rg.estado === 'aprobado' ? '#86efac' : (rg.estado === 'no_verificable' ? '#fde68a' : '#fca5a5');
+          const rngTxt = rg.primerCuadro ? (' · 1ro:f' + rg.primerCuadro.cuadro + ' Peor:f' + rg.peorCuadro.cuadro + ' (' + rg.duracionCuadros + 'f/' + rg.duracionSeg + 's)') : '';
+          const btnJump = rg.estado !== 'aprobado' ? (' <button type="button" class="btn btn-xs btn-blue" style="padding:1px 5px;font-size:9px;" onclick="window.v3SaltarADiagnosticoFallo(\'' + esc(rg.vista || certV3St.vista) + '\',\'' + esc(rg.estacionRetorno) + '\')">Ir a ' + esc(rg.estacionRetorno) + '</button>') : '';
+          return '<div style="font-size:9.5px;color:' + col + ';">• [' + rg.estado.toUpperCase() + '] ' + esc(rg.nom) + esc(rngTxt) + (rg.motivos.length ? (' · ' + esc(rg.motivos[0])) : '') + btnJump + '</div>';
+        }).join('') : '';
+        return '<div style="margin-top:4px;padding:6px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(7,12,24,0.86);display:flex;flex-direction:column;gap:4px;">' +
+          '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' +
+            '<strong style="font-size:10.5px;color:#7dd3fc;">Cierre 6ª Estación · Prueba Base 8s (192f · Ruta Editor)</strong>' +
+            '<select class="sel-top" style="font-size:10px;" onchange="window.v3SetCampo(\'perfilSello\',this.value)">' + Object.keys(PERFILES_PRODUCCION_V3).map(function(pk) { return '<option value="' + pk + '"' + (certV3St.perfilSello === pk ? ' selected' : '') + '>' + esc(PERFILES_PRODUCCION_V3[pk].nom) + '</option>'; }).join('') + '</select>' +
+            '<button type="button" class="btn btn-xs btn-primary" ' + (certV3St.prueba8sCorriendo ? 'disabled ' : '') + 'onclick="window.v3EjecutarPruebaIntegrada8s()">' + (certV3St.prueba8sCorriendo ? 'Probando 192f...' : 'Ejecutar Prueba Base (8s)') + '</button>' +
+            '<button type="button" class="btn btn-xs btn-green" onclick="window.v3SellarPerfilIntegrado()">Sellar Perfil (' + esc(selloEv.estado.toUpperCase()) + ')</button>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:10px;color:#cbd5e1;">' +
+            '<label><input type="checkbox"' + (certV3St.prueba8sChecks.sin_doble_contorno ? ' checked' : '') + ' onchange="window.v3ToggleCheck8s(\'sin_doble_contorno\',this.checked)"> Sin doble contorno ni salto visual</label>' +
+            '<label><input type="checkbox"' + (certV3St.prueba8sChecks.gesto_natural ? ' checked' : '') + ' onchange="window.v3ToggleCheck8s(\'gesto_natural\',this.checked)"> Gesto natural + agarre/mano libre OK</label>' +
+            '<span style="color:' + (selloEv.estado === 'vigente' ? '#86efac' : '#fde68a') + ';">Sello ' + esc(selloEv.perfil.nom) + ': ' + esc(selloEv.estado.toUpperCase()) + (selloEv.motivos.length ? (' · ' + esc(selloEv.motivos[0])) : '') + '</span>' +
+          '</div>' +
+          (r8 ? ('<div style="padding-top:3px;border-top:1px solid rgba(255,255,255,0.1);"><b style="font-size:10px;color:' + (r8.estado === 'aprobado' ? '#86efac' : (r8.estado === 'no_verificable' ? '#fde68a' : '#fca5a5')) + ';">VEREDICTO 8s: ' + r8.estado.toUpperCase() + ' (' + r8.totalCuadros + '/' + r8.esperadosCuadros + 'f · ' + PIRO_COMPOSITOR_VERSION + ')</b>' + rows8 + '</div>') : '') +
+        '</div>';
+      })();
   } else {
     ctrlEst = '<div style="font-size:10.5px; color:#cbd5e1;">Verifica maestra 1000x1600, molde_sha sellado y ranuras obligatorias de <b>' + esc(vInfo.vista.nom) + '</b>.</div>';
   }
@@ -9226,7 +9363,7 @@ function renderBancoCertV3Fab() {
     '<div class="enc-bar" style="gap:5px;">' +
       '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">' +
         '<button type="button" class="btn btn-xs ' + (p.rig_estandar === 'v3' ? 'btn-green' : 'btn-purple') + '" onclick="window.v3ToggleEstandarPer()">Estándar: ' + (p.rig_estandar === 'v3' ? 'V3 Estricto' : 'Legado') + '</button>' +
-        '<span class="hud-pill" style="color:' + (certAll.okTodas ? '#86efac' : '#fde68a') + ';">360°: ' + certAll.vigentes + '/' + certAll.totalRequeridas + (certAll.vencidas ? (' · ' + certAll.vencidas + ' venc.') : '') + ' · ' + PIRO_V3_MOTOR_VERSION + '</span>' +
+        '<span class="hud-pill" style="color:' + (certAll.okTodas ? '#86efac' : '#fde68a') + ';">' + esc((PERFILES_PRODUCCION_V3[certV3St.perfilSello] || PERFILES_PRODUCCION_V3.noticiero).nom) + ' · Est: ' + certAll.vigentes + '/' + certAll.totalRequeridas + (certAll.vencidas ? (' · ' + certAll.vencidas + ' venc.') : '') + ' · ' + PIRO_V3_MOTOR_VERSION + '</span>' +
         '<button type="button" class="btn btn-xs ' + (certV3St.fuente === 'solo_lote' ? 'btn-green' : (certV3St.fuente === 'mezcla' ? 'btn-blue' : '')) + '" onclick="window.v3CiclarFuente()">' + fuenteLbl + '</button>' +
         '<button type="button" class="btn btn-xs btn-blue" onclick="window.v3SetCampo(\'zoom\',' + nextZ + ')">Zoom: ' + Number(certV3St.zoom || 1).toFixed(1) + 'x</button>' +
       '</div>' +
