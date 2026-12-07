@@ -597,8 +597,8 @@
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
 import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=376';
-import { componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=376';
-import { evaluarCertificacionV3Personaje } from './piro-certificador-v3.js?v=372';
+import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=381';
+import { evaluarCertificacionV3Personaje, evaluarSelloIntegradoV3 } from './piro-certificador-v3.js?v=381';
 
 const CLAVE_PROY_ACTIVO = 'piro_proyecto_activo_v1';
 const CLAVE_PREFS_IA_ED = 'piro_ia_cloud_prefs_v2';
@@ -4073,6 +4073,9 @@ function auditarSpritesClipEd(sc, g, diagFrameOpt) {
     if (per.rig_estandar === 'v3') {
       const certV3 = evaluarCertificacionV3Personaje(per, [vistaNomA]);
       if (!certV3.okVista) addF(nom + ': Rig V3 sin certificación vigente en ' + etiquetaVistaEd(vistaNomA) + ' (' + certV3.faltantesResumen + ')', Object.assign({}, mBaseA, { tipoFallo: 'v3_sin_certificar', slot: 'cert_v3_' + vistaNomA, accion: 'certificar_v3' }));
+      const perfilReq = (vistaNomA === 'espalda' || vistaNomA === 'espalda_3_4') ? 'completo_360' : 'noticiero';
+      const selloV3 = evaluarSelloIntegradoV3(per, perfilReq, PIRO_COMPOSITOR_VERSION);
+      if (selloV3.estado !== 'vigente') addA(nom + ': Sello integrado ' + selloV3.perfil.nom + ' ' + selloV3.estado + (selloV3.motivos[0] ? (' (' + selloV3.motivos[0] + ')') : ''), Object.assign({}, mBaseA, { tipoFallo: 'v3_sello_integrado', slot: 'sello_' + perfilReq, accion: 'certificar_v3' }));
     }
     vistasInfo.push(nom + ' · Cabeza: ' + cabK + ' → ' + cabEf + (cabSub ? ' (USA OTRA VISTA)' : '') + ' | Cuerpo: ' + cueSol + ' → ' + cueEf + (cueSub ? ' (USA OTRA VISTA)' : ''));
     if (cabEf === 'ninguna') addF(nom + ': falta ' + cabK, Object.assign({}, mBaseA, { slot: cabK, capa: 'cabeza', accion: 'prompt' }));
