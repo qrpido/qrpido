@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>PIRO Lab | Don Bruno</title>
+  <base href="/piro-lab/">
+  <link rel="stylesheet" href="./estilo.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header><p class="kicker">PIRO STUDIO · LABORATORIO</p><h1>Don Bruno</h1><p>Prueba de animación en vista ¾. Flexión, saludo y risa, cuadro a cuadro.</p></header>
+    <section aria-label="Reproductor de prueba">
+      <canvas id="canvas" width="1280" height="720" aria-label="Don Bruno flexiona las rodillas, se levanta, saluda y ríe">La prueba requiere un navegador con Canvas.</canvas>
+      <div class="controls">
+        <button id="play" disabled>Reproducir</button><button id="prev" disabled aria-label="Cuadro anterior">−1</button><button id="next" disabled aria-label="Cuadro siguiente">+1</button>
+        <output id="counter" for="frame">000 / 119</output>
+      </div>
+      <label for="frame">Línea de tiempo · 5 s · 24 fps</label>
+      <input id="frame" type="range" min="0" max="119" value="0" step="1" disabled>
+      <p id="status" role="status">Cargando el rig local…</p>
+      <noscript>Activa JavaScript para ver la prueba.</noscript>
+    </section>
+    <details><summary>Versiones y alcance de la prueba</summary>
+      <p><strong>Activos en Canvas:</strong> solver de dos huesos de Suelo y recorte/composición de Manos. La boca usa un recorte adaptado de la hoja aprobada.</p>
+      <p>Esta escena de prueba no certifica un rig 360°, el cierre de costuras de rodilla ni el reemplazo de boca. El Editor no forma parte de esta prueba.</p>
+      <ul id="inventory"></ul>
+      <p id="checks"></p>
+    </details>
+  </main>
+</body>
+</html>
