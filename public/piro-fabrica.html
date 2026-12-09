@@ -591,7 +591,8 @@
       <button type="button" class="btn btn-xs btn-danger" onclick="window.limpiarPasoCalRig()">Borrar Paso</button>
       <button type="button" class="btn btn-xs btn-blue" onclick="window.siguientePasoCalRig()">Siguiente Paso →</button>
       <button type="button" class="btn btn-xs btn-purple hidden" id="btn-cal-promediar" onclick="window.promediarCabezaSolaConCuerpo()">Promediar con Cuerpo</button>
-      <button type="button" id="btn-guardar-cal-rig" class="btn btn-xs btn-green" style="flex:1;" onclick="window.guardarCalibracionRig()">Guardar Calibración Maestra</button>
+      <button type="button" id="btn-guardar-guia-360" class="btn btn-xs btn-blue" title="Guarda solo metadatos _guia_360 sin resellar el molde ni alterar firmas vigentes" onclick="window.guardarSoloGuia360Rig()">Guardar Guía 360°</button>
+ <button type="button" id="btn-guardar-cal-rig" class="btn btn-xs btn-green" style="flex:1;" onclick="window.guardarCalibracionRig()">Guardar Calibración Maestra</button>
     </div>
   </div>
 </div>
@@ -709,6 +710,7 @@ import GeokatuDB from './core-db.js?v=376';
 import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPiro, dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=392';
 import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
 import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3 } from './piro-certificador-v3.js?v=392';
+import { PIRO_GUIA_360_VERSION, construirContratoGuia360MoldePiro, obtenerGuiaHorizontalReferenciaPiro, aplicarContratoGuia360EnPivotesRawPiro } from './piro-guia-360-v1.js?v=398b';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -4110,7 +4112,9 @@ window.abrirCalibradorRig = async function(vistaIni) {
   const cadsSrcCal = (calEnModoBorrador && borradorCalActivo && Array.isArray(borradorCalActivo.cadenas_extra)) ? borradorCalActivo.cadenas_extra : (Array.isArray(p.cadenas_extra) ? p.cadenas_extra : []);
   calDatos = { moldes: JSON.parse(JSON.stringify(raw._moldes || {})), pivotes: Object.assign({}, raw), cadenas_extra: JSON.parse(JSON.stringify(cadsSrcCal)) };
   calDatos.moldesEstrictos = JSON.parse(JSON.stringify(raw._moldes_estrictos || {}));
-  delete calDatos.pivotes._moldes; delete calDatos.pivotes._cajas; delete calDatos.pivotes._moldes_estrictos; delete calDatos.pivotes._molde_activo_id;
+  calDatos.guia360Prev = (raw._guia_360 && typeof raw._guia_360 === 'object') ? JSON.parse(JSON.stringify(raw._guia_360)) : null;
+  calDatos.guia360CtxPrev = (raw._guia_360_contextos && typeof raw._guia_360_contextos === 'object') ? JSON.parse(JSON.stringify(raw._guia_360_contextos)) : null;
+  delete calDatos.pivotes._moldes; delete calDatos.pivotes._cajas; delete calDatos.pivotes._moldes_estrictos; delete calDatos.pivotes._molde_activo_id; delete calDatos.pivotes._guia_360; delete calDatos.pivotes._guia_360_contextos;
   sincronizarControlesCtxCalUI();
   const estIni = evaluarEstadoCalibracionRig(calDatos.moldes, calDatos.pivotes, p);
   const vAbrir = vistaIni || (!estIni.completo && estIni.primeraFaltante) || '3_4';
@@ -4190,7 +4194,9 @@ function renderCalibradorRig() {
   if (ay && pAct) {
     const prefDerCal = (evAct && evAct.derivadoDeEntero) ? 'Derivado de cuerpo_entero · ' : '';
     const estTxtCal = (calModoEstricto && calVista !== 'cabeza_sola' && !calImgCache) ? ('Falta maestra (' + calVista + '/' + calPose + '/' + calEncuadre + ') · Guardar bloqueado') : ((calModoEstricto && calVista !== 'cabeza_sola' && !esSha256HexValidoFab(calRefHashCargado)) ? ('Sin SHA-256 válido en ' + (calRefSlotCargado || 'maestra') + ' · Guardar bloqueado') : (evAct ? (stSelloAct.estado === 'vigente' ? (prefDerCal + 'Vista OK · Molde guardado [' + String(calRefHashCargado || '').slice(0, 8) + '] (' + evAct.hechos + '/' + evAct.total + ')') : (stSelloAct.estado === 'vencido' ? (evAct.hechos + '/' + evAct.total + ' marcas vencidas · referencia cambiada, requiere guardar de nuevo') : (stSelloAct.estado === 'heredado' ? (evAct.hechos + '/' + evAct.total + ' marcas heredadas (guía) · requiere guardar para este SHA') : (prefDerCal + (evAct.hechos === 0 ? 'Sin marcas · ' : 'Falta: ') + evAct.faltan.slice(0, 3).join(', ') + ' (' + evAct.hechos + '/' + evAct.total + ')')))) : estC.resumen));
-    ay.textContent = (calPasoIdx + 1) + '/' + pasos.length + ' · ' + pAct.nom + ' · ' + estTxtCal;
+    const _g360Cal = construirContratoGuia360MoldePiro(calDatos.moldes, calDatos.pivotes, { pose: calPose, encuadre: calEncuadre, moldesEstrictos: calDatos.moldesEstrictos });
+  const _g360Tag = (_g360Cal && _g360Cal.auditoria && _g360Cal.auditoria.vistasCalibradas >= 2) ? (_g360Cal.auditoria.ok ? ' · Guía360 OK' : (' · Guía360 DESVÍO: ' + _g360Cal.auditoria.desviaciones[0].detalle)) : '';
+  ay.textContent = (calPasoIdx + 1) + '/' + pasos.length + ' · ' + pAct.nom + ' · ' + estTxtCal + _g360Tag;
   }
   const boxC = document.getElementById('cal-chips-pasos');
   if (boxC) {
@@ -4244,6 +4250,13 @@ function dibujarCanvasCalRig() {
     ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 22px system-ui'; ctx.fillText('Cámara medio_muslo (derivada)', calCamDerivada.x + 12, Math.max(30, calCamDerivada.y + 28)); ctx.restore();
   }
   ctx.save(); ctx.strokeStyle = 'rgba(34,197,94,0.8)'; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(0, 1480); ctx.lineTo(1000, 1480); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+  const _g360Ref = obtenerGuiaHorizontalReferenciaPiro(construirContratoGuia360MoldePiro(calDatos.moldes, calDatos.pivotes, { pose: calPose, encuadre: calEncuadre, moldesEstrictos: calDatos.moldesEstrictos }));
+  if (_g360Ref && _g360Ref.vistaReferencia) {
+    const _linGuia = [['Coronilla', _g360Ref.yCoronillaPx, 'rgba(56,189,248,0.65)'], ['Cuello', _g360Ref.yCuelloPx, 'rgba(244,114,182,0.65)'], ['Pelvis', _g360Ref.yPelvisPx, 'rgba(250,204,21,0.65)']];
+    ctx.save(); ctx.lineWidth = 2.5; ctx.setLineDash([10, 10]); ctx.font = 'bold 20px monospace';
+    _linGuia.forEach(function(lg) { if (lg[1] === null) return; ctx.strokeStyle = lg[2]; ctx.beginPath(); ctx.moveTo(0, lg[1]); ctx.lineTo(1000, lg[1]); ctx.stroke(); ctx.fillStyle = lg[2]; ctx.fillText(lg[0] + ' (' + _g360Ref.vistaReferencia + ' Y=' + lg[1] + ')', 14, Math.max(22, lg[1] - 6)); });
+    ctx.setLineDash([]); ctx.restore();
+  }
   const mk = mkCalActual(), pasos = pasosCalActuales();
   let mObj = calDatos.moldes[mk] || { zonas: {} };
   if (calEncuadre === 'medio_muslo' && !(mObj.zonas && Object.keys(mObj.zonas).length > 0)) {
@@ -4403,7 +4416,13 @@ window.guardarCalibracionRig = async function() {
   });
   if (calDatos.moldes.cabeza_base) calDatos.moldes.cabeza_base.calibracion_resumen = estG.resumen;
   const selloAct = sellarMoldeEstrictoActualFab(p, calDatos);
+  const guia360Contrato = construirContratoGuia360MoldePiro(calDatos.moldes, calDatos.pivotes, { pose: calPose, encuadre: calEncuadre, moldesEstrictos: calDatos.moldesEstrictos });
   const out = Object.assign({}, calDatos.pivotes, { _moldes: calDatos.moldes, _moldes_estrictos: calDatos.moldesEstrictos || {}, _molde_activo_id: selloAct.molde_id || '', _moldes_ts: Date.now() });
+  if (calDatos.guia360Prev) out._guia_360 = JSON.parse(JSON.stringify(calDatos.guia360Prev));
+  if (calDatos.guia360CtxPrev) out._guia_360_contextos = JSON.parse(JSON.stringify(calDatos.guia360CtxPrev));
+  aplicarContratoGuia360EnPivotesRawPiro(out, guia360Contrato);
+  if (out._guia_360) calDatos.guia360Prev = JSON.parse(JSON.stringify(out._guia_360));
+  if (out._guia_360_contextos) calDatos.guia360CtxPrev = JSON.parse(JSON.stringify(out._guia_360_contextos));
   if (calEnModoBorrador && esModoBorradorPorRevisar(p)) {
     const brC = (borradorCalActivo && borradorCalActivo.soloCalibracion && borradorCalActivo.personajeId === p.id) ? borradorCalActivo : await asegurarBorradorCalCargadoFab(p);
     if (brC) {
@@ -4437,6 +4456,208 @@ window.guardarCalibracionRig = async function() {
     toast('Avance guardado · ' + estG.resumen, 'info', 4400);
     await window.setVistaCalRig(calVista);
   }
+};
+window.guardarSoloGuia360Rig = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
+  const enBor = Boolean(calEnModoBorrador || esModoBorradorPorRevisar(p));
+  let brC = null;
+  if (enBor) {
+    try {
+      brC = (borradorCalActivo && borradorCalActivo.personajeId === p.id) ? borradorCalActivo : await asegurarBorradorCalCargadoFab(p);
+    } catch (eRec) { brC = null; }
+    if (!brC || typeof brC !== 'object') {
+      toast('Error: borrador de calibración no recuperable. Rig activo intacto.', 'error', 4800);
+      return { ok: false, persistencia: 'ninguno', motivo: 'BORRADOR_NO_RECUPERABLE', localVerificado: false, sincronizadoNube: false };
+    }
+  }
+  const esVacioRaw = function(v) { return v === undefined || v === null || (typeof v === 'string' && !v.trim()); };
+  const srcJson = enBor ? (!esVacioRaw(brC.pivotes_json) ? brC.pivotes_json : p.pivotes_json) : p.pivotes_json;
+  let rawActual = {};
+  if (!esVacioRaw(srcJson)) {
+    if (typeof srcJson !== 'string') {
+      const tSrc = Array.isArray(srcJson) ? 'array' : typeof srcJson;
+      toast('Error: pivotes_json debe ser texto JSON de objeto (tipo actual: ' + tSrc + '). Datos previos intactos.', 'error', 5200);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', tipo: tSrc, localVerificado: false, sincronizadoNube: false };
+    }
+    try {
+      rawActual = JSON.parse(srcJson);
+    } catch (eJson) {
+      toast('Error: pivotes_json ilegible (' + ((eJson && eJson.message) || 'JSON inválido') + '). Datos previos intactos.', 'error', 5200);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_INVALIDO', error: (eJson && eJson.message) || 'JSON inválido', localVerificado: false, sincronizadoNube: false };
+    }
+    if (!rawActual || typeof rawActual !== 'object' || Array.isArray(rawActual)) {
+      const tBad = rawActual === null ? 'null' : (Array.isArray(rawActual) ? 'array' : typeof rawActual);
+      toast('Error: pivotes_json debe contener un objeto JSON (se encontró ' + tBad + '). Datos previos intactos.', 'error', 5200);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', tipo: tBad, localVerificado: false, sincronizadoNube: false };
+    }
+  }
+  const moldesSrc = (rawActual._moldes && typeof rawActual._moldes === 'object' && !Array.isArray(rawActual._moldes)) ? rawActual._moldes : (calDatos.moldes || {});
+  const estrSrc = (rawActual._moldes_estrictos && typeof rawActual._moldes_estrictos === 'object' && !Array.isArray(rawActual._moldes_estrictos)) ? rawActual._moldes_estrictos : (calDatos.moldesEstrictos || {});
+  const pivSrc = Object.assign({}, rawActual);
+  delete pivSrc._moldes; delete pivSrc._cajas; delete pivSrc._moldes_estrictos; delete pivSrc._molde_activo_id; delete pivSrc._moldes_ts; delete pivSrc._guia_360; delete pivSrc._guia_360_contextos;
+  const guia360Contrato = construirContratoGuia360MoldePiro(moldesSrc, pivSrc, { pose: calPose, encuadre: calEncuadre, moldesEstrictos: estrSrc });
+  aplicarContratoGuia360EnPivotesRawPiro(rawActual, guia360Contrato);
+  const jsonOut = JSON.stringify(rawActual, null, 2);
+  const tagCtx = guia360Contrato.es_canonica ? 'canónica (_guia_360)' : ('contexto ' + calPose + '/' + calEncuadre);
+  if (enBor) {
+    const prevBrJson = brC.pivotes_json;
+    brC.pivotes_json = jsonOut;
+    let resBor = null;
+    try { resBor = await persistirBorradorCalFab(p, brC); } catch (ePB) { resBor = { success: false, error: (ePB && ePB.message) || 'error_persistencia' }; }
+    if (!resBor || resBor.success !== true) {
+      let confBor = false;
+      if (brC.pivotes_json === jsonOut) {
+        if (prevBrJson === undefined) delete brC.pivotes_json;
+        else brC.pivotes_json = prevBrJson;
+      } else if (brC.pivotes_json !== prevBrJson) {
+        confBor = true;
+      }
+      toast(confBor ? 'Conflicto al revertir borrador de Guía 360°: el borrador cambió durante el guardado. Se conservaron los cambios recientes.' : ('Error guardando Guía 360° en borrador (' + ((resBor && resBor.error) || 'persistencia fallida') + '). Borrador previo conservado.'), 'error', 5200);
+      return { ok: false, persistencia: 'ninguno', motivo: confBor ? 'CONFLICTO_REVERSION_BORRADOR' : 'PERSISTENCIA_BORRADOR_FALLIDA', conflictoReversion: confBor, localVerificado: false, sincronizadoNube: false, res: resBor };
+    }
+    if (rawActual._guia_360) calDatos.guia360Prev = JSON.parse(JSON.stringify(rawActual._guia_360));
+    if (rawActual._guia_360_contextos) calDatos.guia360CtxPrev = JSON.parse(JSON.stringify(rawActual._guia_360_contextos));
+    renderCalibradorRig();
+    toast('Guía 360° ' + tagCtx + ' (' + PIRO_GUIA_360_VERSION + ') guardada localmente en borrador sin resellar molde.', 'exito', 3800);
+    return { ok: true, persistencia: 'local_verificado', ambito: 'borrador_local', localVerificado: true, sincronizadoNube: false };
+  }
+  const snapProyId = proyectoActivo.id;
+  const snapDocId = normalizarDocBibIdFab(proyectoActivo.docBibId, snapProyId);
+  const snapKey = snapProyId === 'pirobonianos' ? 'piro_biblioteca_maestra_v1' : ('piro_bib_' + snapProyId + '_v1');
+  const LIMITE_LS_CHARS = 300000;
+  let lenCandBib = 0;
+  try {
+    const persCand = (biblioteca.personajes || []).map(function(x) {
+      return (x && x.id === p.id) ? Object.assign({}, x, { pivotes_json: jsonOut }) : x;
+    });
+    const bibCand = Object.assign({}, biblioteca, {
+      tipo_doc: 'biblioteca',
+      meta_proyecto: Object.assign({}, proyectoActivo),
+      fecha_actualizacion: new Date().toISOString(),
+      personajes: persCand
+    });
+    lenCandBib = JSON.stringify(bibCand).length;
+  } catch (eLen) { lenCandBib = LIMITE_LS_CHARS; }
+  if (lenCandBib >= LIMITE_LS_CHARS) {
+    let respaldoDuraderoOk = false;
+    try {
+      let idbPrev = null;
+      if (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerCacheLocalEDT === 'function') {
+        idbPrev = await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(snapDocId);
+      }
+      const idbValido = Boolean(idbPrev && Array.isArray(idbPrev.personajes) && idbPrev.personajes.some(function(x) { return x && x.id === p.id; }));
+      if (idbValido) {
+        let lsRawPre = null;
+        try { lsRawPre = localStorage.getItem(snapKey); } catch (eLsG) { lsRawPre = null; }
+        if (!lsRawPre) {
+          respaldoDuraderoOk = true;
+        } else {
+          const lsObjPre = JSON.parse(lsRawPre);
+          const idsEnIdb = function(arr) { return new Set((Array.isArray(arr) ? arr : []).map(function(x) { return x && x.id; }).filter(Boolean)); };
+          const idbPerIds = idsEnIdb(idbPrev.personajes);
+          const idbGuiIds = idsEnIdb(idbPrev.guiones);
+          const persCubiertos = (Array.isArray(lsObjPre && lsObjPre.personajes) ? lsObjPre.personajes : []).every(function(x) { return !x || !x.id || idbPerIds.has(x.id); });
+          const guisCubiertos = (Array.isArray(lsObjPre && lsObjPre.guiones) ? lsObjPre.guiones : []).every(function(x) { return !x || !x.id || idbGuiIds.has(x.id); });
+          const fechaOk = String(idbPrev.fecha_actualizacion || '') >= String((lsObjPre && lsObjPre.fecha_actualizacion) || '');
+          respaldoDuraderoOk = Boolean(persCubiertos && guisCubiertos && fechaOk);
+        }
+      }
+    } catch (eResp) { respaldoDuraderoOk = false; }
+    if (!respaldoDuraderoOk) {
+      toast('Guardado cancelado: la biblioteca llega a ' + lenCandBib + ' caracteres (límite local 300.000) sin respaldo IndexedDB vigente. Datos locales intactos.', 'error', 6000);
+      return { ok: false, persistencia: 'ninguno', motivo: 'LIMITE_LOCALSTORAGE_SIN_RESPALDO', tamanoCandidatoChars: lenCandBib, limiteLocalStorageChars: LIMITE_LS_CHARS, localVerificado: false, sincronizadoNube: false };
+    }
+  }
+  const prevPerJson = p.pivotes_json;
+  p.pivotes_json = jsonOut;
+  let resSave = null;
+  try { resSave = await guardarBiblioteca(true); } catch (eGS) { resSave = { success: false, error: (eGS && eGS.message) || 'error_persistencia' }; }
+  const nubeConfirmada = Boolean(resSave && resSave.success === true && !resSave.offline);
+  const verificarPersistenciaLocalActivo = async function() {
+    const coincidePer = function(bibObj) {
+      if (!bibObj || !Array.isArray(bibObj.personajes)) return false;
+      const hit = bibObj.personajes.find(function(x) { return x && x.id === p.id; });
+      return Boolean(hit && hit.pivotes_json === jsonOut);
+    };
+    try {
+      if (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerCacheLocalEDT === 'function') {
+        const idbB = await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(snapDocId);
+        if (idbB && Array.isArray(idbB.personajes)) {
+          return coincidePer(idbB) ? { ok: true, fuente: 'idb' } : { ok: false, fuente: 'idb_sin_cambio' };
+        }
+      }
+    } catch (eIdbV) {}
+    try {
+      const rawLs = localStorage.getItem(snapKey);
+      if (rawLs) {
+        const objLs = JSON.parse(rawLs);
+        if (coincidePer(objLs)) return { ok: true, fuente: 'localStorage' };
+      }
+    } catch (eLsV) {}
+    return { ok: false, fuente: 'ninguno' };
+  };
+  const verifLoc = await verificarPersistenciaLocalActivo();
+  if (nubeConfirmada) {
+    if (rawActual._guia_360) calDatos.guia360Prev = JSON.parse(JSON.stringify(rawActual._guia_360));
+    if (rawActual._guia_360_contextos) calDatos.guia360CtxPrev = JSON.parse(JSON.stringify(rawActual._guia_360_contextos));
+    renderCalibradorRig();
+    toast('Guía 360° ' + tagCtx + ' guardada y sincronizada en nube sin alterar molde_sha ni certificaciones.', 'exito', 4000);
+    return { ok: true, persistencia: 'nube_confirmada', ambito: 'activo_nube', fuenteLocal: verifLoc.fuente, localVerificado: verifLoc.ok, sincronizadoNube: true };
+  }
+  if (verifLoc.ok) {
+    if (rawActual._guia_360) calDatos.guia360Prev = JSON.parse(JSON.stringify(rawActual._guia_360));
+    if (rawActual._guia_360_contextos) calDatos.guia360CtxPrev = JSON.parse(JSON.stringify(rawActual._guia_360_contextos));
+    renderCalibradorRig();
+    const nubeRechazada = Boolean(!resSave || resSave.success !== true);
+    if (nubeRechazada) {
+      const errNube = (resSave && resSave.error) || 'rechazo remoto';
+      toast('Guía 360° ' + tagCtx + ' guardada localmente; nube rechazada (' + errNube + ').', 'info', 5200);
+      return { ok: true, persistencia: 'local_verificado', ambito: 'activo_local', fuenteLocal: verifLoc.fuente, localVerificado: true, sincronizadoNube: false, nubeRechazada: true, errorNube: errNube, res: resSave };
+    }
+    toast('Guía 360° ' + tagCtx + ' guardada localmente (verificada, sin sincronización en nube confirmada), sin alterar molde_sha.', 'info', 4400);
+    return { ok: true, persistencia: 'local_verificado', ambito: 'activo_local', fuenteLocal: verifLoc.fuente, localVerificado: true, sincronizadoNube: false, nubeRechazada: false, res: resSave };
+  }
+  let conflictoReversionMemoria = false;
+  if (p.pivotes_json === jsonOut) {
+    if (prevPerJson === undefined) delete p.pivotes_json;
+    else p.pivotes_json = prevPerJson;
+  } else if (p.pivotes_json !== prevPerJson) {
+    conflictoReversionMemoria = true;
+  }
+  let conflictoReversionLocal = false;
+  let localRevertido = false;
+  let errorReversionLocal = false;
+  try {
+    const curLs = localStorage.getItem(snapKey);
+    if (curLs) {
+      const curObj = JSON.parse(curLs);
+      const curPer = curObj && Array.isArray(curObj.personajes) ? curObj.personajes.find(function(x) { return x && x.id === p.id; }) : null;
+      if (curPer) {
+        if (curPer.pivotes_json === jsonOut) {
+          if (prevPerJson === undefined) delete curPer.pivotes_json;
+          else curPer.pivotes_json = prevPerJson;
+          localStorage.setItem(snapKey, JSON.stringify(curObj));
+          localRevertido = true;
+        } else if (curPer.pivotes_json !== prevPerJson) {
+          conflictoReversionLocal = true;
+        }
+      }
+    }
+  } catch (eLsRb) {
+    errorReversionLocal = true;
+  }
+  const conflictoReversion = Boolean(conflictoReversionMemoria || conflictoReversionLocal);
+  const falloNube = Boolean(!resSave || resSave.success !== true);
+  const motivoF = conflictoReversionLocal ? 'CONFLICTO_REVERSION_LOCAL' : (conflictoReversionMemoria ? 'CONFLICTO_REVERSION_MEMORIA' : (errorReversionLocal ? 'ERROR_REVERSION_LOCAL' : (falloNube ? 'PERSISTENCIA_ACTIVO_FALLIDA' : 'PERSISTENCIA_LOCAL_NO_VERIFICADA')));
+  const errTxt = (resSave && resSave.error) || (verifLoc.fuente === 'idb_sin_cambio' ? 'caché IndexedDB no actualizada' : 'almacenamiento local lleno o no verificable');
+  if (conflictoReversion) {
+    toast('Conflicto al revertir Guía 360°: el personaje cambió en paralelo (' + errTxt + '). Se conservaron los cambios recientes sin sobrescribir.', 'error', 5800);
+  } else if (errorReversionLocal) {
+    toast('Error al revertir copia local de Guía 360° (' + errTxt + '). No se borró la biblioteca local.', 'error', 5600);
+  } else {
+    toast('Error guardando Guía 360°: sin confirmación local ni de nube (' + errTxt + '). Rig previo conservado.', 'error', 5400);
+  }
+  return { ok: false, persistencia: 'ninguno', motivo: motivoF, fuenteLocal: verifLoc.fuente, localVerificado: false, sincronizadoNube: false, conflictoReversion: conflictoReversion, conflictoReversionMemoria: conflictoReversionMemoria, conflictoReversionLocal: conflictoReversionLocal, localRevertido: localRevertido, errorReversionLocal: errorReversionLocal, res: resSave };
 };
 
 function mapearCatAAjuste(catId) {
@@ -6499,7 +6720,7 @@ function resolverYValidarMoldeLienzoFab(p, lienzo) {
   }
   if (!moldeActivoRef && moldes.cabeza_base) {
     moldeActivoRef = { molde_id: moldes.cabeza_base.molde_id || (slug((p && p.id) || 'per', 'per') + '__3_4__pose_a__cuerpo_entero__legacy_' + (raw._moldes_ts || 0)), vista: moldes.cabeza_base.vista || '3_4', pose: moldes.cabeza_base.pose || 'pose_a', encuadre: moldes.cabeza_base.encuadre || 'cuerpo_entero', revision: moldes.cabeza_base.revision || ('legacy_' + (raw._moldes_ts || 0)), hash_imagen: moldes.cabeza_base.hash_imagen || '', zonas: moldes.cabeza_base.zonas || {}, pivotes: Object.assign({}, raw, moldes.cabeza_base.pivotes || {}) };
-    delete moldeActivoRef.pivotes._moldes; delete moldeActivoRef.pivotes._moldes_estrictos;
+    delete moldeActivoRef.pivotes._moldes; delete moldeActivoRef.pivotes._moldes_estrictos; delete moldeActivoRef.pivotes._guia_360; delete moldeActivoRef.pivotes._guia_360_contextos;
   }
   const esp = inferirEspecificacionMoldeLienzoFab(p, lienzo, moldeActivoRef);
   if (esLienzoMaestraFab(lienzo)) return { ok: true, esMaestra: true, esperado: esp, molde: null, molde_id: '', revision: '', diferencias: [] };
@@ -6511,7 +6732,7 @@ function resolverYValidarMoldeLienzoFab(p, lienzo) {
     const mLeg = vDefE && moldes[vDefE.mk];
     if (mLeg && mLeg.zonas && Object.keys(mLeg.zonas).length > 0) {
       const pLeg = esp.vista === '3_4' ? Object.assign({}, raw, mLeg.pivotes || {}) : Object.assign({}, mLeg.pivotes || {});
-      delete pLeg._moldes; delete pLeg._moldes_estrictos; delete pLeg._cajas; delete pLeg._molde_activo_id;
+      delete pLeg._moldes; delete pLeg._moldes_estrictos; delete pLeg._cajas; delete pLeg._molde_activo_id; delete pLeg._guia_360; delete pLeg._guia_360_contextos;
       match = { molde_id: mLeg.molde_id || (slug((p && p.id) || 'per', 'per') + '__' + esp.vista + '__pose_a__cuerpo_entero__legacy_' + (raw._moldes_ts || 0)), personaje_id: (p && p.id) || '', vista: esp.vista, pose: mLeg.pose || 'pose_a', encuadre: mLeg.encuadre || 'cuerpo_entero', revision: mLeg.revision || ('legacy_' + (raw._moldes_ts || 0)), ref_slot: mLeg.ref_slot || '', hash_imagen: mLeg.hash_imagen || '', zonas: mLeg.zonas, pivotes: pLeg, cuello: mLeg.cuello || null };
     }
   }
@@ -8608,7 +8829,7 @@ window.aplicarTodasCapasBuzonAmbienteFab = async function() {
 // =========================================================================
 // BANCO DE CERTIFICACION V3 (5 VISTAS 360° x 6 ESTACIONES + CALIBRADOR REAL)
 // =========================================================================
-let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', propSel: 'microfono', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {}, auditKey: '', auditSeq: 0, frameSeq: 0, paused: false, tCursor: 0, verAsiento: false, perfilSello: 'noticiero', prueba8sRes: null, prueba8sCorriendo: false, prueba8sChecks: {} };
+let certV3St = { vista: '3_4', estacion: 'rostro_miradas', fuente: 'solo_lote', fondo: 'oscuro', zoom: 1, soloCab: false, boca: 'boca_cerrada', ojos: 'ojos_neutro', cejas: 'cejas_neutro', mirada: 'frente', manoPose: 'agarre_cilindro', manoOrient: 'palma', propSel: 'microfono', romAct: 'rom_artes_marciales', escena: 'ninguna', playOn: false, rafId: null, t0: 0, audEl: null, audRealUrl: '', audRealNom: '', envAct: null, acusticoAct: null, auditRes: null, checks: {}, auditKey: '', auditSeq: 0, frameSeq: 0, drawSeq: 0, paused: false, tCursor: 0, verAsiento: false, perfilSello: 'noticiero', prueba8sRes: null, prueba8sCorriendo: false, prueba8sChecks: {} };
 function claveV3Fab(p, perEf) {
   if (!p) return '';
   const ef = perEf || construirPerEfectivoCertV3Fab(p);
@@ -8695,9 +8916,12 @@ function redibujarOndaCertV3Fab(tSeg, bocaAct) {
 }
 
 async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
+  const myDrawSeq = ++certV3St.drawSeq;
   const cv = document.getElementById('cv-cert-v3'), p = obtenerPersonajeActual();
   if (!cv || !p) return;
-  const ctx = cv.getContext('2d');
+  const perIdReq = p.id, cvVisReq = cv, vistaReq = certV3St.vista, estReq = certV3St.estacion;
+  const offCv = document.createElement('canvas'); offCv.width = cv.width || 1000; offCv.height = cv.height || 1600;
+  const ctx = offCv.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = certV3St.fondo === 'claro' ? '#e2e8f0' : '#0b101b';
   ctx.fillRect(0, 0, 1000, 1600);
@@ -8800,13 +9024,19 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
     dibujarOverlayEscenaRealV3(ctx, 'mesa', dA && dA.munecaDel);
   }
   ctx.restore();
+  const cvAct = document.getElementById('cv-cert-v3'), pActVis = obtenerPersonajeActual();
+  if (myDrawSeq !== certV3St.drawSeq || !cvAct || cvAct !== cvVisReq || !pActVis || pActVis.id !== perIdReq || certV3St.vista !== vistaReq || certV3St.estacion !== estReq) return;
+  const ctxVis = cvAct.getContext('2d');
+  ctxVis.setTransform(1, 0, 0, 1, 0, 0);
+  ctxVis.clearRect(0, 0, cvAct.width || 1000, cvAct.height || 1600);
+  ctxVis.drawImage(offCv, 0, 0);
   if (certV3St.estacion === 'bocas_escena') redibujarOndaCertV3Fab(t, bocaDynOpt || certV3St.boca);
   const tel = document.getElementById('v3-telemetria-bar');
+  const _cDiagV3 = (esCaminataFab && dA && dA.suelo) ? dA.suelo.caminataDiag : null;
+  const _elMetCam = document.getElementById('v3-cam-metricas');
+  if (_elMetCam) _elMetCam.textContent = _cDiagV3 ? ('[' + vDef.id + ' · f' + Math.round(tCaminataFab * 24) + ' · ' + _cDiagV3.estilo + ' ' + _cDiagV3.ritmo + 'x] ' + _cDiagV3.velocidadMundoPxSeg + ' px/s · ' + _cDiagV3.cadenciaPasosSeg + ' pasos/s · paso ' + _cDiagV3.longitudPasoPx + ' px (' + _cDiagV3.durCicloEfSeg + 's/ciclo)') : 'Sin muestra de caminata';
   if (tel && dA) {
-    const _cDiagV3 = esCaminataFab && dA.suelo ? dA.suelo.caminataDiag : null;
     const _cTxtV3 = _cDiagV3 ? (' · Cam[' + _cDiagV3.estilo + ' ' + _cDiagV3.ritmo + 'x]: ' + _cDiagV3.velocidadMundoPxSeg + 'px/s · ' + _cDiagV3.cadenciaPasosSeg + '/s · paso ' + _cDiagV3.longitudPasoPx + 'px') : '';
-    const _elMetCam = document.getElementById('v3-cam-metricas');
-    if (_elMetCam) _elMetCam.textContent = _cDiagV3 ? (_cDiagV3.velocidadMundoPxSeg + ' px/s · ' + _cDiagV3.cadenciaPasosSeg + ' pasos/s · paso ' + _cDiagV3.longitudPasoPx + ' px (' + _cDiagV3.durCicloEfSeg + 's/ciclo)') : 'Sin muestra de caminata';
     const sT = (dA.suelo ? (' · Z0:' + dA.suelo.z0 + ' Δ' + dA.suelo.gapPx + 'px (' + dA.suelo.pieApoyo + ')') : '') + _cTxtV3;
     const mT = dA.manoEstilo ? (' · 5D:' + dA.manoEstilo.base + ' [' + dA.manoEstilo.origen + ']') : '';
         tel.textContent = vDef.nom + ' · f' + Math.round(t*24) + ' · Cab:' + dA.cabezaEfectiva + ' · Cue:' + dA.cuerpoEfectivo + ' · Ojos:' + dA.ojosEfectivos + ' · Boca:' + (bocaMeta || bocaDynOpt || certV3St.boca) + ' → ' + dA.bocaEfectiva + sT + (dA.piernas?.tobilloDel ? ' · TobD: '+Math.round(dA.piernas.tobilloDel.x)+','+Math.round(dA.piernas.tobilloDel.y)+' ['+dA.piernas.tobilloDel.origen+']' : '') + mT;
@@ -9466,7 +9696,7 @@ function renderBancoCertV3Fab() {
       ondaHtml +
       '<div id="v3-telemetria-bar" style="font-family:monospace; font-size:10px; color:#7dd3fc;">Listo</div>' +
     '</div>';
-  dibujarCanvasCertV3Fab(0);
+  dibujarCanvasCertV3Fab(certV3St.tCursor || 0);
 }
 
 window.__PIRO_FAB_READY = true;
