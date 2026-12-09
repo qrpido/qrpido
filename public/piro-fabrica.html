@@ -241,7 +241,8 @@
         <option value="gemini:gemini-2.5-flash">Gemini 2.5 Flash (Rápido)</option>
         <option value="auto:default">LLM Preferido en Bóveda</option>
       </select>
-      <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarEncuestaJSON()">Descargar JSON ($0)</button>
+      <button type="button" id="btn-plantilla-maestra-v1" class="btn btn-xs btn-blue" onclick="window.abrirModalPlantillaMaestraV1()">Plantilla Maestra ($0)</button>
+ <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarEncuestaJSON()">Descargar JSON ($0)</button>
       <button type="button" class="btn btn-xs btn-purple" onclick="window.copiarEncuestaJSON()">Copiar Prompt ($0)</button>
       <button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalJsonPlano()">Pegar Plano JSON</button>
       <button type="button" class="btn btn-xs btn-blue" id="btn-generar-plano" onclick="window.generarPlanoMaestroIA()">Solo Plano (API)</button>
@@ -682,6 +683,45 @@
     </div>
   </div>
 </div>
+<div class="modal-ov" id="modal-plantilla-maestra-v1" onclick="if(event.target.id==='modal-plantilla-maestra-v1') window.cerrarModalFab('modal-plantilla-maestra-v1')">
+ <div class="modal-card" style="max-width:600px; max-height:92dvh;">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+   <strong style="font-size:13.5px; color:var(--azul);">Plantilla Maestra Parametrizada 360° ($0)</strong>
+   <span id="pm-ver-badge" class="hud-pill" style="font-family:monospace; color:#86efac;">v1.1.1</span>
+   <button type="button" class="btn btn-xs" onclick="window.cerrarModalFab('modal-plantilla-maestra-v1')">Cerrar</button>
+  </div>
+  <div style="font-size:10.5px; color:var(--muted);">Genera las 4 láminas base (Turnaround 5 vistas, Despiece 3/4, Manos 3×2 y Bocas 3×1) + las 4 vistas restantes del 360° con validación estricta (sin recortes silenciosos ni cambios en tu rig actual).</div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(125px, 1fr)); gap:6px;">
+   <div class="campo-wrap"><span class="campo-lbl">ID seguro*</span><input id="pm-id" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Altura cm (95-240)*</span><input id="pm-altura" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Puño px (20-120)*</span><input id="pm-puno" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Cabeza px (120-600)*</span><input id="pm-cabeza" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Contextura (.7-1.5)</span><input id="pm-contextura" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Esc. Cab (.78-1.4)</span><input id="pm-esc-cab" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Ratio Torso (.38-.58)</span><input id="pm-ratio-torso" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">Tinta px (2-12)</span><input id="pm-tinta-px" class="inp" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+  </div>
+  <div class="campo-wrap"><span class="campo-lbl">Descripción visual*</span><textarea id="pm-desc" class="inp" rows="2" style="padding:5px 7px; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></textarea></div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(105px, 1fr)); gap:6px;">
+   <div class="campo-wrap"><span class="campo-lbl">HEX Tinta*</span><input id="pm-hex-tinta" class="inp" style="padding:4px 6px; font-family:monospace; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">HEX Piel/Pelaje*</span><input id="pm-hex-piel" class="inp" style="padding:4px 6px; font-family:monospace; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">HEX Prenda Sup*</span><input id="pm-hex-sup" class="inp" style="padding:4px 6px; font-family:monospace; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">HEX Prenda Inf*</span><input id="pm-hex-inf" class="inp" style="padding:4px 6px; font-family:monospace; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+   <div class="campo-wrap"><span class="campo-lbl">HEX Calzado*</span><input id="pm-hex-calz" class="inp" style="padding:4px 6px; font-family:monospace; font-size:11px;" oninput="window.pmRecalcularPlantillaV1()"></div>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+   <label style="font-size:11px; font-weight:700; color:#cbd5e1; display:inline-flex; align-items:center; gap:5px;"><input type="checkbox" id="pm-tiene-bigote" onchange="window.pmRecalcularPlantillaV1()"> Tiene bigote (activa capaSuperiorBoca)</label>
+   <input id="pm-desc-bigote" class="inp" style="flex:1; min-width:160px; padding:4px 7px; font-size:11px;" placeholder="Descripción del bigote (opcional)" oninput="window.pmRecalcularPlantillaV1()">
+  </div>
+  <div id="pm-estado-box" style="font-size:10.5px; font-family:monospace; padding:7px 9px; border-radius:9px; border:1px solid var(--border); background:rgba(5,8,14,0.86); white-space:pre-wrap;"></div>
+  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+   <select id="pm-sel-lamina" class="sel" style="flex:1; min-width:210px; padding:6px 8px; font-size:11px;" onchange="window.pmSeleccionarLaminaV1(this.value)"></select>
+   <button type="button" id="btn-pm-copiar" class="btn btn-xs btn-purple" onclick="window.pmCopiarLaminaV1()">Copiar Prompt ($0)</button>
+   <button type="button" id="btn-pm-descargar" class="btn btn-xs btn-green" onclick="window.pmDescargarPaqueteV1()">Descargar Paquete JSON ($0)</button>
+  </div>
+  <textarea id="pm-prompt-out" class="inp" rows="7" readonly style="font-family:monospace; font-size:10px; background:rgba(4,7,12,0.95);"></textarea>
+ </div>
+</div>
 <div id="toasts"></div>
 
 <script>
@@ -711,6 +751,8 @@ import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPir
 import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
 import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3 } from './piro-certificador-v3.js?v=392';
 import { PIRO_GUIA_360_VERSION, construirContratoGuia360MoldePiro, obtenerGuiaHorizontalReferenciaPiro, aplicarContratoGuia360EnPivotesRawPiro } from './piro-guia-360-v1.js?v=398b';
+import { PIRO_FABRICA_PLANTILLA_VERSION } from './piro-fabrica-plantilla-maestra-v1.1.1.js?v=399';
+import { PIRO_FICHA_FABRICA_VERSION, prellenarBorradorFichaDesdeEncuestaPiro, construirFichaDesdeFormularioPiro, evaluarYGenerarPaqueteFabricaPiro } from './piro-ficha-fabrica-v1.js?v=399';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -9698,6 +9740,148 @@ function renderBancoCertV3Fab() {
     '</div>';
   dibujarCanvasCertV3Fab(certV3St.tCursor || 0);
 }
+
+let pmEstadoV1 = { resultado: null, laminaId: 'lamina1_turnaround_5_vistas', vestuario: null, estiloGrafico: '', descripcionManos: '' };
+function leerFormularioPlantillaV1() {
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chk = document.getElementById('pm-tiene-bigote');
+  return construirFichaDesdeFormularioPiro({
+    id: g('pm-id'),
+    descripcionVisual: g('pm-desc'),
+    alturaCm: g('pm-altura'),
+    contextura: g('pm-contextura'),
+    escalaCabeza: g('pm-esc-cab'),
+    ratioTorsoPiernas: g('pm-ratio-torso'),
+    anchoPunoMangaPx: g('pm-puno'),
+    altoCabezaPx: g('pm-cabeza'),
+    grosorTintaPx: g('pm-tinta-px'),
+    paletaPlanaHex: {
+      tinta: g('pm-hex-tinta'),
+      pielOPelaje: g('pm-hex-piel'),
+      prendaSuperior: g('pm-hex-sup'),
+      prendaInferior: g('pm-hex-inf'),
+      calzado: g('pm-hex-calz')
+    },
+    vestuario: pmEstadoV1.vestuario || {},
+    velloFacial: { tieneBigote: Boolean(chk && chk.checked), descripcion: g('pm-desc-bigote') },
+    estiloGrafico: pmEstadoV1.estiloGrafico || '',
+    descripcionManos: pmEstadoV1.descripcionManos || ''
+  });
+}
+window.abrirModalPlantillaMaestraV1 = function() {
+  const p = obtenerPersonajeActual();
+  const bor = prellenarBorradorFichaDesdeEncuestaPiro(datosEncuesta, p, proyectoActivo && proyectoActivo.estilo_visual);
+  const setV = function(id, v) { const el = document.getElementById(id); if (el) el.value = v === undefined || v === null ? '' : String(v); };
+  setV('pm-id', bor.id);
+  setV('pm-desc', bor.descripcionVisual);
+  setV('pm-altura', bor.alturaCm);
+  setV('pm-contextura', bor.contextura);
+  setV('pm-esc-cab', bor.escalaCabeza);
+  setV('pm-ratio-torso', bor.ratioTorsoPiernas);
+  setV('pm-puno', bor.anchoPunoMangaPx);
+  setV('pm-cabeza', bor.altoCabezaPx);
+  setV('pm-tinta-px', bor.grosorTintaPx);
+  setV('pm-hex-tinta', bor.paletaPlanaHex.tinta);
+  setV('pm-hex-piel', bor.paletaPlanaHex.pielOPelaje);
+  setV('pm-hex-sup', bor.paletaPlanaHex.prendaSuperior);
+  setV('pm-hex-inf', bor.paletaPlanaHex.prendaInferior);
+  setV('pm-hex-calz', bor.paletaPlanaHex.calzado);
+  const chk = document.getElementById('pm-tiene-bigote');
+  if (chk) chk.checked = Boolean(bor.velloFacial && bor.velloFacial.tieneBigote);
+  setV('pm-desc-bigote', (bor.velloFacial && bor.velloFacial.descripcion) || '');
+  pmEstadoV1.vestuario = bor.vestuario || {};
+  pmEstadoV1.estiloGrafico = bor.estiloGrafico || '';
+  pmEstadoV1.descripcionManos = bor.descripcionManos || '';
+  pmEstadoV1.laminaId = 'lamina1_turnaround_5_vistas';
+  const bdg = document.getElementById('pm-ver-badge');
+  if (bdg) bdg.textContent = PIRO_FABRICA_PLANTILLA_VERSION + ' · ' + PIRO_FICHA_FABRICA_VERSION;
+  const ov = document.getElementById('modal-plantilla-maestra-v1');
+  if (ov) ov.classList.add('open');
+  return window.pmRecalcularPlantillaV1();
+};
+window.pmRecalcularPlantillaV1 = function() {
+  const ficha = leerFormularioPlantillaV1();
+  const res = evaluarYGenerarPaqueteFabricaPiro(ficha);
+  pmEstadoV1.resultado = res;
+  const box = document.getElementById('pm-estado-box');
+  const sel = document.getElementById('pm-sel-lamina');
+  const out = document.getElementById('pm-prompt-out');
+  const bCop = document.getElementById('btn-pm-copiar');
+  const bDes = document.getElementById('btn-pm-descargar');
+  if (bCop) bCop.disabled = !res.ok;
+  if (bDes) bDes.disabled = !res.ok;
+  if (!res.ok) {
+    if (box) {
+      box.style.borderColor = 'rgba(239,68,68,0.65)';
+      box.style.color = '#fca5a5';
+      box.textContent = 'FICHA INVÁLIDA (' + res.errores.length + '):\n• ' + res.errores.join('\n• ');
+    }
+    if (sel) { sel.innerHTML = ''; sel.disabled = true; }
+    if (out) out.value = '';
+    return res;
+  }
+  const cal = res.paquete.calibracionDerivada;
+  const boc = res.paquete.referenciasRegistroBoca;
+  if (box) {
+    box.style.borderColor = 'rgba(34,197,94,0.55)';
+    box.style.color = '#86efac';
+    box.textContent = 'OK · Solape manga: ' + cal.solapeMangaObjetivoPx + 'px · Mano abierta: ' + cal.altoManoAbiertaObjetivoPx[0] + '-' + cal.altoManoAbiertaObjetivoPx[1] + 'px · Puño: ' + cal.altoPunoCerradoObjetivoPx[0] + '-' + cal.altoPunoCerradoObjetivoPx[1] + 'px · Boca nariz<=' + boc.maxDistanciaNarizBocaPx + 'px / mentón>=' + boc.minDistanciaBocaMentonPx + 'px · Bigote capa sup: ' + (boc.requiereCapaSuperiorBigote ? 'SÍ' : 'NO') + ' · 8 láminas listas';
+  }
+  if (sel) {
+    sel.disabled = false;
+    sel.innerHTML = '';
+    res.laminasLista.forEach(function(lm) {
+      const opt = document.createElement('option');
+      opt.value = lm.id;
+      opt.textContent = lm.titulo;
+      if (lm.id === pmEstadoV1.laminaId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    if (!res.laminasLista.some(function(x) { return x.id === pmEstadoV1.laminaId; }) && res.laminasLista[0]) {
+      pmEstadoV1.laminaId = res.laminasLista[0].id;
+      sel.value = pmEstadoV1.laminaId;
+    }
+  }
+  window.pmSeleccionarLaminaV1(pmEstadoV1.laminaId);
+  return res;
+};
+window.pmSeleccionarLaminaV1 = function(lamId) {
+  pmEstadoV1.laminaId = String(lamId || 'lamina1_turnaround_5_vistas');
+  const out = document.getElementById('pm-prompt-out');
+  const res = pmEstadoV1.resultado;
+  if (!out || !res || !res.ok) return null;
+  const hit = res.laminasLista.find(function(x) { return x.id === pmEstadoV1.laminaId; }) || res.laminasLista[0];
+  out.value = hit ? hit.prompt : '';
+  return hit || null;
+};
+window.pmCopiarLaminaV1 = async function() {
+  const res = pmEstadoV1.resultado;
+  if (!res || !res.ok) { toast('Corrige los errores de la ficha antes de copiar.', 'error'); return { ok: false, motivo: 'FICHA_INVALIDA' }; }
+  const hit = res.laminasLista.find(function(x) { return x.id === pmEstadoV1.laminaId; }) || res.laminasLista[0];
+  if (!hit || !hit.prompt) return { ok: false, motivo: 'SIN_PROMPT' };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(hit.prompt);
+      toast('Prompt copiado (' + hit.titulo + ').', 'exito', 3600);
+      return { ok: true, laminaId: hit.id };
+    }
+  } catch (eC) {}
+  toast('No se pudo copiar automáticamente; selecciona el texto en el cuadro.', 'info', 4000);
+  return { ok: false, motivo: 'SIN_PORTAPAPELES', laminaId: hit.id };
+};
+window.pmDescargarPaqueteV1 = function() {
+  const res = pmEstadoV1.resultado;
+  if (!res || !res.ok || !res.paquete) { toast('Corrige los errores de la ficha antes de descargar.', 'error'); return { ok: false, motivo: 'FICHA_INVALIDA' }; }
+  const nom = 'plantilla_maestra_' + slug(res.paquete.personajeId, 'personaje') + '_v111.json';
+  const uObj = URL.createObjectURL(new Blob([JSON.stringify(res.paquete, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = uObj;
+  a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function() { try { URL.revokeObjectURL(uObj); } catch (eRev) {} }, 250);
+  toast('Paquete Plantilla Maestra descargado (' + nom + ').', 'exito', 3800);
+  return { ok: true, archivo: nom, personajeId: res.paquete.personajeId };
+};
 
 window.__PIRO_FAB_READY = true;
 try { const rp = localStorage.getItem('piro_proyecto_activo_v1'); if (rp) proyectoActivo = JSON.parse(rp); } catch (e) {}
