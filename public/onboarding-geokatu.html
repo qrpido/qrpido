@@ -102,6 +102,7 @@
           <h3>Una ficha, sin importar el lote</h3>
           <p>Comprueba el ID del expediente. Las imágenes aparecen en el Catálogo; no se publican al abrir.</p>
           <label>ID del comercio para leer del buzón privado <input id="ficha-unica-drive-id" type="text" maxlength="14" placeholder="GEO-ROW-…" autocomplete="off"></label><br>
+          <label>Clave del buzón (solo durante esta sesión) <input id="ficha-unica-drive-token" type="password" maxlength="160" autocomplete="off"></label><br>
           <button type="button" id="ficha-unica-drive" onclick="window.importarFichaUnica('buzon')">Abrir desde Drive</button>
           <p>Carga manual opcional:</p>
           <label>Manifiesto del comercio <input id="ficha-unica-manifest" type="file" accept=".json,application/json"></label><br>
@@ -670,7 +671,7 @@
         actualizarHUD,
         actualizarConteoHistorial,
         inicializarMatrizGlobalUI
-    } from './onboarding-core.js?v=buzon-sesion-qa1';
+    } from './onboarding-core.js?v=piloto-piro1';
 
     var iniciarApp = function() {
         actualizarDatalistCategoriasCatalogo();

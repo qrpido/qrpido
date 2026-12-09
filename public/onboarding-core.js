@@ -11,8 +11,7 @@ import { doc, collection, writeBatch, setDoc, getDocs, deleteDoc, onSnapshot, ru
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
 import * as geofire from "https://cdn.jsdelivr.net/npm/geofire-common@5.2.0/+esm";
 import './auth-mando.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
-import {validarFichaUnicaPiro, comprobarArchivosFichaUnica, coincideFichaUnica, leerFichaUnicaDesdeBuzon} from './geokatu-ficha-unica.js?v=buzon-sesion-qa1';
+import {validarFichaUnicaPiro, comprobarArchivosFichaUnica, coincideFichaUnica, leerFichaUnicaDesdeBuzon} from './geokatu-ficha-unica.js?v=piloto-piro1';
 
 // =========================================================================
 // ESTADO GLOBAL COMPARTIDO E HIDRATACIÓN MULTI-DISPOSITIVO (ONBOARDING_RADAR)
@@ -3116,7 +3115,7 @@ window.filtrarComerciosUI = function() {
 // Importación explícita de una propuesta verificada: vista previa privada hasta la confirmación.
 const fichasUnicasPropuestas = new WeakMap();
 let abriendoFichaUnica = false;
-
+let claveBuzonFichaEnMemoria = '';
 function soltarPropuestaFichaUnica(c) {
     const t = fichasUnicasPropuestas.get(c);
     if (!t) return;
@@ -3139,13 +3138,13 @@ window.importarFichaUnica = async function(origen) {
     try {
         let ficha,piezas;
         if(origen==='buzon') {
-            const auth = getAuth(db.app);
-            const u = auth.currentUser;
-            if (!u) throw Error('Inicia sesión como Superadmin.');
-            const idToken = await u.getIdToken();
-            if (!superadminAutorizado || !dialog.open || auth.currentUser !== u) return;
-            ({ficha,piezas}=await leerFichaUnicaDesdeBuzon(document.getElementById('ficha-unica-drive-id').value.trim(),idToken));
-            if (!superadminAutorizado || !dialog.open || auth.currentUser !== u) return;
+            const campo=document.getElementById('ficha-unica-drive-token');
+            const token=campo.value.trim()||claveBuzonFichaEnMemoria;campo.value='';
+            try {
+                ({ficha,piezas}=await leerFichaUnicaDesdeBuzon(document.getElementById('ficha-unica-drive-id').value.trim(),token));
+                if(!superadminAutorizado||!dialog.open)return;
+                claveBuzonFichaEnMemoria=token;
+            } catch(e) {claveBuzonFichaEnMemoria='';throw e;}
         } else {
             const man = document.getElementById('ficha-unica-manifest').files[0];
             if (!man || man.size > 32768) throw Error('Selecciona el manifiesto JSON de un solo comercio.');
