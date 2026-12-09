@@ -700,6 +700,16 @@
     <input id="mb-puno-px" class="inp" style="width:74px; padding:4px 6px; font-size:11px;" value="48">
    </div>
    <div id="mb-manos-estado" style="font-size:10.5px; font-family:monospace; color:var(--muted); white-space:pre-wrap;">Sin hoja 3×2 cargada (opcional).</div>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <span class="campo-lbl">Lado</span>
+        <select id="mb-mano-lado" class="sel-top" style="font-size:11px; padding:3px 6px;"><option value="delantero">Delantero</option><option value="trasero">Trasero</option></select>
+        <button type="button" id="btn-mb-medir-manos" class="btn btn-xs btn-blue" onclick="window.mbGuardarYMedirManos3x2L3A()">Guardar piezas en borrador + Medir muñeca</button>
+      </div>
+      <div id="mb-manos-medicion" style="font-size:10px; font-family:monospace; padding:5px 7px; border-radius:7px; border:1px solid var(--border); background:rgba(5,8,14,0.82); color:var(--muted); white-space:pre-wrap;">Sin medición real en Canvas 1000×1600 (límite: &lt;= 6.0 px).</div>
+      <div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+        <label style="font-size:11px; font-weight:700; color:#93c5fd; display:inline-flex; align-items:center; gap:5px;"><input type="checkbox" id="mb-manos-activo" disabled onchange="window.mbActualizarEstadoManosL3A()"> Activar Manos 3×2 en Compositor (<code>activo: true</code>)</label>
+        <button type="button" id="btn-mb-guardar-manos" class="btn btn-xs btn-green" onclick="window.guardarDescriptorManos3x2L3A()">Guardar Manos 3×2 (E4)</button>
+      </div>
   </div>
   <div style="border:1px solid var(--border); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px;">
    <strong style="font-size:11.5px; color:var(--miel);">Estación 6 · Descriptor Boca 3/4 y Bigote</strong>
@@ -711,7 +721,17 @@
     <div class="campo-wrap"><span class="campo-lbl">X Boca (opc.)</span><input id="mb-x-boca" class="inp" style="padding:4px 6px; font-size:11px;" value="" oninput="window.mbRecalcularBoca34V1()"></div>
    </div>
    <label style="font-size:11px; font-weight:700; color:#cbd5e1; display:inline-flex; align-items:center; gap:5px;"><input type="checkbox" id="mb-bigote-sup" onchange="window.mbRecalcularBoca34V1()"> Requiere capa superior de bigote (<code>capaSuperiorBoca</code>)</label>
-   <div id="mb-boca-estado" style="font-size:10.5px; font-family:monospace; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:rgba(5,8,14,0.86); white-space:pre-wrap;"></div>
+   <div id="mb-bigote-box" style="display:none; gap:6px; align-items:center; flex-wrap:wrap; padding:6px; border-radius:8px; border:1px dashed rgba(245,158,11,0.45); background:rgba(15,23,42,0.55);">
+        <span class="campo-lbl">Ranura bigote</span>
+        <input id="mb-bigote-key" class="inp" style="width:140px; padding:3px 6px; font-size:11px;" value="capa_superior_bigote" oninput="window.mbRecalcularBoca34V1()">
+        <input type="file" id="mb-file-bigote" accept="image/png" style="font-size:10.5px; flex:1; min-width:150px;" onchange="window.mbCargarBigoteSuperiorL3A(this.files && this.files[0])">
+        <div id="mb-bigote-sprite-estado" style="width:100%; font-size:10px; font-family:monospace; color:var(--muted);">Sin sprite PNG 1000×1600 verificado para capa superior de bigote.</div>
+      </div>
+      <div id="mb-boca-estado" style="font-size:10.5px; font-family:monospace; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:rgba(5,8,14,0.86); white-space:pre-wrap;"></div>
+      <div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+        <label style="font-size:11px; font-weight:700; color:#fcd34d; display:inline-flex; align-items:center; gap:5px;"><input type="checkbox" id="mb-boca-activo" onchange="window.mbRecalcularBoca34V1()"> Activar Boca 3/4 en Compositor (<code>activo: true</code>)</label>
+        <button type="button" id="btn-mb-guardar-boca" class="btn btn-xs btn-green" onclick="window.guardarDescriptorBoca34L3A()">Guardar Boca 3/4 (E6)</button>
+      </div>
   </div>
   <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
    <button type="button" id="btn-mb-guardar" class="btn btn-xs btn-green" onclick="window.guardarDescriptoresEstacion46Rig()">Guardar Descriptores (sin resellar molde)</button>
@@ -790,6 +810,7 @@ import { PIRO_FABRICA_PLANTILLA_VERSION } from './piro-fabrica-plantilla-maestra
 import { PIRO_FICHA_FABRICA_VERSION, prellenarBorradorFichaDesdeEncuestaPiro, construirFichaDesdeFormularioPiro, evaluarYGenerarPaqueteFabricaPiro } from './piro-ficha-fabrica-v1.js?v=399';
 import { PIRO_MANOS_EXPRESIVAS_VERSION, cortarHojaGestosMano3x2Piro } from './piro-manos-expresivas-v1.4.2.js?v=400';
 import { PIRO_MANOS_BOCA_FABRICA_VERSION, construirDescriptorManos3x2Piro, construirDescriptorBoca34Piro, aplicarDescriptoresEstacion46EnPivotesRawPiro, leerDescriptoresEstacion46DePersonajePiro } from './piro-manos-boca-fabrica-v1.js?v=400';
+import { PIRO_PUENTE_LOTE3A_VERSION, RANGOS_SUELO_V16_L3A, medirDesvioMunecaMangaEnLienzoPiro, construirDescriptorManos3x2Lote3Piro, construirDescriptorBoca34Lote3Piro, construirDescriptorSueloV16FabricaPiro, leerSueloV16DePersonajeFabricaPiro, aplicarManos3x2EnPivotesRawPiro, aplicarBoca34EnPivotesRawPiro, aplicarSueloV16EnPivotesRawPiro } from './piro-puente-lote3-fabrica-v1.js?v=l3a3';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -9068,7 +9089,7 @@ async function dibujarCanvasCertV3Fab(tSecOpt, bocaDynOpt, animOpt, bocaMeta) {
     boca: bocaDynOpt || certV3St.boca,
     brazoDel: 'auto',
     brazoTras: 'auto',
-    modoManos: (esManos || esEscMic) ? 'rig_dedos' : (perEf.modo_manos || 'rig_dedos'),
+    modoManos: (function() { const _mbCfg = leerDescriptoresEstacion46DePersonajePiro(perEf); if (_mbCfg && _mbCfg.manos3x2 && _mbCfg.manos3x2.activo === true && perEf.modo_manos !== 'rig_dedos') return 'auto'; return (esManos || esEscMic) ? 'rig_dedos' : (perEf.modo_manos || 'rig_dedos'); })(),
         mano: acProp ? acProp.poseMano : (esManos ? certV3St.manoPose : (an && an.mano ? an.mano : '')),
     manoTras: esManos ? certV3St.manoPose : '',
     manoOrient: (acProp && acProp.orient) ? acProp.orient : (esManos ? certV3St.manoOrient : ''),
@@ -9226,7 +9247,8 @@ window.v3SetAcopleProp = function(campo, val, refrescarUI) {
   const numP = { dx: 1, dy: 1, rot: 1, escala: 1, rotBrazo: 1, rotAntebrazo: 1 };
   cur[campo] = numP[campo] ? Number(val) : String(val);
   p.acoples_props[certV3St.propSel] = cur;
-  p.modo_manos = 'rig_dedos';
+  const _mbPropV3 = leerDescriptoresEstacion46DePersonajePiro(p);
+  if (!(_mbPropV3 && _mbPropV3.manos3x2 && _mbPropV3.manos3x2.activo === true && p.modo_manos !== 'rig_dedos')) p.modo_manos = 'rig_dedos';
   guardarBiblioteca(false);
   if (refrescarUI) renderBancoCertV3Fab();
   else dibujarCanvasCertV3Fab(0);
@@ -9622,7 +9644,7 @@ function renderBancoCertV3Fab() {
             '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'verAsiento\',' + (!certV3St.verAsiento) + ')">Guía Asiento</button>' +
       '<span style="font-size:10px;">Rod:' + romC.joint_rad_rodilla + ' <input type="range" min="18" max="82" step="2" value="' + romC.joint_rad_rodilla + '" style="width:52px;" oninput="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value)" onchange="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value,true)"></span>' +
       '<span style="font-size:10px;">Pelv rx:' + romC.pelvis_rx + ' <input type="range" min="26" max="115" step="2" value="' + romC.pelvis_rx + '" style="width:52px;" oninput="window.v3SetCalibRom(\'pelvis_rx\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_rx\',this.value,true)"> ry:' + romC.pelvis_ry + ' <input type="range" min="24" max="90" step="2" value="' + romC.pelvis_ry + '" style="width:50px;" oninput="window.v3SetCalibRom(\'pelvis_ry\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_ry\',this.value,true)"> dy:' + romC.pelvis_dy + ' <input type="range" min="-25" max="35" step="2" value="' + romC.pelvis_dy + '" style="width:46px;" oninput="window.v3SetCalibRom(\'pelvis_dy\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_dy\',this.value,true)"></span>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>' +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>' + (window.renderPanelSueloV16Estacion3Fab ? window.renderPanelSueloV16Estacion3Fab(perEf) : '') +
       (function() {
         const pfC = normalizarPerfilCaminataV3(perEf);
         const estOptsC = Object.keys(ESTILOS_CAMINATA_V3).map(function(ek) {
@@ -9920,93 +9942,198 @@ window.pmDescargarPaqueteV1 = function() {
   return { ok: true, archivo: nom, personajeId: res.paquete.personajeId };
 };
 
-let mbEstadoV1 = { manosRes: null, bocaRes: null };
-window.abrirModalManosBocaV1 = function() {
-  const p = obtenerPersonajeActual();
-  const prev = leerDescriptoresEstacion46DePersonajePiro(p);
-  const setV = function(id, v) { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
-  mbEstadoV1.manosRes = prev.manos3x2 ? { ok: Boolean(prev.manos3x2.aprobado), errores: prev.manos3x2.motivos_fallo || [], descriptor: prev.manos3x2 } : null;
-  if (prev.manos3x2 && prev.manos3x2.ancho_puno_manga_px) setV('mb-puno-px', prev.manos3x2.ancho_puno_manga_px);
-  const mBox = document.getElementById('mb-manos-estado');
-  if (mBox) mBox.textContent = prev.manos3x2 ? ('Cargado previo · ' + prev.manos3x2.total_gestos + ' gestos · solape ' + (prev.manos3x2.solape_manga_objetivo_px || '-') + 'px · ' + (prev.manos3x2.aprobado ? 'OK' : 'CON OBSERVACIONES')) : 'Sin hoja 3×2 cargada (opcional).';
-  if (prev.boca34) {
-    setV('mb-cab-px', prev.boca34.alto_cabeza_px);
-    setV('mb-y-nariz', prev.boca34.y_base_nariz_px);
-    setV('mb-y-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.y);
-    setV('mb-y-menton', prev.boca34.y_menton_px);
-    setV('mb-x-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.x !== null ? prev.boca34.pivote_boca.x : '');
-    const chk = document.getElementById('mb-bigote-sup');
-    if (chk) chk.checked = Boolean(prev.boca34.requiere_capa_superior_bigote);
+let mbEstadoV1 = { manosRes: null, bocaRes: null, ultimoCorte: null, medicionesPorSlot: {}, piezasGuardadas: [], bigoteSprite: null };
+
+function _aplicarAjusteSimpleL3A(ctx, aj) {
+  if (!ctx || !aj || typeof aj !== 'object') return;
+  const dx = Number(aj.dx) || 0;
+  const dy = Number(aj.dy) || 0;
+  const rot = Number(aj.rot) || 0;
+  const sc = (aj.sc !== undefined && aj.sc !== null && Number.isFinite(Number(aj.sc))) ? Number(aj.sc) : 1;
+  const scX = (aj.scX !== undefined && aj.scX !== null && Number.isFinite(Number(aj.scX))) ? Number(aj.scX) : sc;
+  const scY = (aj.scY !== undefined && aj.scY !== null && Number.isFinite(Number(aj.scY))) ? Number(aj.scY) : sc;
+  const fx = aj.flipX ? -1 : 1;
+  const fy = aj.flipY ? -1 : 1;
+  if (dx || dy) ctx.translate(dx, dy);
+  if (rot) ctx.rotate((rot * Math.PI) / 180);
+  if (scX * fx !== 1 || scY * fy !== 1) ctx.scale(scX * fx, scY * fy);
+}
+
+async function _calcularSha256AbL3A(ab) {
+  if (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerHashSha256Blob === 'function') {
+    const h = await GeokatuDB.PirobonianosService.obtenerHashSha256Blob(ab);
+    if (h) return String(h).toLowerCase();
   }
-  const bdg = document.getElementById('mb-ver-badge');
-  if (bdg) bdg.textContent = PIRO_MANOS_EXPRESIVAS_VERSION + ' · ' + PIRO_MANOS_BOCA_FABRICA_VERSION;
-  const ov = document.getElementById('modal-manos-boca-v1');
-  if (ov) ov.classList.add('open');
-  return window.mbRecalcularBoca34V1();
-};
-window.mbCargarHojaManos3x2V1 = async function(fileOrImg) {
-  const mBox = document.getElementById('mb-manos-estado');
-  if (!fileOrImg) return null;
-  let img = fileOrImg;
-  if (typeof File !== 'undefined' && fileOrImg instanceof Blob) {
-    const u = URL.createObjectURL(fileOrImg);
-    img = await new Promise(function(res, rej) {
-      const im = new Image();
-      im.onload = function() { URL.revokeObjectURL(u); res(im); };
-      im.onerror = function() { URL.revokeObjectURL(u); rej(new Error('IMAGEN_MANOS_ILEGIBLE')); };
-      im.src = u;
-    });
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+    const dig = await crypto.subtle.digest('SHA-256', ab);
+    return Array.from(new Uint8Array(dig)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
   }
-  const punoVal = (document.getElementById('mb-puno-px') || {}).value;
-  const corte = cortarHojaGestosMano3x2Piro(img, {});
-  const descRes = construirDescriptorManos3x2Piro(corte, { anchoPunoMangaPx: punoVal });
-  mbEstadoV1.manosRes = descRes;
-  if (mBox) {
-    mBox.style.color = descRes.ok ? '#86efac' : '#fca5a5';
-    mBox.textContent = descRes.ok
-      ? ('OK · 6 gestos cortados · solape objetivo ' + (descRes.descriptor.solape_manga_objetivo_px || '-') + 'px · centrado <= ' + descRes.descriptor.max_desvio_centro_muneca_px + 'px')
-      : ('RECHAZADO (' + descRes.errores.length + '): ' + descRes.errores.join(' | '));
-  }
-  return descRes;
-};
-window.mbRecalcularBoca34V1 = function() {
-  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
-  const chk = document.getElementById('mb-bigote-sup');
-  const res = construirDescriptorBoca34Piro({
-    altoCabezaPx: g('mb-cab-px'),
-    yBaseNarizPx: g('mb-y-nariz'),
-    yBocaPx: g('mb-y-boca'),
-    yMentonPx: g('mb-y-menton'),
-    xBocaPx: g('mb-x-boca'),
-    requiereCapaSuperiorBigote: Boolean(chk && chk.checked)
-  });
-  mbEstadoV1.bocaRes = res;
-  const box = document.getElementById('mb-boca-estado');
-  const btn = document.getElementById('btn-mb-guardar');
-  if (btn) btn.disabled = !res.ok;
-  if (box) {
-    if (!res.ok) {
-      box.style.borderColor = 'rgba(239,68,68,0.65)';
-      box.style.color = '#fca5a5';
-      box.textContent = 'BOCA 3/4 INVÁLIDA (' + res.errores.length + '):\n• ' + res.errores.join('\n• ');
-    } else {
-      const d = res.descriptor;
-      box.style.borderColor = 'rgba(34,197,94,0.55)';
-      box.style.color = '#86efac';
-      box.textContent = 'OK · Nariz->Boca: ' + d.distancia_nariz_boca_px + 'px (<= ' + d.max_distancia_nariz_boca_px + 'px) · Boca->Mentón: ' + d.margen_boca_menton_px + 'px (>= ' + d.min_distancia_boca_menton_px + 'px) · Bigote capa sup: ' + (d.requiere_capa_superior_bigote ? 'SÍ' : 'NO');
+  return '';
+}
+
+async function _cargarImagenYShaDePiezaL3A(pzObj) {
+  const urlRaw = pzObj ? (pzObj.url || pzObj.idbUrl || '') : '';
+  const url = typeof urlRaw === 'string' ? urlRaw.trim() : '';
+  if (!url) return { img: null, sha256: '' };
+  const rawShaMeta = (typeof pzObj.sha256 === 'string' && pzObj.sha256.trim())
+    ? pzObj.sha256.trim().toLowerCase()
+    : ((typeof pzObj.sha256_remoto === 'string' && pzObj.sha256_remoto.trim()) ? pzObj.sha256_remoto.trim().toLowerCase() : '');
+  const shaMeta = /^[a-f0-9]{64}$/.test(rawShaMeta) ? rawShaMeta : '';
+  const esIdbUrl = url.indexOf('piro-idb://') === 0 || url.indexOf('idb://') === 0;
+  let blob = null;
+  let sha256 = '';
+  let resolvedHref = '';
+  if (esIdbUrl) {
+    if (!(GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.leerActivoLocalPiro === 'function')) {
+      return { img: null, sha256: '' };
+    }
+    try {
+      const reg = await GeokatuDB.PirobonianosService.leerActivoLocalPiro(url);
+      if (!reg || !reg.blob) return { img: null, sha256: '' };
+      blob = reg.blob;
+      const shaBlob = await _calcularSha256AbL3A(await blob.arrayBuffer());
+      if (!/^[a-f0-9]{64}$/.test(shaBlob)) return { img: null, sha256: '' };
+      if (shaMeta && shaMeta !== shaBlob) return { img: null, sha256: '' };
+      sha256 = shaBlob;
+    } catch (eIdb) {
+      return { img: null, sha256: '' };
+    }
+  } else {
+    let parsedUrl = null;
+    try {
+      const baseHref = (typeof document !== 'undefined' && document.baseURI)
+        ? document.baseURI
+        : ((typeof window !== 'undefined' && window.location && window.location.href) ? window.location.href : 'http://localhost/');
+      parsedUrl = new URL(url, baseHref);
+    } catch (eUrl) {
+      return { img: null, sha256: '' };
+    }
+    const proto = parsedUrl ? String(parsedUrl.protocol || '').toLowerCase() : '';
+    if (proto !== 'http:' && proto !== 'https:' && proto !== 'blob:' && proto !== 'data:') {
+      return { img: null, sha256: '' };
+    }
+    resolvedHref = parsedUrl.href;
+    try {
+      const r = await fetch(resolvedHref, { cache: 'no-store' });
+      if (!r || !r.ok) return { img: null, sha256: '' };
+      blob = await r.blob();
+      if (!blob) return { img: null, sha256: '' };
+      const shaBlobH = await _calcularSha256AbL3A(await blob.arrayBuffer());
+      if (!/^[a-f0-9]{64}$/.test(shaBlobH)) return { img: null, sha256: '' };
+      if (shaMeta && shaMeta !== shaBlobH) return { img: null, sha256: '' };
+      sha256 = shaBlobH;
+    } catch (eF) {
+      return { img: null, sha256: '' };
     }
   }
-  return res;
-};
-window.guardarDescriptoresEstacion46Rig = async function() {
-  const p = obtenerPersonajeActual(); if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
-  const bocaRes = window.mbRecalcularBoca34V1();
-  if (!bocaRes || !bocaRes.ok) {
-    toast('Corrige los errores del descriptor de Boca 3/4 antes de guardar.', 'error', 4600);
-    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_BOCA_INVALIDO', errores: bocaRes ? bocaRes.errores : [], localVerificado: false, sincronizadoNube: false };
+  if (!blob || !sha256) return { img: null, sha256: '' };
+  const srcUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise(function(res, rej) {
+      const im = new Image();
+      if (!blob && /^https?:/i.test(srcUrl)) im.crossOrigin = 'anonymous';
+      im.onload = function() { res(im); };
+      im.onerror = function() { rej(new Error('IMAGEN_PIEZA_ILEGIBLE')); };
+      im.src = srcUrl;
+    });
+    return { img: img, sha256: sha256 };
+  } catch (eIm) {
+    return { img: null, sha256: '' };
+  } finally {
+    if (blob) URL.revokeObjectURL(srcUrl);
   }
-  const manosDesc = (mbEstadoV1.manosRes && mbEstadoV1.manosRes.ok && mbEstadoV1.manosRes.descriptor) ? mbEstadoV1.manosRes.descriptor : null;
+}
+
+function _leerPivoteObjetoL3A(raw, clave) {
+  const extraer = function(v) {
+    if (Array.isArray(v) && v.length >= 2 && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1]))) {
+      return { x: Number(v[0]), y: Number(v[1]) };
+    }
+    if (v && typeof v === 'object' && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) {
+      return { x: Number(v.x), y: Number(v.y) };
+    }
+    return null;
+  };
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw._moldes && raw._moldes.cabeza_base && raw._moldes.cabeza_base.pivotes) {
+    const hitM = extraer(raw._moldes.cabeza_base.pivotes[clave]);
+    if (hitM) return hitM;
+  }
+  return extraer(raw[clave]);
+}
+
+function _leerPerEfectivoL3A(p) {
+  if (!p) return null;
+  try {
+    if (typeof construirPerEfectivoCertV3Fab === 'function') return construirPerEfectivoCertV3Fab(p);
+  } catch (e) {}
+  return p;
+}
+
+async function _persistirDescriptorAisladoL3A(p, mutarRawFn, etiqueta) {
+  if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
+  const enBorrador = (typeof esModoBorradorPorRevisar === 'function') ? Boolean(esModoBorradorPorRevisar(p)) : false;
   const esVacioRaw = function(v) { return v === undefined || v === null || (typeof v === 'string' && !v.trim()); };
+
+  if (enBorrador) {
+    const brC = (borradorCalActivo && borradorCalActivo.personajeId === p.id) ? borradorCalActivo : await asegurarBorradorCalCargadoFab(p);
+    if (!brC) {
+      toast('Error: no se pudo cargar el borrador de calibración en IndexedDB.', 'error', 4800);
+      return { ok: false, persistencia: 'ninguno', motivo: 'BORRADOR_NO_DISPONIBLE', localVerificado: false, sincronizadoNube: false };
+    }
+    const rawStr = !esVacioRaw(brC.pivotes_json) ? brC.pivotes_json : p.pivotes_json;
+    let rawActual = {};
+    if (!esVacioRaw(rawStr)) {
+      if (typeof rawStr !== 'string') return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+      try { rawActual = JSON.parse(rawStr); } catch (eJ) {
+        toast('Error: pivotes_json del borrador ilegible. Datos previos intactos.', 'error', 5000);
+        return { ok: false, persistencia: 'ninguno', motivo: 'JSON_INVALIDO', localVerificado: false, sincronizadoNube: false };
+      }
+      if (!rawActual || typeof rawActual !== 'object' || Array.isArray(rawActual)) {
+        return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+      }
+    }
+    mutarRawFn(rawActual);
+    const jsonOutBr = JSON.stringify(rawActual, null, 2);
+    const prevBrJson = brC.pivotes_json;
+    const proyIdBr = (brC && brC.proyectoId) || (proyectoActivo && proyectoActivo.id) || 'pirobonianos';
+    const restaurarBr = function() {
+      if (prevBrJson === undefined) delete brC.pivotes_json;
+      else brC.pivotes_json = prevBrJson;
+    };
+    brC.pivotes_json = jsonOutBr;
+    try {
+      const resBr = await persistirBorradorCalFab(p, brC);
+      if (!resBr || resBr.success !== true) {
+        restaurarBr();
+        const errBr = (resBr && resBr.error) ? String(resBr.error) : 'IndexedDB no confirmó la escritura del borrador.';
+        toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBr, 'error', 5400);
+        return { ok: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: errBr, localVerificado: false, sincronizadoNube: false };
+      }
+      const loteIdVer = (resBr && resBr.loteId) || (brC && brC.loteId) || obtenerLoteActivoIdFab(p) || 'solo_calibracion';
+      let brReleido = null;
+      try {
+        brReleido = await leerBorradorCalibracion(proyIdBr, p.id, loteIdVer);
+      } catch (eVerBr) { brReleido = null; }
+      if (!brReleido || brReleido.pivotes_json !== jsonOutBr) {
+        restaurarBr();
+        toast('Error verificando ' + etiqueta + ' en IndexedDB: lectura posterior no confirmó los datos. Borrador previo restaurado.', 'error', 5600);
+        return { ok: false, persistencia: 'ninguno', motivo: 'BORRADOR_IDB_NO_VERIFICADO', localVerificado: false, sincronizadoNube: false };
+      }
+      if (typeof limpiarCacheCompositor === 'function') limpiarCacheCompositor();
+      if (typeof renderBancoCertV3Fab === 'function' && document.getElementById('modal-cert-v3')?.classList.contains('open')) renderBancoCertV3Fab();
+      if (typeof dibujarPersonajeOffline === 'function') dibujarPersonajeOffline();
+      if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
+      toast(etiqueta + ' guardado y verificado en borrador IndexedDB (rig activo y molde_sha intactos).', 'exito', 4200);
+      return { ok: true, persistencia: 'borrador_idb', localVerificado: true, sincronizadoNube: false };
+    } catch (eBrS) {
+      restaurarBr();
+      const errBrC = (eBrS && eBrS.message) || 'error';
+      toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBrC, 'error', 5200);
+      return { ok: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: errBrC, localVerificado: false, sincronizadoNube: false };
+    }
+  }
+
   let rawActual = {};
   if (!esVacioRaw(p.pivotes_json)) {
     if (typeof p.pivotes_json !== 'string') {
@@ -10022,7 +10149,7 @@ window.guardarDescriptoresEstacion46Rig = async function() {
       return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
     }
   }
-  aplicarDescriptoresEstacion46EnPivotesRawPiro(rawActual, { manos3x2: manosDesc, boca34: bocaRes.descriptor });
+  mutarRawFn(rawActual);
   const jsonOut = JSON.stringify(rawActual, null, 2);
   const snapProyId = proyectoActivo.id;
   const snapDocId = normalizarDocBibIdFab(proyectoActivo.docBibId, snapProyId);
@@ -10066,7 +10193,9 @@ window.guardarDescriptoresEstacion46Rig = async function() {
     }
   }
   const prevPerJson = p.pivotes_json;
+  const prevPivObj = (p.pivotes && typeof p.pivotes === 'object') ? JSON.parse(JSON.stringify(p.pivotes)) : null;
   p.pivotes_json = jsonOut;
+  if (p.pivotes && typeof p.pivotes === 'object') mutarRawFn(p.pivotes);
   let resSave = null;
   try { resSave = await guardarBiblioteca(true); } catch (eGS) { resSave = { success: false, error: (eGS && eGS.message) || 'error_persistencia' }; }
   const nubeOk = Boolean(resSave && resSave.success === true && !resSave.offline);
@@ -10079,20 +10208,510 @@ window.guardarDescriptoresEstacion46Rig = async function() {
       locOk = Boolean(hit && hit.pivotes_json === jsonOut);
     }
   } catch (eV) { locOk = false; }
-  if (nubeOk) {
-    toast('Descriptores Estación 4/6 guardados y sincronizados en nube sin alterar molde_sha.', 'exito', 4000);
-    return { ok: true, persistencia: 'nube_confirmada', localVerificado: locOk, sincronizadoNube: true };
+  if (!locOk && GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerCacheLocalEDT === 'function') {
+    try {
+      const idbVer = await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(snapDocId);
+      const hitIdb = idbVer && Array.isArray(idbVer.personajes) ? idbVer.personajes.find(function(x) { return x && x.id === p.id; }) : null;
+      if (hitIdb && hitIdb.pivotes_json === jsonOut) locOk = true;
+    } catch (eIv) {}
   }
-  if (locOk) {
-    toast('Descriptores Estación 4/6 guardados localmente (sin sincronización en nube confirmada), sin alterar molde_sha.', 'info', 4400);
+  if (nubeOk || locOk) {
+    if (typeof limpiarCacheCompositor === 'function') limpiarCacheCompositor();
+    if (typeof renderBancoCertV3Fab === 'function' && document.getElementById('modal-cert-v3')?.classList.contains('open')) renderBancoCertV3Fab();
+    if (typeof dibujarPersonajeOffline === 'function') dibujarPersonajeOffline();
+    if (nubeOk) {
+      toast(etiqueta + ' guardado y sincronizado en nube sin alterar molde_sha.', 'exito', 4000);
+      return { ok: true, persistencia: 'nube_confirmada', localVerificado: locOk, sincronizadoNube: true };
+    }
+    toast(etiqueta + ' guardado localmente (sin sincronización en nube confirmada), sin alterar molde_sha.', 'info', 4400);
     return { ok: true, persistencia: 'local_verificado', localVerificado: true, sincronizadoNube: false };
   }
   if (p.pivotes_json === jsonOut) {
     if (prevPerJson === undefined) delete p.pivotes_json;
     else p.pivotes_json = prevPerJson;
+    if (prevPivObj) p.pivotes = prevPivObj;
   }
-  toast('Error guardando descriptores Estación 4/6: sin confirmación local ni de nube. Rig previo conservado.', 'error', 5200);
+  toast('Error guardando ' + etiqueta + ': sin confirmación local ni de nube. Rig previo conservado.', 'error', 5200);
   return { ok: false, persistencia: 'ninguno', motivo: 'PERSISTENCIA_NO_VERIFICADA', localVerificado: false, sincronizadoNube: false };
+}
+
+function _recolectarPiezasEfectivasManosL3A(perEf) {
+  const ef = {};
+  if (!perEf || !perEf.piezas || typeof perEf.piezas !== 'object') return ef;
+  const pzs = perEf.piezas;
+  const regEf = function(lado, sk, pz) {
+    if (!pz) return;
+    const rawSh = (typeof pz.sha256 === 'string' && pz.sha256.trim()) ? pz.sha256 : ((typeof pz.sha256_remoto === 'string' && pz.sha256_remoto.trim()) ? pz.sha256_remoto : '');
+    if (!rawSh) return;
+    const sh = rawSh.trim().toLowerCase();
+    if (/^[a-f0-9]{64}$/.test(sh)) ef[lado + ':' + sk] = sh;
+  };
+  if (pzs.brazo_del_ant) regEf('delantero', 'brazo_del_ant', pzs.brazo_del_ant);
+  if (pzs.brazo_tras_ant) regEf('trasero', 'brazo_tras_ant', pzs.brazo_tras_ant);
+  Object.keys(pzs).forEach(function(sk) {
+    const pz = pzs[sk];
+    if (!pz || (!pz.sha256 && !pz.sha256_remoto)) return;
+    if (sk.indexOf('brazo_del_ant') === 0) regEf('delantero', sk, pz);
+    else if (sk.indexOf('brazo_tras_ant') === 0) regEf('trasero', sk, pz);
+    else if (sk.indexOf('mano_') === 0) {
+      const esTras = (pz.lado === 'trasero') || sk === 'mano_trasera' || sk.indexOf('mano_tras') === 0;
+      regEf(esTras ? 'trasero' : 'delantero', sk, pz);
+    }
+  });
+  return ef;
+}
+
+window.mbActualizarEstadoManosL3A = function() {
+  const p = obtenerPersonajeActual();
+  const perEf = _leerPerEfectivoL3A(p);
+  const piezasEf = _recolectarPiezasEfectivasManosL3A(perEf);
+  const punoVal = (document.getElementById('mb-puno-px') || {}).value;
+  const chkAct = document.getElementById('mb-manos-activo');
+  const medBox = document.getElementById('mb-manos-medicion');
+  const btnG = document.getElementById('btn-mb-guardar-manos');
+  const baseDesc = (mbEstadoV1.manosRes && mbEstadoV1.manosRes.descriptor) ? mbEstadoV1.manosRes.descriptor : {};
+  const testAct = construirDescriptorManos3x2Lote3Piro(baseDesc, {
+    anchoPunoMangaPx: punoVal,
+    activo: true,
+    medicionesPorSlot: mbEstadoV1.medicionesPorSlot,
+    piezasGuardadas: mbEstadoV1.piezasGuardadas,
+    piezasEfectivas: piezasEf
+  });
+  if (chkAct) {
+    chkAct.disabled = !testAct.ok;
+    if (!testAct.ok) chkAct.checked = false;
+  }
+  const curRes = construirDescriptorManos3x2Lote3Piro(baseDesc, {
+    anchoPunoMangaPx: punoVal,
+    activo: Boolean(chkAct && chkAct.checked && testAct.ok),
+    medicionesPorSlot: mbEstadoV1.medicionesPorSlot,
+    piezasGuardadas: mbEstadoV1.piezasGuardadas,
+    piezasEfectivas: piezasEf
+  });
+  mbEstadoV1.manosRes = curRes;
+  if (btnG) btnG.disabled = !curRes.ok;
+  if (medBox) {
+    const keys = Object.keys(mbEstadoV1.medicionesPorSlot || {});
+    if (!keys.length) {
+      medBox.style.color = 'var(--muted)';
+      medBox.style.borderColor = 'var(--border)';
+      medBox.textContent = 'Sin medición real en Canvas 1000×1600 (límite: <= 6.0 px). Activar bloqueado hasta medir piezas verificadas.';
+    } else if (testAct.ok) {
+      const lineas = keys.map(function(k) {
+        const it = mbEstadoV1.medicionesPorSlot[k];
+        return k + ': ' + Number(it.desvio_px !== undefined ? it.desvio_px : it.desvioCentroMunecaExactoPx).toFixed(3) + 'px (OK <= 6.0px)';
+      });
+      medBox.style.color = '#86efac';
+      medBox.style.borderColor = 'rgba(34,197,94,0.55)';
+      medBox.textContent = 'MEDICIÓN REAL OK (' + keys.length + ' slot/lado · ' + mbEstadoV1.piezasGuardadas.length + ' piezas SHA):\n' + lineas.join('\n');
+    } else {
+      medBox.style.color = '#fca5a5';
+      medBox.style.borderColor = 'rgba(239,68,68,0.65)';
+      medBox.textContent = 'ACTIVACIÓN BLOQUEADA (' + testAct.errores.length + '):\n• ' + testAct.errores.join('\n• ');
+    }
+  }
+  return curRes;
+};
+
+window.abrirModalManosBocaV1 = function() {
+  const p = obtenerPersonajeActual();
+  const perEf = _leerPerEfectivoL3A(p);
+  const prev = leerDescriptoresEstacion46DePersonajePiro(perEf || p);
+  const setV = function(id, v) { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+  mbEstadoV1.ultimoCorte = null;
+  mbEstadoV1.medicionesPorSlot = (prev.manos3x2 && prev.manos3x2.mediciones_por_slot && typeof prev.manos3x2.mediciones_por_slot === 'object')
+    ? JSON.parse(JSON.stringify(prev.manos3x2.mediciones_por_slot)) : {};
+  mbEstadoV1.piezasGuardadas = (prev.manos3x2 && Array.isArray(prev.manos3x2.piezas_guardadas))
+    ? JSON.parse(JSON.stringify(prev.manos3x2.piezas_guardadas)) : [];
+  mbEstadoV1.manosRes = prev.manos3x2 ? { ok: Boolean(prev.manos3x2.aprobado), errores: prev.manos3x2.motivos_fallo || [], descriptor: prev.manos3x2 } : null;
+  if (prev.manos3x2 && prev.manos3x2.ancho_puno_manga_px) setV('mb-puno-px', prev.manos3x2.ancho_puno_manga_px);
+  const chkMAct = document.getElementById('mb-manos-activo');
+  if (chkMAct) chkMAct.checked = Boolean(prev.manos3x2 && prev.manos3x2.activo === true);
+  const mBox = document.getElementById('mb-manos-estado');
+  if (mBox) mBox.textContent = prev.manos3x2 ? ('Cargado previo · solape ' + (prev.manos3x2.solape_manga_objetivo_px || '-') + 'px · activo: ' + (prev.manos3x2.activo === true ? 'SÍ' : 'NO')) : 'Sin hoja 3×2 cargada (opcional).';
+
+  mbEstadoV1.bigoteSprite = null;
+  const bKeyPrev = (prev.boca34 && prev.boca34.capa_superior_bigote_key) || (p && p.capa_superior_bigote_ref) || 'capa_superior_bigote';
+  setV('mb-bigote-key', bKeyPrev);
+  const pzBig = perEf && perEf.piezas ? perEf.piezas[bKeyPrev] : null;
+  const shaBigPrev = (prev.boca34 && prev.boca34.capa_superior_bigote_sha256) || (pzBig && pzBig.sha256) || '';
+  if (pzBig && pzBig.url && shaBigPrev) {
+    mbEstadoV1.bigoteSprite = { key: bKeyPrev, sha256: String(shaBigPrev).toLowerCase(), url: pzBig.url };
+  }
+  if (prev.boca34) {
+    setV('mb-cab-px', prev.boca34.alto_cabeza_px);
+    setV('mb-y-nariz', prev.boca34.y_base_nariz_px);
+    setV('mb-y-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.y);
+    setV('mb-y-menton', prev.boca34.y_menton_px);
+    setV('mb-x-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.x !== null ? prev.boca34.pivote_boca.x : '');
+    const chk = document.getElementById('mb-bigote-sup');
+    if (chk) chk.checked = Boolean(prev.boca34.requiere_capa_superior_bigote);
+    const chkBA = document.getElementById('mb-boca-activo');
+    if (chkBA) chkBA.checked = Boolean(prev.boca34.activo === true);
+  } else {
+    const chkBA = document.getElementById('mb-boca-activo');
+    if (chkBA) chkBA.checked = false;
+  }
+  const bdg = document.getElementById('mb-ver-badge');
+  if (bdg) bdg.textContent = PIRO_MANOS_EXPRESIVAS_VERSION + ' · ' + PIRO_PUENTE_LOTE3A_VERSION;
+  const ov = document.getElementById('modal-manos-boca-v1');
+  if (ov) ov.classList.add('open');
+  window.mbActualizarEstadoManosL3A();
+  return window.mbRecalcularBoca34V1();
+};
+
+window.mbCargarHojaManos3x2V1 = async function(fileOrImg) {
+  const mBox = document.getElementById('mb-manos-estado');
+  if (!fileOrImg) return null;
+  let img = fileOrImg;
+  if (typeof File !== 'undefined' && fileOrImg instanceof Blob) {
+    const u = URL.createObjectURL(fileOrImg);
+    img = await new Promise(function(res, rej) {
+      const im = new Image();
+      im.onload = function() { URL.revokeObjectURL(u); res(im); };
+      im.onerror = function() { URL.revokeObjectURL(u); rej(new Error('IMAGEN_MANOS_ILEGIBLE')); };
+      im.src = u;
+    });
+  }
+  const punoVal = (document.getElementById('mb-puno-px') || {}).value;
+  const corte = cortarHojaGestosMano3x2Piro(img, {});
+  const descRes = construirDescriptorManos3x2Piro(corte, { anchoPunoMangaPx: punoVal });
+  mbEstadoV1.ultimoCorte = corte;
+  mbEstadoV1.manosRes = descRes;
+  if (mBox) {
+    mBox.style.color = descRes.ok ? '#86efac' : '#fca5a5';
+    mBox.textContent = descRes.ok
+      ? ('Corte 3×2 listo (6 gestos) · solape objetivo ' + (descRes.descriptor.solape_manga_objetivo_px || '-') + 'px · límite centrado <= ' + descRes.descriptor.max_desvio_centro_muneca_px + 'px. Pulsa "Guardar piezas en borrador + Medir muñeca".')
+      : ('RECHAZADO (' + descRes.errores.length + '): ' + descRes.errores.join(' | '));
+  }
+  window.mbActualizarEstadoManosL3A();
+  return descRes;
+};
+
+window.mbGuardarYMedirManos3x2L3A = async function() {
+  const p = obtenerPersonajeActual();
+  if (!p) return { ok: false, motivo: 'SIN_PERSONAJE' };
+  const perEf = _leerPerEfectivoL3A(p);
+  const ladoSel = ((document.getElementById('mb-mano-lado') || {}).value === 'trasero') ? 'trasero' : 'delantero';
+  const antSlot = ladoSel === 'trasero' ? 'brazo_tras_ant' : 'brazo_del_ant';
+  const pzAnt = perEf && perEf.piezas ? perEf.piezas[antSlot] : null;
+  if (!pzAnt || !(pzAnt.url || pzAnt.idbUrl)) {
+    toast('Falta sprite de antebrazo (' + antSlot + ') para medir la muñeca en Canvas 1000×1600.', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SPRITE_ANTEBRAZO' };
+  }
+  let rawPiv = {};
+  try {
+    if (perEf && perEf.pivotes_json) rawPiv = JSON.parse(perEf.pivotes_json);
+    else if (perEf && perEf.pivotes && typeof perEf.pivotes === 'object') rawPiv = perEf.pivotes;
+  } catch (eP) { rawPiv = {}; }
+  const ptCodo = _leerPivoteObjetoL3A(rawPiv, ladoSel === 'trasero' ? 'codo_trasero' : 'codo_delantero');
+  const ptMuneca = _leerPivoteObjetoL3A(rawPiv, ladoSel === 'trasero' ? 'mano_trasera' : 'mano_delantera');
+  if (!ptCodo || !ptMuneca) {
+    toast('Calibra primero los pivotes de codo y muñeca (' + ladoSel + ') antes de medir.', 'error', 4800);
+    return { ok: false, motivo: 'PIVOTES_BRAZO_INVALIDOS' };
+  }
+  const antCargado = await _cargarImagenYShaDePiezaL3A(pzAnt);
+  if (!antCargado.img || !antCargado.sha256) {
+    toast('No se pudo leer el PNG/SHA-256 de ' + antSlot + '.', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SHA_ANTEBRAZO' };
+  }
+  const ajAnt = (pzAnt && pzAnt.ajuste) ? pzAnt.ajuste : null;
+  const proySlug = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
+  const loteId = obtenerLoteActivoIdFab(p) || 'lote_1a1';
+  if (!revLoteSel) revLoteSel = loteId;
+
+  const candidatos = [];
+  if (mbEstadoV1.ultimoCorte && mbEstadoV1.ultimoCorte.sprites) {
+    const spMap = mbEstadoV1.ultimoCorte.sprites;
+    const spKeys = Object.keys(spMap);
+    for (let i = 0; i < spKeys.length; i++) {
+      const gid = spKeys[i];
+      const sp = spMap[gid];
+      if (!sp || !sp.canvas) continue;
+      const ladoG = (sp.ladoBrazo === 'trasero' || sp.ladoBrazo === 'delantero') ? sp.ladoBrazo : ladoSel;
+      if (ladoG !== ladoSel) continue;
+      let cvCanon = sp.canvas;
+      if (cvCanon.width !== 1000 || cvCanon.height !== 1600) {
+        const ctxSp = cvCanon.getContext('2d', { willReadFrequently: true });
+        const bb = detectarBBox(ctxSp, cvCanon.width, cvCanon.height);
+        if (!bb || bb.w < 4 || bb.h < 4) continue;
+        const cajaDst = obtenerCajaDestino(p, 'mano', gid, gid, '');
+        cvCanon = anclarRecorteEn1000x1600(cvCanon, bb, cajaDst);
+      }
+      const blobM = await canvasABlob(cvCanon);
+      const abM = await blobM.arrayBuffer();
+      const shaM = await _calcularSha256AbL3A(abM);
+      const idEnt = 'm3x2_' + gid + '_' + (shaM ? shaM.slice(0, 12) : Date.now());
+      const claveIdb = 'por_revisar/' + proySlug + '/' + p.id + '/' + loteId + '/' + gid;
+      const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, blobM, {
+        origen: 'manos_3x2_l3a', bandeja: 'por_revisar', proyectoId: proySlug, personajeId: p.id, entidad: p.id,
+        loteId: loteId, vista: '3_4', ranura: gid, slot: gid, nombre_archivo: gid + '.png',
+        id_entrega: idEnt, entrega_id: idEnt, sha256: shaM, sha256_remoto: shaM, lado: ladoSel, mime: 'image/png'
+      });
+      if (!saved || !saved.success) continue;
+      if (!bandejaRevLotes[p.id]) bandejaRevLotes[p.id] = {};
+      if (!bandejaRevLotes[p.id][loteId]) bandejaRevLotes[p.id][loteId] = {};
+      bandejaRevLotes[p.id][loteId][gid] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: proySlug, proyectoId: proySlug, personajeId: p.id, entidad: p.id, loteId: loteId, vista: '3_4', ranura: gid, slot: gid, nombre_archivo: gid + '.png', bytes: saved.bytes, sha256: shaM, sha256_remoto: shaM, lado: ladoSel, id_entrega: idEnt, entrega_id: idEnt, updatedAt: Date.now() };
+      if (!bandejaRevMapa[p.id]) bandejaRevMapa[p.id] = {};
+      bandejaRevMapa[p.id][gid] = bandejaRevLotes[p.id][loteId][gid];
+      invalidarImagenCachePiro(saved.idbUrl);
+      candidatos.push({ slotKey: gid, gestoId: gid, lado: ladoSel, img: cvCanon, sha256: shaM, ajMano: null });
+    }
+    if (candidatos.length) {
+      probarPorRevisarOn = true;
+      await cargarBandejaPorRevisarFab();
+    }
+  } else if (perEf && perEf.piezas) {
+    const keysExist = Object.keys(perEf.piezas).filter(function(k) {
+      if (k.indexOf('mano_') !== 0 || !perEf.piezas[k] || !(perEf.piezas[k].url || perEf.piezas[k].idbUrl)) return false;
+      const pz = perEf.piezas[k];
+      const esTras = (pz.lado === 'trasero') || k === 'mano_trasera' || k.indexOf('mano_tras') === 0;
+      return ladoSel === 'trasero' ? esTras : !esTras;
+    });
+    for (let i = 0; i < keysExist.length; i++) {
+      const sk = keysExist[i];
+      const pz = perEf.piezas[sk];
+      const carg = await _cargarImagenYShaDePiezaL3A(pz);
+      if (!carg.img || !carg.sha256) continue;
+      const ajM = (ladoSel === 'trasero' && pz.ajuste_tras) ? pz.ajuste_tras : (pz.ajuste || null);
+      candidatos.push({ slotKey: sk, gestoId: sk, lado: ladoSel, img: carg.img, sha256: carg.sha256, ajMano: ajM });
+    }
+  }
+
+  if (!candidatos.length) {
+    toast('Carga primero una hoja 3×2 o importa PNGs de mano (' + ladoSel + ') en borrador.', 'error', 4800);
+    return { ok: false, motivo: 'SIN_PIEZAS_MANO_PARA_MEDIR' };
+  }
+
+  const piezasMap = {};
+  (mbEstadoV1.piezasGuardadas || []).forEach(function(pz) {
+    if (pz && pz.slot_key && pz.lado) piezasMap[pz.lado + ':' + pz.slot_key] = pz;
+  });
+  piezasMap[ladoSel + ':' + antSlot] = { slot_key: antSlot, gesto_id: antSlot, lado: ladoSel, sha256: antCargado.sha256 };
+
+  const resultados = [];
+  for (let i = 0; i < candidatos.length; i++) {
+    const c = candidatos[i];
+    const mRes = medirDesvioMunecaMangaEnLienzoPiro({
+      imAnt: antCargado.img,
+      imMano: c.img,
+      ptCodo: ptCodo,
+      ptMuneca: ptMuneca,
+      ptManoBase: ptMuneca,
+      ajAnt: ajAnt,
+      ajMano: c.ajMano,
+      aplicarAjFn: _aplicarAjusteSimpleL3A,
+      slotMano: c.slotKey,
+      slotAntebrazo: antSlot,
+      lado: c.lado,
+      vista: '3_4',
+      shaMano: c.sha256,
+      shaAntebrazo: antCargado.sha256
+    });
+    resultados.push(mRes);
+    piezasMap[c.lado + ':' + c.slotKey] = { slot_key: c.slotKey, gesto_id: c.gestoId, lado: c.lado, sha256: c.sha256 };
+    if (typeof mRes.desvioCentroMunecaExactoPx === 'number' && Number.isFinite(mRes.desvioCentroMunecaExactoPx)) {
+      mbEstadoV1.medicionesPorSlot[c.lado + ':' + c.slotKey] = {
+        slot_key: c.slotKey,
+        desvio_px: mRes.desvioCentroMunecaExactoPx,
+        lado: c.lado,
+        vista: '3_4',
+        slot_antebrazo: antSlot,
+        sha_mano: c.sha256,
+        sha_antebrazo: antCargado.sha256,
+        medido_en: mRes.medidoEn
+      };
+    }
+  }
+  mbEstadoV1.piezasGuardadas = Object.values(piezasMap);
+  limpiarCacheCompositor();
+  const estAct = window.mbActualizarEstadoManosL3A();
+  return { ok: Boolean(estAct && estAct.ok), resultados: resultados, descriptor: estAct ? estAct.descriptor : null };
+};
+
+window.mbCargarBigoteSuperiorL3A = async function(file) {
+  const p = obtenerPersonajeActual();
+  if (!p || !file) return { ok: false, motivo: 'SIN_ARCHIVO' };
+  const stEl = document.getElementById('mb-bigote-sprite-estado');
+  const keyRaw = ((document.getElementById('mb-bigote-key') || {}).value || 'capa_superior_bigote').trim();
+  const slotKey = normalizarSlugBuzon(keyRaw) || 'capa_superior_bigote';
+  try {
+    const valid = await validarPngAlineado1000x1600(file);
+    const proySlug = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
+    const loteId = obtenerLoteActivoIdFab(p) || 'lote_1a1';
+    if (!revLoteSel) revLoteSel = loteId;
+    const idEnt = 'bigote_' + slotKey + '_' + (valid.sha256 ? valid.sha256.slice(0, 12) : Date.now());
+    const claveIdb = 'por_revisar/' + proySlug + '/' + p.id + '/' + loteId + '/' + slotKey;
+    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, {
+      origen: 'boca34_bigote_l3a', bandeja: 'por_revisar', proyectoId: proySlug, personajeId: p.id, entidad: p.id,
+      loteId: loteId, vista: '3_4', ranura: slotKey, slot: slotKey, nombre_archivo: file.name || (slotKey + '.png'),
+      id_entrega: idEnt, entrega_id: idEnt, sha256: valid.sha256, sha256_remoto: valid.sha256, mime: 'image/png'
+    });
+    if (!saved || !saved.success) throw new Error('No se pudo guardar el sprite de bigote en IndexedDB.');
+    if (!bandejaRevLotes[p.id]) bandejaRevLotes[p.id] = {};
+    if (!bandejaRevLotes[p.id][loteId]) bandejaRevLotes[p.id][loteId] = {};
+    bandejaRevLotes[p.id][loteId][slotKey] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: proySlug, proyectoId: proySlug, personajeId: p.id, entidad: p.id, loteId: loteId, vista: '3_4', ranura: slotKey, slot: slotKey, nombre_archivo: file.name || (slotKey + '.png'), bytes: saved.bytes, sha256: valid.sha256, sha256_remoto: valid.sha256, id_entrega: idEnt, entrega_id: idEnt, updatedAt: Date.now() };
+    if (!bandejaRevMapa[p.id]) bandejaRevMapa[p.id] = {};
+    bandejaRevMapa[p.id][slotKey] = bandejaRevLotes[p.id][loteId][slotKey];
+    probarPorRevisarOn = true;
+    invalidarImagenCachePiro(saved.idbUrl);
+    limpiarCacheCompositor();
+    await cargarBandejaPorRevisarFab();
+    mbEstadoV1.bigoteSprite = { key: slotKey, sha256: String(valid.sha256).toLowerCase(), url: saved.idbUrl };
+    if (stEl) {
+      stEl.style.color = '#86efac';
+      stEl.textContent = 'Sprite verificado (' + slotKey + ') · SHA-256: ' + String(valid.sha256).slice(0, 16) + '…';
+    }
+    window.mbRecalcularBoca34V1();
+    toast('Capa superior de bigote guardada en borrador (' + slotKey + ').', 'exito', 3800);
+    return { ok: true, key: slotKey, sha256: valid.sha256, idbUrl: saved.idbUrl };
+  } catch (err) {
+    if (stEl) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'Bigote rechazado: ' + err.message;
+    }
+    toast('Rechazada capa de bigote: ' + err.message, 'error', 5000);
+    return { ok: false, motivo: err.message };
+  }
+};
+
+window.mbRecalcularBoca34V1 = function() {
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chkBig = document.getElementById('mb-bigote-sup');
+  const chkAct = document.getElementById('mb-boca-activo');
+  const reqBig = Boolean(chkBig && chkBig.checked);
+  const bigBox = document.getElementById('mb-bigote-box');
+  if (bigBox) bigBox.style.display = reqBig ? 'flex' : 'none';
+  const bigKey = (g('mb-bigote-key') || '').trim();
+  const spriteOk = Boolean(mbEstadoV1.bigoteSprite && mbEstadoV1.bigoteSprite.key === bigKey && mbEstadoV1.bigoteSprite.sha256);
+  const stBig = document.getElementById('mb-bigote-sprite-estado');
+  if (stBig && reqBig) {
+    if (spriteOk) {
+      stBig.style.color = '#86efac';
+      stBig.textContent = 'Sprite verificado (' + bigKey + ') · SHA-256: ' + mbEstadoV1.bigoteSprite.sha256.slice(0, 16) + '…';
+    } else {
+      stBig.style.color = '#fca5a5';
+      stBig.textContent = 'Falta sprite PNG 1000×1600 verificado para "' + (bigKey || 'capa_superior_bigote') + '" (requerido para activar).';
+    }
+  }
+  const res = construirDescriptorBoca34Lote3Piro({
+    activo: Boolean(chkAct && chkAct.checked),
+    altoCabezaPx: g('mb-cab-px'),
+    yBaseNarizPx: g('mb-y-nariz'),
+    yBocaPx: g('mb-y-boca'),
+    yMentonPx: g('mb-y-menton'),
+    xBocaPx: g('mb-x-boca'),
+    requiereCapaSuperiorBigote: reqBig,
+    capaSuperiorBigoteKey: reqBig ? bigKey : null,
+    tieneSpriteBigote: spriteOk,
+    shaBigote: spriteOk ? mbEstadoV1.bigoteSprite.sha256 : ''
+  });
+  mbEstadoV1.bocaRes = res;
+  const box = document.getElementById('mb-boca-estado');
+  const btnB = document.getElementById('btn-mb-guardar-boca');
+  const btnAll = document.getElementById('btn-mb-guardar');
+  if (btnB) btnB.disabled = !res.ok;
+  if (btnAll) btnAll.disabled = !res.ok;
+  if (box) {
+    if (!res.ok) {
+      box.style.borderColor = 'rgba(239,68,68,0.65)';
+      box.style.color = '#fca5a5';
+      box.textContent = 'BOCA 3/4 INVÁLIDA (' + res.errores.length + '):\n• ' + res.errores.join('\n• ');
+    } else {
+      const d = res.descriptor;
+      box.style.borderColor = 'rgba(34,197,94,0.55)';
+      box.style.color = '#86efac';
+      box.textContent = 'OK · Activo: ' + (d.activo ? 'SÍ' : 'NO') + ' · Nariz->Boca: ' + d.distancia_nariz_boca_px + 'px (<= ' + d.max_distancia_nariz_boca_px + 'px) · Boca->Mentón: ' + d.margen_boca_menton_px + 'px (>= ' + d.min_distancia_boca_menton_px + 'px) · Bigote capa sup: ' + (d.requiere_capa_superior_bigote ? ('SÍ (' + d.capa_superior_bigote_key + ')') : 'NO');
+    }
+  }
+  return res;
+};
+
+window.guardarDescriptorManos3x2L3A = async function() {
+  const p = obtenerPersonajeActual();
+  const manosRes = window.mbActualizarEstadoManosL3A();
+  if (!manosRes || !manosRes.ok) {
+    toast('Corrige los errores de Manos 3×2 (E4) antes de guardar.', 'error', 4600);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_MANOS_INVALIDO', errores: manosRes ? manosRes.errores : [] };
+  }
+  return await _persistirDescriptorAisladoL3A(p, function(raw) {
+    aplicarManos3x2EnPivotesRawPiro(raw, manosRes.descriptor);
+  }, 'Manos 3×2 (E4)');
+};
+
+window.guardarDescriptorBoca34L3A = async function() {
+  const p = obtenerPersonajeActual();
+  const bocaRes = window.mbRecalcularBoca34V1();
+  if (!bocaRes || !bocaRes.ok) {
+    toast('Corrige los errores de Boca 3/4 (E6) antes de guardar.', 'error', 4600);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_BOCA_INVALIDO', errores: bocaRes ? bocaRes.errores : [] };
+  }
+  return await _persistirDescriptorAisladoL3A(p, function(raw) {
+    aplicarBoca34EnPivotesRawPiro(raw, bocaRes.descriptor);
+  }, 'Boca 3/4 (E6)');
+};
+
+window.guardarDescriptoresEstacion46Rig = async function() {
+  const p = obtenerPersonajeActual();
+  if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
+  const bocaRes = window.mbRecalcularBoca34V1();
+  if (!bocaRes || !bocaRes.ok) {
+    toast('Corrige los errores del descriptor de Boca 3/4 antes de guardar.', 'error', 4600);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_BOCA_INVALIDO', errores: bocaRes ? bocaRes.errores : [], localVerificado: false, sincronizadoNube: false };
+  }
+  const manosRes = window.mbActualizarEstadoManosL3A();
+  const manosDesc = (manosRes && manosRes.ok && manosRes.descriptor) ? manosRes.descriptor : null;
+  return await _persistirDescriptorAisladoL3A(p, function(raw) {
+    if (manosDesc) aplicarManos3x2EnPivotesRawPiro(raw, manosDesc);
+    aplicarBoca34EnPivotesRawPiro(raw, bocaRes.descriptor);
+  }, 'Descriptores Estación 4/6');
+};
+
+window.renderPanelSueloV16Estacion3Fab = function(perEf) {
+  const prev = leerSueloV16DePersonajeFabricaPiro(perEf);
+  const activo = Boolean(prev && prev.activo === true);
+  const talon = (prev && prev.largoTalonPx !== undefined) ? prev.largoTalonPx : RANGOS_SUELO_V16_L3A.largoTalonPx.defecto;
+  const puntera = (prev && prev.largoPunteraPx !== undefined) ? prev.largoPunteraPx : RANGOS_SUELO_V16_L3A.largoPunteraPx.defecto;
+  const grosor = (prev && prev.grosorSuelaPx !== undefined) ? prev.grosorSuelaPx : RANGOS_SUELO_V16_L3A.grosorSuelaPx.defecto;
+  const tobillo = (prev && prev.rotTobilloMaxDeg !== undefined) ? prev.rotTobilloMaxDeg : RANGOS_SUELO_V16_L3A.rotTobilloMaxDeg.defecto;
+  const estTxt = activo ? ('ACTIVO · Talón ' + talon + ' · Puntera ' + puntera + ' · Suela ' + grosor + ' · Tob ' + tobillo + '°') : 'Inactivo (ruta histórica comp-385)';
+  return '<div style="margin-top:4px;padding:5px 7px;border-radius:8px;border:1px solid rgba(34,197,94,0.42);background:rgba(6,18,16,0.82);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+    '<strong style="font-size:10px;color:#86efac;">Suelo v1.6 (opt-in):</strong>' +
+    '<label style="font-size:10px;font-weight:700;color:#bbf7d0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="v3-suelo-activo"' + (activo ? ' checked' : '') + '> Activar (<code>activo: true</code>)</label>' +
+    '<span style="font-size:10px;">Talón(8-120): <input id="v3-suelo-talon" class="inp" style="width:46px;padding:2px 4px;font-size:10px;" value="' + talon + '"></span>' +
+    '<span style="font-size:10px;">Puntera(16-180): <input id="v3-suelo-puntera" class="inp" style="width:46px;padding:2px 4px;font-size:10px;" value="' + puntera + '"></span>' +
+    '<span style="font-size:10px;">Suela(0-40): <input id="v3-suelo-grosor" class="inp" style="width:42px;padding:2px 4px;font-size:10px;" value="' + grosor + '"></span>' +
+    '<span style="font-size:10px;">Tobillo°(5-45): <input id="v3-suelo-tobillo" class="inp" style="width:42px;padding:2px 4px;font-size:10px;" value="' + tobillo + '"></span>' +
+    '<button type="button" id="btn-v3-guardar-suelo" class="btn btn-xs btn-green" onclick="window.v3GuardarSueloV16L3A()">Guardar Suelo v1.6</button>' +
+    '<span id="v3-suelo-estado" style="font-family:monospace;font-size:9.5px;color:' + (activo ? '#86efac' : '#94a3b8') + ';">' + esc(estTxt) + '</span>' +
+    '</div>';
+};
+
+window.v3GuardarSueloV16L3A = async function() {
+  const p = obtenerPersonajeActual();
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chk = document.getElementById('v3-suelo-activo');
+  const stEl = document.getElementById('v3-suelo-estado');
+  const res = construirDescriptorSueloV16FabricaPiro({
+    activo: Boolean(chk && chk.checked),
+    largoTalonPx: g('v3-suelo-talon'),
+    largoPunteraPx: g('v3-suelo-puntera'),
+    grosorSuelaPx: g('v3-suelo-grosor'),
+    rotTobilloMaxDeg: g('v3-suelo-tobillo')
+  });
+  if (!res.ok) {
+    if (stEl) { stEl.style.color = '#fca5a5'; stEl.textContent = 'RECHAZADO: ' + res.errores.join(' | '); }
+    toast('Suelo v1.6 rechazado: ' + res.errores.join(' | '), 'error', 5000);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_SUELO_INVALIDO', errores: res.errores };
+  }
+  const out = await _persistirDescriptorAisladoL3A(p, function(raw) {
+    aplicarSueloV16EnPivotesRawPiro(raw, res.descriptor);
+  }, 'Suelo v1.6 (E3)');
+  if (out.ok && stEl) {
+    stEl.style.color = res.descriptor.activo ? '#86efac' : '#94a3b8';
+    stEl.textContent = res.descriptor.activo ? ('ACTIVO · Talón ' + res.descriptor.largoTalonPx + ' · Puntera ' + res.descriptor.largoPunteraPx + ' · Suela ' + res.descriptor.grosorSuelaPx + ' · Tob ' + res.descriptor.rotTobilloMaxDeg + '°') : 'Inactivo (ruta histórica comp-385)';
+  }
+  return out;
 };
 
 window.__PIRO_FAB_READY = true;

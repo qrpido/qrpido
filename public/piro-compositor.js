@@ -8,7 +8,7 @@ import GeokatuDB from './core-db.js?v=376';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, resolverSegmentoVistaV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3, resolverPerfilCaminataEventoV3 } from './piro-certificador-v3.js?v=392';
 import { leerDescriptorSueloV16DePersonajePiro, resolverAnclajeSueloUnaVistaV16Piro, dibujarPiernaInfConTobilloV16Piro } from './piro-suelo-compositor-v1.js?v=401e';
-import { leerDescriptoresManosBocaCompositorPiro, resolverAcopleManoMangaV142Piro, sobreponerPunoMangaSobreMunecaV142Piro, dibujarCapaSuperiorBigoteV142Piro } from './piro-manos-boca-compositor-v1.js?v=402c';
+import { leerDescriptoresManosBocaCompositorPiro, resolverAcopleManoMangaV142Piro, sobreponerPunoMangaSobreMunecaV142Piro, dibujarCapaSuperiorBigoteV142Piro, obtenerClaveBigoteSuperiorOptInPiro } from './piro-manos-boca-compositor-v1.js?v=l3a3';
 import { leerDescriptorCaderaV12CompositorPiro, resolverAcopleCaderaPelvisV12Piro, dibujarPelvisPantalonV12Piro } from './piro-cadera-compositor-v1.js?v=403';
 export const PIRO_COMPOSITOR_VERSION = 'comp-385';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
@@ -4047,6 +4047,8 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   cadenasExtra.forEach(function(c) { claves.push(c.slot_key); });
   const _descCaderaV12Pre = leerDescriptorCaderaV12CompositorPiro(personaje, cfg);
   if (_descCaderaV12Pre && _descCaderaV12Pre.piezaPelvisKey) claves.push(_descCaderaV12Pre.piezaPelvisKey);
+  const _claveBigoteOptInPre = obtenerClaveBigoteSuperiorOptInPiro(personaje, cfg);
+  if (_claveBigoteOptInPre) claves.push(_claveBigoteOptInPre);
   let _caderaV12Diag = null;
   const imgs = {};
   await Promise.all(claves.map(async function(k) {
@@ -4188,7 +4190,13 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
           const ptHT = moverPorSpine(piv.hombro_trasero);
           const uBaseBTS = segRes.brazo_tras_sup.origen === 'reutilizado_autorizado';
           const uBaseBTA = segRes.brazo_tras_ant.origen === 'reutilizado_autorizado';
-          if (brazoTrasKey === 'articulado' && tieneArtTras && usaMallaV2) {
+          const _mbPreTras = (brazoTrasKey === 'articulado' && tieneArtTras && usaMallaV2) ? leerDescriptoresManosBocaCompositorPiro(personaje, cfg) : { manos3x2: null };
+          const _manoTrasSlotPre = (manoTrasKey === 'ninguno') ? '' : ((manoTrasKey && imgs[manoTrasKey]) ? manoTrasKey : ((personaje.mano_trasera_ref && imgs[personaje.mano_trasera_ref]) ? personaje.mano_trasera_ref : (imgs.mano_trasera ? 'mano_trasera' : (imgs.mano_tras_relajada ? 'mano_tras_relajada' : (imgs.mano_tras ? 'mano_tras' : 'mano_relajada')))));
+          const _ptCTPre = uBaseBTS ? pivBase.codo_trasero : piv.codo_trasero;
+          const _ptMTPre = uBaseBTA ? pivBase.mano_trasera : piv.mano_trasera;
+          const _acTrasPreRes = (_mbPreTras.manos3x2 && modoManosEf !== 'rig_dedos' && _manoTrasSlotPre && imgs[_manoTrasSlotPre]) ? resolverAcopleManoMangaV142Piro({ descriptor: _mbPreTras.manos3x2, ptCodo: _ptCTPre, ptMuneca: _ptMTPre, slotMano: _manoTrasSlotPre, lado: 'trasero', slotAntebrazoActual: skBTA || '', shaManoActual: (piezas[_manoTrasSlotPre] && (piezas[_manoTrasSlotPre].sha256 || piezas[_manoTrasSlotPre].sha256_remoto)) || '', shaAntebrazoActual: (piezas[skBTA] && (piezas[skBTA].sha256 || piezas[skBTA].sha256_remoto)) || '', desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaTrasPx !== undefined) ? cfg.desvioCentroMunecaTrasPx : ((cfg && cfg.desvioCentroMunecaPx !== undefined) ? cfg.desvioCentroMunecaPx : undefined) }) : null;
+          const _acTrasPreOk = Boolean(_acTrasPreRes && _acTrasPreRes.ok === true);
+          if (brazoTrasKey === 'articulado' && tieneArtTras && usaMallaV2 && !_acTrasPreOk) {
             const ajBTSupM = parsearAjustePiezaPiro(personaje, skBTS);
             const ajBTAntM = parsearAjustePiezaPiro(personaje, skBTA);
             const ptHTBM = uBaseBTS ? pivBase.hombro_trasero : piv.hombro_trasero;
@@ -4292,7 +4300,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
               const rawAjMT = (pzMT && pzMT.ajuste_tras) ? pzMT.ajuste_tras : (esManoTrasPropia ? (pzMT && pzMT.ajuste) : { flipX: true });
               const ajMT = normalizarAjusteObjPiro(rawAjMT);
               const _mbDescTras = leerDescriptoresManosBocaCompositorPiro(personaje, cfg);
-              const _acTrasV142 = _mbDescTras.manos3x2 ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescTras.manos3x2, ptCodo: ptCTB, ptMuneca: ptMTB, desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaTrasPx !== undefined) ? cfg.desvioCentroMunecaTrasPx : (cfg && cfg.desvioCentroMunecaPx) }) : null;
+              const _acTrasV142 = _mbDescTras.manos3x2 ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescTras.manos3x2, ptCodo: ptCTB, ptMuneca: ptMTB, slotMano: manoTrasSlot, lado: 'trasero', slotAntebrazoActual: skBTA || '', shaManoActual: (piezas[manoTrasSlot] && (piezas[manoTrasSlot].sha256 || piezas[manoTrasSlot].sha256_remoto)) || '', shaAntebrazoActual: (piezas[skBTA] && (piezas[skBTA].sha256 || piezas[skBTA].sha256_remoto)) || '', desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaTrasPx !== undefined) ? cfg.desvioCentroMunecaTrasPx : ((cfg && cfg.desvioCentroMunecaPx !== undefined) ? cfg.desvioCentroMunecaPx : undefined) }) : null;
               ctx.translate(ptMTB.x - ptCTB.x, ptMTB.y - ptCTB.y);
               ctx.rotate((rotManoTras * Math.PI) / 180);
               if (objsManoTrasFondo.length) objsManoTrasFondo.forEach(function(ob) { capasDibujadas += dibujarObjetoEnLocalPiro(ctx, ob); });
@@ -4585,7 +4593,9 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     const _mbDescCab = !cfg.soloCabezaDiag ? leerDescriptoresManosBocaCompositorPiro(personaje, cfg) : { manos3x2: null, boca34: null };
     let _boca34V142Diag = null;
     if (_mbDescCab.boca34 && !ocultarCara360 && bocaImg) {
-      const _imBigSup = (cfg && cfg.imBigoteSupV142) || imgs.capa_superior_bigote || imgs.bigote_superior || (personaje && personaje.capa_superior_bigote_ref ? imgs[personaje.capa_superior_bigote_ref] : null) || null;
+      const _claveBigSup = obtenerClaveBigoteSuperiorOptInPiro(personaje, cfg);
+      const _tieneClaveBigExp = Boolean(_mbDescCab.boca34.capaSuperiorBigoteKey || (personaje && personaje.capa_superior_bigote_ref));
+      const _imBigSup = (cfg && cfg.imBigoteSupV142) || (_claveBigSup && imgs[_claveBigSup]) || (!_tieneClaveBigExp ? (imgs.capa_superior_bigote || imgs.bigote_superior || null) : null) || null;
       const _rBig = _mbDescCab.boca34.requiereCapaSuperiorBigote ? dibujarCapaSuperiorBigoteV142Piro(ctx, _imBigSup, _mbDescCab.boca34, { x: p25Fac ? p25Fac.dxCab : 0, y: p25Fac ? p25Fac.dyCab : 0, w: 1000, h: 1600 }) : { ok: true, dibujado: false, motivo: 'BIGOTE_NO_REQUERIDO' };
       if (_rBig && _rBig.dibujado) { capasDibujadas++; ordenCapasDiag.push('capa_superior_bigote:v142'); }
       _boca34V142Diag = Object.assign({ descriptor: _mbDescCab.boca34 }, _rBig);
@@ -4605,10 +4615,17 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     const ptCodo = piv.codo_delantero;
     const ptMano = piv.mano_delantera;
     const manoImg = manoKey ? imgs[manoKey] : null;
+    const _mbPreDel = (brazoDelKey === 'articulado' && tieneArtDel && usaMallaV2) ? leerDescriptoresManosBocaCompositorPiro(personaje, cfg) : { manos3x2: null };
+    const _manoDelSlotPre = manoImg ? manoKey : 'mano_relajada';
+    const _manoDelImgPre = manoImg || imgs.mano_relajada;
+    const _ptCDPre = (segRes.brazo_del_sup.origen === 'reutilizado_autorizado') ? pivBase.codo_delantero : piv.codo_delantero;
+    const _ptMDPre = (segRes.brazo_del_ant.origen === 'reutilizado_autorizado') ? pivBase.mano_delantera : piv.mano_delantera;
+    const _acDelPreRes = (_mbPreDel.manos3x2 && modoManosEf !== 'rig_dedos' && _manoDelImgPre) ? resolverAcopleManoMangaV142Piro({ descriptor: _mbPreDel.manos3x2, ptCodo: _ptCDPre, ptMuneca: _ptMDPre, slotMano: _manoDelSlotPre, lado: 'delantero', slotAntebrazoActual: skBDA || '', shaManoActual: (piezas[_manoDelSlotPre] && (piezas[_manoDelSlotPre].sha256 || piezas[_manoDelSlotPre].sha256_remoto)) || '', shaAntebrazoActual: (piezas[skBDA] && (piezas[skBDA].sha256 || piezas[skBDA].sha256_remoto)) || '', desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaDelPx !== undefined) ? cfg.desvioCentroMunecaDelPx : ((cfg && cfg.desvioCentroMunecaPx !== undefined) ? cfg.desvioCentroMunecaPx : undefined) }) : null;
+    const _acDelPreOk = Boolean(_acDelPreRes && _acDelPreRes.ok === true);
         if (esOverlayDoble && imgs[brazoDelKey]) {
       const ajBrDoble = combinarAjustesPiro(ajCapas.brazo, parsearAjustePiezaPiro(personaje, brazoDelKey));
       ctx.save(); aplicarTransformAjuste(ctx, ajBrDoble, 500, 640); drawP(imgs[brazoDelKey]); ctx.restore();
-    } else if (brazoDelKey === 'articulado' && tieneArtDel && usaMallaV2) {
+    } else if (brazoDelKey === 'articulado' && tieneArtDel && usaMallaV2 && !_acDelPreOk) {
         const manoArtKeyM = manoImg ? manoKey : 'mano_relajada';
         const manoArtImgM = manoImg || imgs.mano_relajada;
         const ajBDSupM = parsearAjustePiezaPiro(personaje, skBDS);
@@ -4727,7 +4744,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
               capasDibujadas++;
             } else {
               const _mbDescDel = leerDescriptoresManosBocaCompositorPiro(personaje, cfg);
-              const _acDelV142 = (_mbDescDel.manos3x2 && manoArtImg) ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescDel.manos3x2, ptCodo: ptCDB, ptMuneca: ptMDB, desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaDelPx !== undefined) ? cfg.desvioCentroMunecaDelPx : (cfg && cfg.desvioCentroMunecaPx) }) : null;
+              const _acDelV142 = (_mbDescDel.manos3x2 && manoArtImg) ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescDel.manos3x2, ptCodo: ptCDB, ptMuneca: ptMDB, slotMano: manoArtKey, lado: 'delantero', slotAntebrazoActual: skBDA || '', shaManoActual: (piezas[manoArtKey] && (piezas[manoArtKey].sha256 || piezas[manoArtKey].sha256_remoto)) || '', shaAntebrazoActual: (piezas[skBDA] && (piezas[skBDA].sha256 || piezas[skBDA].sha256_remoto)) || '', desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaDelPx !== undefined) ? cfg.desvioCentroMunecaDelPx : ((cfg && cfg.desvioCentroMunecaPx !== undefined) ? cfg.desvioCentroMunecaPx : undefined) }) : null;
               if (!accFrenteDibujado && accZona === 'frente' && accAgarreLado === 'delantero' && (accOrdenSolape === 'detras_mano' || accOrdenSolape === 'entre_palma_y_dedos') && imgs[accKey]) { ctx.save(); aplicarTransformAjuste(ctx, ajManoArt, 0, 0); ctx.save(); aplicarTransformAjuste(ctx, ajAccTot, 0, 0); ctx.drawImage(imgs[accKey], -ptMDB.x, -ptMDB.y, 1000, 1600); ctx.restore(); ctx.restore(); accFrenteDibujado = true; capasDibujadas++; }
               if (manoArtImg) {
                 manoDelSlotEfDiag = manoArtKey; manoDelSustDiag = Boolean(manoKey && manoArtKey !== manoKey); ordenCapasDiag.push('mano_del:' + manoArtKey);

@@ -4053,7 +4053,7 @@ function resolverPersonajeEfectivoActorEd(a) {
           if (brSoloCal.ajustes_piezas[sk].ajuste_tras) pzsCal[sk].ajuste_tras = JSON.parse(JSON.stringify(brSoloCal.ajustes_piezas[sk].ajuste_tras));
         });
       }
-      return Object.assign({}, base, { piezas: pzsCal, pivotes_json: brSoloCal.pivotes_json ? brSoloCal.pivotes_json : base.pivotes_json, ajustes_capas: brSoloCal.ajustes_capas ? JSON.parse(JSON.stringify(brSoloCal.ajustes_capas)) : base.ajustes_capas, mano_trasera_ref: brSoloCal.mano_trasera_ref || base.mano_trasera_ref });
+      const efSoloCalEd = Object.assign({}, base, { piezas: pzsCal, pivotes_json: brSoloCal.pivotes_json ? brSoloCal.pivotes_json : base.pivotes_json, ajustes_capas: brSoloCal.ajustes_capas ? JSON.parse(JSON.stringify(brSoloCal.ajustes_capas)) : base.ajustes_capas, mano_trasera_ref: brSoloCal.mano_trasera_ref || base.mano_trasera_ref }); if (brSoloCal.pivotes_json) delete efSoloCalEd.pivotes; return efSoloCalEd;
     }
     return Object.assign({}, base, { piezas: {}, _loteNoDisponible: a.lotePrueba });
   }
@@ -4103,7 +4103,7 @@ function resolverPersonajeEfectivoActorEd(a) {
     mano_trasera_ref: solo ? ((br && br.mano_trasera_ref && pzs[br.mano_trasera_ref]) ? br.mano_trasera_ref : '') : ((br && br.mano_trasera_ref) || base.mano_trasera_ref),
     _contexto_v3: { proyecto: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), lote: a.lotePrueba, pose: 'pose_a', encuadre: 'cuerpo_entero', fuente: solo ? 'solo_lote' : 'mezcla' }
   });
-  if (solo && br && br.pivotes_json) delete efEd.pivotes;
+  if (br && br.pivotes_json) delete efEd.pivotes;
   return efEd;
 }
 function clipTieneLotePruebaEd(sc) {
