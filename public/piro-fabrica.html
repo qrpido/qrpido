@@ -241,7 +241,8 @@
         <option value="gemini:gemini-2.5-flash">Gemini 2.5 Flash (Rápido)</option>
         <option value="auto:default">LLM Preferido en Bóveda</option>
       </select>
-      <button type="button" id="btn-plantilla-maestra-v1" class="btn btn-xs btn-blue" onclick="window.abrirModalPlantillaMaestraV1()">Plantilla Maestra ($0)</button>
+      <button type="button" id="btn-manos-boca-v1" class="btn btn-xs btn-purple" onclick="window.abrirModalManosBocaV1()">Manos 3×2 / Boca 3/4 ($0)</button>
+ <button type="button" id="btn-plantilla-maestra-v1" class="btn btn-xs btn-blue" onclick="window.abrirModalPlantillaMaestraV1()">Plantilla Maestra ($0)</button>
  <button type="button" class="btn btn-xs btn-blue" onclick="window.descargarEncuestaJSON()">Descargar JSON ($0)</button>
       <button type="button" class="btn btn-xs btn-purple" onclick="window.copiarEncuestaJSON()">Copiar Prompt ($0)</button>
       <button type="button" class="btn btn-xs btn-green" onclick="window.abrirModalJsonPlano()">Pegar Plano JSON</button>
@@ -683,6 +684,40 @@
     </div>
   </div>
 </div>
+<div class="modal-ov" id="modal-manos-boca-v1" onclick="if(event.target.id==='modal-manos-boca-v1') window.cerrarModalFab('modal-manos-boca-v1')">
+ <div class="modal-card" style="max-width:580px; max-height:92dvh;">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+   <strong style="font-size:13.5px; color:var(--morado);">Estación 4 &amp; 6 · Descriptores Manos 3×2 y Boca 3/4 ($0)</strong>
+   <span id="mb-ver-badge" class="hud-pill" style="font-family:monospace; color:#e9d5ff;">v1.4.2</span>
+   <button type="button" class="btn btn-xs" onclick="window.cerrarModalFab('modal-manos-boca-v1')">Cerrar</button>
+  </div>
+  <div style="font-size:10.5px; color:var(--muted);">Corta/audita hoja universal 3×2 (Estación 4) y registra el descriptor de boca 3/4 + capa superior de bigote (Estación 6) bajo claves aisladas sin alterar <code>molde_sha</code> ni <code>comp-385</code>.</div>
+  <div style="border:1px solid var(--border); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px;">
+   <strong style="font-size:11.5px; color:var(--azul);">Estación 4 · Hoja Universal Manos 3×2</strong>
+   <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+    <input type="file" id="mb-file-manos" accept="image/png,image/webp,image/jpeg" style="font-size:11px; flex:1; min-width:170px;" onchange="window.mbCargarHojaManos3x2V1(this.files && this.files[0])">
+    <span class="campo-lbl">Puño px (20-120)</span>
+    <input id="mb-puno-px" class="inp" style="width:74px; padding:4px 6px; font-size:11px;" value="48">
+   </div>
+   <div id="mb-manos-estado" style="font-size:10.5px; font-family:monospace; color:var(--muted); white-space:pre-wrap;">Sin hoja 3×2 cargada (opcional).</div>
+  </div>
+  <div style="border:1px solid var(--border); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px;">
+   <strong style="font-size:11.5px; color:var(--miel);">Estación 6 · Descriptor Boca 3/4 y Bigote</strong>
+   <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(115px, 1fr)); gap:6px;">
+    <div class="campo-wrap"><span class="campo-lbl">Cabeza px (120-600)*</span><input id="mb-cab-px" class="inp" style="padding:4px 6px; font-size:11px;" value="320" oninput="window.mbRecalcularBoca34V1()"></div>
+    <div class="campo-wrap"><span class="campo-lbl">Y Base Nariz*</span><input id="mb-y-nariz" class="inp" style="padding:4px 6px; font-size:11px;" value="260" oninput="window.mbRecalcularBoca34V1()"></div>
+    <div class="campo-wrap"><span class="campo-lbl">Y Boca*</span><input id="mb-y-boca" class="inp" style="padding:4px 6px; font-size:11px;" value="305" oninput="window.mbRecalcularBoca34V1()"></div>
+    <div class="campo-wrap"><span class="campo-lbl">Y Mentón*</span><input id="mb-y-menton" class="inp" style="padding:4px 6px; font-size:11px;" value="345" oninput="window.mbRecalcularBoca34V1()"></div>
+    <div class="campo-wrap"><span class="campo-lbl">X Boca (opc.)</span><input id="mb-x-boca" class="inp" style="padding:4px 6px; font-size:11px;" value="" oninput="window.mbRecalcularBoca34V1()"></div>
+   </div>
+   <label style="font-size:11px; font-weight:700; color:#cbd5e1; display:inline-flex; align-items:center; gap:5px;"><input type="checkbox" id="mb-bigote-sup" onchange="window.mbRecalcularBoca34V1()"> Requiere capa superior de bigote (<code>capaSuperiorBoca</code>)</label>
+   <div id="mb-boca-estado" style="font-size:10.5px; font-family:monospace; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:rgba(5,8,14,0.86); white-space:pre-wrap;"></div>
+  </div>
+  <div style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
+   <button type="button" id="btn-mb-guardar" class="btn btn-xs btn-green" onclick="window.guardarDescriptoresEstacion46Rig()">Guardar Descriptores (sin resellar molde)</button>
+  </div>
+ </div>
+</div>
 <div class="modal-ov" id="modal-plantilla-maestra-v1" onclick="if(event.target.id==='modal-plantilla-maestra-v1') window.cerrarModalFab('modal-plantilla-maestra-v1')">
  <div class="modal-card" style="max-width:600px; max-height:92dvh;">
   <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -753,6 +788,8 @@ import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCIO
 import { PIRO_GUIA_360_VERSION, construirContratoGuia360MoldePiro, obtenerGuiaHorizontalReferenciaPiro, aplicarContratoGuia360EnPivotesRawPiro } from './piro-guia-360-v1.js?v=398b';
 import { PIRO_FABRICA_PLANTILLA_VERSION } from './piro-fabrica-plantilla-maestra-v1.1.1.js?v=399';
 import { PIRO_FICHA_FABRICA_VERSION, prellenarBorradorFichaDesdeEncuestaPiro, construirFichaDesdeFormularioPiro, evaluarYGenerarPaqueteFabricaPiro } from './piro-ficha-fabrica-v1.js?v=399';
+import { PIRO_MANOS_EXPRESIVAS_VERSION, cortarHojaGestosMano3x2Piro } from './piro-manos-expresivas-v1.4.2.js?v=400';
+import { PIRO_MANOS_BOCA_FABRICA_VERSION, construirDescriptorManos3x2Piro, construirDescriptorBoca34Piro, aplicarDescriptoresEstacion46EnPivotesRawPiro, leerDescriptoresEstacion46DePersonajePiro } from './piro-manos-boca-fabrica-v1.js?v=400';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -9881,6 +9918,181 @@ window.pmDescargarPaqueteV1 = function() {
   setTimeout(function() { try { URL.revokeObjectURL(uObj); } catch (eRev) {} }, 250);
   toast('Paquete Plantilla Maestra descargado (' + nom + ').', 'exito', 3800);
   return { ok: true, archivo: nom, personajeId: res.paquete.personajeId };
+};
+
+let mbEstadoV1 = { manosRes: null, bocaRes: null };
+window.abrirModalManosBocaV1 = function() {
+  const p = obtenerPersonajeActual();
+  const prev = leerDescriptoresEstacion46DePersonajePiro(p);
+  const setV = function(id, v) { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+  mbEstadoV1.manosRes = prev.manos3x2 ? { ok: Boolean(prev.manos3x2.aprobado), errores: prev.manos3x2.motivos_fallo || [], descriptor: prev.manos3x2 } : null;
+  if (prev.manos3x2 && prev.manos3x2.ancho_puno_manga_px) setV('mb-puno-px', prev.manos3x2.ancho_puno_manga_px);
+  const mBox = document.getElementById('mb-manos-estado');
+  if (mBox) mBox.textContent = prev.manos3x2 ? ('Cargado previo · ' + prev.manos3x2.total_gestos + ' gestos · solape ' + (prev.manos3x2.solape_manga_objetivo_px || '-') + 'px · ' + (prev.manos3x2.aprobado ? 'OK' : 'CON OBSERVACIONES')) : 'Sin hoja 3×2 cargada (opcional).';
+  if (prev.boca34) {
+    setV('mb-cab-px', prev.boca34.alto_cabeza_px);
+    setV('mb-y-nariz', prev.boca34.y_base_nariz_px);
+    setV('mb-y-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.y);
+    setV('mb-y-menton', prev.boca34.y_menton_px);
+    setV('mb-x-boca', prev.boca34.pivote_boca && prev.boca34.pivote_boca.x !== null ? prev.boca34.pivote_boca.x : '');
+    const chk = document.getElementById('mb-bigote-sup');
+    if (chk) chk.checked = Boolean(prev.boca34.requiere_capa_superior_bigote);
+  }
+  const bdg = document.getElementById('mb-ver-badge');
+  if (bdg) bdg.textContent = PIRO_MANOS_EXPRESIVAS_VERSION + ' · ' + PIRO_MANOS_BOCA_FABRICA_VERSION;
+  const ov = document.getElementById('modal-manos-boca-v1');
+  if (ov) ov.classList.add('open');
+  return window.mbRecalcularBoca34V1();
+};
+window.mbCargarHojaManos3x2V1 = async function(fileOrImg) {
+  const mBox = document.getElementById('mb-manos-estado');
+  if (!fileOrImg) return null;
+  let img = fileOrImg;
+  if (typeof File !== 'undefined' && fileOrImg instanceof Blob) {
+    const u = URL.createObjectURL(fileOrImg);
+    img = await new Promise(function(res, rej) {
+      const im = new Image();
+      im.onload = function() { URL.revokeObjectURL(u); res(im); };
+      im.onerror = function() { URL.revokeObjectURL(u); rej(new Error('IMAGEN_MANOS_ILEGIBLE')); };
+      im.src = u;
+    });
+  }
+  const punoVal = (document.getElementById('mb-puno-px') || {}).value;
+  const corte = cortarHojaGestosMano3x2Piro(img, {});
+  const descRes = construirDescriptorManos3x2Piro(corte, { anchoPunoMangaPx: punoVal });
+  mbEstadoV1.manosRes = descRes;
+  if (mBox) {
+    mBox.style.color = descRes.ok ? '#86efac' : '#fca5a5';
+    mBox.textContent = descRes.ok
+      ? ('OK · 6 gestos cortados · solape objetivo ' + (descRes.descriptor.solape_manga_objetivo_px || '-') + 'px · centrado <= ' + descRes.descriptor.max_desvio_centro_muneca_px + 'px')
+      : ('RECHAZADO (' + descRes.errores.length + '): ' + descRes.errores.join(' | '));
+  }
+  return descRes;
+};
+window.mbRecalcularBoca34V1 = function() {
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chk = document.getElementById('mb-bigote-sup');
+  const res = construirDescriptorBoca34Piro({
+    altoCabezaPx: g('mb-cab-px'),
+    yBaseNarizPx: g('mb-y-nariz'),
+    yBocaPx: g('mb-y-boca'),
+    yMentonPx: g('mb-y-menton'),
+    xBocaPx: g('mb-x-boca'),
+    requiereCapaSuperiorBigote: Boolean(chk && chk.checked)
+  });
+  mbEstadoV1.bocaRes = res;
+  const box = document.getElementById('mb-boca-estado');
+  const btn = document.getElementById('btn-mb-guardar');
+  if (btn) btn.disabled = !res.ok;
+  if (box) {
+    if (!res.ok) {
+      box.style.borderColor = 'rgba(239,68,68,0.65)';
+      box.style.color = '#fca5a5';
+      box.textContent = 'BOCA 3/4 INVÁLIDA (' + res.errores.length + '):\n• ' + res.errores.join('\n• ');
+    } else {
+      const d = res.descriptor;
+      box.style.borderColor = 'rgba(34,197,94,0.55)';
+      box.style.color = '#86efac';
+      box.textContent = 'OK · Nariz->Boca: ' + d.distancia_nariz_boca_px + 'px (<= ' + d.max_distancia_nariz_boca_px + 'px) · Boca->Mentón: ' + d.margen_boca_menton_px + 'px (>= ' + d.min_distancia_boca_menton_px + 'px) · Bigote capa sup: ' + (d.requiere_capa_superior_bigote ? 'SÍ' : 'NO');
+    }
+  }
+  return res;
+};
+window.guardarDescriptoresEstacion46Rig = async function() {
+  const p = obtenerPersonajeActual(); if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
+  const bocaRes = window.mbRecalcularBoca34V1();
+  if (!bocaRes || !bocaRes.ok) {
+    toast('Corrige los errores del descriptor de Boca 3/4 antes de guardar.', 'error', 4600);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_BOCA_INVALIDO', errores: bocaRes ? bocaRes.errores : [], localVerificado: false, sincronizadoNube: false };
+  }
+  const manosDesc = (mbEstadoV1.manosRes && mbEstadoV1.manosRes.ok && mbEstadoV1.manosRes.descriptor) ? mbEstadoV1.manosRes.descriptor : null;
+  const esVacioRaw = function(v) { return v === undefined || v === null || (typeof v === 'string' && !v.trim()); };
+  let rawActual = {};
+  if (!esVacioRaw(p.pivotes_json)) {
+    if (typeof p.pivotes_json !== 'string') {
+      toast('Error: pivotes_json debe ser texto JSON de objeto. Datos previos intactos.', 'error', 5000);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+    }
+    try { rawActual = JSON.parse(p.pivotes_json); } catch (eJ) {
+      toast('Error: pivotes_json ilegible. Datos previos intactos.', 'error', 5000);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_INVALIDO', localVerificado: false, sincronizadoNube: false };
+    }
+    if (!rawActual || typeof rawActual !== 'object' || Array.isArray(rawActual)) {
+      toast('Error: pivotes_json debe contener un objeto JSON. Datos previos intactos.', 'error', 5000);
+      return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+    }
+  }
+  aplicarDescriptoresEstacion46EnPivotesRawPiro(rawActual, { manos3x2: manosDesc, boca34: bocaRes.descriptor });
+  const jsonOut = JSON.stringify(rawActual, null, 2);
+  const snapProyId = proyectoActivo.id;
+  const snapDocId = normalizarDocBibIdFab(proyectoActivo.docBibId, snapProyId);
+  const snapKey = snapProyId === 'pirobonianos' ? 'piro_biblioteca_maestra_v1' : ('piro_bib_' + snapProyId + '_v1');
+  const LIMITE_LS_CHARS = 300000;
+  let lenCandBib = 0;
+  try {
+    const persCand = (biblioteca.personajes || []).map(function(x) {
+      return (x && x.id === p.id) ? Object.assign({}, x, { pivotes_json: jsonOut }) : x;
+    });
+    lenCandBib = JSON.stringify(Object.assign({}, biblioteca, { tipo_doc: 'biblioteca', meta_proyecto: Object.assign({}, proyectoActivo), fecha_actualizacion: new Date().toISOString(), personajes: persCand })).length;
+  } catch (eL) { lenCandBib = LIMITE_LS_CHARS; }
+  if (lenCandBib >= LIMITE_LS_CHARS) {
+    let respaldoDuraderoOk = false;
+    try {
+      let idbPrev = null;
+      if (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerCacheLocalEDT === 'function') {
+        idbPrev = await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(snapDocId);
+      }
+      const idbValido = Boolean(idbPrev && Array.isArray(idbPrev.personajes) && idbPrev.personajes.some(function(x) { return x && x.id === p.id; }));
+      if (idbValido) {
+        let lsRawPre = null;
+        try { lsRawPre = localStorage.getItem(snapKey); } catch (eLsG) { lsRawPre = null; }
+        if (!lsRawPre) {
+          respaldoDuraderoOk = true;
+        } else {
+          const lsObjPre = JSON.parse(lsRawPre);
+          const idsEnIdb = function(arr) { return new Set((Array.isArray(arr) ? arr : []).map(function(x) { return x && x.id; }).filter(Boolean)); };
+          const idbPerIds = idsEnIdb(idbPrev.personajes);
+          const idbGuiIds = idsEnIdb(idbPrev.guiones);
+          const persCubiertos = (Array.isArray(lsObjPre && lsObjPre.personajes) ? lsObjPre.personajes : []).every(function(x) { return !x || !x.id || idbPerIds.has(x.id); });
+          const guisCubiertos = (Array.isArray(lsObjPre && lsObjPre.guiones) ? lsObjPre.guiones : []).every(function(x) { return !x || !x.id || idbGuiIds.has(x.id); });
+          const fechaOk = String(idbPrev.fecha_actualizacion || '') >= String((lsObjPre && lsObjPre.fecha_actualizacion) || '');
+          respaldoDuraderoOk = Boolean(persCubiertos && guisCubiertos && fechaOk);
+        }
+      }
+    } catch (eR) { respaldoDuraderoOk = false; }
+    if (!respaldoDuraderoOk) {
+      toast('Guardado cancelado: la biblioteca llega a ' + lenCandBib + ' caracteres (límite local 300.000) sin respaldo IndexedDB vigente. Datos locales intactos.', 'error', 6000);
+      return { ok: false, persistencia: 'ninguno', motivo: 'LIMITE_LOCALSTORAGE_SIN_RESPALDO', tamanoCandidatoChars: lenCandBib, limiteLocalStorageChars: LIMITE_LS_CHARS, localVerificado: false, sincronizadoNube: false };
+    }
+  }
+  const prevPerJson = p.pivotes_json;
+  p.pivotes_json = jsonOut;
+  let resSave = null;
+  try { resSave = await guardarBiblioteca(true); } catch (eGS) { resSave = { success: false, error: (eGS && eGS.message) || 'error_persistencia' }; }
+  const nubeOk = Boolean(resSave && resSave.success === true && !resSave.offline);
+  let locOk = false;
+  try {
+    const rawLs = localStorage.getItem(snapKey);
+    if (rawLs) {
+      const objLs = JSON.parse(rawLs);
+      const hit = objLs && Array.isArray(objLs.personajes) ? objLs.personajes.find(function(x) { return x && x.id === p.id; }) : null;
+      locOk = Boolean(hit && hit.pivotes_json === jsonOut);
+    }
+  } catch (eV) { locOk = false; }
+  if (nubeOk) {
+    toast('Descriptores Estación 4/6 guardados y sincronizados en nube sin alterar molde_sha.', 'exito', 4000);
+    return { ok: true, persistencia: 'nube_confirmada', localVerificado: locOk, sincronizadoNube: true };
+  }
+  if (locOk) {
+    toast('Descriptores Estación 4/6 guardados localmente (sin sincronización en nube confirmada), sin alterar molde_sha.', 'info', 4400);
+    return { ok: true, persistencia: 'local_verificado', localVerificado: true, sincronizadoNube: false };
+  }
+  if (p.pivotes_json === jsonOut) {
+    if (prevPerJson === undefined) delete p.pivotes_json;
+    else p.pivotes_json = prevPerJson;
+  }
+  toast('Error guardando descriptores Estación 4/6: sin confirmación local ni de nube. Rig previo conservado.', 'error', 5200);
+  return { ok: false, persistencia: 'ninguno', motivo: 'PERSISTENCIA_NO_VERIFICADA', localVerificado: false, sincronizadoNube: false };
 };
 
 window.__PIRO_FAB_READY = true;
