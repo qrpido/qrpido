@@ -11,7 +11,8 @@ import { doc, collection, writeBatch, setDoc, getDocs, deleteDoc, onSnapshot, ru
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
 import * as geofire from "https://cdn.jsdelivr.net/npm/geofire-common@5.2.0/+esm";
 import './auth-mando.js';
-import {validarFichaUnicaPiro, comprobarArchivosFichaUnica, coincideFichaUnica} from './geokatu-ficha-unica.js?v=1';
+import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
+import {validarFichaUnicaPiro, comprobarArchivosFichaUnica, coincideFichaUnica, leerFichaUnicaDesdeBuzon} from './geokatu-ficha-unica.js?v=buzon-sesion-qa1';
 
 // =========================================================================
 // ESTADO GLOBAL COMPARTIDO E HIDRATACIÓN MULTI-DISPOSITIVO (ONBOARDING_RADAR)
@@ -3115,6 +3116,7 @@ window.filtrarComerciosUI = function() {
 // Importación explícita de una propuesta verificada: vista previa privada hasta la confirmación.
 const fichasUnicasPropuestas = new WeakMap();
 let abriendoFichaUnica = false;
+
 function soltarPropuestaFichaUnica(c) {
     const t = fichasUnicasPropuestas.get(c);
     if (!t) return;
@@ -3126,18 +3128,30 @@ window.abrirImportarFichaUnica = function() {
     if (comercioActivoParaCatalogo) { mostrarToast('Cierra el catálogo abierto primero.', 'info'); return; }
     document.getElementById('dialog-ficha-unica').showModal();
 };
-window.importarFichaUnica = async function() {
+window.importarFichaUnica = async function(origen) {
     if (!superadminAutorizado || abriendoFichaUnica || comercioActivoParaCatalogo) return;
     const err = document.getElementById('ficha-unica-error');
     const boton = document.getElementById('ficha-unica-abrir');
     const dialog = document.getElementById('dialog-ficha-unica');
-    abriendoFichaUnica=true;boton.disabled=true;err.textContent='';
+    const botonDrive=document.getElementById('ficha-unica-drive');
+    abriendoFichaUnica=true;boton.disabled=true;botonDrive.disabled=true;err.textContent='';
     let urls = [];
     try {
-        const man = document.getElementById('ficha-unica-manifest').files[0];
-        if (!man || man.size > 32768) throw Error('Selecciona el manifiesto JSON de un solo comercio.');
-        const ficha = validarFichaUnicaPiro(JSON.parse(await man.text()));
-        const piezas = await comprobarArchivosFichaUnica(ficha, document.getElementById('ficha-unica-assets').files);
+        let ficha,piezas;
+        if(origen==='buzon') {
+            const auth = getAuth(db.app);
+            const u = auth.currentUser;
+            if (!u) throw Error('Inicia sesión como Superadmin.');
+            const idToken = await u.getIdToken();
+            if (!superadminAutorizado || !dialog.open || auth.currentUser !== u) return;
+            ({ficha,piezas}=await leerFichaUnicaDesdeBuzon(document.getElementById('ficha-unica-drive-id').value.trim(),idToken));
+            if (!superadminAutorizado || !dialog.open || auth.currentUser !== u) return;
+        } else {
+            const man = document.getElementById('ficha-unica-manifest').files[0];
+            if (!man || man.size > 32768) throw Error('Selecciona el manifiesto JSON de un solo comercio.');
+            ficha = validarFichaUnicaPiro(JSON.parse(await man.text()));
+            piezas = await comprobarArchivosFichaUnica(ficha, document.getElementById('ficha-unica-assets').files);
+        }
         const pub = await getDocFromServer(doc(db,'Directorio',ficha.id));
         if (pub.exists()) throw Error('El ID ya existe en el Directorio. Usa su Catálogo existente; no se sobrescribió.');
         const bor = await getDocFromServer(doc(db,'Onboarding_Radar',ficha.id));
@@ -3158,7 +3172,7 @@ window.importarFichaUnica = async function() {
         urls=[];
         mostrarToast('Vista previa del Catálogo. Nada se publicó.', 'info');
     } catch (e) { err.textContent=e.message; if (!dialog.open) mostrarToast(e.message,'error'); }
-    finally { for(const u of urls)URL.revokeObjectURL(u);abriendoFichaUnica=false;boton.disabled=false; }
+    finally { for(const u of urls)URL.revokeObjectURL(u);abriendoFichaUnica=false;boton.disabled=false;botonDrive.disabled=false; }
 };
 const drawerFichaUnica=document.getElementById('drawer-catalogo-comercio');
 if(drawerFichaUnica) ['click','drop','change','submit'].forEach(function(tipo){

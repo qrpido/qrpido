@@ -57,3 +57,28 @@ export function coincideFichaUnica(f,r){
    (!r.whatsapp||phone(r.whatsapp)===f.whatsapp)&&!r.subido&&!r.reclamado&&!r.es_multisede&&
    !(Array.isArray(r.sedes)&&r.sedes.length>1)
 }
+
+/* URL oficial fijada al implementar el buzón; nunca se lee de la ficha. */
+export const BUZON_FICHAS_EXEC = 'https://script.google.com/macros/s/AKfycbytMffF4hB6BUOFIMBqr-4OMnHo1gBMVvjWZpD7j5zhLrXqVQI6U9xLyyfGcN5lUltiaw/exec';
+export async function leerFichaUnicaDesdeBuzon(id,idToken,endpoint=BUZON_FICHAS_EXEC,fetcher=fetch) {
+ requireOk(typeof id==='string'&&/^GEO-ROW-(?:[2-9]|[1-9][0-9]{1,5})$/.test(id),'Escribe un ID de comercio válido.')
+ requireOk(typeof idToken==='string'&&idToken.length<=5500&&/^[\w-]+\.[\w-]+\.[\w-]+$/.test(idToken),'Falta una sesión válida de GEOKATU.')
+ requireOk(typeof endpoint==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint),'El buzón privado todavía no está configurado.')
+ const resp=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},credentials:'omit',
+   referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000),body:JSON.stringify({accion:'leer_ficha_admin',idComercio:id,idToken})})
+ requireOk(resp.ok,'El buzón no respondió.')
+ const env=await resp.json()
+ if(env?.ok!==true)throw Error('Buzón: '+String(env?.error||'respuesta inválida').slice(0,80))
+ const d=env.data
+ requireOk(d?.idComercio===id,'La respuesta es de otro comercio.')
+ const ficha=validarFichaUnicaPiro(d.ficha)
+ requireOk(ficha.id===id&&d.fila==='A'+ficha.fila,'La ficha no corresponde al ID solicitado.')
+ requireOk(plain(d.activos)&&Object.keys(d.activos).length===3,'El buzón no devolvió exactamente tres PNG.')
+ const files=SLOT_NAMES.map(k=>{
+   const a=d.activos[k],m=ficha.activos[k]
+   requireOk(plain(a)&&a.nombre===m.archivo&&a.sha256===m.sha256&&a.bytes===m.bytes&&typeof a.b64==='string'&&a.b64.length===4*Math.ceil(m.bytes/3),'La pieza del buzón no coincide: '+k)
+   const bytes=Uint8Array.from(atob(a.b64),c=>c.charCodeAt(0))
+   return new File([bytes],m.archivo,{type:'image/png'})
+ })
+ return {ficha,piezas:await comprobarArchivosFichaUnica(ficha,files)}
+}

@@ -101,6 +101,9 @@
         <dialog id="dialog-ficha-unica" style="color:#eee;background:#161b22;padding:20px;border:1px solid #555;border-radius:12px;max-width:min(480px,92vw);">
           <h3>Una ficha, sin importar el lote</h3>
           <p>Comprueba el ID del expediente. Las imágenes aparecen en el Catálogo; no se publican al abrir.</p>
+          <label>ID del comercio para leer del buzón privado <input id="ficha-unica-drive-id" type="text" maxlength="14" placeholder="GEO-ROW-…" autocomplete="off"></label><br>
+          <button type="button" id="ficha-unica-drive" onclick="window.importarFichaUnica('buzon')">Abrir desde Drive</button>
+          <p>Carga manual opcional:</p>
           <label>Manifiesto del comercio <input id="ficha-unica-manifest" type="file" accept=".json,application/json"></label><br>
           <label>Tres piezas PNG <input id="ficha-unica-assets" type="file" accept=".png,image/png" multiple></label>
           <p id="ficha-unica-error" role="status" aria-live="polite"></p>
@@ -667,7 +670,7 @@
         actualizarHUD,
         actualizarConteoHistorial,
         inicializarMatrizGlobalUI
-    } from './onboarding-core.js?v=ficha-unica-qa1';
+    } from './onboarding-core.js?v=buzon-sesion-qa1';
 
     var iniciarApp = function() {
         actualizarDatalistCategoriasCatalogo();
