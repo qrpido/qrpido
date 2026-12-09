@@ -97,6 +97,15 @@
         <button class="btn-submit" onclick="abrirModalNuevoComercio()">Nuevo Comercio</button>
                 <button class="btn-submit" style="background: rgba(41, 182, 246, 0.2); border: 1px solid var(--azul-link); color: var(--azul-link);" onclick="abrirModalHistorial()">Historial (<span id="badge-historial-conteo">0</span>)</button>
         <button class="btn-submit" onclick="sincronizarConAppsScript()">Traer de Sheets</button>
+        <button class="btn-submit" type="button" onclick="window.abrirImportarFichaUnica()">Abrir una ficha verificada</button>
+        <dialog id="dialog-ficha-unica" style="color:#eee;background:#161b22;padding:20px;border:1px solid #555;border-radius:12px;max-width:min(480px,92vw);">
+          <h3>Una ficha, sin importar el lote</h3>
+          <p>Comprueba el ID del expediente. Las imágenes aparecen en el Catálogo; no se publican al abrir.</p>
+          <label>Manifiesto del comercio <input id="ficha-unica-manifest" type="file" accept=".json,application/json"></label><br>
+          <label>Tres piezas PNG <input id="ficha-unica-assets" type="file" accept=".png,image/png" multiple></label>
+          <p id="ficha-unica-error" role="status" aria-live="polite"></p>
+          <form method="dialog"><button type="submit">Cancelar</button><button type="button" id="ficha-unica-abrir" onclick="window.importarFichaUnica()">Abrir Catálogo</button></form>
+        </dialog>
         <a class="btn-submit" href="./piro-edt?modo=geokatu-marca" style="text-decoration:none">EDT de marca</a>
         <button class="btn-submit btn-oneshot" onclick="subirOneShotAFirebase()">SUBIR ONESHOT</button>
 <button type="button" class="btn-submit" onclick="exportarDirectorioMatrizJSON()">
@@ -186,6 +195,7 @@
         </div>
         <button type="button" id="btn-cerrar-drawer-top" onclick="window.cerrarDrawerCatalogo()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer;">✕</button>
     </div>
+    <p id="aviso-ficha-unica" hidden style="padding:10px;background:#3a2917;border-radius:8px;color:#ffda9e;">Vista previa privada · identidad ilustrativa no oficial. Solo se publicará esta sede al confirmar.</p>
     <div class="banner-solo-lectura-drawer">
         🔒 COMERCIO TOMADO POR SU DUEÑO • MODO SOLO LECTURA (EDICIÓN DESHABILITADA)
     </div>
@@ -657,7 +667,7 @@
         actualizarHUD,
         actualizarConteoHistorial,
         inicializarMatrizGlobalUI
-    } from './onboarding-core.js';
+    } from './onboarding-core.js?v=ficha-unica-qa1';
 
     var iniciarApp = function() {
         actualizarDatalistCategoriasCatalogo();

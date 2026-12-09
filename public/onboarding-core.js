@@ -7,10 +7,11 @@
 
 import GeokatuDB from './core-db.js';
 import { db } from './firebase-config.js';
-import { doc, collection, writeBatch, setDoc, getDocs, deleteDoc, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { doc, collection, writeBatch, setDoc, getDocs, deleteDoc, onSnapshot, runTransaction, getDocFromServer } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
 import * as geofire from "https://cdn.jsdelivr.net/npm/geofire-common@5.2.0/+esm";
 import './auth-mando.js';
+import {validarFichaUnicaPiro, comprobarArchivosFichaUnica, coincideFichaUnica} from './geokatu-ficha-unica.js?v=1';
 
 // =========================================================================
 // ESTADO GLOBAL COMPARTIDO E HIDRATACIÓN MULTI-DISPOSITIVO (ONBOARDING_RADAR)
@@ -3111,8 +3112,69 @@ window.filtrarComerciosUI = function() {
 // =========================================================================
 // DRAWER LATERAL DE CATÁLOGO Y HARDWARE ÓPTICO
 // =========================================================================
+// Importación explícita de una propuesta verificada: vista previa privada hasta la confirmación.
+const fichasUnicasPropuestas = new WeakMap();
+let abriendoFichaUnica = false;
+function soltarPropuestaFichaUnica(c) {
+    const t = fichasUnicasPropuestas.get(c);
+    if (!t) return;
+    for (const u of t.urls) URL.revokeObjectURL(u);
+    fichasUnicasPropuestas.delete(c);
+}
+window.abrirImportarFichaUnica = function() {
+    if (!superadminAutorizado) { mostrarToast('Inicia sesión como Superadmin.', 'error'); return; }
+    if (comercioActivoParaCatalogo) { mostrarToast('Cierra el catálogo abierto primero.', 'info'); return; }
+    document.getElementById('dialog-ficha-unica').showModal();
+};
+window.importarFichaUnica = async function() {
+    if (!superadminAutorizado || abriendoFichaUnica || comercioActivoParaCatalogo) return;
+    const err = document.getElementById('ficha-unica-error');
+    const boton = document.getElementById('ficha-unica-abrir');
+    const dialog = document.getElementById('dialog-ficha-unica');
+    abriendoFichaUnica=true;boton.disabled=true;err.textContent='';
+    let urls = [];
+    try {
+        const man = document.getElementById('ficha-unica-manifest').files[0];
+        if (!man || man.size > 32768) throw Error('Selecciona el manifiesto JSON de un solo comercio.');
+        const ficha = validarFichaUnicaPiro(JSON.parse(await man.text()));
+        const piezas = await comprobarArchivosFichaUnica(ficha, document.getElementById('ficha-unica-assets').files);
+        const pub = await getDocFromServer(doc(db,'Directorio',ficha.id));
+        if (pub.exists()) throw Error('El ID ya existe en el Directorio. Usa su Catálogo existente; no se sobrescribió.');
+        const bor = await getDocFromServer(doc(db,'Onboarding_Radar',ficha.id));
+        const matches = listaComercios.filter(x=>String(x.id)===ficha.id);
+        const old = matches[0] || null;
+        if (matches.length>1 || (old && !coincideFichaUnica(ficha,old)) || (bor.exists() && !coincideFichaUnica(ficha,bor.data()))) throw Error('El ID no corresponde a un borrador único de esa sede.');
+        if (!dialog.open || !superadminAutorizado || comercioActivoParaCatalogo) return;
+        const {activos, ...base}=ficha;
+        const c = Object.assign({}, base,{catalogo:[],capturado:true,subido:false,validado:false,estado:'Auditado',slogan:'Identidad gráfica ilustrativa de GEOKATU, no oficial del comercio.'});
+        if (((old&&old.catalogo)||[]).length || (bor.exists()&&((bor.data().catalogo)||[]).length)) throw Error('Este ticket tiene inventario. Abre su Catálogo existente para conservarlo.');
+        const uNom=URL.createObjectURL(piezas.nombre_png),uPin=URL.createObjectURL(piezas.logo_pin),uPort=URL.createObjectURL(piezas.portada);
+        urls=[uNom,uPin,uPort];
+        Object.assign(c,{logo:uPin,link_pin:uPin,portada:uPort,logo_nombre:uNom,nombre_png:uNom,
+            _blobsIdentidad:{logo:piezas.logo_pin,link_pin:piezas.logo_pin,portada:piezas.portada,logo_nombre:piezas.nombre_png}});
+        fichasUnicasPropuestas.set(c,{urls,ficha,huellaRadar:bor.exists()?JSON.stringify(bor.data()):null,publicado:false});
+        dialog.close();
+        try { abrirDrawerCatalogoComercio(c); } catch(e) { comercioActivoParaCatalogo=null; soltarPropuestaFichaUnica(c);throw e; }
+        urls=[];
+        mostrarToast('Vista previa del Catálogo. Nada se publicó.', 'info');
+    } catch (e) { err.textContent=e.message; if (!dialog.open) mostrarToast(e.message,'error'); }
+    finally { for(const u of urls)URL.revokeObjectURL(u);abriendoFichaUnica=false;boton.disabled=false; }
+};
+const drawerFichaUnica=document.getElementById('drawer-catalogo-comercio');
+if(drawerFichaUnica) ['click','drop','change','submit'].forEach(function(tipo){
+    drawerFichaUnica.addEventListener(tipo,function(e){
+        if(!fichasUnicasPropuestas.has(comercioActivoParaCatalogo))return;
+        if(tipo==='click'&&e.target.closest('#btn-inyectar-catalogo-nube,#btn-cerrar-drawer-top'))return;
+        e.preventDefault();e.stopImmediatePropagation();
+    },true);
+});
 window.abrirDrawerCatalogo = function(index) {
-    comercioActivoParaCatalogo = listaComercios[index];
+    if(fichasUnicasPropuestas.has(comercioActivoParaCatalogo))return;
+    return abrirDrawerCatalogoComercio(listaComercios[index]);
+};
+function abrirDrawerCatalogoComercio(item) {
+    comercioActivoParaCatalogo = item;
+    const aviso=document.getElementById('aviso-ficha-unica');if(aviso)aviso.hidden=!fichasUnicasPropuestas.has(item);
     if (!comercioActivoParaCatalogo.catalogo) comercioActivoParaCatalogo.catalogo = [];
 
     const elNombre = document.getElementById('drawer-comercio-nombre');
@@ -3185,6 +3247,7 @@ window.cerrarDrawerCatalogo = function(desdePopstate) {
     const drawer = document.getElementById('drawer-catalogo-comercio');
     if (drawer && drawer.classList.contains('activo')) {
         drawer.classList.remove('activo');
+        soltarPropuestaFichaUnica(comercioActivoParaCatalogo);
         comercioActivoParaCatalogo = null;
         renderizarTablero();
 
@@ -4152,7 +4215,7 @@ async function subirActivoIdentidadDefinitivo(c, campo, idSeguro, storage) {
     }
 
     if (blobSubir && blobSubir.size > 150) {
-        const rutaStorage = 'tiendas/' + idSeguro + '/' + campo + '_' + Date.now() + '.webp';
+        const rutaStorage = 'tiendas/' + idSeguro + '/' + campo + '_' + Date.now() + (blobSubir.type==='image/png'?'.png':'.webp');
         const storageRef = ref(storage, rutaStorage);
         const snapshot = await uploadBytes(storageRef, blobSubir, { contentType: blobSubir.type || 'image/webp' });
         const downloadURL = await getDownloadURL(snapshot.ref);
@@ -4253,12 +4316,15 @@ window.sincronizarCatalogoComercioNube = async function() {
     const c = comercioActivoParaCatalogo;
     const prods = c.catalogo || [];
     const btn = document.getElementById('btn-inyectar-catalogo-nube');
+    const fichaUnica = fichasUnicasPropuestas.get(c);
+    if (fichaUnica && (!superadminAutorizado || fichaUnica.publicado || prods.length || !navigator.onLine)) return mostrarToast('La publicación unitaria requiere Superadmin, conexión y cero productos.', 'error');
 
     const confirmado = await solicitarConfirmacion(
         "Sincronizar Expediente",
         'Deseas asentar en Firestore el comercio "' + (c.nombre || 'Comercio') + '" con sus ' + prods.length + ' productos, ubicacion y branding?'
     );
     if (!confirmado) return;
+    if (fichaUnica && (!superadminAutorizado || comercioActivoParaCatalogo!==c)) return;
 
     if (btn) {
         btn.disabled = true;
@@ -4269,6 +4335,12 @@ window.sincronizarCatalogoComercioNube = async function() {
     try {
         const idSeguro = String(c.id || ('GEO-' + Date.now().toString().slice(-4))).trim();
         c.id = idSeguro;
+        if(fichaUnica && (!coincideFichaUnica(fichaUnica.ficha,c) || c.id!==fichaUnica.ficha.id ||
+            c.coordenada_validada!==fichaUnica.ficha.coordenada_validada ||
+            asegurarEstructuraSedesTicket(c).length!==1 || asegurarEstructuraSedesTicket(c)[0].sedeId!==c.id)){
+            throw Error('La ficha o la sede cambió después de validarse.');
+        }
+        if(fichaUnica && (await getDocFromServer(doc(db,'Directorio',idSeguro))).exists()) throw Error('El ID ya fue publicado. No se sobrescribió.');
 
         // 1. Subir fotos pendientes en formato Blob a Firebase Storage
         const storage = getStorage(db.app);
@@ -4315,10 +4387,16 @@ window.sincronizarCatalogoComercioNube = async function() {
         const camposIdentidad = ['logo', 'portada', 'link_pin', 'logo_nombre'];
         for (let k = 0; k < camposIdentidad.length; k++) {
             const campoId = camposIdentidad[k];
+            if (fichaUnica && campoId==='logo' && c.link_pin && /^https:\/\//.test(c.link_pin)) {c.logo=c.link_pin;continue;}
+            if (fichaUnica && campoId==='logo') continue;
             if (c[campoId] && c[campoId].indexOf('http') !== 0) {
                 if (btn) btn.innerText = "Subiendo " + campoId + " a Storage...";
                 await subirActivoIdentidadDefinitivo(c, campoId, idSeguro, storage);
             }
+        }
+        if(fichaUnica){
+            c.logo=c.link_pin;
+            if(!['logo_nombre','portada','link_pin'].every(k=>/^https:\/\//.test(c[k]||''))) throw Error('No se confirmó la carga de las tres imágenes.');
         }
         if (c.logo_nombre && c.logo_nombre.indexOf('http') === 0) {
             c.nombre_png = c.logo_nombre;
@@ -4359,6 +4437,7 @@ window.sincronizarCatalogoComercioNube = async function() {
         }
 
         const coordsValidasSheet = [];
+        let payloadFichaUnica = null;
 
         sedesParaPublicar.forEach(function(sede, idxSede) {
             const idSedeDoc = String(sede.sedeId || sede.id || (idxSede === 0 ? idSeguro : (idSeguro + '-S' + (idxSede + 1)))).trim();
@@ -4366,7 +4445,7 @@ window.sincronizarCatalogoComercioNube = async function() {
             const exc = sede.excepciones || {};
 
             const rawCoordSede = sede.coordenada_validada || sede.plus_code || (idxSede === 0 ? coordsPadreRaw : '');
-            const coordsSede = parsearCoordenadasUniversales(rawCoordSede) || coordsPadre;
+            const coordsSede = fichaUnica ? {lat:fichaUnica.ficha.lat,lng:fichaUnica.ficha.lng} : (parsearCoordenadasUniversales(rawCoordSede) || coordsPadre);
             coordsValidasSheet.push(coordsSede.lat + ', ' + coordsSede.lng);
 
             let geoHashSede = sede.geohash || '';
@@ -4467,7 +4546,10 @@ window.sincronizarCatalogoComercioNube = async function() {
                 origen_cuenta: "Onboarding_OneShot_Radar"
             };
 
-            batch.set(docSedeRef, payloadSede, { merge: true });
+            if(fichaUnica){
+                if(payloadFichaUnica||idSedeDoc!==c.id) throw Error('Más de una sede en la publicación unitaria.');
+                payloadFichaUnica={ref:docSedeRef,data:Object.assign(payloadSede,{origen_cuenta:'Onboarding_Ficha_Verificada',branding_no_oficial:true})};
+            }else batch.set(docSedeRef, payloadSede, { merge: true });
 
             const coleccionProdsSede = collection(db, 'Directorio/' + idSedeDoc + '/productos');
             prods.forEach(function(p) {
@@ -4497,17 +4579,32 @@ window.sincronizarCatalogoComercioNube = async function() {
             localStorage.removeItem('geokatu_cache_prods_' + idSedeDoc);
         });
 
-        await batch.commit();
+        if(fichaUnica){
+            if(!payloadFichaUnica||!superadminAutorizado||comercioActivoParaCatalogo!==c) throw Error('La publicación ya no corresponde a la ficha abierta.');
+            const radarRef=doc(db,'Onboarding_Radar',c.id);
+            await runTransaction(db,async function(tx){
+                const snap=await tx.get(payloadFichaUnica.ref),radar=await tx.get(radarRef);
+                if(snap.exists()||(radar.exists()?JSON.stringify(radar.data()):null)!==fichaUnica.huellaRadar) throw Error('El ticket cambió en el servidor; vuelve a abrirlo.');
+                tx.set(payloadFichaUnica.ref,payloadFichaUnica.data);
+            });
+            fichaUnica.publicado=true;
+        }else await batch.commit();
         GeokatuDB.AdminService.compilarMatrizGlobalCDN().catch(function() {});
 
         c.subido = true;
         c.validado = true;
         c.estado = 'SUBIDO_FIREBASE';
         c._editadoEnRadar = true;
-        AppState.guardarColaLocal();
+        if(!fichaUnica)AppState.guardarColaLocal();
+        else {
+            const ix=listaComercios.findIndex(x=>String(x.id)===c.id);
+            const limpio=Object.assign({},c);delete limpio._blobsIdentidad;
+            if(ix>=0)listaComercios[ix]=limpio;else listaComercios.push(limpio);
+            try{localStorage.setItem('geokatu_onboarding_cola',JSON.stringify(listaComercios));}catch(_){}
+        }
         renderizarTablero();
 
-        (async function() {
+        if(!fichaUnica)(async function() {
             const uSheet = localStorage.getItem('geokatu_apps_script_url') || '';
             if (!uSheet) return;
             try {
