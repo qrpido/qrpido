@@ -8,6 +8,7 @@ import GeokatuDB from './core-db.js?v=376';
 import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro, evaluarPoseManoPiro, dibujarManoRigPiro, dibujarPropPatronV3Piro } from './piro-manos.js?v=355';
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, resolverSegmentoVistaV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3, resolverPerfilCaminataEventoV3 } from './piro-certificador-v3.js?v=392';
 import { leerDescriptorSueloV16DePersonajePiro, resolverAnclajeSueloUnaVistaV16Piro, dibujarPiernaInfConTobilloV16Piro } from './piro-suelo-compositor-v1.js?v=401e';
+import { leerDescriptoresManosBocaCompositorPiro, resolverAcopleManoMangaV142Piro, sobreponerPunoMangaSobreMunecaV142Piro, dibujarCapaSuperiorBigoteV142Piro } from './piro-manos-boca-compositor-v1.js?v=402c';
 export const PIRO_COMPOSITOR_VERSION = 'comp-385';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
@@ -4286,14 +4287,29 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
               const pzMT = piezas[manoTrasSlot];
               const rawAjMT = (pzMT && pzMT.ajuste_tras) ? pzMT.ajuste_tras : (esManoTrasPropia ? (pzMT && pzMT.ajuste) : { flipX: true });
               const ajMT = normalizarAjusteObjPiro(rawAjMT);
+              const _mbDescTras = leerDescriptoresManosBocaCompositorPiro(personaje, cfg);
+              const _acTrasV142 = _mbDescTras.manos3x2 ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescTras.manos3x2, ptCodo: ptCTB, ptMuneca: ptMTB, desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaTrasPx !== undefined) ? cfg.desvioCentroMunecaTrasPx : (cfg && cfg.desvioCentroMunecaPx) }) : null;
               ctx.translate(ptMTB.x - ptCTB.x, ptMTB.y - ptCTB.y);
               ctx.rotate((rotManoTras * Math.PI) / 180);
               if (objsManoTrasFondo.length) objsManoTrasFondo.forEach(function(ob) { capasDibujadas += dibujarObjetoEnLocalPiro(ctx, ob); });
               ctx.save();
+              if (_acTrasV142 && _acTrasV142.ok === true) {
+                ctx.rotate((-rotManoTras * Math.PI) / 180);
+                ctx.translate(_acTrasV142.offsetManoEnMangaPx.x, _acTrasV142.offsetManoEnMangaPx.y);
+                ctx.rotate((rotManoTras * Math.PI) / 180);
+              }
               aplicarTransformAjuste(ctx, ajMT, 0, 0);
               if (esManoTrasPropia) ctx.drawImage(manoTrasImg, -ptMTB.x, -ptMTB.y, 1000, 1600);
               else ctx.drawImage(manoTrasImg, -pivBase.mano_delantera.x, -pivBase.mano_delantera.y, 1000, 1600);
               ctx.restore();
+              if (_acTrasV142 && _acTrasV142.ok === true && imBTAnt) {
+                ctx.save();
+                ctx.rotate((-rotManoTras * Math.PI) / 180);
+                ctx.translate(-(ptMTB.x - ptCTB.x), -(ptMTB.y - ptCTB.y));
+                sobreponerPunoMangaSobreMunecaV142Piro(ctx, imBTAnt, ptCTB, ptMTB, _acTrasV142, aplicarTransformAjuste, ajBTAnt);
+                ctx.restore();
+                ordenCapasDiag.push('puno_manga_tras:v142');
+              }
               capasDibujadas++;
             }
         }
@@ -4530,6 +4546,14 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       drawFacialEnCab(bocaImg, tfBocaEf, ajBocaDin, ptBoca);
     }
   }
+    const _mbDescCab = !cfg.soloCabezaDiag ? leerDescriptoresManosBocaCompositorPiro(personaje, cfg) : { manos3x2: null, boca34: null };
+    let _boca34V142Diag = null;
+    if (_mbDescCab.boca34 && !ocultarCara360 && bocaImg) {
+      const _imBigSup = (cfg && cfg.imBigoteSupV142) || imgs.capa_superior_bigote || imgs.bigote_superior || (personaje && personaje.capa_superior_bigote_ref ? imgs[personaje.capa_superior_bigote_ref] : null) || null;
+      const _rBig = _mbDescCab.boca34.requiereCapaSuperiorBigote ? dibujarCapaSuperiorBigoteV142Piro(ctx, _imBigSup, _mbDescCab.boca34, { x: p25Fac ? p25Fac.dxCab : 0, y: p25Fac ? p25Fac.dyCab : 0, w: 1000, h: 1600 }) : { ok: true, dibujado: false, motivo: 'BIGOTE_NO_REQUERIDO' };
+      if (_rBig && _rBig.dibujado) { capasDibujadas++; ordenCapasDiag.push('capa_superior_bigote:v142'); }
+      _boca34V142Diag = Object.assign({ descriptor: _mbDescCab.boca34 }, _rBig);
+    }
     if (accZona === 'cabeza' && imgs[accKey]) {
         const ajAccCab25 = Object.assign({}, ajAccTot, { dx: ajAccTot.dx + (p25Fac ? p25Fac.dxAcc : 0), dy: ajAccTot.dy + (p25Fac ? p25Fac.dyAcc : 0), rot: ajAccTot.rot + (Number(cfg.lagAccCab) || 0) });
         ctx.save(); aplicarTransformAjuste(ctx, ajAccCab25, ptOjos.x, ptOjos.y); ctx.drawImage(imgs[accKey], 0, 0, 1000, 1600); ctx.restore(); capasDibujadas++;
@@ -4666,11 +4690,37 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
               if (hayPropSandH) dibujarManoRigPiro(ctx, { lado: 'delantero', estilo: estiloManoRig, pose: evalManoRigDel, pasada: 'frontal' });
               capasDibujadas++;
             } else {
-              aplicarTransformAjuste(ctx, ajManoArt, 0, 0);
-              if (!accFrenteDibujado && accZona === 'frente' && accAgarreLado === 'delantero' && (accOrdenSolape === 'detras_mano' || accOrdenSolape === 'entre_palma_y_dedos') && imgs[accKey]) { ctx.save(); aplicarTransformAjuste(ctx, ajAccTot, 0, 0); ctx.drawImage(imgs[accKey], -ptMDB.x, -ptMDB.y, 1000, 1600); ctx.restore(); accFrenteDibujado = true; capasDibujadas++; }
-              if (manoArtImg) { manoDelSlotEfDiag = manoArtKey; manoDelSustDiag = Boolean(manoKey && manoArtKey !== manoKey); ordenCapasDiag.push('mano_del:' + manoArtKey); ctx.drawImage(manoArtImg, -ptMDB.x, -ptMDB.y, 1000, 1600); capasDibujadas++; }
-              if (objsManoDel.length) objsManoDel.forEach(function(ob) { capasDibujadas += dibujarObjetoEnLocalPiro(ctx, ob); });
-              if (cfg.propImg) { const propSize = Number(cfg.propSize) || 230; ctx.drawImage(cfg.propImg, -propSize / 2, -propSize / 2, propSize, propSize); capasDibujadas++; }
+              const _mbDescDel = leerDescriptoresManosBocaCompositorPiro(personaje, cfg);
+              const _acDelV142 = (_mbDescDel.manos3x2 && manoArtImg) ? resolverAcopleManoMangaV142Piro({ descriptor: _mbDescDel.manos3x2, ptCodo: ptCDB, ptMuneca: ptMDB, desvioCentroMunecaPx: (cfg && cfg.desvioCentroMunecaDelPx !== undefined) ? cfg.desvioCentroMunecaDelPx : (cfg && cfg.desvioCentroMunecaPx) }) : null;
+              if (!accFrenteDibujado && accZona === 'frente' && accAgarreLado === 'delantero' && (accOrdenSolape === 'detras_mano' || accOrdenSolape === 'entre_palma_y_dedos') && imgs[accKey]) { ctx.save(); aplicarTransformAjuste(ctx, ajManoArt, 0, 0); ctx.save(); aplicarTransformAjuste(ctx, ajAccTot, 0, 0); ctx.drawImage(imgs[accKey], -ptMDB.x, -ptMDB.y, 1000, 1600); ctx.restore(); ctx.restore(); accFrenteDibujado = true; capasDibujadas++; }
+              if (manoArtImg) {
+                manoDelSlotEfDiag = manoArtKey; manoDelSustDiag = Boolean(manoKey && manoArtKey !== manoKey); ordenCapasDiag.push('mano_del:' + manoArtKey);
+                ctx.save();
+                if (_acDelV142 && _acDelV142.ok === true) {
+                  ctx.rotate((-rotMano * Math.PI) / 180);
+                  ctx.translate(_acDelV142.offsetManoEnMangaPx.x, _acDelV142.offsetManoEnMangaPx.y);
+                  ctx.rotate((rotMano * Math.PI) / 180);
+                }
+                aplicarTransformAjuste(ctx, ajManoArt, 0, 0);
+                ctx.drawImage(manoArtImg, -ptMDB.x, -ptMDB.y, 1000, 1600);
+                ctx.restore();
+                capasDibujadas++;
+                if (_acDelV142 && _acDelV142.ok === true && imBDAnt) {
+                  ctx.save();
+                  ctx.rotate((-rotMano * Math.PI) / 180);
+                  ctx.translate(-(ptMDB.x - ptCDB.x), -(ptMDB.y - ptCDB.y));
+                  sobreponerPunoMangaSobreMunecaV142Piro(ctx, imBDAnt, ptCDB, ptMDB, _acDelV142, aplicarTransformAjuste, ajBDAnt);
+                  ctx.restore();
+                  ordenCapasDiag.push('puno_manga_del:v142');
+                }
+              }
+              if (objsManoDel.length || cfg.propImg) {
+                ctx.save();
+                aplicarTransformAjuste(ctx, ajManoArt, 0, 0);
+                if (objsManoDel.length) objsManoDel.forEach(function(ob) { capasDibujadas += dibujarObjetoEnLocalPiro(ctx, ob); });
+                if (cfg.propImg) { const propSize = Number(cfg.propSize) || 230; ctx.drawImage(cfg.propImg, -propSize / 2, -propSize / 2, propSize, propSize); capasDibujadas++; }
+                ctx.restore();
+              }
             }
             ctx.restore();
           }
