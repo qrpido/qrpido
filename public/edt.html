@@ -2,11 +2,11 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#192537;font:15px/1.55 system-ui}header{background:#142438;color:white;padding:17px 5%;display:flex;align-items:center;gap:12px}header strong{font-size:20px;letter-spacing:-.6px}header small{margin-left:auto;color:#abddcf}svg{vertical-align:middle}main{max-width:1200px;margin:auto;padding:28px 4%}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-1px}h2{font-size:22px;line-height:1.25}h3{font-size:16px}small,.muted{color:#536579;font-size:13px}.cap{font:bold 11px monospace;letter-spacing:1.4px;color:#087568;text-transform:uppercase;margin-bottom:9px}.row,nav{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.spread{justify-content:space-between}.grid{display:grid;grid-template-columns:34% 1fr;gap:20px;align-items:start}section,aside{background:white;border:1px solid #dbe2ea;border-radius:15px;padding:23px;min-width:0}aside{padding:15px}button,select,input,textarea{font:inherit;border:1px solid #cbd5df;border-radius:8px;background:white;color:inherit;padding:9px 13px;max-width:100%}button,select{cursor:pointer}button{font-size:14px;font-weight:600}button:hover{border-color:#008674;background:#edf9f6;color:#06594e}button:disabled{opacity:.45;cursor:default}.primary{background:#006e61;color:white;border-color:#006e61}nav{margin:22px 0 18px;border-bottom:1px solid #ccd5df;gap:2px}nav button{border:0;border-radius:0;background:none;padding:12px;border-bottom:3px solid transparent}nav .on{color:#006e61;border-color:#007c69}.tile{display:block;width:100%;text-align:left;margin:5px 0;border:1px solid transparent;padding:12px}.tile.on{background:#e9f6f2;border-color:#8ccbbd}.tag{background:#edf1f6;color:#455c72;font:600 12px system-ui;padding:4px 9px;border-radius:20px}.ok{background:#d7f4e7;color:#07604c}.warn{background:#fff0cd;color:#80500b}progress{width:100%;height:10px;accent-color:#008877;margin:7px 0 17px}label{display:block;font-weight:600;font-size:14px;margin:14px 0 5px}textarea,input:not([type=checkbox]){display:block;width:100%;margin-top:5px;font-weight:400}textarea{min-height:85px;resize:vertical}article{margin:14px 0;padding:16px;background:#f6f8fb;border-radius:10px}pre,.wrap{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:13px}hr{border:0;border-top:1px solid #e0e6ed;margin:19px 0}dialog{border:0;border-radius:16px;width:min(560px,95vw);padding:24px;color:inherit}dialog::backdrop{background:#14243880}a{color:#006e61}#msg{position:fixed;bottom:16px;left:5%;max-width:90%;background:#142438;color:white;padding:13px;border-radius:9px;z-index:5}#msg:empty{display:none}footer{margin:22px 0;color:#526579;font-size:12px}section,aside{overflow-wrap:anywhere}@media(max-width:710px){.grid{display:flex;flex-direction:column}.grid>*{width:100%}aside .list{display:flex;overflow:auto}.tile{min-width:190px}section{padding:17px}main{padding-top:17px}nav button{padding:10px 7px;font-size:13px}header small{font-size:11px}textarea,input,select{font-size:16px}}
 </style>
-<header><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="9" fill="#55ddba"/><path d="M9 10h19M9 18h14M9 26h9" stroke="#142438" stroke-width="4"/></svg><strong>EDT Studio</strong><small id="sync">Abriendo…</small></header>
+<header><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="9" fill="#55ddba"/><path d="M9 10h19M9 18h14M9 26h9" stroke="#142438" stroke-width="4"/></svg><strong>EDT Studio</strong><a style="color:#bcebdc" href="./edt/compartido.html">Tablero compartido</a><small id="sync">Abriendo…</small></header>
 <main id="app">Preparando el espacio de trabajo…</main><dialog id="modal"></dialog><div role="status" id="msg"></div>
 <script>
 'use strict'
-const RELEASE='0.1.0 · CHG-404'
+const RELEASE='0.2.0 · EDT Fase 2 (candidato)'
 const hosted=false
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),json=x=>JSON.stringify(x,null,2),req=(v,m)=>{if(!v)throw Error(m)},txt=x=>typeof x==='string'&&x.trim().length>0
 const seed=[
@@ -42,6 +42,11 @@ const prompt=p=>'Diseña un EDT ejecutable para '+p.name+'. Objetivo y contexto 
 function readPlan(v){req(v.protocol==='EDT/1'&&v.type==='plan'&&v.tickets?.length,'Se esperaba un plan EDT/1 con tickets');return verify(project(v.name,v.goal,v.tickets.map(t=>ticket(t.id,t.title,t.goal,t.criteria,t.deps,t.mission))))}
 let data=[],rev=0,idx=0,sel='',tab=0,busy=false,dirty=false,timer
 const P=()=>data[idx],T=()=>P()?.tickets.find(x=>x.id===sel),key='edt.studio.local.1'
+const Ui=key+'.ui.v1'
+const esTab=x=>Number.isInteger(x)&&x>=0&&x<=3
+function leerUi(){try{const x=JSON.parse(localStorage.getItem(Ui)||'null');return x&&typeof x==='object'?x:{}}catch{return {}}}
+function guardarUi(){try{const p=P();if(p)localStorage.setItem(Ui,json({project:p.id,ticket:T()?.id||null,tab}))}catch{}}
+function restaurarUi(){const u=leerUi();const j=data.findIndex(p=>p.id===u.project);if(j>=0){idx=j;sel=typeof u.ticket==='string'?u.ticket:'';tab=esTab(u.tab)?u.tab:0}}
 const draftKey=t=>key+'.draft.'+P().id+'.'+t.id+'.'+t.rev
 function cacheDraft(){
  const t=T(); if(!t||!$('notes')||!$('proof'))return
@@ -82,24 +87,37 @@ async function change(fn){
  try{if(dk)localStorage.removeItem(dk)}catch{}
  dirty=false;$('modal').close();draw();notify('Guardado · revisión '+rev)
 }
-function log(t,event){if(t)t.rev++;P().log.push({at:now(),id:t?.id||'—',event,detail:t?structuredClone(t):null})}
+function log(t,event,bump=true){if(t&&bump)t.rev++;P().log.push({at:now(),id:t?.id||'—',event,detail:t?structuredClone(t):null})}
 const button=(a,label,cl='',off=false)=>'<button data-a="'+a+'" class="'+cl+'" '+(off?'disabled':'')+'>'+label+'</button>',tag=s=>'<span class="tag '+(s==='aprobado'||s==='activo'?'ok':s==='bloqueado'?'warn':'')+'">'+esc(s==='revision'?'en revisión':s)+'</span>',field=(id,l,v='',multi=false)=>'<label>'+l+(multi?'<textarea id="'+id+'">'+esc(v)+'</textarea>':'<input id="'+id+'" value="'+esc(v)+'">')+'</label>'
 function draw(){
  let p=P(),ts=p.tickets,n=ts.filter(t=>t.state==='aprobado').length,pct=ts.length?Math.round(n*100/ts.length):0
  if(!T())sel=next(p)?.id||''
+ guardarUi()
  $('sync').textContent='Modo local · r'+rev
  $('app').innerHTML='<div class="row spread"><select id="project" aria-label="Proyecto">'+data.map((x,i)=>'<option value="'+i+'" '+(i===idx?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select>'+button('new','+ Proyecto')+'</div><br><div class="cap">Espacio de trabajo</div><h1>'+esc(p.name)+'</h1><p class="muted wrap">'+esc(p.goal)+'</p><div class="row spread"><b>'+n+' de '+ts.length+' tickets aprobados</b><b>'+pct+' %</b></div><progress value="'+pct+'" max="100"></progress><nav>'+['Terminal','Intercambio IA','Bitácora','Conexiones'].map((x,i)=>button('tab'+i,x,tab===i?'on':'')).join('')+'</nav>'+[terminal,exchange,historyView,connections][tab]()+'<footer>EDT Studio · '+RELEASE+' · '+(hosted?'Espacio privado compartido entre tus sesiones. Recarga para ver cambios externos.':'Datos locales de este navegador. Exporta una copia antes de cambiar de dispositivo.')+' · El progreso cuenta tickets aprobados con igual peso.</footer>'
  dirty=false;restoreDraft()
 }
 function terminal(){let p=P(),t=T(),open=t&&t.state!=='aprobado',can=t&&ready(p,t),active=t?.state==='activo',review=t?.state==='revision'
- return '<div class="grid"><aside><div class="row spread"><b>Cola de trabajo</b>'+button('add','+ Ticket')+'</div><div class="list">'+p.tickets.map((a,i)=>'<button data-a="pick'+i+'" class="tile '+(a===t?'on':'')+'"><div class="row spread"><small>'+esc(a.id)+'</small>'+tag(status(p,a))+'</div>'+esc(a.title)+'</button>').join('')+'</div>'+button('next','Ir al siguiente →')+'</aside><section>'+(t?'<div class="row spread"><div class="cap">'+esc(t.mission)+' / '+esc(t.id)+' · r'+t.rev+'</div>'+tag(status(p,t))+'</div><h2>'+esc(t.title)+'</h2><p class="wrap">'+esc(t.goal)+'</p><small>Depende de '+esc(t.deps.join(', ')||'ningún ticket')+'</small><article><b>Criterios de aceptación</b>'+t.criteria.map((c,i)=>'<label><input type="checkbox" class="check" '+(t.checks[i]?'checked':'')+' '+(review?'':'disabled')+'> '+esc(c)+'</label>').join('')+'</article><div class="row">'+(open&&!active&&!review?button('start','Iniciar ticket','primary',!can):'')+(active?button('order','Descargar orden para Dot ↓','primary')+button('result','Recibir resultado'):'')+'</div>'+(open?field('notes','Notas de misión',t.notes,true)+field('proof','Evidencias · pruebas, rutas, enlaces o SHA',t.proof,true)+'<br><div class="row">'+button('save','Guardar notas')+(active?button('review','Enviar a revisión','primary')+button('block','Bloquear'):review?button('approve','Aprobar y continuar','primary')+button('return','Devolver al agente'):'')+'</div><small>Guarda antes de emitir una orden. Cada cambio de revisión invalida la orden anterior. Marca los criterios al revisar.</small>':'<pre>'+esc(t.notes+'\n'+t.proof)+'</pre>'+button('improve','Solicitar mejora')):'<h2>Prepara tu primera misión</h2><p>Crea un ticket o descarga el expediente desde Intercambio IA para encargar el plan a tu modelo.</p>'+button('add','Crear ticket','primary'))+'</section></div>'}
+ return '<div class="grid"><aside><div class="row spread"><b>Cola de trabajo</b>'+button('add','+ Ticket')+'</div><div class="list">'+p.tickets.map((a,i)=>'<button data-a="pick'+i+'" class="tile '+(a===t?'on':'')+'"><div class="row spread"><small>'+esc(a.id)+'</small>'+tag(status(p,a))+'</div>'+esc(a.title)+'</button>').join('')+'</div>'+button('next','Ir al siguiente →')+'</aside><section>'+(t?'<div class="row spread"><div class="cap">'+esc(t.mission)+' / '+esc(t.id)+' · r'+t.rev+'</div>'+tag(status(p,t))+'</div><h2>'+esc(t.title)+'</h2><p class="wrap">'+esc(t.goal)+'</p><small>Depende de '+esc(t.deps.join(', ')||'ningún ticket')+'</small><article><b>Criterios de aceptación</b>'+t.criteria.map((c,i)=>'<label><input type="checkbox" class="check" '+(t.checks[i]?'checked':'')+' '+(review?'':'disabled')+'> '+esc(c)+'</label>').join('')+'</article><div class="row">'+(open&&!active&&!review?button('start','Iniciar ticket','primary',!can):'')+(active?button('order','Descargar orden para Dot ↓','primary')+button('result','Recibir resultado'):'')+'</div>'+(open?field('notes','Notas de misión',t.notes,true)+field('proof','Evidencias · pruebas, rutas, enlaces o SHA',t.proof,true)+'<br><div class="row">'+button('save','Guardar notas')+(active?button('review','Enviar a revisión','primary')+button('block','Bloquear'):review?button('approve','Aprobar y continuar','primary')+button('return','Devolver al agente'):'')+'</div><small>Guardar notas no invalida la orden. Volver a iniciar o devolver el ticket cambia su revisión; vuelve a descargar la orden vigente. Marca los criterios al revisar.</small>':'<pre>'+esc(t.notes+'\n'+t.proof)+'</pre>'+button('improve','Solicitar mejora')):'<h2>Prepara tu primera misión</h2><p>Crea un ticket o descarga el expediente desde Intercambio IA para encargar el plan a tu modelo.</p>'+button('add','Crear ticket','primary'))+'</section></div>'}
 function exchange(){return '<section><h2>Intercambio con tu modelo y tu agente</h2><article><h3>1 · Diseñar el plan</h3><p>Entrega el expediente al modelo frontera. Importa su JSON para crear otro proyecto sin sobrescribir el actual.</p><div class="row">'+button('prompt','Descargar expediente')+button('plan','Importar plan JSON')+'</div></article><article><h3>2 · Ejecutar un ticket</h3><p>Inicia el ticket en Terminal. Entrega la orden a Dot y pídele que devuelva el objeto response completado. Revisa las pruebas antes de aprobar. El intercambio requiere un agente externo.</p>'+button('tab0','Abrir terminal')+' '+button('result','Importar resultado')+'</article><article><h3>3 · Continuar en otra conversación</h3><p>El informe resume el proyecto actual. La copia incluye todos sus eventos. Al restaurarla se crea una copia independiente con identificador nuevo.</p><div class="row">'+button('report','Informe Markdown')+button('backup','Copia JSON')+button('restore','Restaurar copia')+'</div></article><details><summary>Ver informe actual</summary><pre>'+esc(report(P()))+'</pre></details></section>'}
-function historyView(){return '<section><h2>Bitácora del proyecto</h2>'+P().log.slice().reverse().map(x=>'<article><small>'+esc(new Date(x.at).toLocaleString('es-CO'))+' · '+esc(x.id)+'</small><br><b>'+esc(x.event)+'</b>'+(x.detail?'<details><summary>Ver registro</summary><pre>'+esc(json(x.detail))+'</pre></details>':'')+'</article>').join('')+'</section>'}
+const historyQueries=new Map()
+const searchable=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es')
+function historyRows(q=''){
+ const words=searchable(q).trim().split(/\s+/).filter(Boolean)
+ const rows=P().log.filter(x=>words.every(w=>searchable([x.id,x.event,x.detail?.title,x.detail?.goal,x.detail?.notes,x.detail?.proof].join(' ')).includes(w))).reverse()
+ const summary='<small role="status">'+rows.length+' de '+P().log.length+' eventos</small>'
+ return summary+(rows.length?rows.map(x=>'<article><small>'+esc(new Date(x.at).toLocaleString('es-CO'))+' · '+esc(x.id)+'</small><br><b>'+esc(x.event)+'</b>'+(x.detail?'<details><summary>Ver registro</summary><pre>'+esc(json(x.detail))+'</pre></details>':'')+'</article>').join(''):'<p>Sin resultados para este filtro.</p>')
+}
+function historyView(){
+ const query=historyQueries.get(P().id)||''
+ return '<section><h2>Bitácora del proyecto</h2><label for="edt-log-query">Buscar por código o texto</label><div class="row"><input id="edt-log-query" type="search" maxlength="100" placeholder="Ej. EDT-01 o aprobación" value="'+esc(query)+'">'+button('clearLog','Limpiar filtro')+'</div><div id="edt-log-results">'+historyRows(query)+'</div></section>'
+}
 function connections(){return '<section><h2>Estado de las conexiones</h2><article><b>Persistencia · '+(hosted?'Servidor privado de esta edición':'Navegador local')+'</b><p>Los datos se guardan solo en este navegador. No se comparten entre sesiones independientes ni equipos. Exporta una copia para trasladarlos.</p></article><article><b>Agentes y modelo frontera · Por archivo</b><p>Órdenes, planes, resultados y copias JSON. Los archivos importados se tratan como datos. No incluyas contraseñas ni tokens.</p>'+button('tab1','Intercambiar archivos')+'</article><article><b>GEOKATU · Pendiente de integración</b><p>Firebase, el buzón de Drive, Apps Script, Sheets y GitHub se conectarán mediante los tickets de arranque. Esta edición no ejecuta commits, despliegues ni borrados externos.</p></article><p><a href="./edt/AGENT.md" download>Descargar contrato para agentes</a></p>'+button('html','Descargar HTML portátil')+'</section>'}
 function popup(title,body,act){$('modal').innerHTML='<h2>'+title+'</h2>'+body+'<br><div class="row">'+button('cancel','Cancelar')+button(act,'Continuar','primary')+'</div>';$('modal').showModal()}
 const val=id=>$(id).value.trim()
 function safe(){req(!dirty,'Guarda las notas antes de continuar.')}
 async function act(a){
+ if(a==='clearLog'){historyQueries.delete(P().id);$('edt-log-query').value='';$('edt-log-results').innerHTML=historyRows();$('edt-log-query').focus();return}
  if(a==='cancel')return $('modal').close()
  if(['save','start','review','block','return','approve'].includes(a))return change(()=>{
  let t=T();req(t&&t.state!=='aprobado','Ticket cerrado');t.notes=val('notes');t.proof=val('proof');t.checks=Array.from(document.querySelectorAll('.check'),x=>x.checked)
@@ -108,7 +126,7 @@ async function act(a){
  if(a==='block'){req(txt(t.notes),'Explica el bloqueo');t.state='bloqueado'}
  if(a==='return'){t.state='activo';t.checks=[]}
  if(a==='approve'){req(t.state==='revision'&&t.criteria.every((_,i)=>t.checks[i])&&txt(t.proof),'Verifica todos los criterios y aporta evidencia');t.state='aprobado'}
- log(t,a==='save'?'Notas guardadas':'Estado · '+t.state);if(a==='approve')sel=next(P())?.id
+ log(t,a==='save'?'Notas guardadas':'Estado · '+t.state,a!=='save');if(a==='approve')sel=next(P())?.id
  })
  safe()
  if(a.startsWith('tab'))tab=Number(a.slice(3))
@@ -128,7 +146,7 @@ async function act(a){
  draw()
 }
 document.addEventListener('click',e=>{let a=e.target.closest('[data-a]')?.dataset.a;if(a&&!busy)act(a).catch(fail)})
-document.addEventListener('input',e=>{if(e.target.matches('#notes,#proof,.check')){dirty=true;cacheDraft()}})
+document.addEventListener('input',e=>{if(e.target.id==='edt-log-query'){historyQueries.set(P().id,e.target.value);$('edt-log-results').innerHTML=historyRows(e.target.value);return}if(e.target.matches('#notes,#proof,.check')){dirty=true;cacheDraft()}})
 document.addEventListener('change',async e=>{try{if(e.target.id==='project'){if(dirty||busy){e.target.value=idx;return notify('Guarda los cambios primero')}idx=Number(e.target.value);sel='';draw()}if(e.target.id==='file'&&e.target.files[0]){req(e.target.files[0].size<=3000000,'El archivo supera el límite de esta edición.');$('raw').value=await e.target.files[0].text()}}catch(err){fail(err)}})
 addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}})
 async function boot(){
@@ -139,7 +157,7 @@ async function boot(){
   try{await persist()}catch(e){state=read();if(!state)throw e}
  }
  if(state){req(Number.isSafeInteger(state.rev)&&state.rev>0&&Array.isArray(state.data)&&state.data.length,'Copia local inválida.');rev=state.rev;data=state.data;data.forEach(verify)}
- draw()
+ restaurarUi();draw()
 }
 
 boot().catch(e=>{$('app').textContent='No se pudo abrir el espacio. Recarga sin borrar datos. '+e.message})
