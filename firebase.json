@@ -1,12 +1,27 @@
 {
-    "functions": {
-    "source": "functions",
-    "ignore": [
-      "node_modules",
-      ".git",
-      "firebase-debug.log"
-    ]
-  },
+  "functions": [
+    {
+      "source": "functions",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log"
+      ],
+      "codebase": "default"
+    },
+    {
+      "source": "functions-edt",
+      "codebase": "edt",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        ".env*",
+        "*.local"
+      ]
+    }
+  ],
   "hosting": {
     "public": "public",
     "cleanUrls": true,
@@ -43,27 +58,27 @@
         ]
       },
       {
-      "source": "/sw.js",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, no-store, must-revalidate"
-        },
-        {
-          "key": "Content-Type",
-          "value": "application/javascript; charset=utf-8"
-        }
-      ]
-    },
-    {
-      "source": "**/piro-*.@(html|js)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, must-revalidate"
-        }
-      ]
-    },
+        "source": "/sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/javascript; charset=utf-8"
+          }
+        ]
+      },
+      {
+        "source": "**/piro-*.@(html|js)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
       {
         "source": "**/*.pmtiles",
         "headers": [
@@ -102,7 +117,7 @@
           }
         ]
       },
-            {
+      {
         "source": "/catalogo_matriz.json",
         "headers": [
           {
@@ -132,5 +147,3 @@
     ]
   }
 }
-
-

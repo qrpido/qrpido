@@ -1,0 +1,47 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EDT Studio · Tablero compartido</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.45 system-ui;margin:0;background:#f4f6f9;color:#192537}main{max-width:1040px;margin:auto;padding:1rem}section,details{background:white;border:1px solid #d1dae3;padding:1rem;margin:.75rem 0;border-radius:.6rem}button,input,textarea{font:inherit;padding:.45rem;margin:.2rem;border-radius:.3rem;border:1px solid #8298a8}button{cursor:pointer;color:#102f36;background:#e0f6f2}label{display:block}input:not([type=checkbox]),textarea{width:min(100%,32rem)}ol{padding-left:1.5rem}#shared-status{font-weight:650;min-height:1.4rem}aside{background:#193042;color:white;padding:.7rem;border-radius:.4rem}
+</style>
+<main>
+<a href="../edt">Volver al tablero local</a>
+<h1>EDT Studio · Tablero compartido</h1>
+<aside>Edición candidata. Los tableros locales no se modifican al abrir un espacio compartido.</aside>
+<p id="shared-status" role="status"></p>
+<button id="login">Entrar con Google</button><button id="logout" hidden>Cerrar sesión</button>
+<p>Tu ID de acceso: <code id="auth-uid"></code></p>
+<section id="workspace-controls" hidden>
+<label>ID del espacio <input id="workspace"></label><button id="open-workspace">Abrir espacio</button>
+<details><summary>Crear espacio o migrar una copia local</summary>
+<label>Nombre del espacio <input id="space-name"></label><label>Objetivo <input id="space-goal"></label><button id="new-workspace">Crear espacio</button>
+<p>Para migrar, introduce el ID del proyecto local. No se borrará su copia.</p><button id="review-migration">Previsualizar migración</button><p id="migration-info"></p><button id="confirm-migration" hidden>Confirmar migración</button>
+</details>
+</section>
+<div id="shared-body" hidden>
+<h2 id="shared-name"></h2><p id="confirmed"></p><p id="queue-size"></p><button id="retry-queue">Reintentar cola</button>
+<section id="owner-tools" hidden><h3>Administrar espacio</h3>
+<label>ID de acceso del miembro <input id="member-id"></label><button id="invite">Autorizar miembro</button>
+<details open><summary>Nuevo ticket</summary>
+<label>Código <input id="new-id"></label><label>Título <input id="new-title"></label><label>Objetivo del ticket <textarea id="new-goal"></textarea></label><label>Criterios, uno por línea <textarea id="new-criteria"></textarea></label><label>Dependencias (códigos separados por coma) <input id="new-deps"></label><button id="add-ticket">Crear ticket</button>
+</details>
+</section>
+<details id="buzon-panel" hidden><summary>Importar plan desde el buzón privado</summary>
+<p>El buzón usa el archivo ya configurado para este espacio. No admite pegar URLs ni elegir una carpeta desde aquí.</p>
+<button id="buzon-inspeccionar" type="button">Inspeccionar plan del buzón</button>
+<p id="buzon-estado" role="status" aria-live="polite"></p>
+<select id="buzon-opciones" aria-label="Acción para el plan inspeccionado" hidden></select>
+<button id="buzon-confirmar" type="button" hidden>Confirmar acción</button>
+<button id="buzon-abrir" type="button" hidden>Abrir proyecto verificado</button>
+</details>
+<section><h3>Tickets</h3><ol id="ticket-list"></ol><h4 id="ticket-active"></h4><p id="ticket-goal"></p><p id="ticket-criteria"></p><button id="claim">Reclamar</button>
+<label>Notas del resultado <textarea id="submission-notes"></textarea></label><label>Evidencia del resultado <textarea id="submission-proof"></textarea></label><button id="submit-proof">Entregar resultado</button>
+<details open><summary>Revisión de propietario</summary><label>Nota del propietario <textarea id="owner-note"></textarea></label><button id="review-note">Guardar nota</button><label>Nuevo objetivo <textarea id="owner-goal"></textarea></label><button id="revise-goal">Cambiar objetivo</button><label>Evidencia revisada <textarea id="owner-proof"></textarea></label><label><input id="accept-criteria" type="checkbox"> He comprobado los criterios</label><button id="approve">Aprobar ticket</button></details>
+</section>
+<section><h3>Bitácora compartida</h3><ol id="event-list"></ol></section>
+<details id="report-tools" hidden><summary>Proyectar estado confirmado a Drive y Sheets</summary>
+<label>URL del buzón EDT <input id="report-endpoint" type="url"></label><label>Clave del buzón <input id="report-token" type="password" autocomplete="off"></label>
+<label>Revisión del informe <input id="report-rev" type="number" min="1"></label><button id="publish-report">Actualizar informe</button>
+</details>
+</div></main>
+<script type="module" src="./arranque-compartido.mjs"></script>
+</html>

@@ -1,0 +1,45 @@
+--- public/edt.html
++++ public/edt.html
+@@ -224,22 +224,27 @@
+ function exchange(){return '<section><h2>Intercambio con tu modelo y tu agente</h2><article><h3>1 · Diseñar el plan</h3><p>Entrega el expediente al modelo frontera. Importa su JSON para crear otro proyecto sin sobrescribir el actual.</p><div class="row">'+button('prompt','Descargar expediente')+button('plan','Importar plan JSON')+'</div></article><article><h3>2 · Ejecutar un ticket</h3><p>Inicia el ticket en Terminal. Entrega la orden a Dot y pídele que devuelva el objeto response completado. Revisa las pruebas antes de aprobar. El intercambio requiere un agente externo.</p>'+button('tab0','Abrir terminal')+' '+button('result','Importar resultado')+'</article><article><h3>3 · Continuar en otra conversación</h3><p>El informe resume el proyecto actual. La copia incluye todos sus eventos. Al restaurarla se crea una copia independiente con identificador nuevo.</p><div class="row">'+button('report','Informe Markdown')+button('backup','Copia JSON')+button('restore','Restaurar copia')+'</div></article><details><summary>Ver informe actual</summary><pre>'+esc(report(P()))+'</pre></details></section>'}
+ const historyQueries=new Map()
+ const searchable=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es')
+-function historyRows(q=''){
++function historyResults(q=''){
+  const words=searchable(q).trim().split(/\s+/).filter(Boolean)
+  const rows=P().log.filter(x=>words.every(w=>searchable([x.id,x.event,x.detail?.title,x.detail?.goal,x.detail?.notes,x.detail?.proof].join(' ')).includes(w))).reverse()
+- const summary='<small role="status">'+rows.length+' de '+P().log.length+' eventos</small>'
+- return summary+(rows.length?rows.map(x=>'<article><small>'+esc(new Date(x.at).toLocaleString('es-CO'))+' · '+esc(x.id)+'</small><br><b>'+esc(x.event)+'</b>'+(x.detail?'<details><summary>Ver registro</summary><pre>'+esc(json(x.detail))+'</pre></details>':'')+'</article>').join(''):'<p>Sin resultados para este filtro.</p>')
++ const summary=rows.length+' de '+P().log.length+' eventos'
++ return {summary,html:rows.length?rows.map(x=>'<article><small>'+esc(new Date(x.at).toLocaleString('es-CO'))+' · '+esc(x.id)+'</small><br><b>'+esc(x.event)+'</b>'+(x.detail?'<details><summary>Ver registro</summary><pre>'+esc(json(x.detail))+'</pre></details>':'')+'</article>').join(''):'<p>Sin resultados para este filtro.</p>'}
++}
++function updateHistory(q=''){
++ const results=historyResults(q)
++ $('edt-log-status').textContent=results.summary
++ $('edt-log-results').innerHTML=results.html
+ }
+ function historyView(){
+- const query=historyQueries.get(P().id)||''
+- return '<section><h2>Bitácora del proyecto</h2><label for="edt-log-query">Buscar por código o texto</label><div class="row"><input id="edt-log-query" type="search" maxlength="100" placeholder="Ej. EDT-01 o aprobación" value="'+esc(query)+'">'+button('clearLog','Limpiar filtro')+'</div><div id="edt-log-results">'+historyRows(query)+'</div></section>'
++ const query=historyQueries.get(P().id)||'',results=historyResults(query)
++ return '<section><h2>Bitácora del proyecto</h2><label for="edt-log-query">Buscar por código o texto</label><div class="row"><input id="edt-log-query" type="search" aria-controls="edt-log-results" maxlength="100" placeholder="Ej. EDT-01 o aprobación" value="'+esc(query)+'">'+button('clearLog','Limpiar filtro')+'</div><small id="edt-log-status" role="status" aria-live="polite" aria-atomic="true">'+esc(results.summary)+'</small><div id="edt-log-results">'+results.html+'</div></section>'
+ }
+ function connections(){return '<section><h2>Estado de las conexiones</h2><article><b>Persistencia · '+(hosted?'Servidor privado de esta edición':'Navegador local')+'</b><p>Los datos se guardan solo en este navegador. No se comparten entre sesiones independientes ni equipos. Exporta una copia para trasladarlos.</p></article><article><b>Agentes y modelo frontera · Por archivo</b><p>Órdenes, planes, resultados y copias JSON. Los archivos importados se tratan como datos. No incluyas contraseñas ni tokens.</p>'+button('tab1','Intercambiar archivos')+'</article><article><b>GEOKATU · Pendiente de integración</b><p>Firebase, el buzón de Drive, Apps Script, Sheets y GitHub se conectarán mediante los tickets de arranque. Esta edición no ejecuta commits, despliegues ni borrados externos.</p></article><p><a href="./edt/AGENT.md" download>Descargar contrato para agentes</a></p>'+button('html','Descargar HTML portátil')+'</section>'}
+ function popup(title,body,act){$('modal').innerHTML='<h2>'+title+'</h2>'+body+'<br><div class="row">'+button('cancel','Cancelar')+button(act,'Continuar','primary')+'</div>';$('modal').showModal()}
+ const val=id=>$(id).value.trim()
+ function safe(){req(!dirty,'Guarda las notas antes de continuar.')}
+ async function act(a){
+- if(a==='clearLog'){historyQueries.delete(P().id);$('edt-log-query').value='';$('edt-log-results').innerHTML=historyRows();$('edt-log-query').focus();return}
++ if(a==='clearLog'){historyQueries.delete(P().id);$('edt-log-query').value='';updateHistory();$('edt-log-query').focus();return}
+  if(a==='cancel')return $('modal').close()
+  if(['save','start','review','block','return','approve'].includes(a))return change(()=>{
+  let t=T();req(t&&t.state!=='aprobado','Ticket cerrado');t.notes=val('notes');t.proof=val('proof');t.checks=Array.from(document.querySelectorAll('.check'),x=>x.checked)
+@@ -274,7 +279,7 @@
+  draw()
+ }
+ document.addEventListener('click',e=>{let a=e.target.closest('[data-a]')?.dataset.a;if(a&&!busy)act(a).catch(fail)})
+-document.addEventListener('input',e=>{if(e.target.id==='raw'&&$('plan-preview')){planFile=null;planPreview=null;planSourceVersion++;$('plan-preview').textContent='El texto cambió. Vuelve a previsualizar.';return}if(e.target.id==='edt-log-query'){historyQueries.set(P().id,e.target.value);$('edt-log-results').innerHTML=historyRows(e.target.value);return}if(e.target.matches('#notes,#proof,.check')){dirty=true;cacheDraft()}})
++document.addEventListener('input',e=>{if(e.target.id==='raw'&&$('plan-preview')){planFile=null;planPreview=null;planSourceVersion++;$('plan-preview').textContent='El texto cambió. Vuelve a previsualizar.';return}if(e.target.id==='edt-log-query'){historyQueries.set(P().id,e.target.value);updateHistory(e.target.value);return}if(e.target.matches('#notes,#proof,.check')){dirty=true;cacheDraft()}})
+ document.addEventListener('change',async e=>{try{if(e.target.id==='project'){if(dirty||busy){e.target.value=idx;return notify('Guarda los cambios primero')}idx=Number(e.target.value);sel='';draw()}if(e.target.id==='file'&&!e.target.files[0]&&$('plan-preview')){planSourceVersion++;planFile=null;planPreview=null;$('raw').value='';$('plan-preview').textContent='No se seleccionó archivo.';return}if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];if($('plan-preview')){const v=++planSourceVersion;planFile=null;planPreview=null;$('raw').value='';$('plan-preview').textContent='Leyendo…';
+ try{req(f.size<=PLAN_BYTES,'El plan excede 1 MiB.');const bytes=new Uint8Array(await f.arrayBuffer());const text=decodePlan(bytes);if(v!==planSourceVersion||!$('plan-preview'))return;planFile={bytes,name:f.name};$('raw').value=text;$('plan-preview').textContent='Archivo leído. Revisa la previsualización antes de importar.'}
+ catch(err){if(v===planSourceVersion&&$('plan-preview'))$('plan-preview').textContent=err.message;}return}req(f.size<=3000000,'El archivo supera el límite de esta edición.');$('raw').value=await f.text()}}catch(err){fail(err)}})

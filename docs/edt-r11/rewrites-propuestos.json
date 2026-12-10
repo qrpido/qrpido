@@ -1,0 +1,44 @@
+[
+  {
+    "source": "/edt-api/importar",
+    "function": {
+      "functionId": "edtImportarR7",
+      "region": "us-central1"
+    }
+  },
+  {
+    "source": "/edt-api/reserva-migracion",
+    "function": {
+      "functionId": "edtReservaMigracionR7",
+      "region": "us-central1"
+    }
+  },
+  {
+    "source": "/edt-api/buzon/inspeccionar",
+    "function": {
+      "functionId": "edtInspeccionarBuzonR7",
+      "region": "us-central1"
+    }
+  },
+  {
+    "source": "/edt-api/buzon/confirmar",
+    "function": {
+      "functionId": "edtConfirmarBuzonR7",
+      "region": "us-central1"
+    }
+  },
+  {
+    "source": "/edt-api/inicio/mis-proyectos",
+    "function": {
+      "functionId": "edtInicioList",
+      "region": "us-central1"
+    }
+  },
+  {
+    "source": "/edt-api/inicio/crear",
+    "function": {
+      "functionId": "edtInicioCreate",
+      "region": "us-central1"
+    }
+  }
+]

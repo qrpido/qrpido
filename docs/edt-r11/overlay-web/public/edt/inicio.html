@@ -1,0 +1,34 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inicio · EDT Studio</title><link rel="stylesheet" href="/edt/inicio.css"></head>
+<body><main>
+<header><small>EDT Studio</small><h1>¿Qué quieres lograr?</h1><a href="/edt">Terminal</a> · <a href="/edt/compartido">Vista compartida</a></header>
+<p id="status" role="status" aria-live="polite">Comprobando tu sesión…</p>
+<button id="login" type="button" hidden>Entrar con Google</button>
+<div id="owner" hidden>
+<section><h2>Mis proyectos</h2><ul id="projects"></ul><button id="new" type="button">Crear proyecto</button></section>
+<button id="dot-home" type="button">Continuar con Dot · prueba</button><p>Decisiones pendientes: por ahora se consultan dentro de cada proyecto.</p>
+<section id="formarea" hidden><h2>Cuéntame tu idea</h2><form id="questions">
+<label for="activity">¿Qué tipo de proyecto es?</label>
+<select id="activity" name="activity" required><option value="">Selecciona una actividad</option><option>Negocio</option><option>Crear web</option><option>Contenido</option><option>Organización</option><option>Otro</option></select>
+<label for="goal">¿Qué quieres lograr?</label><textarea id="goal" name="goal" required maxlength="1800"></textarea>
+<label for="success">¿Cómo sabrás que lo lograste? <small>Opcional</small></label><textarea id="success" name="success" maxlength="1000"></textarea>
+<button type="submit">Revisar resumen</button></form>
+<div id="review" hidden><h3>Tu expediente</h3><p id="summary"></p><p>El primer ticket preguntará por el alcance y el siguiente paso. Si falta un criterio de éxito, quedará por acordar.</p>
+<button id="edit" type="button">Editar respuestas</button><button id="save" type="button">Confirmar proyecto</button></div></section>
+<section id="next" hidden><h2 id="next-title">Continuar</h2><a id="project-link" hidden>Abrir proyecto</a>
+<p id="next-state" role="status"></p><button id="dot" type="button" hidden>Continuar con Dot · prueba</button>
+<button id="advanced" type="button" hidden>Preparar para un modelo avanzado</button>
+<button id="handoff-open" type="button" hidden>Preparar mensaje para Dot</button>
+<section id="handoff" hidden>
+<h3>Revisa el mensaje antes de pasarlo a Dot</h3>
+<p>No incluye el nombre, objetivo, ticket, enlaces privados ni credenciales de tu proyecto.</p>
+<label for="handoff-intent">¿Por dónde quieres empezar?</label>
+<select id="handoff-intent"><option value="">Elige una opción</option><option value="alcance">Aclarar el alcance</option><option value="pasos">Proponer primeros pasos</option></select>
+<label for="handoff-text">Mensaje que puedes compartir</label><textarea id="handoff-text" readonly></textarea>
+<button id="handoff-copy" type="button" disabled>Copiar mensaje para Dot</button>
+<p id="handoff-status" role="status" aria-live="polite"></p>
+<p>En Android o iPhone abre la app de ChatGPT y entra a tu conversación con Dot. En un computador puedes abrir <a href="https://chatgpt.com/dots" target="_blank" rel="noopener noreferrer">Dots en ChatGPT</a>. Pega el mensaje, revísalo y envíalo tú.</p>
+<p>No se vincula ninguna cuenta ni se comparte acceso al proyecto.</p>
+</section>
+<div id="copy-box" hidden><label for="message" id="copy-label"></label><textarea id="message" readonly></textarea><button id="copy" type="button">Copiar y abrir ChatGPT</button><p>Esto reemplaza el portapapeles. Tú decides si pegas y envías. Abrir ChatGPT no conecta ningún agente.</p><a href="https://chatgpt.com/dots" id="fallback" hidden>Abrir ChatGPT sin copiar</a></div></section>
+<button id="logout" type="button">Cerrar sesión</button></div>
+</main><script type="module" src="/edt/arranque-inicio.mjs"></script></body></html>
