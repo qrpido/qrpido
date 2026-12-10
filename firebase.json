@@ -143,6 +143,20 @@
       {
         "source": "/pasarelas",
         "destination": "/pasarelas.html"
+      },
+      {
+        "source": "/edt-api/inicio/mis-proyectos",
+        "function": {
+          "functionId": "edtInicioList",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/inicio/crear",
+        "function": {
+          "functionId": "edtInicioCreate",
+          "region": "us-central1"
+        }
       }
     ]
   }
