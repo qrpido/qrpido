@@ -9,7 +9,7 @@ import { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePir
 import { normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, resolverSegmentoVistaV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3, resolverPerfilCaminataEventoV3 } from './piro-certificador-v3.js?v=392';
 import { leerDescriptorSueloV16DePersonajePiro, resolverAnclajeSueloUnaVistaV16Piro, dibujarPiernaInfConTobilloV16Piro } from './piro-suelo-compositor-v1.js?v=401e';
 import { leerDescriptoresManosBocaCompositorPiro, resolverAcopleManoMangaV142Piro, sobreponerPunoMangaSobreMunecaV142Piro, dibujarCapaSuperiorBigoteV142Piro, obtenerClaveBigoteSuperiorOptInPiro } from './piro-manos-boca-compositor-v1.js?v=l3a3';
-import { leerDescriptorCaderaV12CompositorPiro, resolverAcopleCaderaPelvisV12Piro, dibujarPelvisPantalonV12Piro } from './piro-cadera-compositor-v1.js?v=403';
+import { leerDescriptorCaderaV12CompositorPiro, resolverAcopleCaderaPelvisV12Piro, dibujarPelvisPantalonV12Piro, cargarSpriteVerificadoCaderaV12Piro } from './piro-cadera-compositor-v1.js?v=l3b3';
 export const PIRO_COMPOSITOR_VERSION = 'comp-385';
 export { POSES_MANO_PIRO, mapearSlotAPoseManoPiro, extraerEstiloManoPersonajePiro };
 
@@ -4046,7 +4046,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
   const cadenasExtra = Array.isArray(personaje.cadenas_extra) ? personaje.cadenas_extra.filter(function(c) { return c && c.id && c.slot_key; }) : [];
   cadenasExtra.forEach(function(c) { claves.push(c.slot_key); });
   const _descCaderaV12Pre = leerDescriptorCaderaV12CompositorPiro(personaje, cfg);
-  if (_descCaderaV12Pre && _descCaderaV12Pre.piezaPelvisKey) claves.push(_descCaderaV12Pre.piezaPelvisKey);
+  if (_descCaderaV12Pre && _descCaderaV12Pre.piezaPelvisKey && (!_descCaderaV12Pre.shaPelvis || (cfg && typeof cfg.shaPelvisActual === 'string'))) claves.push(_descCaderaV12Pre.piezaPelvisKey);
   const _claveBigoteOptInPre = obtenerClaveBigoteSuperiorOptInPiro(personaje, cfg);
   if (_claveBigoteOptInPre) claves.push(_claveBigoteOptInPre);
   let _caderaV12Diag = null;
@@ -4399,7 +4399,7 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
       ctx.restore();
     };
         const torsoKey = resolverTorsoArtPiro(personaje, cuerpoKey, ang360, esEstrictoV3);
-  const torsoImg = usarPiernasArt ? (imgs[torsoKey] || (esEstrictoV3 ? null : (imgs.torso_base || null))) : null;
+  let torsoImg = usarPiernasArt ? (imgs[torsoKey] || (esEstrictoV3 ? null : (imgs.torso_base || null))) : null;
   const ajCuerpoTot = combinarAjustesPiro(ajCapas.cuerpo, parsearAjustePiezaPiro(personaje, torsoImg ? torsoKey : cuerpoKey));
   if (usarPiernasArt) {
     const _enActCaminarCad = Boolean(cfg && (String(cfg.actuacionActiva || '').trim().toLowerCase() === 'caminar' || String(cfg.actuacion || '').trim().toLowerCase() === 'caminar'));
@@ -4408,7 +4408,52 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     if (_descCaderaV12Pre && !_enCamOGiroCad) {
       const _trasOclCad = segRes.pierna_tras_sup.visibilidad === 'oculto';
       const _hasDesbCfg = Boolean(cfg && Object.prototype.hasOwnProperty.call(cfg, 'desbordeTorsoMedidoPx'));
-      _imPelvisV12 = (cfg && cfg.imPelvisV12) || imgs[_descCaderaV12Pre.piezaPelvisKey] || null;
+      const _slotTorsoCadEf = (imgs[torsoKey] || (piezas && piezas[torsoKey] && (piezas[torsoKey].url || piezas[torsoKey].idbUrl)))
+        ? torsoKey
+        : (!esEstrictoV3 && (imgs.torso_base || (piezas && piezas.torso_base && (piezas.torso_base.url || piezas.torso_base.idbUrl))) ? 'torso_base' : '');
+      const _pzPelvCadEf = (_descCaderaV12Pre.piezaPelvisKey && piezas) ? piezas[_descCaderaV12Pre.piezaPelvisKey] : null;
+      const _pzTorsoCadEf = (_slotTorsoCadEf && piezas) ? piezas[_slotTorsoCadEf] : null;
+      const _leerIdbCadFn = (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.leerActivoLocalPiro === 'function') ? function(u) { return GeokatuDB.PirobonianosService.leerActivoLocalPiro(u); } : null;
+      const _hashAbCadFn = (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.obtenerHashSha256Blob === 'function') ? function(ab) { return GeokatuDB.PirobonianosService.obtenerHashSha256Blob(ab); } : null;
+      const _usaShaPelvCfg = Boolean(cfg && typeof cfg.shaPelvisActual === 'string');
+      const _usaShaTorsoCfg = Boolean(cfg && typeof cfg.shaTorsoActual === 'string');
+
+      let _shaPelvActCad = '';
+      if (_usaShaPelvCfg) {
+        _shaPelvActCad = cfg.shaPelvisActual;
+        _imPelvisV12 = (cfg && cfg.imPelvisV12) || imgs[_descCaderaV12Pre.piezaPelvisKey] || null;
+      } else if (_descCaderaV12Pre.shaPelvis) {
+        if (cfg && cfg.imPelvisV12) {
+          _shaPelvActCad = '';
+          _imPelvisV12 = null;
+        } else {
+          const _rPelvVerCad = await cargarSpriteVerificadoCaderaV12Piro(_pzPelvCadEf, {
+            leerActivoLocalFn: _leerIdbCadFn,
+            calcularShaAbFn: _hashAbCadFn,
+            shaEsperado: _descCaderaV12Pre.shaPelvis
+          });
+          _shaPelvActCad = (_rPelvVerCad && _rPelvVerCad.ok) ? _rPelvVerCad.sha256 : '';
+          _imPelvisV12 = (_rPelvVerCad && _rPelvVerCad.ok && _rPelvVerCad.coincideEsperado && _rPelvVerCad.img) ? _rPelvVerCad.img : null;
+        }
+      } else {
+        _imPelvisV12 = (cfg && cfg.imPelvisV12) || imgs[_descCaderaV12Pre.piezaPelvisKey] || null;
+      }
+
+      let _shaTorsoActCad = '';
+      let _imTorsoVerCad = null;
+      if (_usaShaTorsoCfg) {
+        _shaTorsoActCad = cfg.shaTorsoActual;
+      } else if (_descCaderaV12Pre.shaTorso) {
+        const _rTorVerCad = await cargarSpriteVerificadoCaderaV12Piro(_pzTorsoCadEf, {
+          leerActivoLocalFn: _leerIdbCadFn,
+          calcularShaAbFn: _hashAbCadFn,
+          shaEsperado: _descCaderaV12Pre.shaTorso
+        });
+        _shaTorsoActCad = (_rTorVerCad && _rTorVerCad.ok) ? _rTorVerCad.sha256 : '';
+        _imTorsoVerCad = (_rTorVerCad && _rTorVerCad.ok && _rTorVerCad.coincideEsperado && _rTorVerCad.img) ? _rTorVerCad.img : null;
+      }
+
+      const _slotTorsoActCad = (cfg && typeof cfg.slotTorsoActual === 'string') ? cfg.slotTorsoActual : _slotTorsoCadEf;
       _solCadV12 = resolverAcopleCaderaPelvisV12Piro({
         descriptor: _descCaderaV12Pre,
         ptCaderaDel: piv.cadera_delantera,
@@ -4418,12 +4463,19 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
         rMusloDel: rotMusloDelDraw,
         rMusloTras: _trasOclCad ? 0 : rotMusloTrasDraw,
         rotTorsoDeg: rotTorsoSpine,
-        desbordeTorsoMedidoPx: _hasDesbCfg ? cfg.desbordeTorsoMedidoPx : undefined
+        desbordeTorsoMedidoPx: _hasDesbCfg ? cfg.desbordeTorsoMedidoPx : undefined,
+        shaPelvisActual: _shaPelvActCad,
+        shaTorsoActual: _shaTorsoActCad,
+        slotTorsoActual: _slotTorsoActCad
       });
-      if (_solCadV12 && _solCadV12.ok === true && _imPelvisV12) {
+      const _torsoVerOkCad = (!_descCaderaV12Pre.shaTorso || _usaShaTorsoCfg) ? true : Boolean(_imTorsoVerCad);
+      if (_solCadV12 && _solCadV12.ok === true && _imPelvisV12 && _torsoVerOkCad) {
         _puedeDibujarPelvisV12 = true;
+        if (_imTorsoVerCad) torsoImg = _imTorsoVerCad;
       } else if (_solCadV12 && _solCadV12.ok === true && !_imPelvisV12) {
         _caderaV12Diag = Object.assign({}, _solCadV12, { ok: false, dibujado: false, motivo: 'FALTA_SPRITE_PELVIS_PANTALON' });
+      } else if (_solCadV12 && _solCadV12.ok === true && !_torsoVerOkCad) {
+        _caderaV12Diag = Object.assign({}, _solCadV12, { ok: false, dibujado: false, motivo: 'FALTA_SPRITE_TORSO' });
       } else if (_solCadV12) {
         _caderaV12Diag = Object.assign({ dibujado: false }, _solCadV12);
       }

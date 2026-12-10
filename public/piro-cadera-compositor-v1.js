@@ -1,10 +1,10 @@
 /**
  * =============================================================================
- * PIRO STUDIO · ADAPTADOR OPT-IN CADERA v1.2 + TICKET B PARA COMPOSITOR v1.1
+ * PIRO STUDIO · ADAPTADOR OPT-IN CADERA v1.2 + TICKET B PARA COMPOSITOR v1.4
  * =============================================================================
  * Modulo ES puro (100% Offline-First, cero dependencias externas).
  *
- * Alcance estricto (CHG-403 · Lote 2 · Fase 3 · Cierre Lote 2):
+ * Alcance estricto (CHG-403 + PIRO-L3-B):
  *   1. Activacion estrictamente explicita (`activo === true` obligatorio en
  *      `_cadera_v12` o via `cfg.caderaV12`). Si el personaje es legado o no
  *      declara `activo === true`, el lector devuelve `null` y
@@ -27,7 +27,7 @@
  * =============================================================================
  */
 
-export const PIRO_CADERA_COMPOSITOR_VERSION = 'cadera-compositor-v1.1';
+export const PIRO_CADERA_COMPOSITOR_VERSION = 'cadera-compositor-v1.4';
 export const PIRO_CADERA_MOTOR_REF = 'union-cadera-piernas-v1.2';
 
 export const LIMITES_CADERA_V12_COMP = {
@@ -50,6 +50,8 @@ export const LIMITES_CADERA_V12_COMP = {
 
 const NUM_ESTRICTO_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const PIEZA_KEY_SEGURA_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+function normShaOpt_(v) { if (typeof v !== 'string') return ''; const s = v.trim().toLowerCase(); return SHA256_HEX_RE.test(s) ? s : ''; }
 
 function esNumeroFinitoPuro_(v) {
   return typeof v === 'number' && Number.isFinite(v);
@@ -183,6 +185,30 @@ export function validarDescriptorCaderaV12CompositorPiro(raw) {
     }
   }
 
+  let shaPelvis = '';
+  const shaPelRaw = raw.sha_pelvis !== undefined ? raw.sha_pelvis : raw.shaPelvis;
+  if (shaPelRaw !== undefined && shaPelRaw !== null && String(shaPelRaw).trim() !== '') {
+    shaPelvis = normShaOpt_(shaPelRaw);
+    if (!shaPelvis) errores.push('SHA_PELVIS_INVALIDO');
+  }
+
+  let shaTorso = '';
+  const shaTorRaw = raw.sha_torso !== undefined ? raw.sha_torso : raw.shaTorso;
+  if (shaTorRaw !== undefined && shaTorRaw !== null && String(shaTorRaw).trim() !== '') {
+    shaTorso = normShaOpt_(shaTorRaw);
+    if (!shaTorso) errores.push('SHA_TORSO_INVALIDO');
+  }
+
+  let slotTorso = '';
+  const slotTorRaw = raw.slot_torso !== undefined ? raw.slot_torso : raw.slotTorso;
+  if (slotTorRaw !== undefined && slotTorRaw !== null && String(slotTorRaw).trim() !== '') {
+    if (typeof slotTorRaw !== 'string' || !PIEZA_KEY_SEGURA_RE.test(slotTorRaw.trim())) {
+      errores.push('SLOT_TORSO_INVALIDO');
+    } else {
+      slotTorso = slotTorRaw.trim();
+    }
+  }
+
   if (errores.length > 0) {
     return { ok: false, errores: errores, descriptor: null };
   }
@@ -200,7 +226,10 @@ export function validarDescriptorCaderaV12CompositorPiro(raw) {
       rotMaxPelvisDeg: rotMaxPelvisDeg,
       radioDomoPx: radioDomoPx,
       yCinturaCortePx: yCinturaCortePx,
-      desbordeTorsoMedidoPx: desbordeTorsoMedidoPx
+      desbordeTorsoMedidoPx: desbordeTorsoMedidoPx,
+      shaPelvis: shaPelvis || null,
+      shaTorso: shaTorso || null,
+      slotTorso: slotTorso || null
     }
   };
 }
@@ -280,6 +309,35 @@ export function resolverAcopleCaderaPelvisV12Piro(params) {
   const rTorso = p.rotTorsoDeg !== undefined ? p.rotTorsoDeg : 0;
   if (!esNumeroFinitoPuro_(rMD) || !esNumeroFinitoPuro_(rMT) || !esNumeroFinitoPuro_(rTorso)) {
     return { ok: false, motivo: 'ANGULOS_CADERA_INVALIDOS' };
+  }
+
+  // Compuerta de evidencia SHA/slot (L3-B): si el descriptor declara evidencia, exige presencia y coincidencia actual
+  if (desc.shaPelvis) {
+    const shaPelAct = normShaOpt_(p.shaPelvisActual);
+    if (!shaPelAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'FALTA_SHA_PELVIS_ACTUAL' };
+    }
+    if (desc.shaPelvis !== shaPelAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'SHA_PELVIS_DESACTUALIZADO' };
+    }
+  }
+  if (desc.shaTorso) {
+    const shaTorAct = normShaOpt_(p.shaTorsoActual);
+    if (!shaTorAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'FALTA_SHA_TORSO_ACTUAL' };
+    }
+    if (desc.shaTorso !== shaTorAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'SHA_TORSO_DESACTUALIZADO' };
+    }
+  }
+  if (desc.slotTorso) {
+    const slotTorAct = typeof p.slotTorsoActual === 'string' ? p.slotTorsoActual.trim() : '';
+    if (!slotTorAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'FALTA_SLOT_TORSO_ACTUAL' };
+    }
+    if (desc.slotTorso !== slotTorAct) {
+      return { version: PIRO_CADERA_COMPOSITOR_VERSION, motor: PIRO_CADERA_MOTOR_REF, ok: false, motivo: 'SLOT_TORSO_DESACTUALIZADO' };
+    }
   }
 
   // Compuerta Ticket B: distinguir 0 medido de medicion ausente o null
@@ -414,5 +472,218 @@ export function dibujarPelvisPantalonV12Piro(ctx, imPelvis, solCadera, opts) {
     pieza: solCadera.piezaPelvisKey,
     rotPelvisDeg: solCadera.rotPelvisDeg,
     enRegimenPatada: solCadera.enRegimenPatada
+  };
+}
+
+async function calcularSha256AbCad_(ab, calcularShaAbFn) {
+  if (typeof calcularShaAbFn === 'function') {
+    try {
+      const h = await calcularShaAbFn(ab);
+      const norm = normShaOpt_(h);
+      if (norm) return norm;
+    } catch (e) {}
+  }
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+    try {
+      const dig = await crypto.subtle.digest('SHA-256', ab);
+      return Array.from(new Uint8Array(dig)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+    } catch (e) {}
+  }
+  return '';
+}
+
+async function leerBlobYShaCadera_(pzObj, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const urlRaw = (pzObj && typeof pzObj === 'object') ? (pzObj.url || pzObj.idbUrl || '') : '';
+  const url = typeof urlRaw === 'string' ? urlRaw.trim() : '';
+  const shaDecl = (pzObj && typeof pzObj === 'object')
+    ? (normShaOpt_(pzObj.sha256) || normShaOpt_(pzObj.sha256_remoto))
+    : '';
+  if (!url) {
+    return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: '', motivo: 'FALTA_URL_SPRITE' };
+  }
+
+  const esIdbUrl = url.indexOf('piro-idb://') === 0 || url.indexOf('idb://') === 0;
+  let blob = null;
+  let origen = '';
+
+  if (esIdbUrl) {
+    if (typeof o.leerActivoLocalFn !== 'function') {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'idb', motivo: 'LECTOR_IDB_NO_DISPONIBLE' };
+    }
+    try {
+      const reg = await o.leerActivoLocalFn(url);
+      if (!reg || !reg.blob) {
+        return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'idb', motivo: 'FALTA_BLOB_IDB' };
+      }
+      blob = reg.blob;
+      origen = 'idb';
+    } catch (eIdb) {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'idb', motivo: 'ERROR_LECTURA_IDB' };
+    }
+  } else {
+    let parsedUrl = null;
+    try {
+      const baseHref = (typeof o.baseHref === 'string' && o.baseHref.trim())
+        ? o.baseHref.trim()
+        : ((typeof document !== 'undefined' && document.baseURI)
+          ? document.baseURI
+          : ((typeof window !== 'undefined' && window.location && window.location.href) ? window.location.href : 'http://localhost/'));
+      parsedUrl = new URL(url, baseHref);
+    } catch (eUrl) {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'URL_SPRITE_INVALIDA' };
+    }
+    const proto = parsedUrl ? String(parsedUrl.protocol || '').toLowerCase() : '';
+    if (proto !== 'http:' && proto !== 'https:' && proto !== 'blob:' && proto !== 'data:') {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'PROTOCOLO_NO_ADMITIDO' };
+    }
+    const fetchFn = typeof o.fetchFn === 'function' ? o.fetchFn : (typeof fetch === 'function' ? fetch : null);
+    if (!fetchFn) {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'FETCH_NO_DISPONIBLE' };
+    }
+    try {
+      const r = await fetchFn(parsedUrl.href, { cache: 'no-store' });
+      if (!r || !r.ok) {
+        return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'ERROR_HTTP_SPRITE' };
+      }
+      blob = await r.blob();
+      if (!blob) {
+        return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'FALTA_BLOB_HTTP' };
+      }
+      origen = 'http';
+    } catch (eF) {
+      return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: 'http', motivo: 'ERROR_FETCH_SPRITE' };
+    }
+  }
+
+  let shaBlob = '';
+  try {
+    const ab = await blob.arrayBuffer();
+    shaBlob = await calcularSha256AbCad_(ab, o.calcularShaAbFn);
+  } catch (eH) {
+    shaBlob = '';
+  }
+
+  if (!shaBlob) {
+    return { ok: false, blob: null, sha256: '', shaDeclarado: shaDecl, coincideDeclarado: false, origen: origen, motivo: 'SHA_NO_DISPONIBLE' };
+  }
+
+  return {
+    ok: true,
+    blob: blob,
+    sha256: shaBlob,
+    shaDeclarado: shaDecl,
+    coincideDeclarado: !shaDecl || shaDecl === shaBlob,
+    origen: origen,
+    motivo: ''
+  };
+}
+
+async function decodificarBlobComoImagenCad_(blob, decodificarBlobFn) {
+  if (!blob) return null;
+  if (typeof decodificarBlobFn === 'function') {
+    return await decodificarBlobFn(blob);
+  }
+  if (typeof Image === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise(function(res, rej) {
+      const im = new Image();
+      im.onload = function() { res(im); };
+      im.onerror = function() { rej(new Error('IMAGEN_SPRITE_ILEGIBLE')); };
+      im.src = objUrl;
+    });
+    if (img && typeof img.decode === 'function') {
+      try { await img.decode(); } catch (eDec) {}
+    }
+    return img;
+  } catch (eIm) {
+    return null;
+  } finally {
+    if (typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(objUrl); } catch (eRev) {}
+    }
+  }
+}
+
+/**
+ * Calcula el SHA-256 real sobre los bytes efectivos de una pieza de pelvis o
+ * torso (`piro-idb://`, `idb://`, HTTP relativo/absoluto, `blob:` o `data:`).
+ * Nunca usa la huella declarada en metadatos como respaldo.
+ */
+export async function calcularSha256RealSpriteCaderaV12Piro(pzObj, opts) {
+  const r = await leerBlobYShaCadera_(pzObj, opts);
+  return {
+    ok: r.ok,
+    sha256: r.sha256,
+    shaDeclarado: r.shaDeclarado,
+    coincideDeclarado: r.coincideDeclarado,
+    origen: r.origen,
+    motivo: r.motivo
+  };
+}
+
+/**
+ * Carga atomica de sprite verificado para Cadera v1.2 (pelvis o torso):
+ *   1. Lee o descarga el Blob UNA SOLA VEZ (sin usar cache de imagenes vieja).
+ *   2. Calcula el SHA-256 sobre los bytes exactos de ese mismo Blob.
+ *   3. Si se indica `shaEsperado` y no coincide, falla cerrado sin devolver
+ *      imagen (`img: null`, `coincideEsperado: false`).
+ *   4. Si coincide (o no se fijo `shaEsperado`), decodifica ESE MISMO Blob y
+ *      devuelve esa imagen lista para dibujar en Canvas.
+ */
+export async function cargarSpriteVerificadoCaderaV12Piro(pzObj, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const shaEsp = normShaOpt_(o.shaEsperado);
+  const r = await leerBlobYShaCadera_(pzObj, o);
+  if (!r.ok || !r.blob || !r.sha256) {
+    return {
+      ok: false,
+      img: null,
+      sha256: '',
+      shaDeclarado: r.shaDeclarado,
+      coincideDeclarado: false,
+      coincideEsperado: false,
+      origen: r.origen,
+      motivo: r.motivo || 'FALTA_BLOB_SPRITE'
+    };
+  }
+  const coincideEsp = !shaEsp || r.sha256 === shaEsp;
+  if (!coincideEsp) {
+    return {
+      ok: true,
+      img: null,
+      sha256: r.sha256,
+      shaDeclarado: r.shaDeclarado,
+      coincideDeclarado: r.coincideDeclarado,
+      coincideEsperado: false,
+      origen: r.origen,
+      motivo: 'SHA_NO_COINCIDE_ESPERADO'
+    };
+  }
+  const img = await decodificarBlobComoImagenCad_(r.blob, o.decodificarBlobFn);
+  if (!img) {
+    return {
+      ok: false,
+      img: null,
+      sha256: '',
+      shaDeclarado: r.shaDeclarado,
+      coincideDeclarado: r.coincideDeclarado,
+      coincideEsperado: false,
+      origen: r.origen,
+      motivo: 'IMAGEN_SPRITE_ILEGIBLE'
+    };
+  }
+  return {
+    ok: true,
+    img: img,
+    sha256: r.sha256,
+    shaDeclarado: r.shaDeclarado,
+    coincideDeclarado: r.coincideDeclarado,
+    coincideEsperado: true,
+    origen: r.origen,
+    motivo: ''
   };
 }

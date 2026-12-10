@@ -811,6 +811,7 @@ import { PIRO_FICHA_FABRICA_VERSION, prellenarBorradorFichaDesdeEncuestaPiro, co
 import { PIRO_MANOS_EXPRESIVAS_VERSION, cortarHojaGestosMano3x2Piro } from './piro-manos-expresivas-v1.4.2.js?v=400';
 import { PIRO_MANOS_BOCA_FABRICA_VERSION, construirDescriptorManos3x2Piro, construirDescriptorBoca34Piro, aplicarDescriptoresEstacion46EnPivotesRawPiro, leerDescriptoresEstacion46DePersonajePiro } from './piro-manos-boca-fabrica-v1.js?v=400';
 import { PIRO_PUENTE_LOTE3A_VERSION, RANGOS_SUELO_V16_L3A, medirDesvioMunecaMangaEnLienzoPiro, construirDescriptorManos3x2Lote3Piro, construirDescriptorBoca34Lote3Piro, construirDescriptorSueloV16FabricaPiro, leerSueloV16DePersonajeFabricaPiro, aplicarManos3x2EnPivotesRawPiro, aplicarBoca34EnPivotesRawPiro, aplicarSueloV16EnPivotesRawPiro } from './piro-puente-lote3-fabrica-v1.js?v=l3a3';
+import { PIRO_PUENTE_LOTE3B_VERSION, LIMITES_CADERA_L3B, validarClavePiezaPelvisLote3BPiro, medirDesbordePelvisSobreTorsoEnLienzoPiro, construirDescriptorCaderaV12Lote3BPiro, leerCaderaV12DePersonajeFabricaPiro, aplicarCaderaV12EnPivotesRawPiro } from './piro-puente-lote3b-fabrica-v1.js?v=l3b';
 
 const BLOQUES_60 = [
   { id: 'b1', tit: '1. Identidad y Arte (8)', campos: [
@@ -6195,6 +6196,568 @@ function asegurarBorradorSyncEnMemoriaFab(p) {
   }
   return borradorCalActivo;
 }
+const _revPersistidaBorradorL3Map = {};
+const _colaEscrituraBorradorL3Map = {};
+
+function _claveBorradorIdbL3(prId, perId, lId) {
+  if (typeof claveBorradorCalibracion === 'function') return claveBorradorCalibracion(prId, perId, lId);
+  return 'borrador_cal/' + normalizarSlugBuzon(prId || 'pirobonianos') + '/' + normalizarSlugBuzon(perId || 'sin_per') + '/' + normalizarSlugBuzon(lId || 'lote_base');
+}
+
+function _normShaIdbL3(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(s) ? s : '';
+}
+
+function _extraerMetaRegIdbL3(reg) {
+  if (!reg || typeof reg !== 'object') return null;
+  return {
+    sha256: _normShaIdbL3(reg.sha256),
+    bytes: Number.isFinite(Number(reg.bytes)) ? Number(reg.bytes) : (reg.blob ? Number(reg.blob.size) : null),
+    updatedAt: Number.isFinite(Number(reg.updatedAt)) ? Number(reg.updatedAt) : null
+  };
+}
+
+function _coincideRegConSnapL3(regActual, snapRef) {
+  if (!snapRef) return false;
+  if (snapRef.estado === 'ausente') {
+    return regActual === undefined || regActual === null;
+  }
+  if (snapRef.estado === 'existente') {
+    const metaAct = _extraerMetaRegIdbL3(regActual);
+    if (!metaAct) return false;
+    const shaOk = snapRef.sha256 ? (metaAct.sha256 === snapRef.sha256) : (!metaAct.sha256);
+    const bytesOk = (snapRef.bytes === null)
+      ? (metaAct.bytes === null)
+      : (metaAct.bytes === snapRef.bytes && (!regActual.blob || Number(regActual.blob.size) === snapRef.bytes));
+    const updOk = (snapRef.updatedAt === null)
+      ? (metaAct.updatedAt === null)
+      : (metaAct.updatedAt === snapRef.updatedAt);
+    return Boolean(shaOk && bytesOk && updOk);
+  }
+  return false;
+}
+
+function _coincideSnapConRevEsperadaL3(snapDisco, revEsp) {
+  if (!snapDisco || !revEsp) return false;
+  if (revEsp.estado === 'ausente') return snapDisco.estado === 'ausente';
+  if (revEsp.estado === 'existente') {
+    if (snapDisco.estado !== 'existente') return false;
+    return _coincideRegConSnapL3(snapDisco.registro, revEsp);
+  }
+  return false;
+}
+
+function _construirMetaRevPersistidaL3(clave, snap) {
+  if (!snap || !snap.estado) return { clave: clave, estado: 'error_lectura', sha256: '', bytes: null, updatedAt: null, error: 'Snapshot inválido.' };
+  if (snap.estado === 'ausente') {
+    return { clave: clave, estado: 'ausente', sha256: '', bytes: null, updatedAt: null, error: '' };
+  }
+  if (snap.estado === 'existente') {
+    return {
+      clave: clave,
+      estado: 'existente',
+      sha256: _normShaIdbL3(snap.sha256),
+      bytes: snap.bytes !== undefined && snap.bytes !== null && Number.isFinite(Number(snap.bytes)) ? Number(snap.bytes) : null,
+      updatedAt: snap.updatedAt !== undefined && snap.updatedAt !== null && Number.isFinite(Number(snap.updatedAt)) ? Number(snap.updatedAt) : null,
+      error: ''
+    };
+  }
+  return { clave: clave, estado: 'error_lectura', sha256: '', bytes: null, updatedAt: null, error: snap.error || 'Error leyendo IndexedDB.' };
+}
+
+function _registrarRevPersistidaBorradorL3(clave, snap, brObjOpt) {
+  if (!clave) return null;
+  const meta = _construirMetaRevPersistidaL3(clave, snap);
+  _revPersistidaBorradorL3Map[clave] = meta;
+  if (brObjOpt && typeof brObjOpt === 'object') {
+    brObjOpt._l3_rev_persistida = Object.assign({}, meta);
+  }
+  if (borradorCalActivo && typeof borradorCalActivo === 'object') {
+    const proyActBr = borradorCalActivo.proyectoId || (proyectoActivo && proyectoActivo.id) || 'pirobonianos';
+    const claveActBr = (borradorCalActivo.personajeId && borradorCalActivo.loteId)
+      ? _claveBorradorIdbL3(proyActBr, borradorCalActivo.personajeId, borradorCalActivo.loteId)
+      : '';
+    if (claveActBr === clave) {
+      borradorCalActivo._l3_rev_persistida = Object.assign({}, meta);
+    }
+  }
+  return meta;
+}
+
+function _encolarEscrituraBorradorL3(clave, tareaFn) {
+  const prev = _colaEscrituraBorradorL3Map[clave] || Promise.resolve();
+  const next = prev.catch(function() {}).then(function() { return tareaFn(); });
+  const tail = next.then(function() {}, function() {});
+  _colaEscrituraBorradorL3Map[clave] = tail;
+  tail.then(function() {
+    if (_colaEscrituraBorradorL3Map[clave] === tail) delete _colaEscrituraBorradorL3Map[clave];
+  });
+  return next;
+}
+
+async function _abrirIdbBorradorL3() {
+  if (typeof indexedDB === 'undefined') {
+    return { ok: false, db: null, error: 'IndexedDB no disponible.' };
+  }
+  const abrirConVersion = function(verOpt) {
+    return new Promise(function(resolve) {
+      try {
+        const rqOpen = (verOpt !== undefined && verOpt !== null)
+          ? indexedDB.open('GeokatuPiroEdtDB', verOpt)
+          : indexedDB.open('GeokatuPiroEdtDB');
+        rqOpen.onupgradeneeded = function(ev) {
+          const dbU = ev.target.result;
+          if (!dbU.objectStoreNames.contains('proyectos_edt')) dbU.createObjectStore('proyectos_edt');
+          if (!dbU.objectStoreNames.contains('activos_blob')) dbU.createObjectStore('activos_blob');
+        };
+        rqOpen.onsuccess = function(ev) {
+          const dbRes = ev.target.result || null;
+          if (dbRes) {
+            dbRes.onversionchange = function() { try { dbRes.close(); } catch (eVc) {} };
+          }
+          resolve({ ok: Boolean(dbRes), db: dbRes, error: dbRes ? '' : 'No se pudo abrir IndexedDB.' });
+        };
+        rqOpen.onerror = function(ev) {
+          const msg = (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error abriendo IndexedDB.';
+          resolve({ ok: false, db: null, error: msg });
+        };
+        rqOpen.onblocked = function() {
+          resolve({ ok: false, db: null, error: 'Apertura de IndexedDB bloqueada.' });
+        };
+      } catch (eOp) {
+        resolve({ ok: false, db: null, error: (eOp && eOp.message) || 'Error abriendo IndexedDB.' });
+      }
+    });
+  };
+  const firstOpen = await abrirConVersion(null);
+  if (!firstOpen.ok || !firstOpen.db) return firstOpen;
+  if (firstOpen.db.objectStoreNames && firstOpen.db.objectStoreNames.contains('activos_blob')) {
+    return firstOpen;
+  }
+  const nextVer = Math.max(2, (Number(firstOpen.db.version) || 1) + 1);
+  try { firstOpen.db.close(); } catch (eCl0) {}
+  const upgOpen = await abrirConVersion(nextVer);
+  if (!upgOpen.ok || !upgOpen.db) return upgOpen;
+  if (!(upgOpen.db.objectStoreNames && upgOpen.db.objectStoreNames.contains('activos_blob'))) {
+    try { upgOpen.db.close(); } catch (eCl1) {}
+    return { ok: false, db: null, error: 'Almacén activos_blob no disponible en IndexedDB.' };
+  }
+  return upgOpen;
+}
+
+async function _leerSnapInicialIdbL3(clave) {
+  const op = await _abrirIdbBorradorL3();
+  if (!op.ok || !op.db) {
+    return { estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: op.error || 'IndexedDB no disponible.' };
+  }
+  const dbL = op.db;
+  try {
+    return await new Promise(function(resolve) {
+      let getOk = false;
+      let existe = false;
+      let regHallado = null;
+      let errTx = '';
+      try {
+        const tx = dbL.transaction('activos_blob', 'readonly');
+        const store = tx.objectStore('activos_blob');
+        const rqGet = store.get(clave);
+        rqGet.onsuccess = function() {
+          getOk = true;
+          if (rqGet.result !== undefined) {
+            existe = true;
+            regHallado = rqGet.result;
+          }
+        };
+        rqGet.onerror = function(ev) {
+          errTx = (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error leyendo captura inicial de IndexedDB.';
+        };
+        tx.oncomplete = function() {
+          if (!getOk) {
+            resolve({ estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: errTx || 'Lectura inicial incompleta en IndexedDB.' });
+            return;
+          }
+          if (!existe) {
+            resolve({ estado: 'ausente', registro: null, sha256: '', bytes: null, updatedAt: null, error: '' });
+            return;
+          }
+          const metaPrev = _extraerMetaRegIdbL3(regHallado);
+          if (!metaPrev) {
+            resolve({ estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: 'Registro inicial inválido en IndexedDB.' });
+            return;
+          }
+          resolve({
+            estado: 'existente',
+            registro: regHallado,
+            sha256: metaPrev.sha256,
+            bytes: metaPrev.bytes,
+            updatedAt: metaPrev.updatedAt,
+            error: ''
+          });
+        };
+        tx.onerror = function(ev) {
+          const msg = errTx || (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error de transacción al leer captura inicial.';
+          resolve({ estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: msg });
+        };
+        tx.onabort = function(ev) {
+          const msg = errTx || (ev && ev.target && ev.target.error && ev.target.error.message) || 'Transacción abortada al leer captura inicial.';
+          resolve({ estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: msg });
+        };
+      } catch (eTxR) {
+        resolve({ estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: (eTxR && eTxR.message) || 'Error leyendo captura inicial.' });
+      }
+    });
+  } finally {
+    try { dbL.close(); } catch (eClR) {}
+  }
+}
+
+async function _escribirCasIdbL3(clave, snapEsperado, regNuevo) {
+  if (!snapEsperado || (snapEsperado.estado !== 'ausente' && snapEsperado.estado !== 'existente')) {
+    return { estado: 'error', escrito: false, conflicto: false, error: 'Captura inicial inválida para escritura CAS.' };
+  }
+  const op = await _abrirIdbBorradorL3();
+  if (!op.ok || !op.db) {
+    return { estado: 'error', escrito: false, conflicto: false, error: op.error || 'IndexedDB no disponible.' };
+  }
+  const dbW = op.db;
+  try {
+    return await new Promise(function(resolve) {
+      let estadoTx = 'error';
+      let errTx = '';
+      try {
+        const tx = dbW.transaction('activos_blob', 'readwrite');
+        const store = tx.objectStore('activos_blob');
+        const rqGet = store.get(clave);
+        rqGet.onsuccess = function() {
+          const regActual = rqGet.result;
+          if (!_coincideRegConSnapL3(regActual, snapEsperado)) {
+            estadoTx = 'conflicto';
+            return;
+          }
+          const rqPut = store.put(regNuevo, clave);
+          rqPut.onsuccess = function() {
+            estadoTx = 'escrito';
+          };
+          rqPut.onerror = function(ev) {
+            estadoTx = 'error';
+            errTx = (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error escribiendo borrador en IndexedDB.';
+          };
+        };
+        rqGet.onerror = function(ev) {
+          estadoTx = 'error';
+          errTx = (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error comprobando revisión previa en IndexedDB.';
+        };
+        tx.oncomplete = function() {
+          resolve({ estado: estadoTx, escrito: estadoTx === 'escrito', conflicto: estadoTx === 'conflicto', error: errTx });
+        };
+        tx.onerror = function(ev) {
+          const msg = errTx || (ev && ev.target && ev.target.error && ev.target.error.message) || 'Error en transacción CAS de escritura.';
+          resolve({ estado: 'error', escrito: false, conflicto: false, error: msg });
+        };
+        tx.onabort = function(ev) {
+          const msg = errTx || (ev && ev.target && ev.target.error && ev.target.error.message) || 'Transacción CAS de escritura abortada.';
+          resolve({ estado: 'error', escrito: false, conflicto: false, error: msg });
+        };
+      } catch (eTxW) {
+        resolve({ estado: 'error', escrito: false, conflicto: false, error: (eTxW && eTxW.message) || 'Error en transacción CAS de escritura.' });
+      }
+    });
+  } finally {
+    try { dbW.close(); } catch (eClW) {}
+  }
+}
+
+async function _revertirCasIdbL3(clave, snapIntentoA, snapInicial) {
+  if (!snapInicial || (snapInicial.estado !== 'ausente' && snapInicial.estado !== 'existente')) {
+    return { estado: 'error', reversionDiscoOk: false, reversionDiscoVerificada: false, revisionAlmacenadaPerteneceA: false };
+  }
+  const op = await _abrirIdbBorradorL3();
+  if (!op.ok || !op.db) {
+    return { estado: 'error', reversionDiscoOk: false, reversionDiscoVerificada: false, revisionAlmacenadaPerteneceA: false };
+  }
+  const dbCas = op.db;
+  try {
+    return await new Promise(function(resolve) {
+      let estadoTx = 'error';
+      let verTx = false;
+      let pertA = false;
+      try {
+        const tx = dbCas.transaction('activos_blob', 'readwrite');
+        const store = tx.objectStore('activos_blob');
+        const rqGet = store.get(clave);
+        rqGet.onsuccess = function() {
+          const regActual = rqGet.result;
+          pertA = _coincideRegConSnapL3(regActual, snapIntentoA);
+          if (!pertA) {
+            estadoTx = 'conflicto';
+            return;
+          }
+          estadoTx = 'revertido';
+          if (snapInicial.estado === 'existente' && snapInicial.registro) {
+            store.put(snapInicial.registro, clave);
+          } else if (snapInicial.estado === 'ausente') {
+            store.delete(clave);
+          } else {
+            estadoTx = 'error';
+            return;
+          }
+          const rqVer = store.get(clave);
+          rqVer.onsuccess = function() {
+            verTx = _coincideRegConSnapL3(rqVer.result, snapInicial);
+          };
+        };
+        rqGet.onerror = function() { estadoTx = 'error'; };
+        tx.oncomplete = function() {
+          resolve({
+            estado: estadoTx,
+            reversionDiscoOk: estadoTx === 'revertido',
+            reversionDiscoVerificada: estadoTx === 'revertido' && verTx,
+            revisionAlmacenadaPerteneceA: pertA
+          });
+        };
+        tx.onerror = function() { resolve({ estado: 'error', reversionDiscoOk: false, reversionDiscoVerificada: false, revisionAlmacenadaPerteneceA: pertA }); };
+        tx.onabort = function() { resolve({ estado: 'error', reversionDiscoOk: false, reversionDiscoVerificada: false, revisionAlmacenadaPerteneceA: pertA }); };
+      } catch (eTx) {
+        resolve({ estado: 'error', reversionDiscoOk: false, reversionDiscoVerificada: false, revisionAlmacenadaPerteneceA: pertA });
+      }
+    });
+  } finally {
+    try { dbCas.close(); } catch (eCl) {}
+  }
+}
+
+async function _cargarBorradorYRevDiscoL3(proyId, perId, loteId) {
+  const clave = _claveBorradorIdbL3(proyId, perId, loteId);
+  const snap = await _leerSnapInicialIdbL3(clave);
+  if (snap.estado !== 'existente') {
+    return { clave: clave, snap: snap, guardado: null };
+  }
+  let guardado = null;
+  try {
+    if (snap.registro && snap.registro.blob && typeof snap.registro.blob.text === 'function') {
+      guardado = JSON.parse(await snap.registro.blob.text());
+    }
+  } catch (eP) { guardado = null; }
+  if (!guardado || typeof guardado !== 'object' || Array.isArray(guardado)) {
+    return {
+      clave: clave,
+      snap: { estado: 'error_lectura', registro: null, sha256: '', bytes: null, updatedAt: null, error: 'Borrador ilegible en IndexedDB.' },
+      guardado: null
+    };
+  }
+  return { clave: clave, snap: snap, guardado: guardado };
+}
+
+async function _escribirBorradorCasConfirmadoL3(p, brC, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const etiqueta = o.etiqueta || 'Borrador de calibración';
+  const proyIdBr = (brC && brC.proyectoId) || (proyectoActivo && proyectoActivo.id) || 'pirobonianos';
+  const loteIdPre = (brC && brC.loteId) || obtenerLoteActivoIdFab(p) || 'solo_calibracion';
+  const claveBrPre = _claveBorradorIdbL3(proyIdBr, p.id, loteIdPre);
+  const notificarToast = o.silencioso !== true;
+
+  return await _encolarEscrituraBorradorL3(claveBrPre, async function() {
+    if (typeof indexedDB === 'undefined' || !GeokatuDB || !GeokatuDB.PirobonianosService || typeof GeokatuDB.PirobonianosService.guardarActivoLocalPiro !== 'function' || typeof GeokatuDB.PirobonianosService.leerActivoLocalPiro !== 'function') {
+      if (notificarToast) toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: IndexedDB no disponible.', 'error', 5400);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: 'IndexedDB no disponible.', localVerificado: false, sincronizadoNube: false };
+    }
+
+    // 1. Captura inicial estricta de 3 estados (ausente | existente | error_lectura)
+    const snapInicial = await _leerSnapInicialIdbL3(claveBrPre);
+    if (!snapInicial || snapInicial.estado === 'error_lectura' || (snapInicial.estado !== 'ausente' && snapInicial.estado !== 'existente')) {
+      const errIni = (snapInicial && snapInicial.error) ? String(snapInicial.error) : 'No se pudo leer el estado inicial del borrador en IndexedDB.';
+      if (notificarToast) toast('Guardado cancelado en ' + etiqueta + ': no se pudo leer el estado previo del borrador en IndexedDB. Disco intacto.', 'error', 5600);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_LECTURA_INICIAL_BORRADOR_IDB', estadoCapturaInicial: 'error_lectura', error: errIni, conflictoConcurrencia: false, reversionDiscoOk: false, reversionDiscoVerificada: false, localVerificado: false, sincronizadoNube: false };
+    }
+
+    // 1b. Comparar contra la revision persistida que A cargo o confirmo (separada del contenido heredado)
+    const revEnBr = (brC && brC._l3_rev_persistida && brC._l3_rev_persistida.clave === claveBrPre) ? brC._l3_rev_persistida : null;
+    const revEnMap = (brC !== borradorCalActivo) ? (_revPersistidaBorradorL3Map[claveBrPre] || null) : null;
+    const revEsperada = revEnBr || revEnMap;
+
+    if (revEsperada && revEsperada.estado === 'error_lectura') {
+      const errPrev = revEsperada.error || 'Error previo leyendo el borrador en IndexedDB.';
+      if (notificarToast) toast('Guardado cancelado en ' + etiqueta + ': la carga inicial del borrador falló. Recarga antes de guardar.', 'error', 5800);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_LECTURA_INICIAL_BORRADOR_IDB', estadoCapturaInicial: 'error_lectura', error: errPrev, conflictoConcurrencia: false, reversionDiscoOk: false, reversionDiscoVerificada: false, localVerificado: false, sincronizadoNube: false };
+    }
+
+    let revisionBaseObsoleta = false;
+    let sinCapturaRev = false;
+    if (revEsperada) {
+      revisionBaseObsoleta = !_coincideSnapConRevEsperadaL3(snapInicial, revEsperada);
+    } else if (snapInicial.estado === 'existente') {
+      // Fail-closed: existe borrador en disco pero A no cuenta con captura de revision persistida;
+      // nunca aceptar solo _l3_rev_id o actualizado_en: pedir recarga/reconciliacion sin sobrescribir.
+      revisionBaseObsoleta = true;
+      sinCapturaRev = true;
+    }
+
+    if (revisionBaseObsoleta) {
+      if (notificarToast) toast('Conflicto de edición en ' + etiqueta + ': ' + (sinCapturaRev ? 'ya existe un borrador en disco sin revisión base capturada. Recarga antes de guardar (el borrador actual se conservó).' : 'el borrador en disco cambió desde que lo cargaste. Recarga o reconcilia antes de guardar (la edición más reciente se conservó).'), 'error', 6200);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'CONFLICTO_BORRADOR_IDB', faseConflicto: sinCapturaRev ? 'sin_captura_revision_persistida' : 'revision_base_obsoleta', requiereRecargaOReconciliacion: true, estadoCapturaInicial: snapInicial.estado, conflictoConcurrencia: true, revisionAlmacenadaPerteneceA: false, reversionDiscoOk: false, reversionDiscoVerificada: false, localVerificado: false, sincronizadoNube: false };
+    }
+
+    // Construir pivotes_json actualizado si se paso mutador de descriptor
+    let jsonOutBr = brC.pivotes_json;
+    if (typeof o.mutarRawFn === 'function') {
+      const esVacioRaw = function(v) { return v === undefined || v === null || (typeof v === 'string' && !v.trim()); };
+      const rawStr = !esVacioRaw(brC.pivotes_json) ? brC.pivotes_json : p.pivotes_json;
+      let rawActual = {};
+      if (!esVacioRaw(rawStr)) {
+        if (typeof rawStr !== 'string') return { ok: false, success: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+        try { rawActual = JSON.parse(rawStr); } catch (eJ) {
+          if (notificarToast) toast('Error: pivotes_json del borrador ilegible. Datos previos intactos.', 'error', 5000);
+          return { ok: false, success: false, persistencia: 'ninguno', motivo: 'JSON_INVALIDO', localVerificado: false, sincronizadoNube: false };
+        }
+        if (!rawActual || typeof rawActual !== 'object' || Array.isArray(rawActual)) {
+          return { ok: false, success: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
+        }
+      }
+      o.mutarRawFn(rawActual);
+      jsonOutBr = JSON.stringify(rawActual, null, 2);
+    }
+
+    const prevBrJson = brC.pivotes_json;
+    const prevBrUpdatedAt = brC.updatedAt;
+    const prevBrActualizadoEn = brC.actualizado_en;
+    const prevBrRevId = brC._l3_rev_id;
+    const randHexL3 = (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function')
+      ? Array.from(crypto.getRandomValues(new Uint8Array(6))).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('')
+      : Math.random().toString(36).slice(2, 12);
+    const revIntentoA = 'l3rev_' + Date.now().toString(36) + '_' + randHexL3;
+    const actualizadoEnA = new Date().toISOString();
+    const updatedAtA = Math.max(Date.now(), (snapInicial.estado === 'existente' && snapInicial.updatedAt !== null ? snapInicial.updatedAt : 0) + 1);
+    const restaurarBr = function() {
+      if (prevBrJson === undefined) delete brC.pivotes_json;
+      else brC.pivotes_json = prevBrJson;
+      if (prevBrUpdatedAt === undefined) delete brC.updatedAt;
+      else brC.updatedAt = prevBrUpdatedAt;
+      if (prevBrActualizadoEn === undefined) delete brC.actualizado_en;
+      else brC.actualizado_en = prevBrActualizadoEn;
+      if (prevBrRevId === undefined) delete brC._l3_rev_id;
+      else brC._l3_rev_id = prevBrRevId;
+    };
+
+    if (typeof o.mutarRawFn === 'function') brC.pivotes_json = jsonOutBr;
+    brC._l3_rev_id = revIntentoA;
+    brC.actualizado_en = actualizadoEnA;
+    brC.updatedAt = updatedAtA;
+
+    const payloadA = Object.assign({}, brC, {
+      proyectoId: normalizarSlugBuzon(proyIdBr || 'pirobonianos'),
+      personajeId: String(p.id || '').trim(),
+      loteId: normalizarSlugBuzon(loteIdPre || 'lote_base'),
+      _l3_rev_id: revIntentoA,
+      actualizado_en: actualizadoEnA
+    });
+    if (typeof o.mutarRawFn === 'function') payloadA.pivotes_json = jsonOutBr;
+    delete payloadA._l3_rev_persistida;
+    delete payloadA._l3_base_snap;
+    delete payloadA.updatedAt;
+
+    const blobA = new Blob([JSON.stringify(payloadA)], { type: 'application/json' });
+    let shaIntentoA = '';
+    try {
+      shaIntentoA = _normShaIdbL3(await _calcularSha256AbL3A(await blobA.arrayBuffer()));
+    } catch (eShA) { shaIntentoA = ''; }
+    if (!shaIntentoA) {
+      restaurarBr();
+      if (notificarToast) toast('Error guardando ' + etiqueta + ': no se pudo calcular SHA-256 del borrador candidato.', 'error', 5400);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: 'SHA_BORRADOR_NO_DISPONIBLE', localVerificado: false, sincronizadoNube: false };
+    }
+
+    const regIntentoA = {
+      origen: 'borrador_calibracion',
+      proyectoId: payloadA.proyectoId,
+      personajeId: payloadA.personajeId,
+      loteId: payloadA.loteId,
+      mime: 'application/json',
+      key: claveBrPre,
+      blob: blobA,
+      sha256: shaIntentoA,
+      bytes: Number(blobA.size) || 0,
+      updatedAt: updatedAtA
+    };
+    const snapIntentoA = {
+      estado: 'existente',
+      registro: regIntentoA,
+      sha256: shaIntentoA,
+      bytes: regIntentoA.bytes,
+      updatedAt: updatedAtA
+    };
+
+    try {
+      // 2. Primera escritura atomica CAS en una sola transaccion readwrite
+      const resCasW = await _escribirCasIdbL3(claveBrPre, snapInicial, regIntentoA);
+      if (resCasW.conflicto) {
+        restaurarBr();
+        if (notificarToast) toast('Conflicto de concurrencia en ' + etiqueta + ': otra edición modificó el borrador antes de guardar y se conservó intacta en disco.', 'error', 5800);
+        return { ok: false, success: false, persistencia: 'ninguno', motivo: 'CONFLICTO_BORRADOR_IDB', faseConflicto: 'escritura_cas', requiereRecargaOReconciliacion: true, estadoCapturaInicial: snapInicial.estado, conflictoConcurrencia: true, revisionAlmacenadaPerteneceA: false, reversionDiscoOk: false, reversionDiscoVerificada: false, localVerificado: false, sincronizadoNube: false };
+      }
+      if (!resCasW.escrito) {
+        restaurarBr();
+        const errBr = resCasW.error || 'IndexedDB no confirmó la escritura CAS del borrador.';
+        if (notificarToast) toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBr, 'error', 5400);
+        return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', estadoCapturaInicial: snapInicial.estado, error: errBr, localVerificado: false, sincronizadoNube: false };
+      }
+      if (GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro === 'function') {
+        GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro(claveBrPre);
+      }
+
+      // 3. Lectura de confirmacion independiente + reversion CAS en una sola transaccion si falla
+      let brReleido = null;
+      try {
+        brReleido = await leerBorradorCalibracion(proyIdBr, p.id, loteIdPre);
+      } catch (eVerBr) { brReleido = null; }
+      const pivOkVer = (typeof o.mutarRawFn === 'function') ? (brReleido && brReleido.pivotes_json === jsonOutBr) : true;
+      const confirmacionOk = Boolean(brReleido && pivOkVer && brReleido._l3_rev_id === revIntentoA);
+      if (!confirmacionOk) {
+        restaurarBr();
+        const casRes = await _revertirCasIdbL3(claveBrPre, snapIntentoA, snapInicial);
+        if (casRes.estado === 'conflicto') {
+          if (notificarToast) toast('Conflicto de concurrencia en ' + etiqueta + ': otra edición modificó el borrador tras la escritura y se conservó intacta en disco.', 'error', 5800);
+          return { ok: false, success: false, persistencia: 'ninguno', motivo: 'CONFLICTO_BORRADOR_IDB', faseConflicto: 'reversion_cas', requiereRecargaOReconciliacion: true, estadoCapturaInicial: snapInicial.estado, conflictoConcurrencia: true, revisionAlmacenadaPerteneceA: false, reversionDiscoOk: false, reversionDiscoVerificada: false, localVerificado: false, sincronizadoNube: false };
+        }
+        if (casRes.reversionDiscoOk && GeokatuDB && GeokatuDB.PirobonianosService && typeof GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro === 'function') {
+          GeokatuDB.PirobonianosService.invalidarUrlActivoLocalPiro(claveBrPre);
+        }
+        if (notificarToast) toast('Error verificando ' + etiqueta + ' en IndexedDB: lectura posterior no confirmó los datos. ' + (casRes.reversionDiscoOk ? 'Borrador previo restaurado atómicamente en memoria y disco.' : 'Borrador previo restaurado en memoria; no se confirmó reversión en disco.'), 'error', 5800);
+        return { ok: false, success: false, persistencia: 'ninguno', motivo: 'BORRADOR_IDB_NO_VERIFICADO', estadoCapturaInicial: snapInicial.estado, conflictoConcurrencia: false, revisionAlmacenadaPerteneceA: Boolean(casRes.revisionAlmacenadaPerteneceA), reversionDiscoOk: Boolean(casRes.reversionDiscoOk), reversionDiscoVerificada: Boolean(casRes.reversionDiscoVerificada), localVerificado: false, sincronizadoNube: false };
+      }
+
+      // 4. Escritura propia confirmada: actualizar revision persistida en mapa y en memoria
+      _registrarRevPersistidaBorradorL3(claveBrPre, snapIntentoA, brC);
+      if (borradorCalActivo && borradorCalActivo !== brC && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === loteIdPre) {
+        borradorCalActivo._l3_rev_id = revIntentoA;
+        borradorCalActivo.actualizado_en = actualizadoEnA;
+        borradorCalActivo.updatedAt = updatedAtA;
+        if (typeof o.mutarRawFn === 'function') borradorCalActivo.pivotes_json = jsonOutBr;
+      }
+      return {
+        ok: true,
+        success: true,
+        persistencia: 'borrador_idb',
+        key: claveBrPre,
+        idbUrl: 'piro-idb://' + claveBrPre,
+        loteId: loteIdPre,
+        sha256: shaIntentoA,
+        bytes: regIntentoA.bytes,
+        updatedAt: updatedAtA,
+        actualizado_en: actualizadoEnA,
+        localVerificado: true,
+        sincronizadoNube: false
+      };
+    } catch (eBrS) {
+      restaurarBr();
+      const errBrC = (eBrS && eBrS.message) || 'error';
+      if (notificarToast) toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBrC, 'error', 5200);
+      return { ok: false, success: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: errBrC, localVerificado: false, sincronizadoNube: false };
+    }
+  });
+}
+
 async function asegurarBorradorCalCargadoFab(p) {
   borradorHashAviso = '';
   if (!p) { borradorCalActivo = null; return null; }
@@ -6203,31 +6766,44 @@ async function asegurarBorradorCalCargadoFab(p) {
   const revMap = obtenerPiezasLoteActivoDePerFab(p);
   if (!loteId || !Object.keys(revMap).length) {
     const lidSolo = loteId || revLoteSel;
-    if (lidSolo) { const brSoloA = await leerBorradorCalibracion(proyectoActivo.id, p.id, lidSolo); if (brSoloA && brSoloA.soloCalibracion) { borradorCalActivo = brSoloA; return borradorCalActivo; } }
+    if (lidSolo) {
+      const cargaSolo = await _cargarBorradorYRevDiscoL3(proyectoActivo.id, p.id, lidSolo);
+      if (cargaSolo.guardado && cargaSolo.guardado.soloCalibracion) {
+        borradorCalActivo = cargaSolo.guardado;
+        _registrarRevPersistidaBorradorL3(cargaSolo.clave, cargaSolo.snap, borradorCalActivo);
+        return borradorCalActivo;
+      }
+      if (borradorCalActivo && borradorCalActivo.soloCalibracion && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === lidSolo) {
+        if (!borradorCalActivo._l3_rev_persistida && cargaSolo.snap.estado !== 'existente') _registrarRevPersistidaBorradorL3(cargaSolo.clave, cargaSolo.snap, borradorCalActivo);
+        return borradorCalActivo;
+      }
+    }
     if (borradorCalActivo && borradorCalActivo.soloCalibracion && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === lidSolo) return borradorCalActivo;
     borradorCalActivo = null; return null;
   }
-  const guardado = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteId);
-  if (guardado) {
-    const chkH = validarHashesBorradorCalibracion(guardado, revMap);
+  const carga = await _cargarBorradorYRevDiscoL3(proyectoActivo.id, p.id, loteId);
+  if (carga.snap.estado === 'existente' && carga.guardado) {
+    const chkH = validarHashesBorradorCalibracion(carga.guardado, revMap);
     if (!chkH.valido) {
       borradorHashAviso = 'Hash cambiado en: ' + chkH.cambiadas.join(', ') + ' (calibración previa invalidada)';
-      borradorCalActivo = Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap), { pivotes_json: guardado.pivotes_json || (p.pivotes_json ? String(p.pivotes_json) : '') });
-      return borradorCalActivo;
-      borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
+      borradorCalActivo = Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap), { pivotes_json: carga.guardado.pivotes_json || (p.pivotes_json ? String(p.pivotes_json) : '') });
+      _registrarRevPersistidaBorradorL3(carga.clave, carga.snap, borradorCalActivo);
       return borradorCalActivo;
     }
-    borradorCalActivo = guardado;
+    borradorCalActivo = carga.guardado;
+    _registrarRevPersistidaBorradorL3(carga.clave, carga.snap, borradorCalActivo);
     return borradorCalActivo;
   }
   borradorCalActivo = crearEstructuraBorradorDesdeActivoFab(p, loteId, revMap);
+  _registrarRevPersistidaBorradorL3(carga.clave, carga.snap, borradorCalActivo);
   return borradorCalActivo;
 }
+
 async function persistirBorradorCalFab(p, brOpt) {
-  if (!p) return { success: false };
+  if (!p) return { success: false, ok: false };
   const br = brOpt || asegurarBorradorSyncEnMemoriaFab(p);
-  if (!br || !br.loteId) return { success: false };
-  return await guardarBorradorCalibracion(proyectoActivo.id, p.id, br.loteId, br);
+  if (!br || !br.loteId) return { success: false, ok: false };
+  return await _escribirBorradorCasConfirmadoL3(p, br, { etiqueta: 'Ajuste de borrador', silencioso: false });
 }
 function aplicarBorradorSobreCopiaPerFab(perCopia, activo, sinAjusteHeredado, soloLote) {
   if (!activo || !perCopia) return perCopia;
@@ -7129,15 +7705,43 @@ async function enfocarPiezaDesdeCorreccionFab(d) {
     probarPorRevisarOn = false;
   }
   let esSoloCalC = false, loteEfC = d.lotePrueba || '';
+  let brPrevIdb = null;
   if (!esBorradorC) {
     loteEfC = slug(d.borradorDestino || ('borrador_rig_' + slug(d.slot || d.capa || 'ajuste', 'ajuste')), 'borrador_rig');
-    const brExAuto = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
-        borradorCalActivo = brExAuto ? JSON.parse(JSON.stringify(brExAuto)) : Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteEfC, {}, { heredarRigActivo: true }), { soloCalibracion: true });
+    const cargaAutoC = await _cargarBorradorYRevDiscoL3(proyectoActivo.id, p.id, loteEfC);
+    if (cargaAutoC.snap.estado === 'error_lectura') {
+      _registrarRevPersistidaBorradorL3(cargaAutoC.clave, cargaAutoC.snap, null);
+      responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'No se pudo leer el borrador "' + loteEfC + '" en IndexedDB (' + (cargaAutoC.snap.error || 'error_lectura') + ').' });
+      return;
+    }
+    const brExAuto = (cargaAutoC.snap.estado === 'existente' && cargaAutoC.guardado) ? cargaAutoC.guardado : null;
+    brPrevIdb = brExAuto;
+    borradorCalActivo = brExAuto ? JSON.parse(JSON.stringify(brExAuto)) : Object.assign(crearEstructuraBorradorDesdeActivoFab(p, loteEfC, {}, { heredarRigActivo: true }), { soloCalibracion: true });
     borradorCalActivo.soloCalibracion = true;
+    _registrarRevPersistidaBorradorL3(cargaAutoC.clave, cargaAutoC.snap, borradorCalActivo);
     borradorHashAviso = '';
     revLoteSel = loteEfC; modoVistaLote = 'mezcla'; probarPorRevisarOn = true; esBorradorC = true; esSoloCalC = true;
-  } else if (borradorCalActivo && borradorCalActivo.soloCalibracion) { esSoloCalC = true; }
-  const brPrevIdb = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
+  } else {
+    const claveEfC = _claveBorradorIdbL3(proyectoActivo.id, p.id, loteEfC);
+    const revOkC = Boolean(borradorCalActivo && borradorCalActivo.personajeId === p.id && borradorCalActivo.loteId === loteEfC && borradorCalActivo._l3_rev_persistida && borradorCalActivo._l3_rev_persistida.clave === claveEfC);
+    if (!revOkC) {
+      const cargaRevC = await _cargarBorradorYRevDiscoL3(proyectoActivo.id, p.id, loteEfC);
+      if (cargaRevC.snap.estado === 'error_lectura') {
+        _registrarRevPersistidaBorradorL3(cargaRevC.clave, cargaRevC.snap, borradorCalActivo);
+        responderAShellCorrFab({ tipo: 'PIRO_CORRECCION_CARGADA', corrId: cid, ok: false, error: 'No se pudo leer el borrador "' + loteEfC + '" en IndexedDB (' + (cargaRevC.snap.error || 'error_lectura') + ').' });
+        return;
+      }
+      brPrevIdb = (cargaRevC.snap.estado === 'existente' && cargaRevC.guardado) ? cargaRevC.guardado : null;
+      if (!borradorCalActivo || borradorCalActivo.personajeId !== p.id || borradorCalActivo.loteId !== loteEfC) {
+        const revMapC = obtenerPiezasLoteActivoDePerFab(p);
+        borradorCalActivo = brPrevIdb ? JSON.parse(JSON.stringify(brPrevIdb)) : crearEstructuraBorradorDesdeActivoFab(p, loteEfC, revMapC);
+      }
+      _registrarRevPersistidaBorradorL3(cargaRevC.clave, cargaRevC.snap, borradorCalActivo);
+    } else {
+      brPrevIdb = await leerBorradorCalibracion(proyectoActivo.id, p.id, loteEfC);
+    }
+    if (borradorCalActivo && borradorCalActivo.soloCalibracion) esSoloCalC = true;
+  }
   corrActivaFab = {
     corrId: cid, proyectoId: proyectoActivo.id, personajeId: p.id, lotePrueba: loteEfC, loteModo: esSoloCalC ? 'mezcla' : (d.loteModo || 'mezcla'), esBorrador: true, soloCalibracion: esSoloCalC,
     slot: String(d.slot || '').trim(), capa: String(d.capa || '').trim(),
@@ -9644,7 +10248,7 @@ function renderBancoCertV3Fab() {
             '<button type="button" class="btn btn-xs" onclick="window.v3SetCampo(\'verAsiento\',' + (!certV3St.verAsiento) + ')">Guía Asiento</button>' +
       '<span style="font-size:10px;">Rod:' + romC.joint_rad_rodilla + ' <input type="range" min="18" max="82" step="2" value="' + romC.joint_rad_rodilla + '" style="width:52px;" oninput="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value)" onchange="window.v3SetCalibRom(\'joint_rad_rodilla\',this.value,true)"></span>' +
       '<span style="font-size:10px;">Pelv rx:' + romC.pelvis_rx + ' <input type="range" min="26" max="115" step="2" value="' + romC.pelvis_rx + '" style="width:52px;" oninput="window.v3SetCalibRom(\'pelvis_rx\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_rx\',this.value,true)"> ry:' + romC.pelvis_ry + ' <input type="range" min="24" max="90" step="2" value="' + romC.pelvis_ry + '" style="width:50px;" oninput="window.v3SetCalibRom(\'pelvis_ry\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_ry\',this.value,true)"> dy:' + romC.pelvis_dy + ' <input type="range" min="-25" max="35" step="2" value="' + romC.pelvis_dy + '" style="width:46px;" oninput="window.v3SetCalibRom(\'pelvis_dy\',this.value)" onchange="window.v3SetCalibRom(\'pelvis_dy\',this.value,true)"></span>' +
-      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>' + (window.renderPanelSueloV16Estacion3Fab ? window.renderPanelSueloV16Estacion3Fab(perEf) : '') +
+      '<label style="font-size:10px; color:#86efac;"><input type="checkbox"' + (certV3St.checks[chkPref + 'piernas_ok'] ? ' checked' : '') + ' onchange="window.v3ToggleCheck(\'piernas_ok\',this.checked)"> ROM piernas sin claros/costuras (Δ0px apoyo)</label></div>' + (window.renderPanelSueloV16Estacion3Fab ? window.renderPanelSueloV16Estacion3Fab(perEf) : '') + (window.renderPanelCaderaV12Estacion3Fab ? window.renderPanelCaderaV12Estacion3Fab(perEf) : '') +
       (function() {
         const pfC = normalizarPerfilCaminataV3(perEf);
         const estOptsC = Object.keys(ESTILOS_CAMINATA_V3).map(function(ek) {
@@ -10076,62 +10680,22 @@ async function _persistirDescriptorAisladoL3A(p, mutarRawFn, etiqueta) {
   const esVacioRaw = function(v) { return v === undefined || v === null || (typeof v === 'string' && !v.trim()); };
 
   if (enBorrador) {
-    const brC = (borradorCalActivo && borradorCalActivo.personajeId === p.id) ? borradorCalActivo : await asegurarBorradorCalCargadoFab(p);
+    const loteEspBr = obtenerLoteActivoIdFab(p);
+    const brC = (borradorCalActivo && borradorCalActivo.personajeId === p.id && (!loteEspBr || borradorCalActivo.loteId === loteEspBr))
+      ? borradorCalActivo
+      : await asegurarBorradorCalCargadoFab(p);
     if (!brC) {
       toast('Error: no se pudo cargar el borrador de calibración en IndexedDB.', 'error', 4800);
       return { ok: false, persistencia: 'ninguno', motivo: 'BORRADOR_NO_DISPONIBLE', localVerificado: false, sincronizadoNube: false };
     }
-    const rawStr = !esVacioRaw(brC.pivotes_json) ? brC.pivotes_json : p.pivotes_json;
-    let rawActual = {};
-    if (!esVacioRaw(rawStr)) {
-      if (typeof rawStr !== 'string') return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
-      try { rawActual = JSON.parse(rawStr); } catch (eJ) {
-        toast('Error: pivotes_json del borrador ilegible. Datos previos intactos.', 'error', 5000);
-        return { ok: false, persistencia: 'ninguno', motivo: 'JSON_INVALIDO', localVerificado: false, sincronizadoNube: false };
-      }
-      if (!rawActual || typeof rawActual !== 'object' || Array.isArray(rawActual)) {
-        return { ok: false, persistencia: 'ninguno', motivo: 'JSON_TIPO_INCORRECTO', localVerificado: false, sincronizadoNube: false };
-      }
-    }
-    mutarRawFn(rawActual);
-    const jsonOutBr = JSON.stringify(rawActual, null, 2);
-    const prevBrJson = brC.pivotes_json;
-    const proyIdBr = (brC && brC.proyectoId) || (proyectoActivo && proyectoActivo.id) || 'pirobonianos';
-    const restaurarBr = function() {
-      if (prevBrJson === undefined) delete brC.pivotes_json;
-      else brC.pivotes_json = prevBrJson;
-    };
-    brC.pivotes_json = jsonOutBr;
-    try {
-      const resBr = await persistirBorradorCalFab(p, brC);
-      if (!resBr || resBr.success !== true) {
-        restaurarBr();
-        const errBr = (resBr && resBr.error) ? String(resBr.error) : 'IndexedDB no confirmó la escritura del borrador.';
-        toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBr, 'error', 5400);
-        return { ok: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: errBr, localVerificado: false, sincronizadoNube: false };
-      }
-      const loteIdVer = (resBr && resBr.loteId) || (brC && brC.loteId) || obtenerLoteActivoIdFab(p) || 'solo_calibracion';
-      let brReleido = null;
-      try {
-        brReleido = await leerBorradorCalibracion(proyIdBr, p.id, loteIdVer);
-      } catch (eVerBr) { brReleido = null; }
-      if (!brReleido || brReleido.pivotes_json !== jsonOutBr) {
-        restaurarBr();
-        toast('Error verificando ' + etiqueta + ' en IndexedDB: lectura posterior no confirmó los datos. Borrador previo restaurado.', 'error', 5600);
-        return { ok: false, persistencia: 'ninguno', motivo: 'BORRADOR_IDB_NO_VERIFICADO', localVerificado: false, sincronizadoNube: false };
-      }
-      if (typeof limpiarCacheCompositor === 'function') limpiarCacheCompositor();
-      if (typeof renderBancoCertV3Fab === 'function' && document.getElementById('modal-cert-v3')?.classList.contains('open')) renderBancoCertV3Fab();
-      if (typeof dibujarPersonajeOffline === 'function') dibujarPersonajeOffline();
-      if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
-      toast(etiqueta + ' guardado y verificado en borrador IndexedDB (rig activo y molde_sha intactos).', 'exito', 4200);
-      return { ok: true, persistencia: 'borrador_idb', localVerificado: true, sincronizadoNube: false };
-    } catch (eBrS) {
-      restaurarBr();
-      const errBrC = (eBrS && eBrS.message) || 'error';
-      toast('Error guardando ' + etiqueta + ' en borrador IndexedDB: ' + errBrC, 'error', 5200);
-      return { ok: false, persistencia: 'ninguno', motivo: 'ERROR_BORRADOR_IDB', error: errBrC, localVerificado: false, sincronizadoNube: false };
-    }
+    const resCas = await _escribirBorradorCasConfirmadoL3(p, brC, { etiqueta: etiqueta, mutarRawFn: mutarRawFn, silencioso: false });
+    if (!resCas || !resCas.ok) return resCas;
+    if (typeof limpiarCacheCompositor === 'function') limpiarCacheCompositor();
+    if (typeof renderBancoCertV3Fab === 'function' && document.getElementById('modal-cert-v3')?.classList.contains('open')) renderBancoCertV3Fab();
+    if (typeof dibujarPersonajeOffline === 'function') dibujarPersonajeOffline();
+    if (window.parent && window.parent !== window) window.parent.postMessage({ tipo: 'PIRO_BANDEJA_POR_REVISAR_CAMBIO', origen: 'fabrica', proyectoId: proyectoActivo.id }, '*');
+    toast(etiqueta + ' guardado y verificado en borrador IndexedDB (rig activo y molde_sha intactos).', 'exito', 4200);
+    return { ok: true, persistencia: 'borrador_idb', localVerificado: true, sincronizadoNube: false };
   }
 
   let rawActual = {};
@@ -10710,6 +11274,548 @@ window.v3GuardarSueloV16L3A = async function() {
   if (out.ok && stEl) {
     stEl.style.color = res.descriptor.activo ? '#86efac' : '#94a3b8';
     stEl.textContent = res.descriptor.activo ? ('ACTIVO · Talón ' + res.descriptor.largoTalonPx + ' · Puntera ' + res.descriptor.largoPunteraPx + ' · Suela ' + res.descriptor.grosorSuelaPx + ' · Tob ' + res.descriptor.rotTobilloMaxDeg + '°') : 'Inactivo (ruta histórica comp-385)';
+  }
+  return out;
+};
+
+
+let caderaL3BSt = { personajeId: '', medicion: null, piezasGuardadas: [], lastRes: null, evidenciaBytes: null, activacionSolicitada: false, invalidado: false, desactivacionExplicita: false };
+
+function _resolverSlotTorsoDedicadoL3B(perEf) {
+  if (!perEf || !perEf.piezas || typeof perEf.piezas !== 'object') return '';
+  const pzs = perEf.piezas;
+  const orden = ['torso_base', 'torso_frente', 'torso_perfil', 'torso_espalda_3_4', 'torso_espalda'];
+  for (let i = 0; i < orden.length; i++) {
+    const k = orden[i];
+    if (pzs[k] && (pzs[k].url || pzs[k].idbUrl)) return k;
+  }
+  const extra = Object.keys(pzs).find(function(k) {
+    return k.indexOf('torso_') === 0 && pzs[k] && (pzs[k].url || pzs[k].idbUrl);
+  });
+  return extra || '';
+}
+
+function _leerUrlPiezaL3B(pz) {
+  if (!pz || typeof pz !== 'object') return '';
+  const u = pz.url || pz.idbUrl || '';
+  return typeof u === 'string' ? u.trim() : '';
+}
+
+function _leerShaDeclaradoPiezaL3B(pz) {
+  if (!pz || typeof pz !== 'object') return '';
+  const raw = (typeof pz.sha256 === 'string' && pz.sha256.trim())
+    ? pz.sha256
+    : ((typeof pz.sha256_remoto === 'string' && pz.sha256_remoto.trim()) ? pz.sha256_remoto : '');
+  const sh = raw ? raw.trim().toLowerCase() : '';
+  return /^[a-f0-9]{64}$/.test(sh) ? sh : '';
+}
+
+function _recolectarPiezasEfectivasCaderaL3B(perEf, pelvisKey) {
+  const ef = {};
+  if (!perEf || !perEf.piezas || typeof perEf.piezas !== 'object') return ef;
+  const pzs = perEf.piezas;
+  const evB = caderaL3BSt.evidenciaBytes;
+  const regConUrl = function(rol, sk, pz, urlMed, shaMedBytes) {
+    if (!pz) return;
+    const curUrl = _leerUrlPiezaL3B(pz);
+    if (!curUrl) return;
+    const shaDecl = _leerShaDeclaradoPiezaL3B(pz);
+    if (urlMed) {
+      if (curUrl !== urlMed) return;
+      if (shaMedBytes) {
+        if (shaDecl && shaDecl !== shaMedBytes) return;
+        ef[rol + ':' + sk] = shaMedBytes;
+        return;
+      }
+    }
+    if (shaDecl) ef[rol + ':' + sk] = shaDecl;
+  };
+  const vPel = validarClavePiezaPelvisLote3BPiro(pelvisKey);
+  if (vPel.ok && pzs[vPel.key]) {
+    const usaEvPel = Boolean(evB && evB.pelvisKey === vPel.key);
+    regConUrl('pelvis', vPel.key, pzs[vPel.key], usaEvPel ? evB.pelvisUrl : '', usaEvPel ? evB.pelvisSha : '');
+  }
+  Object.keys(pzs).forEach(function(sk) {
+    if (sk === 'torso_base' || sk.indexOf('torso_') === 0) {
+      const usaEvTor = Boolean(evB && evB.torsoSlot === sk);
+      regConUrl('torso', sk, pzs[sk], usaEvTor ? evB.torsoUrl : '', usaEvTor ? evB.torsoSha : '');
+    }
+  });
+  return ef;
+}
+
+function _hidratarEstadoCaderaL3B(perEf) {
+  const pid = (perEf && perEf.id) || '';
+  const prev = leerCaderaV12DePersonajeFabricaPiro(perEf);
+  if (caderaL3BSt.personajeId !== pid) {
+    caderaL3BSt.personajeId = pid;
+    caderaL3BSt.medicion = (prev && prev.medicion_ticket_b && typeof prev.medicion_ticket_b === 'object')
+      ? JSON.parse(JSON.stringify(prev.medicion_ticket_b))
+      : (prev && prev.desborde_torso_medido_px !== undefined && prev.desborde_torso_medido_px !== null
+        ? { desborde_px: prev.desborde_torso_medido_px, slot_torso: prev.slot_torso || '', sha_pelvis: prev.sha_pelvis || '', sha_torso: prev.sha_torso || '' }
+        : null);
+    caderaL3BSt.piezasGuardadas = (prev && Array.isArray(prev.piezas_guardadas))
+      ? JSON.parse(JSON.stringify(prev.piezas_guardadas))
+      : [];
+    caderaL3BSt.lastRes = null;
+    caderaL3BSt.evidenciaBytes = null;
+    caderaL3BSt.activacionSolicitada = Boolean(prev && prev.activo === true);
+    caderaL3BSt.invalidado = false;
+    caderaL3BSt.desactivacionExplicita = false;
+  }
+  return prev;
+}
+
+window.v3ToggleActivoCaderaL3B = function(marcado) {
+  const act = Boolean(marcado);
+  caderaL3BSt.activacionSolicitada = act;
+  caderaL3BSt.desactivacionExplicita = !act;
+  if (!act) caderaL3BSt.invalidado = false;
+  return window.v3ActualizarEstadoCaderaL3B();
+};
+
+window.renderPanelCaderaV12Estacion3Fab = function(perEf) {
+  const prev = _hidratarEstadoCaderaL3B(perEf);
+  const pelvisKey = (prev && prev.pieza_pelvis_key) || 'pelvis_pantalon';
+  const umbral = (prev && prev.umbral_patada_deg !== undefined) ? prev.umbral_patada_deg : LIMITES_CADERA_L3B.umbralPatadaDefectoDeg;
+  const factor = (prev && prev.factor_seguimiento_cadera !== undefined) ? prev.factor_seguimiento_cadera : LIMITES_CADERA_L3B.factorSeguimientoDefecto;
+  const rotMax = (prev && prev.rot_max_pelvis_deg !== undefined) ? prev.rot_max_pelvis_deg : LIMITES_CADERA_L3B.rotMaxPelvisDefectoDeg;
+  const domo = (prev && prev.radio_domo_px !== undefined) ? prev.radio_domo_px : LIMITES_CADERA_L3B.radioDomoDefectoPx;
+  const yCorte = (prev && prev.y_cintura_corte_px !== undefined && prev.y_cintura_corte_px !== null) ? prev.y_cintura_corte_px : '';
+  const piezasEf = _recolectarPiezasEfectivasCaderaL3B(perEf, pelvisKey);
+  const testAct = construirDescriptorCaderaV12Lote3BPiro({
+    pieza_pelvis_key: pelvisKey,
+    umbral_patada_deg: umbral,
+    factor_seguimiento_cadera: factor,
+    rot_max_pelvis_deg: rotMax,
+    radio_domo_px: domo,
+    y_cintura_corte_px: yCorte
+  }, {
+    activo: true,
+    medicionTicketB: caderaL3BSt.medicion,
+    piezasGuardadas: caderaL3BSt.piezasGuardadas,
+    piezasEfectivas: piezasEf
+  });
+  const estabaActivo = Boolean(prev && prev.activo === true);
+  const invalidacionActiva = Boolean(!testAct.ok && (estabaActivo || caderaL3BSt.activacionSolicitada || caderaL3BSt.invalidado) && !caderaL3BSt.desactivacionExplicita);
+  if (invalidacionActiva) caderaL3BSt.invalidado = true;
+  else if (testAct.ok) caderaL3BSt.invalidado = false;
+  const activoOk = Boolean(estabaActivo && testAct.ok);
+  const puedeDesactivarExp = Boolean(estabaActivo || caderaL3BSt.activacionSolicitada || caderaL3BSt.invalidado);
+  const pzPelv = perEf && perEf.piezas ? perEf.piezas[pelvisKey] : null;
+  const pelInfo = (pzPelv && (pzPelv.url || pzPelv.idbUrl))
+    ? ('Pieza ' + pelvisKey + ' cargada' + ((pzPelv.sha256 || pzPelv.sha256_remoto) ? (' · SHA ' + String(pzPelv.sha256 || pzPelv.sha256_remoto).slice(0, 12) + '…') : ' (sin SHA efectivo)'))
+    : ('Sin sprite dedicado "' + pelvisKey + '" (PNG 1000×1600 requerido).');
+  let estTxt = 'Sin medición Ticket B en Canvas 1000×1600 (activar bloqueado).';
+  let estColor = '#94a3b8';
+  if (activoOk) {
+    estTxt = 'ACTIVO · Ticket B 0px OK · ' + pelvisKey + ' vs ' + (testAct.descriptor.slot_torso || 'torso') + ' · Umbral ' + umbral + '° · Domo ' + domo + 'px';
+    estColor = '#86efac';
+  } else if (invalidacionActiva) {
+    estTxt = 'ACTIVACIÓN INVALIDADA (guardado bloqueado; vuelve a medir Ticket B o pulsa Desactivar): ' + testAct.errores.join(' | ');
+    estColor = '#fca5a5';
+  } else if (testAct.ok) {
+    estTxt = 'MEDICIÓN OK (0px · ' + (testAct.descriptor.slot_torso || 'torso') + ') · Inactivo (marca Activar y guarda).';
+    estColor = '#93c5fd';
+  } else if (caderaL3BSt.medicion) {
+    estTxt = 'ACTIVACIÓN BLOQUEADA: ' + testAct.errores.join(' | ');
+    estColor = '#fca5a5';
+  }
+  return '<div style="margin-top:4px;padding:5px 7px;border-radius:8px;border:1px solid rgba(56,189,248,0.42);background:rgba(8,16,28,0.86);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+    '<strong style="font-size:10px;color:#7dd3fc;">Cadera v1.2 + Ticket B (opt-in):</strong>' +
+    '<span style="font-size:10px;">Ranura pelvis: <input id="v3-cad-pelvis-key" class="inp" style="width:118px;padding:2px 4px;font-size:10px;" value="' + esc(pelvisKey) + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<input type="file" id="v3-cad-file-pelvis" accept="image/png" style="font-size:10px;max-width:190px;" onchange="window.v3CargarPelvisDedicadaL3B(this.files && this.files[0])">' +
+    '<button type="button" id="btn-v3-medir-cadera" class="btn btn-xs btn-blue" onclick="window.v3MedirDesbordeCaderaL3B()">Medir desborde Ticket B</button>' +
+    '<span style="font-size:10px;">Umbral°(10-60): <input id="v3-cad-umbral" class="inp" style="width:40px;padding:2px 4px;font-size:10px;" value="' + umbral + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<span style="font-size:10px;">Seg(0-1): <input id="v3-cad-factor" class="inp" style="width:42px;padding:2px 4px;font-size:10px;" value="' + factor + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<span style="font-size:10px;">RotMax°(5-45): <input id="v3-cad-rotmax" class="inp" style="width:40px;padding:2px 4px;font-size:10px;" value="' + rotMax + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<span style="font-size:10px;">Domo(12-140): <input id="v3-cad-domo" class="inp" style="width:42px;padding:2px 4px;font-size:10px;" value="' + domo + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<span style="font-size:10px;">YCorte(auto): <input id="v3-cad-ycorte" class="inp" style="width:46px;padding:2px 4px;font-size:10px;" value="' + esc(yCorte) + '" oninput="window.v3ActualizarEstadoCaderaL3B()"></span>' +
+    '<label style="font-size:10px;font-weight:700;color:#bae6fd;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="v3-cad-activo"' + (activoOk ? ' checked' : '') + (testAct.ok ? '' : ' disabled') + ' onchange="window.v3ToggleActivoCaderaL3B(this.checked)"> Activar (<code>activo: true</code>)</label>' +
+    '<button type="button" id="btn-v3-guardar-cadera" class="btn btn-xs btn-green"' + (invalidacionActiva ? ' disabled' : '') + ' onclick="window.v3GuardarCaderaV12L3B()">Guardar Cadera v1.2</button>' +
+    '<button type="button" id="btn-v3-desactivar-cadera" class="btn btn-xs"' + (puedeDesactivarExp ? '' : ' disabled') + ' onclick="window.v3DesactivarCaderaV12L3B()">Desactivar Cadera v1.2</button>' +
+    '<div id="v3-cad-pieza-info" style="width:100%;font-family:monospace;font-size:9.5px;color:#cbd5e1;">' + esc(pelInfo) + '</div>' +
+    '<div id="v3-cad-estado" style="width:100%;font-family:monospace;font-size:9.5px;color:' + estColor + ';white-space:pre-wrap;">' + esc(estTxt) + '</div>' +
+    '</div>';
+};
+
+window.v3ActualizarEstadoCaderaL3B = function() {
+  const p = obtenerPersonajeActual();
+  const perEf = _leerPerEfectivoL3A(p);
+  const prev = _hidratarEstadoCaderaL3B(perEf);
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const pelvisKey = (g('v3-cad-pelvis-key') || 'pelvis_pantalon').trim();
+  const chkAct = document.getElementById('v3-cad-activo');
+  const stEl = document.getElementById('v3-cad-estado');
+  const btnG = document.getElementById('btn-v3-guardar-cadera');
+  const btnDes = document.getElementById('btn-v3-desactivar-cadera');
+  const estabaActivo = Boolean(prev && prev.activo === true);
+  const chkMarcadoAntes = Boolean(chkAct && chkAct.checked);
+  if (chkMarcadoAntes) {
+    caderaL3BSt.activacionSolicitada = true;
+    caderaL3BSt.desactivacionExplicita = false;
+  }
+  const piezasEf = _recolectarPiezasEfectivasCaderaL3B(perEf, pelvisKey);
+  const rawParams = {
+    pieza_pelvis_key: pelvisKey,
+    umbral_patada_deg: g('v3-cad-umbral'),
+    factor_seguimiento_cadera: g('v3-cad-factor'),
+    rot_max_pelvis_deg: g('v3-cad-rotmax'),
+    radio_domo_px: g('v3-cad-domo'),
+    y_cintura_corte_px: g('v3-cad-ycorte')
+  };
+  const testAct = construirDescriptorCaderaV12Lote3BPiro(rawParams, {
+    activo: true,
+    medicionTicketB: caderaL3BSt.medicion,
+    piezasGuardadas: caderaL3BSt.piezasGuardadas,
+    piezasEfectivas: piezasEf
+  });
+  const habiaIntentoActivo = Boolean(estabaActivo || caderaL3BSt.activacionSolicitada || chkMarcadoAntes || caderaL3BSt.invalidado);
+  const invalidacionActiva = Boolean(!testAct.ok && habiaIntentoActivo && !caderaL3BSt.desactivacionExplicita);
+  if (invalidacionActiva) caderaL3BSt.invalidado = true;
+  else if (testAct.ok) caderaL3BSt.invalidado = false;
+
+  if (chkAct) {
+    chkAct.disabled = !testAct.ok;
+    if (!testAct.ok) chkAct.checked = false;
+  }
+  if (btnDes) btnDes.disabled = !(estabaActivo || caderaL3BSt.activacionSolicitada || caderaL3BSt.invalidado);
+
+  if (invalidacionActiva) {
+    const errList = ['ACTIVACION_INVALIDADA_REQUIERE_REMEDICION_O_DESACTIVACION_EXPLICITA'].concat(testAct.errores || []);
+    const resInv = { ok: false, errores: errList, descriptor: null, invalidado: true };
+    caderaL3BSt.lastRes = resInv;
+    if (btnG) btnG.disabled = true;
+    if (stEl) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'ACTIVACIÓN INVALIDADA (guardado bloqueado; vuelve a medir Ticket B o pulsa Desactivar explícitamente): ' + (testAct.errores || []).join(' | ');
+    }
+    return resInv;
+  }
+
+  const curRes = construirDescriptorCaderaV12Lote3BPiro(rawParams, {
+    activo: Boolean(chkAct && chkAct.checked && testAct.ok),
+    medicionTicketB: caderaL3BSt.medicion,
+    piezasGuardadas: caderaL3BSt.piezasGuardadas,
+    piezasEfectivas: piezasEf
+  });
+  caderaL3BSt.lastRes = curRes;
+  if (btnG) btnG.disabled = !curRes.ok;
+  if (stEl) {
+    if (!curRes.ok) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'CADERA v1.2 INVÁLIDA: ' + curRes.errores.join(' | ');
+    } else if (testAct.ok) {
+      stEl.style.color = curRes.descriptor.activo ? '#86efac' : '#93c5fd';
+      stEl.textContent = (curRes.descriptor.activo ? 'ACTIVO' : 'LISTO PARA ACTIVAR') + ' · Ticket B 0px OK · ' + curRes.descriptor.pieza_pelvis_key + ' vs ' + curRes.descriptor.slot_torso + ' · Umbral ' + curRes.descriptor.umbral_patada_deg + '° · Domo ' + curRes.descriptor.radio_domo_px + 'px';
+    } else {
+      stEl.style.color = caderaL3BSt.medicion ? '#fca5a5' : '#94a3b8';
+      stEl.textContent = 'ACTIVACIÓN BLOQUEADA (' + testAct.errores.length + '): ' + testAct.errores.join(' | ');
+    }
+  }
+  return curRes;
+};
+
+window.v3CargarPelvisDedicadaL3B = async function(file) {
+  const p = obtenerPersonajeActual();
+  if (!p || !file) return { ok: false, motivo: 'SIN_ARCHIVO' };
+  const stInfo = document.getElementById('v3-cad-pieza-info');
+  const keyRaw = ((document.getElementById('v3-cad-pelvis-key') || {}).value || 'pelvis_pantalon').trim();
+  const vKey = validarClavePiezaPelvisLote3BPiro(keyRaw);
+  if (!vKey.ok) {
+    if (stInfo) { stInfo.style.color = '#fca5a5'; stInfo.textContent = 'Ranura rechazada: ' + vKey.error; }
+    toast('Ranura de pelvis rechazada: ' + vKey.error, 'error', 5000);
+    return { ok: false, motivo: vKey.error };
+  }
+  const slotKey = vKey.key;
+  try {
+    const valid = await validarPngAlineado1000x1600(file);
+    const proySlug = normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos');
+    const loteId = obtenerLoteActivoIdFab(p) || 'lote_1a1';
+    if (!revLoteSel) revLoteSel = loteId;
+    const idEnt = 'pelvis_' + slotKey + '_' + (valid.sha256 ? valid.sha256.slice(0, 12) : Date.now());
+    const claveIdb = 'por_revisar/' + proySlug + '/' + p.id + '/' + loteId + '/' + slotKey;
+    const saved = await GeokatuDB.PirobonianosService.guardarActivoLocalPiro(claveIdb, valid.blob, {
+      origen: 'cadera_v12_l3b', bandeja: 'por_revisar', proyectoId: proySlug, personajeId: p.id, entidad: p.id,
+      loteId: loteId, vista: '3_4', ranura: slotKey, slot: slotKey, nombre_archivo: file.name || (slotKey + '.png'),
+      id_entrega: idEnt, entrega_id: idEnt, sha256: valid.sha256, sha256_remoto: valid.sha256, mime: 'image/png'
+    });
+    if (!saved || !saved.success) throw new Error('No se pudo guardar el sprite de pelvis en IndexedDB.');
+    if (!bandejaRevLotes[p.id]) bandejaRevLotes[p.id] = {};
+    if (!bandejaRevLotes[p.id][loteId]) bandejaRevLotes[p.id][loteId] = {};
+    bandejaRevLotes[p.id][loteId][slotKey] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: proySlug, proyectoId: proySlug, personajeId: p.id, entidad: p.id, loteId: loteId, vista: '3_4', ranura: slotKey, slot: slotKey, nombre_archivo: file.name || (slotKey + '.png'), bytes: saved.bytes, sha256: valid.sha256, sha256_remoto: valid.sha256, id_entrega: idEnt, entrega_id: idEnt, updatedAt: Date.now() };
+    if (!bandejaRevMapa[p.id]) bandejaRevMapa[p.id] = {};
+    bandejaRevMapa[p.id][slotKey] = bandejaRevLotes[p.id][loteId][slotKey];
+    probarPorRevisarOn = true;
+    invalidarImagenCachePiro(saved.idbUrl);
+    limpiarCacheCompositor();
+    await cargarBandejaPorRevisarFab();
+    caderaL3BSt.personajeId = p.id;
+    caderaL3BSt.medicion = null;
+    caderaL3BSt.evidenciaBytes = null;
+    if (stInfo) {
+      stInfo.style.color = '#86efac';
+      stInfo.textContent = 'Pieza dedicada "' + slotKey + '" guardada en borrador · SHA-256: ' + String(valid.sha256).slice(0, 16) + '… (pulsa Medir desborde Ticket B).';
+    }
+    window.v3ActualizarEstadoCaderaL3B();
+    toast('Pieza dedicada "' + slotKey + '" guardada en borrador. Ejecuta Medir desborde Ticket B.', 'exito', 4000);
+    return { ok: true, key: slotKey, sha256: valid.sha256, idbUrl: saved.idbUrl };
+  } catch (err) {
+    if (stInfo) { stInfo.style.color = '#fca5a5'; stInfo.textContent = 'Pelvis rechazada: ' + err.message; }
+    toast('Rechazada pieza de pelvis: ' + err.message, 'error', 5000);
+    return { ok: false, motivo: err.message };
+  }
+};
+
+window.v3MedirDesbordeCaderaL3B = async function() {
+  const p = obtenerPersonajeActual();
+  if (!p) return { ok: false, motivo: 'SIN_PERSONAJE' };
+  const perEf = _leerPerEfectivoL3A(p);
+  _hidratarEstadoCaderaL3B(perEf);
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const keyRaw = (g('v3-cad-pelvis-key') || 'pelvis_pantalon').trim();
+  const vKey = validarClavePiezaPelvisLote3BPiro(keyRaw);
+  if (!vKey.ok) {
+    toast('Ranura de pelvis inválida: ' + vKey.error, 'error', 4800);
+    return { ok: false, motivo: vKey.error };
+  }
+  const pelvisKey = vKey.key;
+  const pzPelvis = perEf && perEf.piezas ? perEf.piezas[pelvisKey] : null;
+  if (!pzPelvis || !(pzPelvis.url || pzPelvis.idbUrl)) {
+    toast('Falta sprite dedicado "' + pelvisKey + '" para medir Ticket B.', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SPRITE_PELVIS_PANTALON' };
+  }
+  const torsoSlot = _resolverSlotTorsoDedicadoL3B(perEf);
+  const pzTorso = (torsoSlot && perEf && perEf.piezas) ? perEf.piezas[torsoSlot] : null;
+  if (!pzTorso || !(pzTorso.url || pzTorso.idbUrl)) {
+    toast('Falta sprite de torso dedicado (torso_base / torso_*) para medir Ticket B.', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SPRITE_TORSO' };
+  }
+  let rawPiv = {};
+  try {
+    if (perEf && perEf.pivotes_json) rawPiv = JSON.parse(perEf.pivotes_json);
+    else if (perEf && perEf.pivotes && typeof perEf.pivotes === 'object') rawPiv = perEf.pivotes;
+  } catch (eP) { rawPiv = {}; }
+  const ptCD = _leerPivoteObjetoL3A(rawPiv, 'cadera_delantera');
+  const ptCT = _leerPivoteObjetoL3A(rawPiv, 'cadera_trasera');
+  const ptPelv = _leerPivoteObjetoL3A(rawPiv, 'pelvis');
+  if (!ptCD || !ptCT) {
+    toast('Calibra primero los pivotes de cadera delantera y trasera antes de medir Ticket B.', 'error', 4800);
+    return { ok: false, motivo: 'PIVOTES_CADERA_INVALIDOS' };
+  }
+
+  // Reutiliza el lector criptografico estricto de CHG-409 (piro-idb:// y HTTP con SHA real sobre bytes)
+  const pelCarg = await _cargarImagenYShaDePiezaL3A(pzPelvis);
+  if (!pelCarg.img || !pelCarg.sha256) {
+    toast('No se pudo leer ni verificar SHA-256 de "' + pelvisKey + '".', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SHA_PELVIS' };
+  }
+  const torCarg = await _cargarImagenYShaDePiezaL3A(pzTorso);
+  if (!torCarg.img || !torCarg.sha256) {
+    toast('No se pudo leer ni verificar SHA-256 de "' + torsoSlot + '".', 'error', 4800);
+    return { ok: false, motivo: 'FALTA_SHA_TORSO' };
+  }
+
+  const mRes = medirDesbordePelvisSobreTorsoEnLienzoPiro({
+    imPelvis: pelCarg.img,
+    imTorso: torCarg.img,
+    ptCaderaDel: ptCD,
+    ptCaderaTras: ptCT,
+    caderaTrasOcluida: false,
+    ptPelvis: ptPelv,
+    ajPelvis: pzPelvis.ajuste || null,
+    ajTorso: pzTorso.ajuste || null,
+    aplicarAjFn: _aplicarAjusteSimpleL3A,
+    radioDomoPx: g('v3-cad-domo'),
+    rotMaxPelvisDeg: g('v3-cad-rotmax'),
+    yCinturaCortePx: g('v3-cad-ycorte'),
+    piezaPelvisKey: pelvisKey,
+    slotTorso: torsoSlot,
+    vista: '3_4',
+    shaPelvis: pelCarg.sha256,
+    shaTorso: torCarg.sha256
+  });
+
+  caderaL3BSt.evidenciaBytes = {
+    pelvisKey: pelvisKey,
+    pelvisUrl: _leerUrlPiezaL3B(pzPelvis),
+    pelvisSha: pelCarg.sha256,
+    torsoSlot: torsoSlot,
+    torsoUrl: _leerUrlPiezaL3B(pzTorso),
+    torsoSha: torCarg.sha256
+  };
+
+  if (typeof mRes.desbordeTorsoExactoPx === 'number' && Number.isFinite(mRes.desbordeTorsoExactoPx)) {
+    caderaL3BSt.medicion = {
+      desborde_px: mRes.desbordeTorsoExactoPx,
+      slot_torso: torsoSlot,
+      sha_pelvis: pelCarg.sha256,
+      sha_torso: torCarg.sha256,
+      pieza_pelvis_key: pelvisKey,
+      radio_domo_px: mRes.radioDomoPx,
+      rot_max_pelvis_deg: mRes.rotMaxPelvisDeg,
+      y_cintura_corte_explicito_px: mRes.yCinturaCorteExplicitoPx,
+      vista: '3_4',
+      medido_en: mRes.medidoEn
+    };
+    caderaL3BSt.piezasGuardadas = [
+      { slot_key: pelvisKey, rol: 'pelvis', sha256: pelCarg.sha256 },
+      { slot_key: torsoSlot, rol: 'torso', sha256: torCarg.sha256 }
+    ];
+    if (mRes.ok) caderaL3BSt.invalidado = false;
+  } else {
+    caderaL3BSt.medicion = null;
+  }
+
+  const estAct = window.v3ActualizarEstadoCaderaL3B();
+  if (!mRes.ok) {
+    toast('Ticket B rechazado: ' + (mRes.motivo || 'DESBORDE_PELVIS_SOBRE_TORSO') + (mRes.desbordeTorsoExactoPx !== null ? (' (' + mRes.desbordeTorsoExactoPx + ' px en pose ' + mRes.posePeorDeg + '°)') : ''), 'error', 5200);
+  } else {
+    toast('Ticket B verificado en Canvas 1000×1600: 0 px de desborde (' + pelvisKey + ' vs ' + torsoSlot + ').', 'exito', 4200);
+  }
+  return { ok: mRes.ok, medicion: mRes, estado: estAct };
+};
+
+window.v3VerificarEvidenciaBytesCaderaL3B = async function(pOpt, perEfOpt) {
+  const p = pOpt || obtenerPersonajeActual();
+  const perEf = perEfOpt || _leerPerEfectivoL3A(p);
+  _hidratarEstadoCaderaL3B(perEf);
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const keyRaw = (g('v3-cad-pelvis-key') || 'pelvis_pantalon').trim();
+  const vKey = validarClavePiezaPelvisLote3BPiro(keyRaw);
+  const pelvisKey = vKey.ok ? vKey.key : keyRaw;
+  const pzPelvis = (vKey.ok && perEf && perEf.piezas) ? perEf.piezas[pelvisKey] : null;
+  const slotMed = (caderaL3BSt.medicion && typeof caderaL3BSt.medicion.slot_torso === 'string' && caderaL3BSt.medicion.slot_torso.trim())
+    ? caderaL3BSt.medicion.slot_torso.trim() : '';
+  const torsoSlot = (slotMed && perEf && perEf.piezas && perEf.piezas[slotMed]) ? slotMed : _resolverSlotTorsoDedicadoL3B(perEf);
+  const pzTorso = (torsoSlot && perEf && perEf.piezas) ? perEf.piezas[torsoSlot] : null;
+
+  const pelCarg = (pzPelvis && _leerUrlPiezaL3B(pzPelvis)) ? await _cargarImagenYShaDePiezaL3A(pzPelvis) : { img: null, sha256: '' };
+  const torCarg = (pzTorso && _leerUrlPiezaL3B(pzTorso)) ? await _cargarImagenYShaDePiezaL3A(pzTorso) : { img: null, sha256: '' };
+
+  const piezasEfReales = {};
+  if (vKey.ok && pelCarg.img && pelCarg.sha256) piezasEfReales['pelvis:' + pelvisKey] = pelCarg.sha256;
+  if (torsoSlot && torCarg.img && torCarg.sha256) piezasEfReales['torso:' + torsoSlot] = torCarg.sha256;
+
+  caderaL3BSt.evidenciaBytes = {
+    pelvisKey: pelvisKey,
+    pelvisUrl: _leerUrlPiezaL3B(pzPelvis),
+    pelvisSha: (pelCarg.img && pelCarg.sha256) ? pelCarg.sha256 : '',
+    torsoSlot: torsoSlot,
+    torsoUrl: _leerUrlPiezaL3B(pzTorso),
+    torsoSha: (torCarg.img && torCarg.sha256) ? torCarg.sha256 : ''
+  };
+
+  return { piezasEfectivas: piezasEfReales, pelvisKey: pelvisKey, torsoSlot: torsoSlot, pelCarg: pelCarg, torCarg: torCarg };
+};
+
+window.v3DesactivarCaderaV12L3B = async function() {
+  return await window.v3GuardarCaderaV12L3B({ desactivarExplicitamente: true });
+};
+
+window.v3GuardarCaderaV12L3B = async function(opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const desactivarExp = o.desactivarExplicitamente === true;
+  const p = obtenerPersonajeActual();
+  if (!p) return { ok: false, persistencia: 'ninguno', motivo: 'SIN_PERSONAJE', localVerificado: false, sincronizadoNube: false };
+  const perEf = _leerPerEfectivoL3A(p);
+  const prev = _hidratarEstadoCaderaL3B(perEf);
+  const g = function(id) { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chkAct = document.getElementById('v3-cad-activo');
+  const stEl = document.getElementById('v3-cad-estado');
+  const btnG = document.getElementById('btn-v3-guardar-cadera');
+  const btnDes = document.getElementById('btn-v3-desactivar-cadera');
+  const estabaActivo = Boolean(prev && prev.activo === true);
+  const quiereActivar = !desactivarExp && Boolean(chkAct && chkAct.checked);
+  const habiaIntentoActivo = Boolean(quiereActivar || estabaActivo || caderaL3BSt.activacionSolicitada || caderaL3BSt.invalidado);
+  const esDesactivacionVoluntaria = Boolean(desactivarExp || (!quiereActivar && caderaL3BSt.desactivacionExplicita && !caderaL3BSt.invalidado));
+
+  // Releer y verificar criptograficamente los bytes reales de pelvis y torso antes de guardar
+  const ver = await window.v3VerificarEvidenciaBytesCaderaL3B(p, perEf);
+  const rawParams = {
+    pieza_pelvis_key: (g('v3-cad-pelvis-key') || 'pelvis_pantalon').trim(),
+    umbral_patada_deg: g('v3-cad-umbral'),
+    factor_seguimiento_cadera: g('v3-cad-factor'),
+    rot_max_pelvis_deg: g('v3-cad-rotmax'),
+    radio_domo_px: g('v3-cad-domo'),
+    y_cintura_corte_px: g('v3-cad-ycorte')
+  };
+
+  const testActReal = construirDescriptorCaderaV12Lote3BPiro(rawParams, {
+    activo: true,
+    medicionTicketB: caderaL3BSt.medicion,
+    piezasGuardadas: caderaL3BSt.piezasGuardadas,
+    piezasEfectivas: ver.piezasEfectivas
+  });
+
+  // Invalidacion nunca equivale a desactivacion voluntaria: bloquear guardado si habia activacion y no hubo accion explicita de desactivar
+  if (!desactivarExp && !testActReal.ok && habiaIntentoActivo) {
+    caderaL3BSt.invalidado = true;
+    const errsBloq = ['ACTIVACION_INVALIDADA_REQUIERE_REMEDICION_O_DESACTIVACION_EXPLICITA'].concat(testActReal.errores || []);
+    caderaL3BSt.lastRes = { ok: false, errores: errsBloq, descriptor: null, invalidado: true };
+    if (chkAct) { chkAct.disabled = true; chkAct.checked = false; }
+    if (btnG) btnG.disabled = true;
+    if (btnDes) btnDes.disabled = false;
+    if (stEl) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'GUARDADO BLOQUEADO (activación invalidada; vuelve a medir Ticket B o pulsa Desactivar explícitamente): ' + (testActReal.errores || []).join(' | ');
+    }
+    toast('Cadera v1.2 bloqueada: la activación fue invalidada y no se degradó a inactivo. Vuelve a medir o usa Desactivar.', 'error', 5400);
+    return { ok: false, persistencia: 'ninguno', motivo: 'ACTIVACION_INVALIDADA_SIN_DESACTIVACION_EXPLICITA', errores: errsBloq, localVerificado: false, sincronizadoNube: false };
+  }
+
+  // Tampoco degradar silenciosamente un descriptor activo vigente si no hubo desactivacion explicita
+  if (!desactivarExp && estabaActivo && !quiereActivar && !esDesactivacionVoluntaria) {
+    const errsDeg = ['DESACTIVACION_EXPLICITA_REQUERIDA'];
+    caderaL3BSt.lastRes = { ok: false, errores: errsDeg, descriptor: null };
+    if (stEl) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'Usa el botón Desactivar Cadera v1.2 o desmarca explícitamente la casilla para desactivar.';
+    }
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESACTIVACION_EXPLICITA_REQUERIDA', errores: errsDeg, localVerificado: false, sincronizadoNube: false };
+  }
+
+  const activoFinal = desactivarExp ? false : quiereActivar;
+  const res = construirDescriptorCaderaV12Lote3BPiro(rawParams, {
+    activo: activoFinal,
+    medicionTicketB: caderaL3BSt.medicion,
+    piezasGuardadas: caderaL3BSt.piezasGuardadas,
+    piezasEfectivas: ver.piezasEfectivas
+  });
+  caderaL3BSt.lastRes = res;
+
+  if (chkAct) {
+    chkAct.disabled = !testActReal.ok;
+    chkAct.checked = Boolean(activoFinal && testActReal.ok);
+  }
+  if (btnG) btnG.disabled = !res.ok;
+  if (!res.ok) {
+    if (stEl) {
+      stEl.style.color = '#fca5a5';
+      stEl.textContent = 'ACTIVACIÓN/GUARDADO BLOQUEADO (bytes reales): ' + res.errores.join(' | ');
+    }
+    toast('Cadera v1.2 rechazada al verificar bytes reales: ' + res.errores.join(' | '), 'error', 5200);
+    return { ok: false, persistencia: 'ninguno', motivo: 'DESCRIPTOR_CADERA_INVALIDO', errores: res.errores, localVerificado: false, sincronizadoNube: false };
+  }
+
+  const out = await _persistirDescriptorAisladoL3A(p, function(raw) {
+    aplicarCaderaV12EnPivotesRawPiro(raw, res.descriptor);
+  }, activoFinal ? 'Cadera v1.2 (E3)' : 'Desactivación Cadera v1.2 (E3)');
+
+  if (out && out.ok) {
+    caderaL3BSt.activacionSolicitada = Boolean(res.descriptor.activo);
+    caderaL3BSt.invalidado = false;
+    caderaL3BSt.desactivacionExplicita = !res.descriptor.activo;
+    if (btnDes) btnDes.disabled = !res.descriptor.activo;
+    if (stEl) {
+      if (res.descriptor.activo) {
+        stEl.style.color = '#86efac';
+        stEl.textContent = 'ACTIVO · Ticket B 0px OK · ' + res.descriptor.pieza_pelvis_key + ' vs ' + res.descriptor.slot_torso + ' · Umbral ' + res.descriptor.umbral_patada_deg + '° · Domo ' + res.descriptor.radio_domo_px + 'px';
+      } else {
+        stEl.style.color = '#94a3b8';
+        stEl.textContent = 'Inactivo (desactivado explícitamente; ruta histórica puente pélvico).';
+      }
+    }
   }
   return out;
 };
