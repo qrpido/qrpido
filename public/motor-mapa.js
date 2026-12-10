@@ -881,7 +881,13 @@ window.cargarDirectorioMatrizOffline = async function() {
         if (!GeokatuDB || !GeokatuDB.DirectorioMatrizService) return;
         window.actualizarEstadoRadar('mostrando_cache');
 
-        await GeokatuDB.DirectorioMatrizService.inicializarDirectorio();
+        const corte = await GeokatuDB.DirectorioMatrizService.inicializarDirectorio();
+        if (!corte?.success) {
+            window.actualizarEstadoRadar('cobertura_parcial', navigator.onLine
+                ? 'Mapa disponible • Directorio temporalmente no disponible'
+                : 'Sin conexión • No hay comercios descargados');
+            return corte;
+        }
         var comerciosMatriz = await GeokatuDB.DirectorioMatrizService.obtenerTodosComercios();
 
         if (comerciosMatriz && comerciosMatriz.length > 0) {
@@ -899,9 +905,14 @@ window.cargarDirectorioMatrizOffline = async function() {
             }
             window.actualizarEstadoRadar('listo');
             console.log('[Radar 0ms] ' + comerciosMatriz.length + ' comercios renderizados desde caché local.');
+            return corte;
         }
+        window.actualizarEstadoRadar('cobertura_parcial', 'Mapa disponible • No hay comercios en la copia local');
+        return { success: false };
     } catch (err) {
         console.warn('[Radar] Fallo inicializando matriz offline:', err.message);
+        window.actualizarEstadoRadar('cobertura_parcial', 'Mapa disponible • No se pudo abrir el directorio');
+        return { success: false };
     }
 };
 
@@ -965,8 +976,8 @@ window.arrancarMotor = async function() {
 
         // 1. Hidratación local e inicio de delta en paralelo a las teselas
         window.GeokatuArranque?.estado('Recuperando comercios descargados…');
-        window.cargarDirectorioMatrizOffline().then(() => {
-            window.GeokatuArranque?.directorio(dbDirectorioMap.size);
+        window.cargarDirectorioMatrizOffline().then((corte) => {
+            if (corte?.success) window.GeokatuArranque?.directorio(dbDirectorioMap.size);
             liberarPantallaCarga();
             window.iniciarSincronizacionDelta();
         });

@@ -71,3 +71,11 @@ Este documento rige la interacción estricta entre la Inteligencia Artificial y 
    - Si un bloque "BUSCAR" propuesto por la IA difiere respecto al archivo fuente, **la modificación se aborta de inmediato** hasta verificar el archivo real.
 
 
+---
+
+## FASE 5: DESTINO Y ALCANCE EXPLÍCITOS DE FIREBASE
+
+- El proyecto efectivo de GEOKATU es `geo-katu`. `qrpido-oficial` es un alias/destino histórico; no usarlo ni depender del proyecto seleccionado por defecto. Toda operación de Firebase CLI que acepte selector lleva `--project geo-katu` y desde la raíz debe usar la configuración revisada `--config firebase.json` cuando corresponda.
+- Confirmar rama, SHA, inventario y correspondencia `codebase → source` en `firebase.json` antes de cualquier cambio. `edt → functions-edt`; `default → functions`. Una autorización para uno no cubre el otro. Nunca usar `firebase deploy` sin alcance, `--only functions` ni `--force` para una entrega dirigida.
+- Para dependencias locales, usar el preflight de [Functions](../tools/infra/README.md) con Node indicado en el manifiesto. Para EDT: `node tools/infra/preflight-functions.mjs --project geo-katu --codebase edt --install`. No instala globales, no despliega, no toca el otro codebase ni toma credenciales. No ejecutar sobre un checkout compartido con otra instalación simultánea.
+- Un despliegue se autoriza y ejecuta por separado. Para un cambio aprobado exclusivamente en EDT, el selector exacto es `--only functions:edt`, con `--project geo-katu --config firebase.json`. Verificar inventario, permisos mínimos, APIs y secretos por los procedimientos vigentes; no habilitar flags, publicar Hosting o cambiar reglas aprovechando ese despliegue.

@@ -298,64 +298,107 @@ function abrirDBDirectorio() {
         request.onerror = (e) => reject(e.target.error);
     });
 }
+// La matriz publicada y el catálogo de productos tienen contratos distintos.
+const BUCKET_MATRIZ_PUBLICA = 'geo-katu.firebasestorage.app';
+const RUTA_MATRIZ_PUBLICA = 'https://storage.googleapis.com/' + BUCKET_MATRIZ_PUBLICA + '/directorio_matriz.json';
+
+function proyectarDirectorioPublicado(datos) {
+    // El compilador publica solo filas aprobadas y no publica una matriz vacía.
+    // Una respuesta vacía, duplicada o de otro esquema no debe borrar el último corte.
+    if (!Array.isArray(datos) || datos.length === 0) throw new Error('MATRIZ_INVALIDA');
+    const ids = new Set();
+    return datos.map((fila) => {
+        if (!fila || typeof fila !== 'object' || Array.isArray(fila)) throw new Error('MATRIZ_INVALIDA');
+        const { id, n, s, c, g, p, b, l, f } = fila;
+        if (![id, n, s, c, p, l].every((valor) => typeof valor === 'string') ||
+            !id.trim() || ids.has(id) ||
+            !Array.isArray(g) || g.length !== 2 || !g.every(Number.isFinite) ||
+            Math.abs(g[0]) > 90 || Math.abs(g[1]) > 180 ||
+            !Array.isArray(b) || b.length !== 2 || !b.every((color) => typeof color === 'string') ||
+            !Number.isSafeInteger(f) || f < 0) throw new Error('MATRIZ_INVALIDA');
+        ids.add(id);
+        // No incorporar campos ajenos a la proyección compacta del productor.
+        return { id, n, s, c, g, p, b, l, f, logo: l, link_pin: l };
+    });
+}
+
+function contarDirectorio(dbInstance) {
+    return new Promise((resolve, reject) => {
+        const solicitud = dbInstance.transaction(STORE_DIR, 'readonly').objectStore(STORE_DIR).count();
+        solicitud.onsuccess = () => resolve(solicitud.result);
+        solicitud.onerror = () => reject(solicitud.error);
+    });
+}
+
 export const DirectorioMatrizService = {
     async inicializarDirectorio(forzarRecarga = false) {
+        let dbInstance;
+        let total = 0;
+        let error = 'DIRECTORIO_CACHE_NO_DISPONIBLE';
         try {
-            const dbInstance = await abrirDBDirectorio();
-            const txRead = dbInstance.transaction(STORE_DIR, 'readonly');
-            const storeRead = txRead.objectStore(STORE_DIR);
-            const countReq = storeRead.count();
-            const total = await new Promise((res) => {
-                countReq.onsuccess = () => res(countReq.result);
-                countReq.onerror = () => res(0);
-            });
+            if (db.app?.options?.projectId !== 'geo-katu' || db.app.options.storageBucket !== BUCKET_MATRIZ_PUBLICA) {
+                error = 'DIRECTORIO_PROYECTO_NO_VERIFICADO';
+                throw new Error(error);
+            }
+            dbInstance = await abrirDBDirectorio();
+            total = await contarDirectorio(dbInstance);
             if (total > 0 && !forzarRecarga) {
-                return { success: true, count: total };
+                return { success: true, count: total, source: 'cache' };
             }
-                        const bucketName = (db.app.options && db.app.options.storageBucket) 
-                ? db.app.options.storageBucket 
-                : 'geo-katu.appspot.com';
+
+            error = 'DIRECTORIO_NO_DISPONIBLE';
+            if (navigator.onLine === false) throw new Error(error);
             const selloVentana = Math.floor(Date.now() / 300000);
-            const urlStorage = 'https://storage.googleapis.com/' + bucketName + '/directorio_matriz.json?v=' + selloVentana;
-            
-            let resp = null;
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            let comercios;
             try {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 5000);
-                try { resp = await fetch(urlStorage, {signal:controller.signal}); }
-                finally { clearTimeout(timeout); }
-                if (!resp.ok) throw new Error('HTTP Storage ' + resp.status);
-            } catch (errStorage) {
-                resp = await fetch('/directorio_matriz.json?v=' + selloVentana);
+                const resp = await fetch(RUTA_MATRIZ_PUBLICA + '?v=' + selloVentana, {
+                    signal: controller.signal,
+                    credentials: 'omit',
+                    cache: 'no-store',
+                    redirect: 'error'
+                });
+                if (!resp.ok) throw new Error(error);
+                error = 'DIRECTORIO_RESPUESTA_INVALIDA';
+                const tipo = (resp.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+                if (tipo !== 'application/json') throw new Error(error);
+                comercios = proyectarDirectorioPublicado(await resp.json());
+            } finally {
+                clearTimeout(timeout);
             }
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            const comercios = await resp.json();
-            const txWrite = dbInstance.transaction(STORE_DIR, 'readwrite');
-            const storeWrite = txWrite.objectStore(STORE_DIR);
-            if (forzarRecarga) {
-                storeWrite.clear();
-            }
-            for (let i = 0; i < comercios.length; i++) {
-                const item = Object.assign({}, comercios[i]);
-                const imgPrincipal = item.logo || item.l || item.link_pin || item.lp || '';
-                const imgPin = item.link_pin || item.lp || item.logo || item.l || '';
-                item.l = imgPrincipal;
-                item.logo = imgPrincipal;
-                item.link_pin = imgPin;
-                if (item.direccion && !item.direccion_normalizada) {
-                    item.direccion_normalizada = normalizarDireccionCartesiana(item.direccion);
+
+            error = 'DIRECTORIO_CACHE_NO_DISPONIBLE';
+            // Validar todo antes de editar. Limpiar y guardar es una sola transacción.
+            await new Promise((resolve, reject) => {
+                const txWrite = dbInstance.transaction(STORE_DIR, 'readwrite');
+                txWrite.oncomplete = () => resolve();
+                txWrite.onabort = txWrite.onerror = () => reject(txWrite.error || new Error(error));
+                try {
+                    const storeWrite = txWrite.objectStore(STORE_DIR);
+                    if (forzarRecarga) storeWrite.clear();
+                    for (const item of comercios) storeWrite.put(item);
+                } catch (err) {
+                    txWrite.abort();
+                    reject(err);
                 }
-                storeWrite.put(item);
-            }
-            await new Promise((res, rej) => {
-                txWrite.oncomplete = () => res();
-                txWrite.onerror = (e) => rej(e.target.error);
             });
-            localStorage.setItem('geokatu_matriz_timestamp', new Date().toISOString());
-            return { success: true, count: comercios.length };
-        } catch (err) {
-            console.warn('[DirectorioMatriz] Error durante inicializacion:', err.message);
-            return { success: false, error: err.message };
+            try {
+                localStorage.setItem('geokatu_matriz_timestamp', new Date().toISOString());
+            } catch (_) {
+                console.warn('[DirectorioMatriz] Corte actualizado sin marca de sincronización local.');
+            }
+            return { success: true, count: comercios.length, source: 'storage' };
+        } catch (_) {
+            if (dbInstance) {
+                try { total = await contarDirectorio(dbInstance); } catch (_) { /* conservar último conteo */ }
+            }
+            console.warn('[DirectorioMatriz]', error, total ? 'Conservando última copia local.' : 'Sin copia local.');
+            return total > 0
+                ? { success: true, count: total, source: 'cache', degraded: true, error }
+                : { success: false, count: 0, error };
+        } finally {
+            if (dbInstance) dbInstance.close();
         }
     },
     async sincronizarDeltaNube(timestampUltimoCorte, onNuevoComercioCallback) {

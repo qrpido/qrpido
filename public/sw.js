@@ -1,10 +1,10 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v16-unificacion
+ * Versión: geokatu-cache-v21-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v20-piro-studio';
+const CACHE_NAME = 'geokatu-cache-v21-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
@@ -17,7 +17,8 @@ const urlsToCache = [
         '/mapatienda', '/mapatienda.html', '/mapatienda.css',
     '/inmueble', '/inmueble.html', '/inmobiliaria', '/inmobiliaria.html', '/inmobiliaria.js',
     '/catalogo-experiencia.js', '/branding-cuarzos.js', '/arranque-geokatu.js',
-    '/marca-geokatu.svg', '/onboarding-core.js', '/estudio-imagen-universal.js', '/core-db.js', '/firebase-config.js', '/motor-mapa.js',
+    '/manifest.json', '/marca-geokatu.svg', '/assets/icon-192.png', '/assets/icon-512.png',
+    '/assets/icon-metricas.png', '/assets/icon-pos.png', '/assets/icon-oficina.png', '/onboarding-core.js', '/estudio-imagen-universal.js', '/core-db.js', '/firebase-config.js', '/motor-mapa.js',
     '/auth-mando.js', '/profiler.js', '/ui-estilos.css', '/pines.css', '/maplibre-gl.js', '/maplibre-gl.css', '/pmtiles.js', '/estilo-fresco.json', '/operaciones-integridad.js',
     ...['app','firestore','auth','analytics','storage','database','functions','app-check'].map(name =>
         'https://www.gstatic.com/firebasejs/10.8.0/firebase-' + name + '.js')
@@ -70,6 +71,9 @@ self.addEventListener('activate', event => {
 // Interceptor de tráfico de red
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
+    // El directorio público se renueva en red; IndexedDB decide si conserva la última copia válida.
+    if (url.hostname === 'storage.googleapis.com' &&
+        url.pathname === '/geo-katu.firebasestorage.app/directorio_matriz.json') return;
 
         // Bypass obligatorio para Firestore, Auth, Functions, Pasarelas (Bold/Wompi) y Evidencias Privadas (C07/C17)
     if (

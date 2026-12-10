@@ -29,21 +29,21 @@
       "short_name": "Metricas",
       "description": "Cuadro de mando comercial y auditoria WMS",
       "url": "/metricas",
-      "icons": [{ "src": "/assets/icon-metricas.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/icon-metricas.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Punto de Venta POS",
       "short_name": "POS",
       "description": "Terminal de facturacion y cobro",
       "url": "/pos",
-      "icons": [{ "src": "/assets/icon-pos.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/icon-pos.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Oficina Central",
       "short_name": "Oficina",
       "description": "Consola de administracion y catalogo",
       "url": "/oficina",
-      "icons": [{ "src": "/assets/icon-oficina.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/icon-oficina.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
