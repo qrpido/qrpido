@@ -1,0 +1,59 @@
+:root{font:100%/1.5 system-ui,sans-serif;color:#201b18;background:#f4f0ea;--line:#d6c7ba;--dark:#893400;--muted:#62544b;--accent:#ff6b00;--pale:#fff1e4;--pad:clamp(13px,4vw,21px)}*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{overscroll-behavior:none}[hidden]{display:none!important}#app{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:54rem;margin-inline:auto}.bar,#dock{background:#fffaf5}.bar{padding:calc(8px + env(safe-area-inset-top)) var(--pad) 8px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.bar>div{flex:1;min-width:0}.bar strong{display:block;overflow-wrap:anywhere}small{display:block;color:var(--dark);font-size:.78rem;letter-spacing:.055em;font-weight:780;overflow-wrap:anywhere}main{min-height:0;min-width:0;overflow-y:auto;overscroll-behavior-y:contain;padding:13px var(--pad) 34px;scroll-padding-block:13px 34px}section,#status{max-width:44rem;margin-inline:auto}h1,h2,h3,p,li{overflow-wrap:anywhere}h1{font-size:clamp(1.7rem,6vw,2.625rem);line-height:1.12;letter-spacing:-.035em;margin:.13em 0 .45em}h2{font-size:clamp(1.17rem,4vw,1.625rem);line-height:1.2;margin:0 0 .6em}h3{font-size:1rem;margin:1.25em 0 .3em}p{margin:.4em 0 1em}#status{color:var(--dark);font-weight:650;margin-bottom:8px}#status:empty{display:none}.card{background:#fff;border:1px solid var(--line);border-radius:21px;padding:var(--pad);margin:13px 0;box-shadow:0 6px 18px #8353340c}.card>:last-child{margin-bottom:0}.actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.picker{flex:1;min-width:0;margin:0}.secondary{background:#fff;border-color:#b7957e;color:#632b10}.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:13px 0}.tabs button{font-size:.79rem;padding:5px 1px;min-width:0;overflow-wrap:anywhere;background:transparent;border-color:transparent;color:#201b18}.tabs [aria-current]{background:var(--pale);border-color:#b95e2d}.rows{padding:0;list-style:none;margin:.5em 0}.rows li{padding:8px 0;border-bottom:1px solid var(--line)}.rows li:last-child{border:0}.rows button{width:100%;text-align:left}.rows small{color:var(--muted)}.notice{color:var(--muted);background:#f8f4ef;padding:13px;border-radius:13px}.prose{white-space:pre-wrap}label{display:block;margin:.45em 0 .8em;font-weight:650}input,textarea,select{display:block;width:100%;min-width:0;font:inherit;font-weight:normal;color:#201b18;background:#fff;border:1px solid #9f8069;border-radius:13px;padding:8px 13px;margin:.3em 0 0;min-height:44px}textarea{min-height:5rem;resize:vertical}button{font:inherit;font-weight:750;min-height:44px;min-width:44px;padding:8px 13px;border:1px solid #a44816;border-radius:999px;color:#231206;background:var(--accent);cursor:pointer;overflow-wrap:anywhere}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #893400;outline-offset:3px}#panel:focus{outline:0}#dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 5px calc(4px + env(safe-area-inset-bottom));gap:3px}#dock button{min-width:0;min-height:55px;display:grid;justify-items:center;align-content:center;gap:1px;border-color:transparent;background:transparent;padding:4px 1px;font-size:.78rem}#dock [aria-current]{border-color:#b95e2d;background:var(--pale);color:#672902}#dock svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}dialog{margin:auto auto 0;width:min(100%,40rem);border:1px solid var(--line);border-radius:21px 21px 0 0;padding:21px var(--pad) calc(21px + env(safe-area-inset-bottom));background:#fffaf5;color:#201b18}dialog::backdrop{background:#201b1888}@media(max-width:360px){form .actions{display:grid;grid-template-columns:minmax(0,1fr)}.bar button{font-size:.81rem}}@media(max-height:410px){#dock button{min-height:44px}#dock svg{width:15px;height:15px}.bar{padding-block-start:5px}}
+
+/* Context and actions stay visible while the work panel scrolls. */
+.bar { flex-wrap: wrap; }
+.bar .header-title { flex: 1 1 8rem; }
+.bar .header-tools { flex: 1 0 100%; min-width: 0; }
+.bar .header-tools select,
+.bar .header-tools input { margin-block-start: 2px; }
+.bar .header-tools button { font-size: .875rem; }
+.bar .header-tools label { overflow-wrap: anywhere; }
+.bar .header-tools .actions { align-items: end; }
+@media (max-height: 410px) {
+  .bar .header-tools label { font-size: .8rem; }
+  .bar .header-tools input,
+  .bar .header-tools select { padding-block: 4px; }
+}
+
+/* The improvement forms live in the central scroll panel, not in the dock. */
+#improvement-actions > .actions {margin-block: .25rem .65rem}
+#improvement-actions > .actions button {font-size:.85rem}
+.activity-step {border-block-start:1px solid var(--line);padding-block:.75rem}
+.activity-step h3 {margin-block:.25rem .65rem}
+.activity-step button {width:auto;margin:.2rem .35rem .2rem 0}
+.activity-step p {margin-block:.35rem .6rem}
+
+/* Mi recorrido keeps all content in the same scrollable work panel. */
+#recorrido-anuncio:empty{display:none}
+#recorrido-siguiente{border-inline-start:4px solid #b95e2d}
+#recorrido-siguiente h3{font-size:clamp(1.18rem,5vw,1.55rem);margin:.35rem 0}
+.ruta-etapa{margin:1rem 0;border-inline-start:1px solid var(--line);padding-inline-start:1rem}
+.ruta-etapa>h3{font-size:1.03rem}
+.ruta-item{padding:.85rem 0;border-block-end:1px solid var(--line)}
+.ruta-item h4{font-size:1rem;margin:.25rem 0}
+.ruta-item dl{margin:.55rem 0;display:grid;grid-template-columns:minmax(4rem,.4fr) minmax(0,1fr);gap:.3rem .5rem}
+.ruta-item dt{font-weight:730}
+.ruta-item dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ruta-item summary{cursor:pointer;padding:.55rem 0;color:var(--dark);line-height:1.3}
+.ruta-item details{margin:.25rem 0}
+@media (prefers-color-scheme:dark){
+ #app[data-recorrido]{--line:#654b3a;--dark:#ffbb91;--pale:#402b23;color:#fff4eb;background:#231c19;color-scheme:dark}
+ #app[data-recorrido] .bar,#app[data-recorrido] #dock,#app[data-recorrido] .card{color:#fff4eb;background:#2e2521}
+ #app[data-recorrido] .secondary,#app[data-recorrido] #dock button{background:#2e2521;color:#ffdbbd;border-color:#775641}
+ #app[data-recorrido] #dock [aria-current]{background:#5e3525;color:#fff2e8}
+ #app[data-recorrido] .notice{color:#f4d7c7;background:#3c2d27}
+ #app[data-recorrido] :focus-visible{outline-color:#ffc795}
+}
+
+#consumo>summary{cursor:pointer;font-weight:800;padding:.4rem 0}
+#consumo form,#consumo-decision{padding:.65rem 0;border-block-end:1px solid var(--line);margin-block:.55rem}
+#consumo-anuncio:empty,#consumo-acciones:empty{display:none}
+#consumo-decision{border-inline-start:3px solid #ba5a2a;padding-inline-start:.65rem}
+.consumo-recurso{margin:.6rem 0;padding:.65rem;border:1px solid var(--line);border-radius:.75rem;overflow-wrap:anywhere}
+.consumo-recurso h4{margin:.25rem 0}
+.consumo-recurso[data-aviso=pausa]{border-inline-start:4px solid var(--dark)}
+.consumo-recurso dl{margin:.4rem 0;display:grid;grid-template-columns:minmax(4.4rem,.4fr) minmax(0,1fr);gap:.25rem .5rem}
+.consumo-recurso dt{font-weight:730}
+.consumo-recurso dd{margin:0}
+#consumo-opciones li{padding:.35rem 0}
+#consumo-opciones summary{cursor:pointer;color:var(--dark);padding:.4rem 0}
