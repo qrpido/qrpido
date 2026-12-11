@@ -1,0 +1,21 @@
+{
+  "name": "geokatu-functions-whatsapp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Codebase aislado Cloud Functions v2 para Agente WhatsApp CMV de GEOKATU",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check src/security/hmac.js && node --check src/security/tenantGate.js && node --check src/webhook/verifyGet.js && node --check src/webhook/dedupe.js && node --check src/webhook/ventana24h.js && node --check src/webhook/ingestPost.js && node --check src/meta/tokenAdapter.js && node --check src/meta/client.js && node --check src/catalog/catalogTools.js && node --check src/ai/promptShield.js && node --check src/ai/memory.js && node --check src/ai/geminiOrchestrator.js && node --check src/orders/cartAndPreorder.js && node --check src/handoff/handoffManager.js && node --check src/telemetry/usageCounters.js && node --check src/limits/limitEvaluator.js && node --check src/limits/rateLimiter.js && node --check src/cmv/cmvPipeline.js",
+    "test:unit": "node --test test/unit.test.js",
+    "test:emulator": "node --test test/emulator.test.js test/gwa03.test.js test/gwa04.test.js test/gwa05.test.js",
+    "test:all": "node --test test/unit.test.js test/emulator.test.js test/gwa03.test.js test/gwa04.test.js test/gwa05.test.js test/gwa06.test.js test/gwa07.rules.test.js test/gwa07.e2e.test.js",
+    "test": "node --test test/unit.test.js test/emulator.test.js test/gwa03.test.js test/gwa04.test.js test/gwa05.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^5.1.1"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "wa_tenants",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "phone_number_id", "order": "ASCENDING" },
+        { "fieldPath": "activo", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "wa_conversaciones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "comercioId", "order": "ASCENDING" },
+        { "fieldPath": "handoff_activo", "order": "ASCENDING" },
+        { "fieldPath": "actualizado_en_ms", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "wa_preordenes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "comercioId", "order": "ASCENDING" },
+        { "fieldPath": "estado", "order": "ASCENDING" },
+        { "fieldPath": "creado_en_ms", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "wa_telemetria_uso",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "comercioId", "order": "ASCENDING" },
+        { "fieldPath": "periodo", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

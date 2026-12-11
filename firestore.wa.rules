@@ -1,0 +1,85 @@
+    // ==========================================================
+    // BLOQUE ADITIVO GWA-07: AGENTE WHATSAPP CMV (wa_*)
+    // Insertar dentro de match /databases/{database}/documents
+    // Reutiliza funciones existentes: isAuthenticated(), isOwner(id), isEmployeeOf(id), isSuperAdmin()
+    // ==========================================================
+
+    // 1. wa_tenants: configuración del canal por comercio.
+    //    El dueño puede leer y editar únicamente campos operativos (activo, config).
+    //    limites y phone_number_id solo pueden ser modificados por servidor (Admin SDK) o SuperAdmin.
+    match /wa_tenants/{tenantId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || (
+        isOwner(resource.data.comercioId) &&
+        request.resource.data.comercioId == resource.data.comercioId &&
+        request.resource.data.phone_number_id == resource.data.phone_number_id &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo', 'config', 'actualizado_en_ms'])
+      );
+    }
+
+    // 2. wa_conversaciones: memoria rodante y control de handoff por chat.
+    //    Dueño/operador del comercio puede leer y alternar handoff; creación y eliminación son exclusivas de servidor.
+    match /wa_conversaciones/{conversacionId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if false;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      ) &&
+      request.resource.data.comercioId == resource.data.comercioId &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'handoff_activo',
+        'handoff_motivo',
+        'handoff_activado_por',
+        'handoff_activado_en_ms',
+        'handoff_pausa_hasta_ms',
+        'handoff_reactivado_por',
+        'handoff_reactivado_en_ms',
+        'notificacion_comercio',
+        'actualizado_en_ms'
+      ]);
+    }
+
+    // 3. wa_preordenes: pre-órdenes calculadas en servidor.
+    //    Dueño/operador solo puede leer y actualizar el estado operativo (nunca totales ni ítems).
+    match /wa_preordenes/{preordenId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if false;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      ) &&
+      request.resource.data.comercioId == resource.data.comercioId &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'actualizado_en_ms']) &&
+      request.resource.data.estado in ['pendiente_confirmacion', 'confirmada', 'despachada', 'cancelada'];
+    }
+
+    // 4. wa_eventos_dedupe: idempotencia de wamid (100% exclusivo de servidor / Admin SDK).
+    match /wa_eventos_dedupe/{wamid} {
+      allow read, write: if false;
+    }
+
+    // 5. wa_telemetria_uso: contadores atómicos y rate-limit (escritura 100% exclusiva de servidor).
+    match /wa_telemetria_uso/{docId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow write: if false;
+    }

@@ -1,0 +1,42 @@
+{
+  "_comentario": "Plantilla de calibración final para wa_tenants.limites (GWA-08). Basada en métricas técnicas reales de GWA-07 (411 tokens promedio por turno IA; ~2,466 tokens por conversación de 6 turnos). Los valores numéricos son editables por el dueño sin redesplegar código.",
+  "base_medida_gwa07": {
+    "latencia_backend_sin_red_externa_ms": {
+      "min": 47,
+      "promedio": 86,
+      "max": 123
+    },
+    "tokens_promedio_por_turno_ia": 411,
+    "tokens_estimados_por_conversacion_6_turnos": 2466
+  },
+  "perfiles_sugeridos_editables": {
+    "desarrollo_sin_tope_comercial": {
+      "conversaciones_24h_mes": null,
+      "tokens_mes": null,
+      "permitir_fuera_ventana_24h": false,
+      "rate_limit_cliente_min": 10,
+      "rate_limit_comercio_min": 120
+    },
+    "perfil_entrada_referencia": {
+      "conversaciones_24h_mes": 150,
+      "tokens_mes": 400000,
+      "permitir_fuera_ventana_24h": false,
+      "rate_limit_cliente_min": 10,
+      "rate_limit_comercio_min": 60
+    },
+    "perfil_crecimiento_referencia": {
+      "conversaciones_24h_mes": 600,
+      "tokens_mes": 1600000,
+      "permitir_fuera_ventana_24h": false,
+      "rate_limit_cliente_min": 12,
+      "rate_limit_comercio_min": 120
+    },
+    "perfil_alto_volumen_referencia": {
+      "conversaciones_24h_mes": 2500,
+      "tokens_mes": 6500000,
+      "permitir_fuera_ventana_24h": true,
+      "rate_limit_cliente_min": 15,
+      "rate_limit_comercio_min": 240
+    }
+  }
+}

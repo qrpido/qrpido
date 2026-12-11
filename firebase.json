@@ -20,6 +20,17 @@
         ".env*",
         "*.local"
       ]
+    },
+    {
+      "source": "functions-whatsapp",
+      "codebase": "whatsapp",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "test/**"
+      ]
     }
   ],
   "hosting": {
@@ -159,5 +170,8 @@
         }
       }
     ]
+  },
+  "firestore": {
+    "indexes": "public/firestore.indexes.json"
   }
 }
