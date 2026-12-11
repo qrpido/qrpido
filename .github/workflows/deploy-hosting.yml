@@ -118,12 +118,56 @@ jobs:
           node --check .github/scripts/edt-ui-02-preview.cjs
           for f in docs/edt-ui-02/candidato/*.js; do node --check "$f"; done
       - name: Preflight candidato sin escritura
-        if: ${{ inputs.solo_validar == true }}
-        env:
-          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
-        run: node .github/scripts/edt-ui-02-preview.cjs
+        run: |
+          set -euo pipefail
+          cd docs/edt-ui-02
+          sha256sum -c <<'SUMS'
+          65c7382f66bd66d03b1a63cb4ef722020139d8b66e3e3f9172746ccab7395322  candidato/index.html
+          1bcdbbf96e5b3878543d95234e9d46d46b14ab496dafe67f0ee650effe3cb13b  candidato/app-UI02.js
+          c88fb53ba1629add231f35b65dfc4a9babed724b28cc4ea9b92030e7a90688f0  candidato/edt-UI02.css
+          SUMS
+          mkdir -p public/edt-studio
+          install -m 0644 candidato/{index.html,app-UI02.js,edt-UI02.css} public/edt-studio/
+          printf '%s\n' '{"hosting":{"site":"geo-katu","public":"public","cleanUrls":true,"headers":[{"source":"**","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"},{"key":"Cache-Control","value":"no-store"}]}]}}' > firebase.json
+          test "$(find public -type f | wc -l)" = 3
       - name: Lanzar candidato al canal temporal EDT-UI-02
+        id: preview
         if: ${{ inputs.solo_validar == false }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}'
+          projectId: geo-katu
+          channelId: edt-ui-02
+          entryPoint: docs/edt-ui-02
+          expires: 7d
+          disableComment: true
+          firebaseToolsVersion: 15.27.0
+      - name: Confirmar byte a byte y publicar enlace en el resumen
+        if: ${{ inputs.solo_validar == false }}
+        working-directory: docs/edt-ui-02
         env:
-          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
-        run: node .github/scripts/edt-ui-02-preview.cjs --preview
+          PREVIEW_URL: ${{ steps.preview.outputs.details_url }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), assert=require('node:assert/strict');
+          (async()=>{
+            const origin=new URL(process.env.PREVIEW_URL);
+            assert.match(origin.origin,/^https:\/\/geo-katu--edt-ui-02-[a-z0-9]+\.web\.app$/);
+            let failure;
+            for(let attempt=0;attempt<7;attempt++){
+              try{
+                for(const f of ['index.html','app-UI02.js','edt-UI02.css']){
+                  const u=new URL(f==='index.html'?'/edt-studio/':'/edt-studio/'+f,origin);
+                  const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(12000)});
+                  assert(r.ok,'Hosting no respondió 200');
+                  assert(Buffer.from(await r.arrayBuffer()).equals(fs.readFileSync('candidato/'+f)),'Huella pública distinta: '+f);
+                }
+                const url=new URL('/edt-studio/',origin).href;
+                fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### EDT Studio · candidato en geo-katu\n\n[Abrir EDT Studio]('+url+')\n');
+                console.log('PREVISUALIZACION_EDT '+url);
+                return;
+              }catch(e){failure=e;if(attempt<6)await new Promise(r=>setTimeout(r,3000));}
+            }
+            throw failure;
+          })().catch(e=>{console.error(e.message);process.exitCode=1;});
+          NODE
