@@ -21,7 +21,7 @@ on:
 
 jobs:
   deploy_live:
-    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' }}
+    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' && inputs.alcance != 'piloto-edt-privado-preflight' }}
     runs-on: ubuntu-latest
     steps:
       - name: Mostrar parámetros recibidos
@@ -171,3 +171,26 @@ jobs:
             throw failure;
           })().catch(e=>{console.error(e.message);process.exitCode=1;});
           NODE
+
+  private_edt_preflight:
+    if: ${{ inputs.alcance == 'piloto-edt-privado-preflight' && inputs.solo_validar == true && github.repository == 'qrpido/qrpido' && github.ref == 'refs/heads/rescate-mapas' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 4
+    steps:
+      - name: Checkout SHA del despacho
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Consultar capacidades de geo-katu sin cambios
+        env:
+          EDT_EXISTING_GOOGLE_CREDENTIAL: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: |
+          node --check .github/scripts/edt-piloto-preflight.cjs
+          node .github/scripts/edt-piloto-preflight.cjs
