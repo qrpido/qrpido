@@ -21,6 +21,7 @@ on:
 
 jobs:
   deploy_live:
+    if: ${{ inputs.alcance != 'edt-tablero' }}
     runs-on: ubuntu-latest
     steps:
       - name: Mostrar parámetros recibidos
@@ -58,3 +59,37 @@ jobs:
       - name: Resultado sin publicación (solo_validar)
         if: ${{ inputs.solo_validar != false }}
         run: echo "Validación completada. Se omitió Firebase Hosting porque solo_validar=true."
+
+  deploy_edt_tablero:
+    if: ${{ inputs.alcance == 'edt-tablero' && github.repository == 'qrpido/qrpido' && github.ref == 'refs/heads/rescate-mapas' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    concurrency:
+      group: geo-katu-edt-tablero-hosting
+      cancel-in-progress: false
+    steps:
+      - name: Checkout SHA del despacho
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar sintaxis y alcance de EDT
+        run: |
+          node --check .github/scripts/edt-tablero-hosting.cjs
+          node --check public/edt-studio/app-ab86f8075b7d.js
+      - name: Preflight EDT sin escritura
+        if: ${{ inputs.solo_validar == true }}
+        env:
+          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/edt-tablero-hosting.cjs
+      - name: Publicar solo el tablero EDT en geo-katu
+        if: ${{ inputs.solo_validar == false }}
+        env:
+          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/edt-tablero-hosting.cjs --publicar
