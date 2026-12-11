@@ -22,6 +22,8 @@ const ARCHIVOS_PAQUETE = [
   'functions-whatsapp/index.js',
   'functions-whatsapp/src/security/hmac.js',
   'functions-whatsapp/src/security/tenantGate.js',
+  'functions-whatsapp/src/security/credentialsVault.js',
+  'functions-whatsapp/src/security/credentialsApi.js',
   'functions-whatsapp/src/webhook/verifyGet.js',
   'functions-whatsapp/src/webhook/dedupe.js',
   'functions-whatsapp/src/webhook/ventana24h.js',

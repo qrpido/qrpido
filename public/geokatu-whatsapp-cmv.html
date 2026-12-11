@@ -106,6 +106,108 @@
 
     <!-- Columna secundaria (proporción áurea ~1fr) -->
     <aside class="col-secondary">
+      <!-- Conexiones y Claves (Bóveda Write-Only para cualquier usuario) -->
+      <article class="card glass" id="card-conexiones" aria-labelledby="heading-conexiones">
+        <div class="card-header">
+          <div class="card-title-group">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <h2 id="heading-conexiones">Conexiones del Asistente</h2>
+          </div>
+          <span class="badge" id="conexiones-resumen">0 / 4 conectadas</span>
+        </div>
+
+        <p class="vault-intro">Guarda cada clave directo en la bóveda cifrada del servidor. Nunca se vuelve a mostrar en pantalla y se valida en vivo.</p>
+        <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
+          <div>
+            <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
+            <p class="auth-banner-text">Autentícate con tu cuenta para guardar y verificar tus claves en la bóveda segura.</p>
+          </div>
+          <a href="./index.html" class="btn-secondary" id="link-auth-return">Ir a GEOKATU</a>
+        </div>
+
+
+        <div class="vault-stack" id="vault-list">
+          <!-- Ítem 1: Gemini IA -->
+          <div class="vault-item" data-item="gemini_ia">
+            <div class="vault-item-head">
+              <div>
+                <p class="vault-title">Inteligencia Artificial (Gemini)</p>
+                <p class="vault-hint">Google AI Studio · API Keys</p>
+              </div>
+              <span class="conn-badge conn-pending" data-badge="gemini_ia">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-input="gemini_ia" placeholder="Pega tu clave de Gemini" />
+              <button type="button" class="btn-secondary btn-verify" data-save="gemini_ia">Guardar y probar</button>
+            </div>
+            <p class="vault-meta" data-meta="gemini_ia">Sin verificar aún.</p>
+          </div>
+
+          <!-- Ítem 2: WhatsApp Cloud API -->
+          <div class="vault-item" data-item="meta_whatsapp">
+            <div class="vault-item-head">
+              <div>
+                <p class="vault-title">WhatsApp Cloud API</p>
+                <p class="vault-hint">Meta Developers · Configuración de la API</p>
+              </div>
+              <span class="conn-badge conn-pending" data-badge="meta_whatsapp">Pendiente</span>
+            </div>
+            <div class="vault-inputs vault-inputs-col">
+              <input type="text" inputmode="numeric" class="vault-input" data-phone-id="meta_whatsapp" placeholder="ID de número de teléfono (solo dígitos)" />
+              <div class="vault-inputs">
+                <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_whatsapp" placeholder="Token de acceso de WhatsApp" />
+                <button type="button" class="btn-secondary btn-verify" data-save="meta_whatsapp">Guardar y probar</button>
+              </div>
+            </div>
+            <p class="vault-meta" data-meta="meta_whatsapp">Sin verificar aún.</p>
+          </div>
+
+          <!-- Ítem 3: Firma de seguridad Meta -->
+          <div class="vault-item" data-item="meta_firma">
+            <div class="vault-item-head">
+              <div>
+                <p class="vault-title">Firma de seguridad Meta</p>
+                <p class="vault-hint">Meta Developers · Configuración básica · Clave secreta</p>
+              </div>
+              <span class="conn-badge conn-pending" data-badge="meta_firma">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_firma" placeholder="Pega la clave secreta de tu app" />
+              <button type="button" class="btn-secondary btn-verify" data-save="meta_firma">Guardar y probar</button>
+            </div>
+            <p class="vault-meta" data-meta="meta_firma">Sin verificar aún.</p>
+          </div>
+
+          <!-- Ítem 4: Token Webhook -->
+          <div class="vault-item" data-item="webhook_token">
+            <div class="vault-item-head">
+              <div>
+                <p class="vault-title">Token de verificación Webhook</p>
+                <p class="vault-hint">Genera una clave en 1 clic y úsala en Meta Webhooks</p>
+              </div>
+              <span class="conn-badge conn-pending" data-badge="webhook_token">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-input="webhook_token" placeholder="Crea o pega tu token de webhook" />
+              <button type="button" class="btn-secondary" id="btn-gen-webhook">Generar</button>
+              <button type="button" class="btn-secondary btn-verify" data-save="webhook_token">Guardar y probar</button>
+            </div>
+            
+            <div class="webhook-url-box">
+              <span class="webhook-url-label">URL del Webhook para Meta (copiar y pegar):</span>
+              <div class="vault-inputs">
+                <code class="webhook-url-code" id="webhook-url-display"></code>
+                <button type="button" class="btn-secondary" id="btn-copy-webhook">Copiar URL</button>
+              </div>
+            </div>
+            <p class="vault-meta" data-meta="webhook_token">Sin verificar aún.</p>
+          </div>
+        </div>
+      </article>
+
       <article class="card glass" aria-labelledby="heading-config">
         <div class="card-header">
           <div class="card-title-group">
@@ -159,6 +261,9 @@
 
   <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
 
+    <script src="/__/firebase/firebase-app-compat.js" defer></script>
+  <script src="/__/firebase/firebase-auth-compat.js" defer></script>
+  <script src="/__/firebase/init.js" defer></script>
   <script src="./wa-cmv/app.js" defer></script>
 </body>
 </html>

@@ -127,7 +127,7 @@ function crearProcesadorCmv({
         text: evalLimites.mensajeDegradacion,
         conversacion: convVentana,
         nowMs: ahoraMs,
-        deps: { getDefaultAccessToken, fetchImpl },
+        deps: { getDefaultAccessToken: () => (typeof getDefaultAccessToken === 'function' ? getDefaultAccessToken(comercioId) : ''), fetchImpl },
       });
 
       await registrarUsoAtomico({
@@ -147,7 +147,7 @@ function crearProcesadorCmv({
     }
 
     // 5. Ejecutar orquestador Gemini (herramientas de solo lectura + blindaje anti-inyección)
-    const geminiApiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
+    const geminiApiKey = typeof getGeminiApiKey === 'function' ? await getGeminiApiKey(comercioId) : '';
     const resTurno = await ejecutarTurnoGemini({
       db,
       tenant,

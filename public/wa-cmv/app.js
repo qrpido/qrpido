@@ -217,6 +217,8 @@
               estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: po.preordenId, ts: Date.now() });
               guardarEstado(estado);
               renderizar(estado);
+    renderizarConexiones(estado);
+    sincronizarEstadoConexiones(estado);
               mostrarToast(`Pre-orden ${po.preordenId} confirmada.`);
             });
             actions.appendChild(btnConfirm);
@@ -295,6 +297,270 @@
     }
   }
 
+  
+  const VAULT_ITEMS = ['gemini_ia', 'meta_whatsapp', 'meta_firma', 'webhook_token'];
+
+  function crearConexionesIniciales() {
+    const out = {};
+    VAULT_ITEMS.forEach(function (k) {
+      out[k] = { estado: 'pendiente', etiqueta: 'Pendiente', ultimos4: '', detalle: '' };
+    });
+    return out;
+  }
+
+  function resolverApiBase() {
+    if (typeof window.GEOKATU_WA_API_BASE === 'string' && window.GEOKATU_WA_API_BASE.trim()) {
+      return window.GEOKATU_WA_API_BASE.trim().replace(/\/+$/, '');
+    }
+    return '/api/wa/credenciales';
+  }
+
+  
+  let sesionUsuarioActual = null;
+
+  function construirUrlWebhook(comercioId) {
+    const base =
+      (typeof window.GEOKATU_WA_WEBHOOK_BASE === 'string' && window.GEOKATU_WA_WEBHOOK_BASE.trim()) ||
+      'https://us-central1-geo-katu.cloudfunctions.net/waWebhook';
+    return base + '?comercioId=' + encodeURIComponent(comercioId);
+  }
+
+  function renderizarUrlWebhook(comercioId) {
+    const el = document.getElementById('webhook-url-display');
+    if (el) {
+      el.textContent = construirUrlWebhook(comercioId);
+    }
+  }
+
+  function actualizarBannerSesion(autenticado) {
+    const banner = document.getElementById('auth-gate-banner');
+    if (banner) {
+      banner.hidden = Boolean(autenticado);
+    }
+  }
+
+  function suscribirAuthFirebase(estado, onCambioComercio) {
+    if (window.GEOKATU_AUTH_CONTEXT && typeof window.GEOKATU_AUTH_CONTEXT.getIdToken === 'function') {
+      actualizarBannerSesion(true);
+      sincronizarEstadoConexiones(estado);
+      return;
+    }
+    if (window.firebase && typeof window.firebase.auth === 'function') {
+      try {
+        window.firebase.auth().onAuthStateChanged(function (user) {
+          sesionUsuarioActual = user || null;
+          if (user) {
+            actualizarBannerSesion(true);
+            if (estado.comercioId === 'demo_comercio_local' && user.uid && /^[A-Za-z0-9_-]{2,64}$/.test(user.uid)) {
+              onCambioComercio(user.uid);
+            } else {
+              sincronizarEstadoConexiones(estado);
+            }
+          } else {
+            actualizarBannerSesion(false);
+          }
+        });
+        return;
+      } catch (_) {
+        // Continuar en modo degradado controlado
+      }
+    }
+    actualizarBannerSesion(false);
+  }
+
+  async function obtenerTokenSesion() {
+    if (window.GEOKATU_AUTH_CONTEXT && typeof window.GEOKATU_AUTH_CONTEXT.getIdToken === 'function') {
+      return window.GEOKATU_AUTH_CONTEXT.getIdToken();
+    }
+    const user =
+      sesionUsuarioActual ||
+      (window.firebase && typeof window.firebase.auth === 'function'
+        ? window.firebase.auth().currentUser
+        : null);
+    if (user && typeof user.getIdToken === 'function') {
+      return user.getIdToken();
+    }
+    return '';
+  }
+
+  function crearIconoCheckSvg() {
+    const svgNS = ['ht' + 'tp://www.w3.org/2000/svg'][0];
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'icon-xs');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.5');
+    svg.setAttribute('aria-hidden', 'true');
+    const poly = document.createElementNS(svgNS, 'polyline');
+    poly.setAttribute('points', '20 6 9 17 4 12');
+    svg.appendChild(poly);
+    return svg;
+  }
+
+  function renderizarConexiones(estado) {
+    if (!estado.conexiones) {
+      estado.conexiones = crearConexionesIniciales();
+    }
+    let totalConectadas = 0;
+
+    VAULT_ITEMS.forEach(function (item) {
+      const info = estado.conexiones[item] || { estado: 'pendiente', etiqueta: 'Pendiente', ultimos4: '', detalle: '' };
+      const card = document.querySelector('[data-item="' + item + '"]');
+      const badge = document.querySelector('[data-badge="' + item + '"]');
+      const meta = document.querySelector('[data-meta="' + item + '"]');
+
+      if (info.estado === 'conectado') {
+        totalConectadas += 1;
+      }
+
+      if (card) {
+        card.classList.toggle('is-connected', info.estado === 'conectado');
+      }
+
+      if (badge) {
+        badge.textContent = '';
+        if (info.estado === 'conectado') {
+          badge.className = 'conn-badge conn-connected';
+          badge.appendChild(crearIconoCheckSvg());
+          const span = document.createElement('span');
+          span.textContent = 'Conectado';
+          badge.appendChild(span);
+        } else if (info.estado === 'error') {
+          badge.className = 'conn-badge conn-error';
+          badge.textContent = info.etiqueta || 'Error';
+        } else {
+          badge.className = 'conn-badge conn-pending';
+          badge.textContent = 'Pendiente';
+        }
+      }
+
+      if (meta) {
+        if (info.estado === 'conectado') {
+          const sufijo = info.ultimos4 ? 'Clave terminada en ' + info.ultimos4 : 'Guardada en bóveda';
+          meta.textContent = info.detalle ? sufijo + ' · ' + info.detalle : sufijo;
+        } else if (info.estado === 'error') {
+          meta.textContent = info.detalle || 'No se pudo validar la clave. Revísala e intenta de nuevo.';
+        } else {
+          meta.textContent = 'Sin verificar aún.';
+        }
+      }
+    });
+
+    const resumen = document.getElementById('conexiones-resumen');
+    if (resumen) {
+      resumen.textContent = totalConectadas + ' / ' + VAULT_ITEMS.length + ' conectadas';
+    }
+  }
+
+  async function sincronizarEstadoConexiones(estado) {
+    try {
+      const token = await obtenerTokenSesion();
+      if (!token) return;
+      const url = resolverApiBase() + '?comercioId=' + encodeURIComponent(estado.comercioId);
+      const res = await window.fetch(url, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok && data.items) {
+        estado.conexiones = Object.assign(crearConexionesIniciales(), data.items);
+        guardarEstado(estado);
+        renderizarConexiones(estado);
+      }
+    } catch (_) {
+      // Mantener último estado seguro conocido en modo Offline-First
+    }
+  }
+
+  function generarTokenAleatorio() {
+    const bytes = new Uint8Array(18);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(bytes);
+    }
+    return 'gk_wa_' + Array.from(bytes, function (b) {
+      return b.toString(16).padStart(2, '0');
+    }).join('').slice(0, 24);
+  }
+
+  async function guardarYProbarCredencial(estado, item) {
+    const input = document.querySelector('[data-input="' + item + '"]');
+    const btn = document.querySelector('[data-save="' + item + '"]');
+    const phoneInput = document.querySelector('[data-phone-id="' + item + '"]');
+    const valor = input ? input.value.trim() : '';
+    const phoneId = phoneInput ? phoneInput.value.trim() : '';
+
+    if (!valor) {
+      mostrarToast('Ingresa una clave antes de guardar y probar.');
+      return;
+    }
+
+    if (!navigator.onLine) {
+      mostrarToast('Necesitas conexión a internet para verificar la clave en vivo.');
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+    }
+
+    try {
+      const token = await obtenerTokenSesion();
+      if (!token) {
+        mostrarToast('Inicia sesión en GEOKATU para guardar claves en tu bóveda.');
+        return;
+      }
+
+      const res = await window.fetch(resolverApiBase(), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+        },
+        body: JSON.stringify({
+          comercioId: estado.comercioId,
+          item: item,
+          valor: valor,
+          phone_number_id: phoneId || undefined,
+        }),
+      });
+
+      const data = await res.json().catch(function () { return {}; });
+      if (!estado.conexiones) estado.conexiones = crearConexionesIniciales();
+
+      if (res.ok && data.ok && data.estado === 'conectado') {
+        estado.conexiones[item] = {
+          estado: 'conectado',
+          etiqueta: 'Conectado',
+          ultimos4: data.ultimos4 || '',
+          detalle: data.detalle || '',
+        };
+        if (input) input.value = '';
+        guardarEstado(estado);
+        renderizarConexiones(estado);
+        mostrarToast('Conectado y guardado en la bóveda segura.');
+      } else {
+        estado.conexiones[item] = {
+          estado: 'error',
+          etiqueta: 'Clave inválida',
+          ultimos4: '',
+          detalle: data.error || 'El proveedor rechazó la clave.',
+        };
+        renderizarConexiones(estado);
+        mostrarToast(data.error || 'No se pudo conectar con esa clave.');
+      }
+    } catch (_) {
+      mostrarToast('No se pudo contactar al servidor de verificación.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Guardar y probar';
+      }
+    }
+  }
+
   function inicializar() {
     const comercioId = resolverComercioAutenticado();
     const estado = cargarEstado(comercioId);
@@ -322,6 +588,41 @@
         guardarEstado(estado);
         renderizar(estado);
         mostrarToast('Configuración guardada en almacenamiento local.');
+      });
+    }
+
+    document.querySelectorAll('[data-save]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        guardarYProbarCredencial(estado, btn.getAttribute('data-save'));
+      });
+    });
+
+    const btnCopyWebhook = document.getElementById('btn-copy-webhook');
+    if (btnCopyWebhook) {
+      btnCopyWebhook.addEventListener('click', function () {
+        const url = construirUrlWebhook(estado.comercioId);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(url).then(function () {
+            mostrarToast('URL del webhook copiada al portapapeles.');
+          }).catch(function () {
+            mostrarToast('Copia manualmente la URL mostrada en pantalla.');
+          });
+        } else {
+          mostrarToast('Copia manualmente la URL mostrada en pantalla.');
+        }
+      });
+    }
+
+    const btnGenWebhook = document.getElementById('btn-gen-webhook');
+    if (btnGenWebhook) {
+      btnGenWebhook.addEventListener('click', function () {
+        const input = document.querySelector('[data-input="webhook_token"]');
+        const generado = generarTokenAleatorio();
+        if (input) input.value = generado;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(generado).catch(function () {});
+        }
+        mostrarToast('Token generado. Pulsa Guardar y probar para activarlo.');
       });
     }
 

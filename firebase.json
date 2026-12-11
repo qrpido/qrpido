@@ -148,6 +148,13 @@
     ],
     "rewrites": [
       {
+        "source": "/api/wa/credenciales",
+        "function": {
+          "functionId": "waCredencialesApi",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/webhook-pasarelas",
         "function": "webhookPasarelasPOS"
       },
@@ -172,6 +179,7 @@
     ]
   },
   "firestore": {
-    "indexes": "public/firestore.indexes.json"
+    "indexes": "public/firestore.indexes.json",
+    "rules": "firestore.rules"
   }
 }

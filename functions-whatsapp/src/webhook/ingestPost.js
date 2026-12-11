@@ -1,6 +1,7 @@
 'use strict';
 
 const { verificarFirmaMeta } = require('../security/hmac');
+const { validarComercioIdQuery } = require('./verifyGet');
 const { resolverTenantActivo } = require('../security/tenantGate');
 const { registrarEventoDedupeAtomico, marcarEstadoEventoDedupe } = require('./dedupe');
 const { registrarMensajeEntranteVentana24h } = require('./ventana24h');
@@ -71,8 +72,15 @@ function extraerMensajesMeta(payload) {
  * 5) Registro de ventana gratuita de 24h en wa_conversaciones
  * 6) Despacho opcional a hook onMensajeValidado (CMV en GWA-03)
  */
-async function manejarWebhookPost({ rawBody, signatureHeader, deps }) {
-  const appSecret = typeof deps?.getAppSecret === 'function' ? deps.getAppSecret() : deps?.appSecret;
+async function manejarWebhookPost({ rawBody, signatureHeader, comercioIdEsperado = '', deps }) {
+  const checkScope = validarComercioIdQuery(comercioIdEsperado);
+  if (!checkScope.ok) {
+    return { status: 400, body: { ok: false, error: checkScope.error } };
+  }
+  const appSecret =
+    typeof deps?.getAppSecret === 'function'
+      ? await deps.getAppSecret(checkScope.comercioId)
+      : deps?.appSecret;
   const verif = verificarFirmaMeta({ rawBody, signatureHeader, appSecret });
   if (!verif.ok) {
     return { status: 401, body: { ok: false, error: verif.razon } };
@@ -104,6 +112,12 @@ async function manejarWebhookPost({ rawBody, signatureHeader, deps }) {
     }
 
     const { tenant } = tenantRes;
+    if (checkScope.presente && tenant.comercioId !== checkScope.comercioId) {
+      return {
+        status: 403,
+        body: { ok: false, error: 'CRUCE_TENANT_PROHIBIDO' },
+      };
+    }
     const dedupe = await registrarEventoDedupeAtomico(db, {
       wamid: mensaje.wamid,
       comercioId: tenant.comercioId,

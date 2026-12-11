@@ -4,27 +4,34 @@ const admin = require('firebase-admin');
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 
-const { manejarVerificacionGet } = require('./src/webhook/verifyGet');
+const { manejarVerificacionGet, validarComercioIdQuery } = require('./src/webhook/verifyGet');
 const { manejarWebhookPost } = require('./src/webhook/ingestPost');
 const { obtenerTokenMeta } = require('./src/meta/tokenAdapter');
 const { enviarMensajeTextoMeta } = require('./src/meta/client');
 const { crearProcesadorCmv } = require('./src/cmv/cmvPipeline');
+const { leerSecretoBoveda } = require('./src/security/credentialsVault');
+const { createCredentialsApiHandler } = require('./src/security/credentialsApi');
 
 if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-// Secretos declarados unicamente por nombre (Google Cloud Secret Manager; cero valores en codigo)
-const WA_META_APP_SECRET = defineSecret('WA_META_APP_SECRET');
-const WA_META_VERIFY_TOKEN = defineSecret('WA_META_VERIFY_TOKEN');
-const WA_META_ACCESS_TOKEN = defineSecret('WA_META_ACCESS_TOKEN');
-const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
+// Única llave maestra de cifrado AES-256-GCM para la bóveda write-only (Secret Manager)
+const WA_VAULT_KEY = defineSecret('WA_VAULT_KEY');
 
 function createWebhookHandler(deps) {
   return async function waWebhookHandler(req, res) {
     try {
+      const checkScope = validarComercioIdQuery(req.query?.comercioId);
+      if (!checkScope.ok) {
+        return res.status(400).json({ ok: false, error: checkScope.error });
+      }
+
       if (req.method === 'GET') {
-        const verifyToken = typeof deps.getVerifyToken === 'function' ? deps.getVerifyToken() : '';
+        const verifyToken =
+          typeof deps.getVerifyToken === 'function'
+            ? await deps.getVerifyToken(checkScope.comercioId)
+            : '';
         const out = manejarVerificacionGet({ query: req.query, verifyToken });
         res.status(out.status);
         if (out.contentType) res.set('Content-Type', out.contentType);
@@ -43,6 +50,7 @@ function createWebhookHandler(deps) {
         const out = await manejarWebhookPost({
           rawBody,
           signatureHeader,
+          comercioIdEsperado: checkScope.comercioId,
           deps,
         });
         return res.status(out.status).json(out.body);
@@ -56,10 +64,33 @@ function createWebhookHandler(deps) {
 }
 
 const db = admin.firestore();
+
+function resolverVaultKey() {
+  try {
+    return WA_VAULT_KEY.value() || process.env.WA_VAULT_KEY || '';
+  } catch {
+    return process.env.WA_VAULT_KEY || '';
+  }
+}
+
 const procesadorCmv = crearProcesadorCmv({
   db,
-  getGeminiApiKey: () => GEMINI_API_KEY.value(),
-  getDefaultAccessToken: () => WA_META_ACCESS_TOKEN.value(),
+  getGeminiApiKey: (comercioId) =>
+    leerSecretoBoveda({
+      db,
+      comercioId,
+      item: 'gemini_ia',
+      vaultKey: resolverVaultKey(),
+      fallback: process.env.GEMINI_API_KEY || '',
+    }),
+  getDefaultAccessToken: (comercioId) =>
+    leerSecretoBoveda({
+      db,
+      comercioId,
+      item: 'meta_whatsapp',
+      vaultKey: resolverVaultKey(),
+      fallback: process.env.WA_META_ACCESS_TOKEN || '',
+    }),
 });
 
 const waWebhook = onRequest(
@@ -67,20 +98,59 @@ const waWebhook = onRequest(
     region: 'us-central1',
     memory: '256MiB',
     maxInstances: 20,
-    secrets: [WA_META_APP_SECRET, WA_META_VERIFY_TOKEN, WA_META_ACCESS_TOKEN, GEMINI_API_KEY],
+    secrets: [WA_VAULT_KEY],
   },
   createWebhookHandler({
     db,
-    getAppSecret: () => WA_META_APP_SECRET.value(),
-    getVerifyToken: () => WA_META_VERIFY_TOKEN.value(),
-    getDefaultAccessToken: () => WA_META_ACCESS_TOKEN.value(),
+    getAppSecret: (comercioId) =>
+      leerSecretoBoveda({
+        db,
+        comercioId,
+        item: 'meta_firma',
+        vaultKey: resolverVaultKey(),
+        fallback: comercioId ? '' : (process.env.WA_META_APP_SECRET || ''),
+        soloScopeComercio: Boolean(comercioId),
+      }),
+    getVerifyToken: (comercioId) =>
+      leerSecretoBoveda({
+        db,
+        comercioId,
+        item: 'webhook_token',
+        vaultKey: resolverVaultKey(),
+        fallback: comercioId ? '' : (process.env.WA_META_VERIFY_TOKEN || ''),
+        soloScopeComercio: Boolean(comercioId),
+      }),
+    getDefaultAccessToken: (comercioId) =>
+      leerSecretoBoveda({
+        db,
+        comercioId,
+        item: 'meta_whatsapp',
+        vaultKey: resolverVaultKey(),
+        fallback: process.env.WA_META_ACCESS_TOKEN || '',
+      }),
     onMensajeValidado: procesadorCmv,
+  })
+);
+
+const waCredencialesApi = onRequest(
+  {
+    region: 'us-central1',
+    memory: '256MiB',
+    maxInstances: 10,
+    secrets: [WA_VAULT_KEY],
+  },
+  createCredentialsApiHandler({
+    db,
+    getVaultKey: resolverVaultKey,
+    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
   })
 );
 
 module.exports = {
   waWebhook,
+  waCredencialesApi,
   createWebhookHandler,
+  createCredentialsApiHandler,
   crearProcesadorCmv,
   obtenerTokenMeta,
   enviarMensajeTextoMeta,

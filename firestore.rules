@@ -1,0 +1,721 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================================
+    // FUNCIONES DE AYUDA (ZERO TRUST ARCHITECTURE)
+    // ==========================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // CORTAFUEGOS ZERO-TRUST: Verifica que el usuario no esté en registro incompleto
+    function isVerified() {
+      return isAuthenticated() 
+             && exists(/databases/$(database)/documents/Directorio/$(request.auth.uid))
+             && get(/databases/$(database)/documents/Directorio/$(request.auth.uid)).data.get('estado_moderacion', 'pendiente') != 'pendiente';
+    }
+    
+    function isOwner(id) {
+      return isAuthenticated() && (request.auth.uid == id || (
+        exists(/databases/$(database)/documents/Directorio/$(id)) && (
+          get(/databases/$(database)/documents/Directorio/$(id)).data.get('uid_dueno', '') == request.auth.uid ||
+          get(/databases/$(database)/documents/Directorio/$(id)).data.get('parentId', '') == request.auth.uid || (
+            request.auth.token.get('email_verified', false) == true &&
+            request.auth.token.get('email', '') != '' &&
+            get(/databases/$(database)/documents/Directorio/$(id)).data.get('owner_email', '') == request.auth.token.email))));
+    }
+    function isEmployeeOf(id) {
+      return isAuthenticated() && (request.auth.token.get('id_negocio_padre', '') == id ||
+        exists(/databases/$(database)/documents/Directorio/$(id)/Equipo/$(request.auth.uid)) ||
+        exists(/databases/$(database)/documents/Directorio/$(id)/Colaboradores/$(request.auth.uid)));
+    }
+    function isModeradorOrAdmin() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/Usuarios_Admin/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/Usuarios_Admin/$(request.auth.uid)).data.get('rol', '') in ['superadmin','admin','moderador'];
+    }
+    function isSuperAdmin() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/Usuarios_Admin/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/Usuarios_Admin/$(request.auth.uid)).data.get('rol', '') == 'superadmin';
+    }
+    function isUnclaimed(id) {
+      return !exists(/databases/$(database)/documents/Directorio/$(id)) || (
+        get(/databases/$(database)/documents/Directorio/$(id)).data.get('reclamado', false) != true &&
+        get(/databases/$(database)/documents/Directorio/$(id)).data.get('dueno_registrado', false) != true &&
+        get(/databases/$(database)/documents/Directorio/$(id)).data.get('uid_dueno', '') in ['', null] &&
+        get(/databases/$(database)/documents/Directorio/$(id)).data.get('owner_email', '') in ['', null]);
+    }
+    function onboarding(id) { return isModeradorOrAdmin() && isUnclaimed(id); }
+    // Ambos lados de la operación se verifican: ticket nuevo y contador +1.
+    function contadorValido(id, anterior, siguiente) {
+      let old = anterior.get('facturacion_control', {});
+      let next = siguiente.get('facturacion_control', {});
+      let ticket = next.get('ultima_venta_id', '');
+      return old is map && next is map &&
+        next.diff(old).affectedKeys().hasOnly(['facturas_emitidas_mes','ultima_venta_id']) &&
+        next.get('facturas_emitidas_mes', 0) is int &&
+        next.facturas_emitidas_mes == old.get('facturas_emitidas_mes', 0) + 1 &&
+        next.facturas_emitidas_mes <= old.get('facturas_cupo_gratis', 1300) + old.get('facturas_prepago_saldo', 0) &&
+        ticket is string && ticket.size() > 0 && ticket.size() <= 150 &&
+        !exists(/databases/$(database)/documents/Directorio/$(id)/Ventas_POS/$(ticket)) &&
+        getAfter(/databases/$(database)/documents/Directorio/$(id)/Ventas_POS/$(ticket)).data.get('anulado', false) == false;
+    }
+    function ventaContada(id, ticket) {
+      let before = get(/databases/$(database)/documents/Directorio/$(id)).data;
+      let after = getAfter(/databases/$(database)/documents/Directorio/$(id)).data;
+      return after.get('facturacion_control', {}).get('ultima_venta_id', '') == ticket &&
+        contadorValido(id, before, after);
+    }
+    function finanzasIniciales(d) {
+      return !d.keys().hasAny(['facturacion_control','saldo_logistica','saldo_comisiones','control_topografia',
+        'red_afiliados','kyc_verificado','firma_digital','total_referidos_entregados','ordenes_validadas']);
+    }
+    function cambiosPublicos() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'premium','red_afiliados','fecha_registro','kyc_verificado','firma_digital','saldo_logistica',
+        'saldo_comisiones','ordenes_validadas','intentos_whatsapp','total_referidos_entregados',
+        'estado_aliado','requiere_auditoria','owner_email','uid_dueno','reclamado','dueno_registrado',
+        'facturacion_control','control_topografia']);
+    }
+    function isValidString(text, min, max) {
+      return text is string && text.size() >= min && text.size() <= max;
+    }
+
+    match /Directorio_Contacto/{negocioId} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isOwner(negocioId) || onboarding(negocioId);
+    }
+    match /Onboarding_Radar/{comercioId} {
+      allow read, write: if isModeradorOrAdmin() || isSuperAdmin();
+      match /sedes/{sedeId} {
+        allow read, write: if isModeradorOrAdmin() || isSuperAdmin();
+      }
+    }
+    // ==========================================================
+    // 0. PERMISOS GLOBALES PARA ESCÁNER PROFUNDO (RADAR Y WMS)
+    // ==========================================================
+    match /{path=**}/productos/{productoId} {
+      allow read: if true; 
+    }
+
+    match /{path=**}/stock_ubicaciones/{ubicacionId} {
+      allow read: if true; 
+    }
+
+    // ==========================================================
+    // 1. COLECCIÓN PRINCIPAL: DIRECTORIO
+    // ==========================================================
+    match /Directorio/{userId} {
+      allow read: if true;
+      
+      // Alta inicial: las finanzas se inicializan por servidor o superadmin.
+      allow create: if finanzasIniciales(request.resource.data) && (
+        (isModeradorOrAdmin() && request.resource.data.get('premium', false) == false) ||
+        (isAuthenticated() && request.auth.uid == userId &&
+         request.resource.data.keys().hasAll(['nombre','email','tipo_modelo']) &&
+         request.resource.data.get('premium', false) == false &&
+         request.resource.data.get('estado_moderacion', 'pendiente') == 'pendiente' &&
+         !request.resource.data.keys().hasAny(['owner_email','uid_dueno','reclamado','dueno_registrado'])));
+      allow update: if
+        ((isOwner(userId) || onboarding(userId) || isSuperAdmin()) && cambiosPublicos() &&
+          (!request.resource.data.keys().hasAny(['mapa_precios']) || request.resource.data.mapa_precios.size() <= 1000) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['estado_moderacion']) ||
+            onboarding(userId) || isSuperAdmin() || request.resource.data.estado_moderacion == 'en_revision_kyc')) ||
+        ((isOwner(userId) || isEmployeeOf(userId)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['facturacion_control']) &&
+          contadorValido(userId, resource.data, request.resource.data)) ||
+        (isEmployeeOf(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'catalogo_version','catalogo_json_url','precios_version','mapa_precios','fecha_actualizacion']) &&
+          request.resource.data.get('mapa_precios', {}).size() <= 1000) ||
+        (isAuthenticated() && request.auth.token.get('email_verified', false) == true &&
+          request.auth.token.get('email', '') != '' && request.auth.token.email == resource.data.get('owner_email', '') &&
+          resource.data.get('uid_dueno', '') in ['', null] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid_dueno','dueno_registrado','fecha_primer_login']) &&
+          request.resource.data.uid_dueno == request.auth.uid && request.resource.data.dueno_registrado == true) ||
+        (isSuperAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'owner_email','uid_dueno','reclamado','dueno_registrado','fecha_entrega_dueno','credencial_temporal_activa','estado_moderacion','requiere_auditoria',
+          'estado_aliado','intentos_whatsapp','ordenes_validadas','fecha_aprobacion','facturacion_control','control_topografia']));
+      // Solo Superadmin puede eliminar registros definitivamente desde Onboarding.
+      allow delete: if isSuperAdmin();
+      match /Boveda_Seguridad/{docId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow write: if isSuperAdmin() && (
+          !exists(/databases/$(database)/documents/Directorio/$(userId)) ||
+          get(/databases/$(database)/documents/Directorio/$(userId)).data.get('dueno_registrado', false) != true
+        );
+      }
+      match /Boveda_Pasarelas_Privada/{docId} {
+        allow read, write: if false;
+      }
+      match /Eventos_Pago_Revision/{eventoId} {
+        allow read: if isOwner(userId) || isSuperAdmin();
+        allow write: if false;
+      }
+      match /Pagos_POS_EnVivo/{pagoId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow create, update, delete: if false;
+      }
+      // --------------------------------------------------------
+      // SUBCOLECCIONES DE CATÁLOGO, LOGÍSTICA Y PEDIDOS
+      // --------------------------------------------------------
+      match /productos/{productoId} {
+          allow create, update: if onboarding(userId)
+                      || (
+                        (isOwner(userId) || isEmployeeOf(userId))
+                        && request.resource.data.keys().hasAll(['nombre', 'precio'])
+                        && isValidString(request.resource.data.nombre, 1, 150)
+                        && request.resource.data.precio is number
+                        && request.resource.data.precio >= 0
+                        && (!request.resource.data.keys().hasAny(['stock_actual']) || request.resource.data.stock_actual is number)
+                        && (!request.resource.data.keys().hasAny(['cuerpo_articulo']) || isValidString(request.resource.data.cuerpo_articulo, 0, 500))
+                        && (!request.resource.data.keys().hasAny(['cuerpo_texto']) || isValidString(request.resource.data.cuerpo_texto, 0, 2000))
+                        && (!request.resource.data.keys().hasAny(['imagen']) || isValidString(request.resource.data.imagen, 0, 2048))
+                      );
+                      
+          allow delete: if onboarding(userId) || isOwner(userId);
+
+          // SUBCOLECCIÓN DE BINS Y ESTANTES FÍSICOS
+          match /stock_ubicaciones/{ubicacionId} {
+              allow read: if true;
+              allow write: if onboarding(userId) || isOwner(userId) || isEmployeeOf(userId);
+          }
+      }
+
+      // HISTORIAL DE KARDEX Y MOVIMIENTOS FÍSICOS
+      match /Movimientos_Kardex/{movId} {
+          allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+          allow create: if isSuperAdmin() || isOwner(userId) || isEmployeeOf(userId);
+          allow update, delete: if false;
+      }
+
+      // SEDES Y ALMACENES SECUNDARIOS
+      match /Sedes_Almacenes/{sedeId} {
+          allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+          allow write: if isOwner(userId) || onboarding(userId);
+      }
+
+      match /Tareas_Internas/{tareaId} {
+          allow read, write: if isOwner(userId) 
+                             || isEmployeeOf(userId)
+                             || isModeradorOrAdmin();
+      }
+
+      match /comisiones_referidos/{txId} {
+          allow read: if isOwner(userId);
+          allow create: if isOwner(userId)
+                        && request.resource.data.keys().hasAll(['codigo_tx', 'monto_venta', 'comision_ganada', 'estado', 'fecha', 'moneda'])
+                        && request.resource.data.monto_venta is number
+                        && request.resource.data.monto_venta >= (request.resource.data.moneda == 'USD' ? 7 : 30000)
+                        && request.resource.data.comision_ganada is number
+                        && request.resource.data.comision_ganada >= 0
+                        && request.resource.data.comision_ganada <= (request.resource.data.monto_venta * 0.11)
+                        && request.resource.data.estado == 'pendiente_verificacion';
+          allow update, delete: if false; 
+      }
+
+      match /pedidos_entrantes/{ticketId} {
+          allow create: if request.resource.data.keys().hasAll(['idNegocio','ticket']) &&
+            request.resource.data.keys().hasOnly(['idNegocio','ticket','nombre','notas','estado','fecha','referido_totp','productos','total','telefono','direccion']) &&
+            request.resource.data.idNegocio == userId && request.resource.data.ticket == ticketId &&
+            isValidString(request.resource.data.ticket, 3, 100) &&
+            isValidString(request.resource.data.get('nombre', ''), 0, 120) &&
+            isValidString(request.resource.data.get('notas', ''), 0, 1000) &&
+            request.resource.data.get('estado', 'pendiente') == 'pendiente' &&
+            isValidString(request.resource.data.get('fecha', ''), 0, 40) &&
+            isValidString(request.resource.data.get('referido_totp', ''), 0, 2048) &&
+            isValidString(request.resource.data.get('telefono', ''), 0, 40) &&
+            isValidString(request.resource.data.get('direccion', ''), 0, 500) &&
+            request.resource.data.get('productos', []) is list &&
+            request.resource.data.get('productos', []).size() <= 300 &&
+            request.resource.data.get('total', 0) is number && request.resource.data.get('total', 0) >= 0;
+          allow read, update, delete: if isOwner(userId) || isEmployeeOf(userId);
+      }
+
+      // PLANOS MULTI-SEDE
+      match /Planos_Almacenes/{almacenId} {
+          allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+          allow write: if isOwner(userId) || isEmployeeOf(userId) || onboarding(userId);
+      }
+
+      // PLANOS TOPOGRÁFICOS Y CATASTRO
+      match /Planos_Topograficos/{planoId} {
+          allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+          allow create, update: if isOwner(userId) || isEmployeeOf(userId) || onboarding(userId);
+          allow delete: if isOwner(userId) || onboarding(userId);
+      }
+
+      match /Historial_Descargas_PDF/{descargaId} {
+          allow read, create: if isOwner(userId) || isEmployeeOf(userId);
+          allow update, delete: if false;
+      }
+
+      // --------------------------------------------------------
+      // REGLAS DE FACTURACIÓN POS, CAJA Y CIERRES Z
+      // --------------------------------------------------------
+      match /Ventas_POS/{ticketId} {
+        allow get: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow list: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+
+        allow create: if (isOwner(userId) || isEmployeeOf(userId))
+                      && request.resource.data.keys().hasAll(['total', 'productos', 'metodo_pago', 'timestamp_caja'])
+                      && request.resource.data.total is number
+                      && request.resource.data.total >= 0
+                      && request.resource.data.productos is list
+                      && request.resource.data.productos.size() > 0
+                      && request.resource.data.productos.size() <= 300
+                      && request.resource.data.get('anulado', false) == false
+                      && ventaContada(userId, ticketId);
+        
+        allow update: if (isOwner(userId) || isEmployeeOf(userId))
+                      && resource.data.get('anulado', false) != true
+                      && request.resource.data.anulado == true
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'anulado', 
+                          'motivo_anulacion', 
+                          'timestamp_anulacion', 
+                          'usuario_anulacion'
+                      ]);
+
+        allow delete: if false;
+      }
+
+      match /Sesiones_Caja/{sesionId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow create, update: if isOwner(userId) || isEmployeeOf(userId);
+        allow delete: if false;
+      }
+
+      match /Informes_X/{informeId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow create: if isOwner(userId) || isEmployeeOf(userId);
+        allow update, delete: if false;
+      }
+
+      match /Cierres_Z/{cierreId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow create: if (isOwner(userId) || isEmployeeOf(userId))
+                      && request.resource.data.keys().hasAll(['id_sesion', 'esperado_efectivo', 'contado_efectivo'])
+                      && request.resource.data.contado_efectivo is number;
+        allow update, delete: if false;
+      }
+
+      match /Notas_Credito_POS/{notaId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
+        allow create: if (isOwner(userId) || isEmployeeOf(userId))
+                      && request.resource.data.keys().hasAll(['ticket_origen_id', 'motivo'])
+                      && (request.resource.data.keys().hasAny(['total_revertido', 'total_reembolsado']));
+        allow update, delete: if false;
+      }
+
+      // PERSONAL (Soporte simultáneo para Equipo y Colaboradores)
+      match /Equipo/{empleadoId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId);
+        allow write: if isOwner(userId) || onboarding(userId);
+      }
+
+      match /Colaboradores/{colabId} {
+        allow read: if isOwner(userId) || isEmployeeOf(userId);
+        allow write: if isOwner(userId) || onboarding(userId);
+      }
+    }
+
+    // ==========================================================
+    // 2. ÍNDICE GLOBAL DE OPERADORES
+    // ==========================================================
+    match /Usuarios_Operadores/{operadorUid} {
+      allow read: if isAuthenticated();
+      allow update: if isAuthenticated() 
+                    && (request.auth.uid == operadorUid || isModeradorOrAdmin())
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'requiere_cambio_password',
+                        'expiracion_clave_temporal',
+                        'fecha_ultimo_cambio_password'
+                    ]);
+      allow create, delete: if isModeradorOrAdmin();
+    }
+
+    // ==========================================================
+    // 3. LOGÍSTICA E INVENTARIO GENERAL
+    // ==========================================================
+    match /Almacenes/{almacenId} {
+        allow read: if true;
+        allow create: if isAuthenticated() && request.resource.data.id_negocio_padre == request.auth.uid;
+        allow update, delete: if isAuthenticated() && resource.data.id_negocio_padre == request.auth.uid;
+    }
+
+    match /Historial_Jornadas/{jornadaId} {
+        allow create: if isAuthenticated() && request.resource.data.uid_conductor == request.auth.uid;
+        allow read: if isAuthenticated() && resource.data.uid_conductor == request.auth.uid;
+        allow update, delete: if false;
+    }
+
+    // ==========================================================
+    // 4. COLECCIONES DE CONTROL, SEGURIDAD Y RRHH
+    // ==========================================================
+    match /Boveda_Rechazos/{docId} {
+      allow read, write: if isModeradorOrAdmin();
+    }
+
+    match /Lista_Negra/{docId} {
+      allow read, write: if isModeradorOrAdmin();
+    }
+
+    match /Usuarios_Admin/{uid} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // ==========================================================
+    // 5. COLECCIONES DE SISTEMA Y MARKETING
+    // ==========================================================
+    match /Pulso_Urbano/{noticiaId} {
+      allow read: if true;
+      allow write: if isModeradorOrAdmin(); 
+    }
+
+    match /Caballo_Troya/{bannerId} {
+      allow read: if true;
+      allow write: if false; 
+    }
+
+    match /informacion_general/{configId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ==========================================================
+    // 6. BÓVEDA DE CONFIGURACIÓN Y MÉTRICAS GLOBALES
+    // ==========================================================
+    match /Sistema/Onboarding_Privado {
+        allow read: if isModeradorOrAdmin();
+        allow create, update: if isModeradorOrAdmin() &&
+          request.resource.data.keys().hasOnly(['url_appscript_onboarding','fecha_actualizacion']) &&
+          isValidString(request.resource.data.get('url_appscript_onboarding', ''), 1, 2048) &&
+          request.resource.data.url_appscript_onboarding.matches('https://script[.]google[.]com/macros/s/[^/]+/exec.*');
+        allow delete: if isSuperAdmin();
+    }
+    match /Sistema/Configuracion {
+        allow read: if true;
+        allow write: if isSuperAdmin();
+    }
+
+    match /sistema/metricas_red {
+        allow read: if true;
+        allow create, update: if isAuthenticated();
+    }
+
+    match /Sistema/{document=**} {
+      allow read, write: if false; 
+    }
+
+    // ==========================================================
+    // 7. ADUANA JURÍDICA Y BÓVEDA DE TRÁMITES (P2P)
+    // ==========================================================
+    match /Boveda_Tramites/{tramiteId} {
+      allow read: if isAuthenticated() && request.auth.uid in resource.data.participantes;
+      allow write: if false; 
+    }
+
+    match /Llaves_Maestras/{llaveId} {
+      allow read, write: if false;
+    }
+    
+    // ==========================================================
+    // 8. INFRAESTRUCTURA DE SEGURIDAD OTP
+    // ==========================================================
+    match /Sistema_OTP/{userId} {
+      allow read, write: if false; 
+    }
+
+    match /Salas_Legales_P2P/{salaId} {
+      allow read: if true; 
+      allow write: if false;
+    }
+
+    // ==========================================================
+    // 9. NÚCLEO LOGÍSTICO (RADAR Y ESCROW)
+    // ==========================================================
+    match /Logistica_Ordenes/{ordenId} {
+      allow read: if isVerified();
+      allow write: if false; 
+    }
+
+    // ==========================================================
+    // 10. TELEMETRÍA Y ALERTAS DE SEGURIDAD WMS
+    // ==========================================================
+    match /Estadisticas_Empresa/{docId} {
+        allow read: if isAuthenticated();
+        allow write: if isModeradorOrAdmin();
+    }
+
+    match /Alertas_Seguridad/{alertaId} {
+        allow read: if isAuthenticated() && (
+            isOwner(resource.data.id_negocio) 
+            || isEmployeeOf(resource.data.id_negocio) 
+            || isModeradorOrAdmin()
+        );
+        allow create: if isAuthenticated();
+        allow update: if isAuthenticated() && (
+            isOwner(resource.data.id_negocio) 
+            || isEmployeeOf(resource.data.id_negocio) 
+            || isModeradorOrAdmin()
+        );
+        allow delete: if isModeradorOrAdmin();
+    }
+
+    // ==========================================================
+    // 11. ÍNDICE PRIVADO DE CORRELACIÓN DE PASARELAS (SOLO SERVIDOR)
+    // ==========================================================
+    match /Indices_Pasarela_POS/{refId} {
+        allow read, write: if false;
+    }
+    // ==========================================================
+    // 12. BÓVEDA PRIVADA EDT PIROBONIANOS (SOLO SUPERADMIN)
+    // ==========================================================
+    match /Pirobonianos_EDT/{proyectoId} {
+        allow read, write: if isSuperAdmin();
+        match /{subPath=**} {
+            allow read, write: if isSuperAdmin();
+        }
+    }
+
+    // ==========================================================
+    // 13. BÓVEDA IA CIFRADA Y BILLETERA DE CRÉDITOS (SOLO BACKEND)
+    // ==========================================================
+    match /Boveda_APIs_Clientes/{uid} {
+      allow read, write: if false;
+    }
+
+    match /Sistema_IA_Maestro/{docId} {
+      allow read, write: if false;
+    }
+
+    match /Billeteras_IA/{uid} {
+      allow read: if isAuthenticated() && (request.auth.uid == uid || isSuperAdmin());
+      allow write: if false;
+    }
+// EDT F2: this block covers only this collection and its named children.
+    match /edt_espacios/{spaceId} {
+      function yo() { return request.auth != null; }
+      function propio(d) { return yo() && d.ownerUid == request.auth.uid; }
+      function miembro(d) { return yo() && (propio(d) ||
+request.auth.uid in d.memberUids); }
+      function espacio() {
+        return get(/databases/$(database)/documents/edt_espacios/$(spaceId)).data;
+      }
+      function buenEspacio(d) {
+        return d.keys().hasAll(['ownerUid','memberUids','name','goal','schema','revision'])
+&&
+          d.keys().hasOnly(['ownerUid','memberUids','name','goal','schema','revision','migration','updatedAt'])
+&&
+          d.ownerUid is string && d.memberUids is list &&
+d.memberUids.size() <= 12 &&
+          !(d.ownerUid in d.memberUids) &&
+          d.name is string && d.name.size() > 0 && d.name.size() <= 300 &&
+          d.goal is string && d.goal.size() > 0 && d.goal.size() <= 24000 &&
+          d.schema == 1 && d.revision is int && d.revision >= 0;
+      }
+      allow get: if miembro(resource.data);
+      allow list, delete: if false;
+      allow create: if yo() && propio(request.resource.data) &&
+buenEspacio(request.resource.data) &&
+        request.resource.data.memberUids.size() == 0 &&
+request.resource.data.revision == 0;
+      allow update: if propio(resource.data) &&
+buenEspacio(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.revision == resource.data.revision + 1;
+      match /tickets/{ticketId} {
+        function bueno(d) {
+          return
+d.keys().hasAll(['id','title','goal','mission','state','rev','criteria','deps','checks','notes','proof'])
+&&
+            d.keys().hasOnly(['id','title','goal','mission','state','rev','criteria','deps','checks','notes','proof','lease','by','opId','execRev'])
+&&
+            d.id == ticketId && ticketId.matches('^[A-Za-z0-9_.-]{1,64}$') &&
+            d.title is string && d.title.size()>0 && d.title.size()<=300 &&
+            d.goal is string && d.goal.size()>0 && d.goal.size()<=24000 &&
+            d.mission is string && d.mission.size()<=300 &&
+            d.state in
+['pendiente','activo','revision','bloqueado','aprobado'] && d.rev is
+int && d.rev >= 0 &&
+            d.criteria is list && d.criteria.size()>0 &&
+d.criteria.size()<=30 &&
+            d.deps is list && d.deps.size()<=30 &&
+            d.checks is list && d.checks.size()<=30 && d.notes is
+string && d.notes.size()<=48000 &&
+            d.proof is string && d.proof.size()<=48000;
+        }
+        function epoch(d) { return d.get('execRev',0); }
+        function recibo(d) {
+          let p=/databases/$(database)/documents/edt_espacios/$(spaceId)/operaciones/$(d.opId);
+          return !exists(p) && getAfter(p).data.actorUid == request.auth.uid &&
+            getAfter(p).data.ticket == ticketId && d.by == request.auth.uid;
+        }
+        function depsListas(d) { return d.deps.size() <= 4 &&
+          (d.deps.size()<1 ||
+get(/databases/$(database)/documents/edt_espacios/$(spaceId)/tickets/$(d.deps[0])).data.state=='aprobado')
+&&
+          (d.deps.size()<2 ||
+get(/databases/$(database)/documents/edt_espacios/$(spaceId)/tickets/$(d.deps[1])).data.state=='aprobado')
+&&
+          (d.deps.size()<3 ||
+get(/databases/$(database)/documents/edt_espacios/$(spaceId)/tickets/$(d.deps[2])).data.state=='aprobado')
+&&
+          (d.deps.size()<4 ||
+get(/databases/$(database)/documents/edt_espacios/$(spaceId)/tickets/$(d.deps[3])).data.state=='aprobado');
+}
+        function cambiosMiembro(b,d) {
+          return
+d.diff(b).affectedKeys().hasOnly(['state','rev','execRev','lease','by','opId'])
+&&
+            ((d.state=='activo' && (b.state=='pendiente'||
+b.state=='activo' && (b.get('lease',null)==null || b.lease.until <=
+request.time)) &&
+              epoch(d)==epoch(b)+1 && d.lease.uid==request.auth.uid &&
+d.lease.until>request.time &&
+              d.lease.until<=request.time+duration.value(10,'m') &&
+depsListas(d)) ||
+             (b.state=='activo' && d.state=='revision' &&
+b.get('lease',null)!=null && b.lease.uid==request.auth.uid &&
+               b.lease.until>request.time && epoch(d)==epoch(b) &&
+d.lease==null));
+        }
+        allow read: if miembro(espacio());
+        allow create: if propio(espacio()) && bueno(request.resource.data);
+        allow update: if bueno(request.resource.data) &&
+request.resource.data.rev == resource.data.rev + 1 &&
+          ((propio(espacio()) &&
+(request.resource.data.state!='activo' ||
+depsListas(request.resource.data))) ||
+           (miembro(espacio()) && recibo(request.resource.data) &&
+cambiosMiembro(resource.data,request.resource.data)));
+        allow delete: if false;
+      }
+      match /eventos/{eventId} {
+        allow read: if miembro(espacio());
+        allow create: if miembro(espacio()) &&
+request.resource.data.keys().hasAll(['actorUid','ticket','event','at'])
+&&
+          request.resource.data.keys().hasOnly(['actorUid','ticket','event','at','detail','opId','legacy'])
+&&
+          request.resource.data.actorUid == request.auth.uid &&
+(propio(espacio()) ||
+            request.resource.data.get('legacy',false)==false &&
+            request.resource.data.opId==eventId &&
+            getAfter(/databases/$(database)/documents/edt_espacios/$(spaceId)/operaciones/$(eventId)).data.actorUid==request.auth.uid
+&&
+            request.resource.data.event in ['claim','submit','historico']);
+        allow update, delete: if false;
+      }
+      match /operaciones/{opId} {
+        allow read: if miembro(espacio());
+        allow create: if miembro(espacio()) &&
+request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
+&&
+          request.resource.data.keys().hasOnly(['actorUid','ticket','kind','at','revision','fingerprint'])
+&&
+          request.resource.data.actorUid == request.auth.uid &&
+(propio(espacio()) || request.resource.data.kind in
+['claim','submit','historico']);
+        allow update, delete: if false;
+      }
+    }
+    match /Movimientos_IA/{movId} {
+      allow read: if isAuthenticated() && (isSuperAdmin() || resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+  
+    // ==========================================================
+    // BLOQUE ADITIVO GWA-07: AGENTE WHATSAPP CMV (wa_*)
+    // Insertar dentro de match /databases/{database}/documents
+    // Reutiliza funciones existentes: isAuthenticated(), isOwner(id), isEmployeeOf(id), isSuperAdmin()
+    // ==========================================================
+
+    // 1. wa_tenants: configuración del canal por comercio.
+    //    El dueño puede leer y editar únicamente campos operativos (activo, config).
+    //    limites y phone_number_id solo pueden ser modificados por servidor (Admin SDK) o SuperAdmin.
+    match /wa_tenants/{tenantId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || (
+        isOwner(resource.data.comercioId) &&
+        request.resource.data.comercioId == resource.data.comercioId &&
+        request.resource.data.phone_number_id == resource.data.phone_number_id &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo', 'config', 'actualizado_en_ms'])
+      );
+    }
+
+    // 2. wa_conversaciones: memoria rodante y control de handoff por chat.
+    //    Dueño/operador del comercio puede leer y alternar handoff; creación y eliminación son exclusivas de servidor.
+    match /wa_conversaciones/{conversacionId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if false;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      ) &&
+      request.resource.data.comercioId == resource.data.comercioId &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'handoff_activo',
+        'handoff_motivo',
+        'handoff_activado_por',
+        'handoff_activado_en_ms',
+        'handoff_pausa_hasta_ms',
+        'handoff_reactivado_por',
+        'handoff_reactivado_en_ms',
+        'notificacion_comercio',
+        'actualizado_en_ms'
+      ]);
+    }
+
+    // 3. wa_preordenes: pre-órdenes calculadas en servidor.
+    //    Dueño/operador solo puede leer y actualizar el estado operativo (nunca totales ni ítems).
+    match /wa_preordenes/{preordenId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow create, delete: if false;
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      ) &&
+      request.resource.data.comercioId == resource.data.comercioId &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'actualizado_en_ms']) &&
+      request.resource.data.estado in ['pendiente_confirmacion', 'confirmada', 'despachada', 'cancelada'];
+    }
+
+    // 4. wa_eventos_dedupe: idempotencia de wamid (100% exclusivo de servidor / Admin SDK).
+    match /wa_eventos_dedupe/{wamid} {
+      allow read, write: if false;
+    }
+
+    // 5. wa_telemetria_uso: contadores atómicos y rate-limit (escritura 100% exclusiva de servidor).
+    match /wa_telemetria_uso/{docId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow write: if false;
+    }
+
+
+    match /wa_credenciales_vault/{scopeId} {
+      allow read, write: if false;
+    }
+}
+}

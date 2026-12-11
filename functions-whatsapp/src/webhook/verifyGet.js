@@ -35,6 +35,20 @@ function manejarVerificacionGet({ query, verifyToken }) {
   };
 }
 
+function validarComercioIdQuery(raw) {
+  if (raw === undefined || raw === null || raw === '') {
+    return { presente: false, ok: true, comercioId: '' };
+  }
+  if (typeof raw !== 'string') {
+    return { presente: true, ok: false, comercioId: '', error: 'COMERCIO_ID_INVALIDO' };
+  }
+  if (!/^[A-Za-z0-9_-]{2,64}$/.test(raw) || raw === 'plataforma') {
+    return { presente: true, ok: false, comercioId: '', error: 'COMERCIO_ID_INVALIDO' };
+  }
+  return { presente: true, ok: true, comercioId: raw };
+}
+
 module.exports = {
   manejarVerificacionGet,
+  validarComercioIdQuery,
 };

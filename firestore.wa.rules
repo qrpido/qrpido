@@ -83,3 +83,8 @@
       );
       allow write: if false;
     }
+
+    // 6. wa_credenciales_vault: bóveda cifrada write-only (100% bloqueada a clientes; solo Admin SDK).
+    match /wa_credenciales_vault/{scopeId} {
+      allow read, write: if false;
+    }
