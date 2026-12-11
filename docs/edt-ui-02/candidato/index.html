@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="theme-color" content="#f4f0ea"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"><title>EDT Studio</title><link rel="stylesheet" href="/edt-studio/edt-UI02.css"></head>
+<body><div id="app"><header class="bar"><button id="back" type="button" class="secondary icon back" aria-label="Volver" hidden>←</button><div class="header-title"><strong id="view-name">EDT Studio</strong><small id="context" hidden></small></div><span id="bar-state" class="pill" hidden></span><button id="new-head" type="button" hidden>+ Proyecto</button><button id="import-plan" class="secondary" type="button" hidden>Importar plan</button><button id="profile" class="secondary" type="button" hidden>Perfil</button><div id="project-tools" class="header-tools" hidden><label class="picker"><span class="sr-only">Cambiar de proyecto</span><select id="project-select"></select></label><button id="more" class="secondary icon" type="button" aria-label="Más" aria-haspopup="dialog">···</button></div>
+<div id="history-tools" class="header-tools" hidden><button id="filter-history" class="secondary" type="button" aria-expanded="false" aria-controls="history-filter-wrap">Filtrar</button><button id="export-history" type="button">Exportar</button></div></header>
+<main id="panel" tabindex="-1"><p id="status" role="status" aria-live="polite">Comprobando sesión…</p>
+<section id="improvement-actions" aria-label="Actividades de mejora" hidden>
+<div class="actions"><button class="secondary" id="improvement-toggle" type="button" aria-controls="improvement-box" aria-expanded="false">Solicitar mejora</button><button class="secondary" id="pending-toggle" type="button" aria-controls="pending-box" aria-expanded="false">Pendientes de mí</button></div>
+<div id="improvement-box" class="card" hidden><h2 id="improvement-title" tabindex="-1">Solicitar mejora</h2><p id="improvement-origin"></p><form id="improvement-form">
+<p id="improvement-target-warning" class="notice" hidden>Crea primero un proyecto al que pueda pertenecer el ticket.</p>
+<label>Proyecto<select id="improvement-project" required></select></label>
+<label>Ticket padre<select id="improvement-parent" required></select></label>
+<label>Destino de la ficha<select id="improvement-mode" required><option value="">Elige un destino</option><option value="agente">Preparar para un agente</option><option value="planificacion">Planificación avanzada</option></select></label>
+<label>¿Qué quieres mejorar?<textarea id="improvement-text" required maxlength="1200" autocomplete="off"></textarea></label>
+<p class="notice">Edita lo que quieres compartir. No introduzcas credenciales ni datos privados. EDT adjunta solo el identificador de la vista y su versión, sin capturas.</p>
+<p id="improvement-status" role="status" aria-live="polite"></p>
+<div class="actions"><button id="improvement-submit" type="submit">Crear ticket hijo</button><button class="secondary" id="improvement-clear" type="button">Descartar borrador</button><button class="secondary" id="improvement-close" type="button">Cerrar</button></div></form></div>
+<div id="pending-box" class="card" hidden><h2 id="pending-title" tabindex="-1">Pendientes de mí</h2><p id="pending-project"></p><p id="pending-status" role="status" aria-live="polite"></p><p id="pending-empty" hidden>No hay acciones tuyas pendientes en este proyecto.</p><ol id="pending-list" class="rows"></ol><button id="pending-close" class="secondary" type="button">Cerrar</button></div>
+</section>
+<section id="session" hidden><small>ESPACIO INDEPENDIENTE</small><h1>Empieza con una idea.</h1><p>Convierte tus proyectos en tareas claras y decide qué compartir con un agente.</p><div class="card"><h2>Tu cuenta de EDT</h2><form id="authform"><label>Correo<input id="email" type="email" required autocomplete="username"></label><label>Contraseña<input id="password" type="password" minlength="8" required autocomplete="current-password"></label><div class="actions"><button id="login" type="submit">Entrar</button><button id="signup" class="secondary" type="submit">Crear cuenta</button></div></form></div></section>
+<section id="home" hidden><h1 id="home-title">Tu espacio de trabajo</h1>
+<div id="attention" hidden><h2>Necesita tu atención</h2><div class="card"><h3 id="attention-title">Revisar la vista previa</h3><p id="attention-project"></p><span class="pill">Por revisar</span><button id="attention-review" type="button" class="wide">Abrir revisión</button></div></div>
+<h2 id="projects-title">Proyectos recientes</h2><p id="empty" class="card" hidden>No tienes proyectos todavía.</p><ul id="projects" class="rows"></ul><button id="new" type="button">Crear proyecto</button>
+<details class="utility"><summary>Herramientas del espacio</summary><p>Tus proyectos se guardan en este navegador. Puedes respaldarlos desde Cuenta.</p><button id="recorrido-inicio" class="secondary" type="button">Mi recorrido</button></details></section>
+<section id="compose" hidden><form id="projectform"><div id="questions" class="card"><h1>Cuéntame tu idea</h1><small id="step" class="pill">Paso 1 de 2</small><label>Tipo de proyecto<select id="activity" required><option value="">Elige un tipo</option><option>Negocio</option><option>Crear web</option><option>Contenido</option><option>Organización</option><option>Otro</option></select></label><label>¿Qué quieres lograr?<textarea id="goal" required maxlength="1800"></textarea></label><label>¿Cómo sabrás que lo lograste?<textarea id="success" maxlength="1000" placeholder="Opcional"></textarea></label><button id="review-draft" class="wide" type="button">Revisar resumen</button></div><div id="review" class="card" hidden><h2>Revisa tu plan</h2><small id="summary-type"></small><p id="summary-goal" class="prose"></p><p id="summary-success" class="prose"></p><p id="pending-draft" hidden>Ya se intentó enviar este borrador. Reintenta para recuperar el mismo proyecto.</p><div class="actions"><button id="create" type="submit">Confirmar proyecto</button><button id="edit-draft" class="secondary" type="button">Editar respuestas</button></div></div></form></section>
+<section id="board" aria-labelledby="view-name" hidden>
+<p id="history-project" hidden></p><label id="history-filter-wrap" hidden>Filtrar eventos<input id="history-filter" type="search" maxlength="120"></label><nav class="tabs" aria-label="Proyecto"><button data-tab="resumen" type="button">Resumen</button><button data-tab="tareas" type="button">Tareas</button><button data-tab="agente" type="button">Agente</button><button data-tab="historial" type="button">Historial</button></nav>
+<div id="summary-panel" class="card" hidden><h2>Resumen</h2><button id="recorrido-proyecto-btn" class="secondary" type="button">Mi recorrido</button><p id="board-goal" class="prose"></p><p id="progress"></p><button id="next-task" type="button">Ver siguiente tarea</button></div>
+<div id="tasks-panel" class="card" hidden><div class="section-head"><h2>Tareas</h2><button type="button" id="local-task-add">+ Nueva tarea</button></div><form id="local-task-form" hidden><label>Título<input id="local-title" maxlength="160" required></label><label>Objetivo<textarea id="local-goal" maxlength="1800"></textarea></label><label>Cómo comprobar el resultado<textarea id="local-criterion" maxlength="500" required></textarea></label><button id="local-create-task" type="submit">Guardar tarea</button></form><nav class="task-chips" aria-label="Filtrar tareas">
+<button type="button" data-filter="">Todas</button><button type="button" data-filter="pendiente">Pendientes</button><button type="button" data-filter="activo">En curso</button><button type="button" data-filter="revision">Por revisar</button>
+<div class="secondary-filter"><button type="button" id="other-filters" class="secondary icon" aria-label="Otros filtros" aria-controls="task-filter-wrap" aria-expanded="false">···</button></div></nav>
+<label id="task-filter-wrap" hidden>Todos los filtros<select id="task-filter"><option value="">Todos los estados</option><option value="pendiente">Lista para empezar</option><option value="activo">En curso</option><option value="revision">Por revisar</option><option value="bloqueado">Bloqueada</option><option value="aprobado">Aprobada</option></select></label><p id="no-tasks" hidden>No hay tareas con este filtro.</p><ol id="tickets" class="rows"></ol></div>
+<div id="detail-panel" hidden><small id="task-state" hidden></small><h1 id="task-title"></h1>
+<div class="card"><h2>Entrega del agente</h2><p id="proof" class="prose"></p><button id="open-proof" class="text-action" type="button" hidden>Abrir vista previa</button></div>
+<div class="card"><h2>Criterios de aceptación</h2><ul id="criteria"></ul></div>
+<div class="stack" id="review-actions" hidden><button class="secondary" id="request-changes" type="button">Pedir ajustes</button><button id="approve-task" type="button">Aprobar y continuar</button></div>
+<details class="utility" id="edit-task"><summary>Detalles y estado de la tarea</summary><p id="task-goal" class="prose"></p><h3>Dependencias</h3><p id="deps"></p><form id="local-ticket-state" hidden><label>Estado<select id="local-state"><option value="pendiente">Lista para empezar</option><option value="activo">En curso</option><option value="revision">Por revisar</option><option value="bloqueado">Bloqueada</option><option value="aprobado">Aprobada</option></select></label><label>Evidencia<textarea id="local-proof" maxlength="2000"></textarea></label><button id="local-save-task" type="submit">Guardar estado</button></form><button id="task-agent" type="button">Preparar mensaje</button><div id="improvement-ticket" hidden></div><p id="ordinary-ticket-note" class="notice" hidden></p></details></div>
+<div id="agent-panel" hidden><label class="picker" id="agent-picker"><span class="sr-only">Tarea</span><select id="agent-ticket"></select></label><span id="agent-status" class="pill"></span>
+<div class="card stack"><h2>Orden de trabajo</h2><button class="secondary" id="prepare-message" type="button" aria-controls="agent-message-wrap" aria-expanded="false">Preparar mensaje</button><div id="agent-message-wrap" hidden><p>No contiene datos del proyecto ni da acceso al tablero.</p><label>Mensaje de prueba<textarea id="agent-message" readonly></textarea></label><button id="copy" type="button">Copiar mensaje</button></div><button class="secondary" id="download-order" type="button">Descargar orden</button></div>
+<div class="card stack"><h2>Entrega</h2><button id="import-result" type="button">Importar resultado</button></div></div>
+<div id="history-panel" class="card" hidden><span id="history-label" class="pill subtle">Actividad</span><ol id="history" class="rows"></ol><p id="no-events" hidden>No hay eventos con este filtro.</p></div></section>
+<section id="recorrido" aria-labelledby="recorrido-titulo" hidden>
+ <small id="recorrido-proyecto"></small><h1 id="recorrido-titulo">Mi recorrido</h1>
+ <p id="recorrido-anuncio" role="status" aria-live="polite"></p>
+ <div id="recorrido-siguiente" class="card"></div>
+ <button id="recorrido-filtro" class="secondary" aria-pressed="false" type="button" hidden>Pendientes de mí</button>
+ <details id="consumo" class="card" hidden>
+  <summary>Mi consumo</summary>
+  <p class="notice">Simulación local, no conectada a proveedores. Las cifras son de ejemplo. No se contrata, publica ni cobra nada. Lectura y exportación están disponibles incluso si aparece una pausa.</p>
+  <form id="consumo-simulacion">
+   <label>Perfil del ejemplo<select id="consumo-perfil"><option value="tienda">Tienda de ejemplo</option><option value="piro">PIRO de ejemplo</option></select></label>
+   <label>Margen reservado (%)<input id="consumo-margen" type="number" min="0" max="40" step="1" value="10" required inputmode="numeric"></label>
+   <button class="secondary" type="submit">Actualizar simulación</button>
+  </form>
+  <p id="consumo-anuncio" role="status" aria-live="polite"></p>
+  <p id="consumo-estado"></p><p id="consumo-proveedor"></p>
+  <div id="consumo-recursos" aria-label="Saldo por recurso"></div>
+  <h3>Opciones compatibles con tu preferencia</h3>
+  <form id="consumo-preferencia">
+   <label>Preferencia<select id="consumo-modo"><option value="sin-tarjeta">Sin tarjeta</option><option value="vinculado-objetivo-cero">Facturación vinculada, objetivo de gasto cero</option><option value="pago-presupuesto">Pago con presupuesto máximo</option></select></label>
+   <div id="consumo-presupuesto-wrap" hidden>
+    <label>Presupuesto máximo<input id="consumo-presupuesto" type="number" min="0.01" max="999999999.99" step="0.01" inputmode="decimal"></label>
+    <label>Moneda<select id="consumo-divisa"><option value="COP">COP</option><option value="USD">USD</option></select></label>
+   </div>
+   <button id="consumo-preferencia-guardar" class="secondary" type="submit">Guardar preferencia local</button>
+  </form>
+  <ul id="consumo-opciones"></ul>
+  <div id="consumo-acciones" class="actions" aria-label="Alternativas durante la pausa"></div>
+  <article id="consumo-decision" tabindex="-1" hidden></article>
+  <button id="consumo-exportar" class="secondary" type="button">Exportar resumen local</button>
+ </details>
+ <div id="recorrido-etapas" aria-label="Etapas de tu recorrido"></div>
+</section>
+<section id="publish" hidden><h1>Publicar</h1><div class="card stack"><h2>Vista previa</h2><div id="publish-preview"><p>Aún no hay una vista previa conectada.</p></div><p id="publish-state">Sin vista previa lista para revisar</p><button class="secondary" id="open-preview" type="button">Abrir vista previa</button><button id="publish-test" type="button">Publicar versión de prueba</button></div></section>
+<section id="account" hidden><div class="card account-list">
+<details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4M9 16l-1 1a4 4 0 01-6-6l4-4a4 4 0 016 0m3 1 1-1a4 4 0 016 6l-4 4a4 4 0 01-6 0"/></svg><span>Conexiones<small>Sin conexiones activas</small></span></summary><p>No hay conexión directa con agentes. El intercambio disponible es manual.</p></details>
+<details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5-9-5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg><span>Plan y consumo<small>Piloto local</small></span></summary><p>No hay medición de consumo real.</p><button class="secondary" id="account-recorrido" type="button">Abrir simulación en Mi recorrido</button></details>
+<details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg><span>Pagos<small>Sin pagos registrados</small></span></summary><p>No hay pagos conectados.</p></details></div>
+<button id="account-exit" class="wide" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H4v16h8m-2-8h11m-4-4 4 4-4 4"/></svg>Cerrar sesión</button>
+<div id="profile-panel" class="card" hidden><h2>Perfil local</h2><p id="user-email"></p><p>Este tablero no usa una cuenta ni sincroniza tus datos.</p><label>Apariencia<select id="appearance"><option value="clara">Clara</option><option value="oscura">Oscura</option></select></label><button id="local-backup" type="button" class="secondary">Descargar respaldo JSON</button></div></section>
+</main><nav id="dock" aria-label="Navegación principal" hidden>
+<button type="button" data-nav="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg>Inicio</button>
+<button type="button" data-nav="proyectos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg>Proyectos</button>
+<button type="button" data-nav="publicar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Publicar</button>
+<button type="button" data-nav="cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>Cuenta</button></nav></div>
+<dialog id="more-menu" aria-labelledby="menu-title"><h2 id="menu-title">Opciones del proyecto</h2><div class="actions"><button id="menu-history" type="button" class="secondary">Abrir historial</button><button id="menu-route" type="button" class="secondary">Mi recorrido</button><button id="menu-close" type="button" class="secondary">Cerrar</button></div></dialog><script type="module" src="/edt-studio/app-UI02.js"></script></body></html>

@@ -21,7 +21,7 @@ on:
 
 jobs:
   deploy_live:
-    if: ${{ inputs.alcance != 'edt-tablero' }}
+    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' }}
     runs-on: ubuntu-latest
     steps:
       - name: Mostrar parámetros recibidos
@@ -93,3 +93,37 @@ jobs:
         env:
           EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
         run: node .github/scripts/edt-tablero-hosting.cjs --publicar
+
+  preview_edt_ui_02:
+    if: ${{ inputs.alcance == 'edt-ui-02-preview' && github.repository == 'qrpido/qrpido' && github.ref == 'refs/heads/rescate-mapas' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    concurrency:
+      group: geo-katu-edt-ui-02-preview
+      cancel-in-progress: false
+    steps:
+      - name: Checkout SHA del despacho
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar archivos del candidato EDT-UI-02
+        run: |
+          node --check .github/scripts/edt-ui-02-preview.cjs
+          for f in docs/edt-ui-02/candidato/*.js; do node --check "$f"; done
+      - name: Preflight candidato sin escritura
+        if: ${{ inputs.solo_validar == true }}
+        env:
+          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/edt-ui-02-preview.cjs
+      - name: Lanzar candidato al canal temporal EDT-UI-02
+        if: ${{ inputs.solo_validar == false }}
+        env:
+          EDT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/edt-ui-02-preview.cjs --preview
