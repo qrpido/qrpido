@@ -78,24 +78,25 @@ async function deploy({api,assets,apply=false,out=console.log,pause=sleep,verify
  out('Base activa: '+base+' | '+old.size+' archivos conservados | +'+e.length+' de EDT.');
  out('Único destino: '+href+' | Datos locales; URL de la interfaz pública.');
  if(!apply){out('Solo comprobación. Añade --publicar para ejecutar el cambio.');return;}
- let op=await api.req('POST',site+'/versions:clone',{sourceVersion:base,finalize:false});
- for(let i=0;!op?.done&&i<90;i++){
-  requireOk(typeof op?.name==='string'&&/^(?:projects\/[a-z0-9_-]+\/sites\/geo-katu\/|sites\/geo-katu\/)?operations\/[a-z0-9_.-]+$/i.test(op.name),'Operación de clonado no reconocida.');
-  await pause(1000);op=await api.req('GET','/'+op.name);
- }
- const newName=op?.response?.name??op?.response?.version?.name;
- requireOk(op?.done&&!op.error&&versionName(newName)&&newName!==base,'El clonado no se confirmó. No se publicó.');
- const staging=await api.req('GET','/'+newName);
- requireOk(staging?.status==='CREATED'&&stable(staging.config??{})===fingerprint,'El clon no conserva la configuración activa.');
- const res=await api.req('POST','/'+newName+':populateFiles',{files:Object.fromEntries(add)});
+ // Reconstruye desde el inventario vivo, reutilizando los hashes existentes.
+ const staging=await api.req('POST',site+'/versions',{config:before.config??{}});
+ const newName=staging?.name;
+ requireOk(versionName(newName)&&newName!==base&&staging?.status==='CREATED','Firebase no confirmó una versión en preparación.');
+ requireOk(stable(staging.config??{})===fingerprint,'La versión en preparación no conserva la configuración activa.');
+ const expected=new Map([...old,...add]);
+ const rows=[...expected];
  const gzipByHash=new Map([...content].map(([p,b])=>[add.get(p),b]));
- for(const h of res.uploadRequiredHashes||[]){
-  requireOk(gzipByHash.has(h),'Firebase pidió un archivo ajeno a EDT. Se detuvo.');
-  await api.upload(res.uploadUrl,h,gzipByHash.get(h));
+ const uploaded=new Set();
+ for(let start=0;start<rows.length;start+=500){
+  const res=await api.req('POST','/'+newName+':populateFiles',{files:Object.fromEntries(rows.slice(start,start+500))});
+  for(const h of res.uploadRequiredHashes||[]){
+   requireOk(gzipByHash.has(h),'Firebase pidió un archivo ajeno a EDT. Se detuvo.');
+   if(!uploaded.has(h)){await api.upload(res.uploadUrl,h,gzipByHash.get(h));uploaded.add(h);}
+  }
  }
  const complete=await api.req('PATCH','/'+newName,{status:'FINALIZED'},{updateMask:'status'});
  requireOk(complete?.status==='FINALIZED'&&stable(complete.config??{})===fingerprint,'La versión no conserva la configuración.');
- const ready=await readFiles(newName), expected=new Map([...old,...add]);
+ const ready=await readFiles(newName);
  requireOk(ready.size===expected.size&&[...expected].every(([k,v])=>ready.get(k)===v),'El nuevo inventario difiere fuera de las rutas EDT. No se publicó.');
  const current=await actual();
  requireOk(current?.release?.name===baseline.release.name&&current.release.version?.name===base,'Cambió Hosting durante la preparación. No se publicó.');
@@ -139,4 +140,4 @@ if(require.main===module)(async()=>{
  const arg=process.argv.slice(2);requireOk(arg.length===0||(arg.length===1&&arg[0]==='--publicar'),'Modo no autorizado.');
  const assets=readAssets();
  await deploy({api:await makeClient(),assets,apply:arg[0]==='--publicar'});
-})().catch(e=>{console.error(String(e?.message||'La operación se detuvo.'));process.exitCode=1;});
+})().catch(e=>{console.error('::error::'+String(e?.message||'La operación se detuvo.').replace(/[\r\n]/g,' '));process.exitCode=1;});
