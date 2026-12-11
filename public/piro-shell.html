@@ -374,6 +374,8 @@
           <button type="button" onclick="window.PiroShell.abrirMenuCrear()" style="background:linear-gradient(135deg,#ff8c00,#ff6b00); border:none; color:#fff; padding:9px 14px; border-radius:10px; font-weight:800; font-size:12px; cursor:pointer;">+ Crear Elemento</button>
         </div>
 
+        <section id="piro-universo-nativo" class="resumen-banner" aria-label="Universos locales" hidden></section>
+
         <div class="portal-grid">
           <button type="button" class="portal-card destacada" style="grid-column:1/-1; border-color:rgba(56,189,248,0.55); background:linear-gradient(145deg, rgba(56,189,248,0.16), rgba(16,20,29,0.96));" onclick="window.PiroShell.irA('fabrica')">
             <div class="portal-card-top" style="color:var(--azul);">
@@ -739,6 +741,7 @@
 <div id="shell-toasts"></div>
 
 <script type="module" src="./auth-mando.js"></script>
+<script type="module" src="./piro-shell-universo-v1.js"></script>
 <script type="module">
 import GeokatuDB from './core-db.js?v=327';
 import { obtenerConfigBuzonDrive, guardarConfigBuzonDrive, estadoConfigBuzonDrive, consultarResumenBuzonDrive, hidratarDesdeBuzonDrive, listarBandejaPorRevisar, descartarPiezaPorRevisar, archivarEntregaBuzon, configurarPollingBuzonDrive, detenerPollingBuzonDrive } from './piro-drive-sync.js?v=327';
