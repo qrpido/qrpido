@@ -21,7 +21,7 @@ on:
 
 jobs:
   deploy_live:
-    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' && inputs.alcance != 'piloto-edt-privado-preflight' }}
+    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' && inputs.alcance != 'piloto-edt-privado-preflight' && inputs.alcance != 'piro-fase4' }}
     runs-on: ubuntu-latest
     steps:
       - name: Mostrar parámetros recibidos
@@ -194,3 +194,38 @@ jobs:
         run: |
           node --check .github/scripts/edt-piloto-preflight.cjs
           node .github/scripts/edt-piloto-preflight.cjs
+
+
+  deploy_piro_fase4:
+    if: ${{ inputs.alcance == 'piro-fase4' && github.repository == 'qrpido/qrpido' && github.ref == 'refs/heads/rescate-mapas' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    concurrency:
+      group: geo-katu-edt-tablero-hosting
+      cancel-in-progress: false
+    steps:
+      - name: Checkout del SHA solicitado
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar sintaxis del publicador
+        run: node --check .github/scripts/piro-fase4-hosting.cjs
+      - name: Comprobar inventario vivo sin publicación
+        if: ${{ inputs.solo_validar == true }}
+        env:
+          PIRO_HOSTING_SCOPE: piro-fase4
+          PIRO_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/piro-fase4-hosting.cjs
+      - name: Publicar únicamente PIRO Fase 4
+        if: ${{ inputs.solo_validar == false }}
+        env:
+          PIRO_HOSTING_SCOPE: piro-fase4
+          PIRO_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/piro-fase4-hosting.cjs --publicar
