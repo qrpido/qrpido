@@ -1,0 +1,155 @@
+import {bytesFrom,demand,digest,EdtError,HEX,id,validText} from './validate.mjs';
+
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const ttl=5*60_000;
+const integer=x=>Number.isSafeInteger(x)&&x>=0;
+const control={
+ reclamar:'generation,op,requestId,spaceId,ticketId',
+ renovar:'execRev,generation,op,requestId,spaceId,ticketId',
+ entregar:'execRev,generation,notes,op,proof,requestId,spaceId,ticketId',
+ aprobar:'checks,execRev,op,requestId,spaceId,ticketId',
+ asignar:'generation,op,requestId,spaceId,ticketId',
+ pedirAjustes:'execRev,notes,op,requestId,spaceId,ticketId'
+};
+const read=s=>s?.exists?s.data():null;
+const hash=x=>digest(JSON.stringify(x));
+const validGeneration=x=>typeof x==='string'&&HEX.test(x);
+const ticketView=t=>{
+ demand(validText(t.title,300)&&validText(t.goal,24_000)&&Array.isArray(t.criteria)&&
+   t.criteria.length>0&&t.criteria.length<=30&&t.criteria.every(x=>validText(x,4000))&&
+   Array.isArray(t.deps)&&t.deps.length<=4&&t.deps.every(id),'CONTEXTO_NO_DISPONIBLE',409);
+ return {id:t.id,title:t.title,goal:t.goal,criteria:t.criteria,deps:t.deps,state:t.state,rev:t.rev,...validText(t.reviewFeedback,8000)?{reviewFeedback:t.reviewFeedback}:{}};
+};
+export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketGate,manualOnly=false,recibosCanonicos=false}){
+ const projects=db.collection('edt_espacios'), invitations=db.collection('edt_vinculos_privados');
+ const grants=db.collection('edt_vinculos_usuarios');
+ async function grantIsCurrent(tx,actor,spaceId,generation,project){
+  if(!validText(actor,128)||!validGeneration(generation))return false;
+  const g=read(await tx.get(grants.doc(digest(actor)).collection('permisos').doc(spaceId)));
+  if(g?.state!=='aprobada'||g.scope!=='ejecutor'||g.invitationId!==generation)return false;
+  const i=read(await tx.get(invitations.doc(generation)));
+  return i?.id===generation&&i.state==='aprobada'&&i.scope==='ejecutor'&&
+    i.requesterUid===actor&&i.projectId===spaceId&&i.ownerUid===project.ownerUid;
+ }
+ async function operation(p,uid){
+  demand(p&&typeof p==='object'&&!Array.isArray(p)&&typeof p.op==='string'&&Object.hasOwn(control,p.op)&&
+    Object.keys(p).sort().join(',')===(recibosCanonicos&&p.op==='asignar'?'baseRev,'+control[p.op]:control[p.op])&&id(p.spaceId)&&id(p.ticketId)&&
+    typeof p.requestId==='string'&&uuid.test(p.requestId),'SOLICITUD_INVALIDA');
+  const {op,spaceId,ticketId,execRev}=p, approval=op==='aprobar',assignment=op==='asignar',revision=op==='pedirAjustes',ownerAction=approval||assignment||revision;
+  if(recibosCanonicos&&assignment)demand(integer(p.baseRev),'REVISION_INVALIDA');
+  if(!ownerAction||assignment)demand(validGeneration(p.generation),'SOLICITUD_INVALIDA');
+  if(op!=='reclamar'&&!assignment)demand(integer(execRev)&&execRev>0,'SOLICITUD_INVALIDA');
+  if(op==='entregar')demand(typeof p.notes==='string'&&p.notes.length<=8000&&validText(p.proof,8000),'ENTREGA_INVALIDA');
+  if(revision)demand(validText(p.notes,8000),'AJUSTE_INVALIDO');
+  if(approval)demand(Array.isArray(p.checks)&&p.checks.length>0&&p.checks.length<=30&&p.checks.every(x=>x===true),'APROBACION_INCOMPLETA');
+  const generation=(approval||revision)?'titular':p.generation;
+  const projectRef=projects.doc(spaceId), ref=projectRef.collection('tickets').doc(ticketId);
+  const rId=hash(['edt-ejecucion-v1',spaceId,ticketId,uid,generation,p.requestId]);
+  const receiptRef=ref.collection('ejecuciones').doc(rId);
+  const fingerprint=hash(recibosCanonicos?[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks,p.baseRev]:[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks]);
+  return db.runTransaction(async tx=>{
+   const project=read(await tx.get(projectRef));
+   demand(project?.schema===1&&validText(project.ownerUid,128)&&project.migration?.status!=='preparando','NO_DISPONIBLE',404);
+   const allowed=ownerAction?project.ownerUid===uid:
+    uid!==project.ownerUid&&await grantIsCurrent(tx,uid,spaceId,generation,project);
+   demand(allowed,'NO_DISPONIBLE',404);
+   const t=read(await tx.get(ref));
+   demand(t?.id===ticketId&&integer(t.rev)&&t.rev<Number.MAX_SAFE_INTEGER,'NO_DISPONIBLE',404);
+   const plan=!ownerAction&&ticketGate?await ticketGate({tx,uid,spaceId,ticketId,t,ownerUid:project.ownerUid,op}):null;
+   if(!ownerAction&&manualOnly)demand(t.assigned?.uid===uid&&t.assigned?.generation===generation&&t.assigned.mode==='manual-sin-gasto','TAREA_NO_ASIGNADA',404);
+   const oldEpoch=t.execRev===undefined?0:t.execRev;
+   demand(integer(oldEpoch)&&oldEpoch<Number.MAX_SAFE_INTEGER,'ESTADO_NO_DISPONIBLE',409);
+   const prior=read(await tx.get(receiptRef));
+   const currentLease=()=>t.state==='activo'&&t.lease?.uid===uid&&t.lease?.generation===generation&&
+    t.lease?.until?.toMillis?.()>clock();
+   if(prior){
+    if(op==='renovar')demand(currentLease()&&oldEpoch===execRev,'RESERVA_NO_VIGENTE',409);
+    demand(prior.fingerprint===fingerprint,'SOLICITUD_YA_USADA',409);
+    if(!ownerAction&&prior.planHash!==undefined)demand(prior.planHash===(plan?.hash??null),'FICHA_CAMBIO_RECLAMAR_DE_NUEVO',409);
+    const view=op==='reclamar'&&currentLease()&&oldEpoch===prior.result.execRev?{ticket:ticketView(t),...plan?{plan}: {}}:{};
+    return {...prior.result,...view,...(op==='renovar'?{hasta:t.lease.until.toMillis()}:{}),status:'reabierta'};
+   }
+   let result,patch,view;
+   if(assignment){
+    if(recibosCanonicos)demand(t.rev===p.baseRev,'REVISION_CAMBIO',409);
+    demand(manualOnly&&t.state==='pendiente'&&!t.assigned,'TICKET_NO_ASIGNABLE',409);
+    const invitation=read(await tx.get(invitations.doc(generation)));
+    const actor=invitation?.requesterUid;
+    demand(typeof actor==='string'&&actor!==uid&&await grantIsCurrent(tx,actor,spaceId,generation,project),'NO_DISPONIBLE',404);
+    patch={assigned:{uid:actor,generation,mode:'manual-sin-gasto',...recibosCanonicos?{orderId:p.requestId}:{}},rev:t.rev+1};
+    result={op,rev:patch.rev,provider:invitation.provider||'manual'};
+   }else if(op==='reclamar'){
+    const deadline=t.lease?.until?.toMillis?.();
+    if(t.state==='activo'&&deadline>clock()){
+     const actor=t.lease?.uid, g=t.lease?.generation;
+     // An old owner reservation from R12 occupies its original lease only until expiry.
+     const stillAssigned=g?await grantIsCurrent(tx,actor,spaceId,g,project):actor===project.ownerUid;
+     demand(!stillAssigned,'RESERVA_OCUPADA',409);
+    }
+    demand(t.state==='pendiente'||t.state==='activo','TICKET_NO_RECLAMABLE',409);
+    view=ticketView(t);
+    for(const d of view.deps){
+     demand(d!==ticketId&&read(await tx.get(projectRef.collection('tickets').doc(d)))?.state==='aprobado',
+      'DEPENDENCIA_PENDIENTE',409);
+    }
+    const hasta=clock()+ttl;
+    patch={state:'activo',execRev:oldEpoch+1,rev:t.rev+1,lease:{uid,generation,until:toTimestamp(hasta),...plan?{planHash:plan.hash}:{}}};
+    result={op,execRev:patch.execRev,rev:patch.rev,hasta};
+    view={...view,state:patch.state,rev:patch.rev};
+   }else if(revision){
+    demand(manualOnly&&t.state==='revision'&&oldEpoch===execRev&&validText(t.proof,8000),'AJUSTE_OBSOLETO',409);
+    patch={state:'pendiente',lease:null,reviewFeedback:p.notes,rev:t.rev+1};
+    result={op,execRev,rev:patch.rev};
+   }else if(approval){
+    demand(t.state==='revision'&&oldEpoch===execRev&&validText(t.proof,8000)&&
+     ticketView(t).criteria.length===p.checks.length,'APROBACION_OBSOLETA_O_INCOMPLETA',409);
+    patch={state:'aprobado',checks:p.checks,rev:t.rev+1};
+    result={op,execRev,rev:patch.rev};
+   }else{
+    demand(currentLease()&&oldEpoch===execRev,'RESERVA_NO_VIGENTE',409);
+    if(ticketGate)demand((t.lease?.planHash??null)===(plan?.hash??null),'FICHA_CAMBIO_RECLAMAR_DE_NUEVO',409);
+    if(op==='renovar'){
+     const now=clock(),until=t.lease.until.toMillis();
+     if(until-now>ttl/2)return {op,execRev,rev:t.rev,hasta:until,status:'vigente'};
+     const hasta=now+ttl;
+     patch={'lease.until':toTimestamp(hasta)};
+     result={op,execRev,rev:t.rev,hasta};
+    }else{
+     patch={state:'revision',notes:p.notes,proof:p.proof,lease:null,rev:t.rev+1};
+     result={op,execRev,rev:patch.rev};
+    }
+   }
+   if(recibosCanonicos){
+    const orderId=assignment?p.requestId:t.assigned?.orderId;
+    demand(typeof orderId==='string'&&uuid.test(orderId),'ORDEN_NO_CONFIRMADA',409);
+    result={...result,projectId:project.edt1Id??spaceId,ticketId,orderId,receiptId:rId,
+     state:patch.state??t.state};
+   }
+   tx.update(ref,patch);
+   tx.create(receiptRef,{fingerprint,result,...ticketGate&&!ownerAction?{planHash:plan?.hash??null}:{}});
+   if(op!=='renovar')tx.create(projectRef.collection('eventos').doc(rId),
+     {actorUid:uid,ticket:ticketId,event:op,at:new Date(clock()).toISOString(),
+      ...manualOnly&&op==='entregar'?{detail:{notes:p.notes,proof:p.proof,execRev,planHash:plan?.hash??null}}:
+         manualOnly&&revision?{detail:{notes:p.notes,execRev}}:
+         manualOnly&&op==='reclamar'?{detail:{execRev:result.execRev,planHash:plan?.hash??null}}:{}});
+
+   return {...result,...(view?{ticket:view,...plan?{plan}: {}}:{}),status:'aplicada'};
+  });
+ }
+ return async (req,res)=>{
+  res.set('Cache-Control','no-store').set('X-Content-Type-Options','nosniff');
+  try{
+   demand(req.method==='POST','METODO_NO_PERMITIDO',405);
+   const header=req.headers.authorization;
+   demand(typeof header==='string'&&/^Bearer [\w.-]{1,8192}$/.test(header),'NO_AUTENTICADO',401);
+   let uid;try{uid=(await verifyToken(header.slice(7),true))?.uid}catch{}
+   demand(validText(uid,128),'NO_AUTENTICADO',401);
+   demand(req.headers['content-type']==='application/json','TIPO_NO_PERMITIDO',415);
+   const raw=bytesFrom(req.rawBody,65_536);let p;
+   try{p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}
+   catch{throw new EdtError('SOLICITUD_INVALIDA');}
+   return res.status(200).json(await operation(p,uid));
+  }catch(e){return res.status(e instanceof EdtError?e.status:503)
+   .json({error:e instanceof EdtError?e.code:'RESULTADO_NO_CONFIRMADO'});}
+ };
+}

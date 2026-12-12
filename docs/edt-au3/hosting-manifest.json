@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "mode": "canonico",
+  "site": "geo-katu",
+  "entry": "/edt.html",
+  "live": false,
+  "version": "c757262197ab3f35",
+  "assets": {
+    "/edt/v-c757262197ab3f35/acceso-core.mjs": "36ea0aacf5f8f4374cae0274c80a105ac1183b7efe7bd528a8086a0da61a488c",
+    "/edt/v-c757262197ab3f35/adaptador-firebase.mjs": "90f14ac165cf47f8d126d408486c66f50a648410ffbd869720bd537bee3b5f0c",
+    "/edt/v-c757262197ab3f35/arranque-firebase.mjs": "cbf643e4c4ed26d09661bd440a56d3df9be964661abd820af71caee953f7323f",
+    "/edt/v-c757262197ab3f35/entrada.css": "4589fe29f196f5ef7b65e59d2535c592105ad99dbacd5d5a9287cd8385f525e6",
+    "/edt/v-c757262197ab3f35/estudio.mjs": "c7133fa0af1296a35f62824927fe21c7b2d18dd5c9b24da4d9b6a5a87e667e47",
+    "/edt/v-c757262197ab3f35/inicio.mjs": "0b892fd6dbe94a4dafbbd90d39639a69afef7d2185b89bcf65e2bb6f6a360f25",
+    "/edt/v-c757262197ab3f35/marca-geokatu.svg": "2d9436de0e7248f64a6c61933be47e7fc77ef8d81afc7ca85b4ac9762136cba0",
+    "/edt/v-c757262197ab3f35/edt-UI02.css": "9ef09370a76700372802573f8e0a96cf846ccb5f24eb0bd6fc86eb86345cce31",
+    "/edt/v-c757262197ab3f35/inter-400-latino.woff": "21ea9f06d6ff3584621cb3d55bf6f4808a29f6076097a036797af93a3805a533",
+    "/edt/v-c757262197ab3f35/inter-700-latino.woff": "810efc04f5d3dd95d25c7683d6b067b90468707cc67e3d0f5b6b2700107345cb",
+    "/edt.html": "aebdb48a285b07c54d9c3f05eb71040153ca47d60ef65b8530589de9864842cd"
+  },
+  "rewrites": []
+}

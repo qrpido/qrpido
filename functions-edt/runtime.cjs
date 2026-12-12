@@ -24,7 +24,8 @@ function identity(env){
 const wire={
  edtImportarR7:'importarEdt',edtReservaMigracionR7:'reservaMigracionEdt',
  edtInspeccionarBuzonR7:'inspeccionar',edtConfirmarBuzonR7:'confirmar',
- edtInicioList:'list',edtInicioCreate:'create'
+ edtInicioList:'list',edtInicioCreate:'create',edtCuentaSync:'cuentaSync',
+ edtAgenteVinculos:'vincular',edtAgenteEjecucion:'ejecutar'
 };
 function response(res,code,error){
  res.setHeader('Cache-Control','no-store');
@@ -37,16 +38,45 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
  return Object.fromEntries(Object.entries(wire).map(([name,method])=>{
   const drive=method==='inspeccionar'||method==='confirmar';
   const portal=method==='list'||method==='create';
-  return [name,onRequest(drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts,async(req,res)=>{
+  const sync=method==='cuentaSync';
+  const agent=method==='vincular'||method==='ejecutar';
+  const nuevo=sync||agent;
+  // Explicit instead of Firebase CLI's public-invoker default. Do not grant IAM by implication.
+  const opciones=nuevo?{...opts,invoker:'private'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
+  return [name,onRequest(opciones,async(req,res)=>{
    const p=identity(env);
    if(!p.ok)return response(res,503,p.error);
    if(portal&&env.EDT_INICIO_ON!=='true')return response(res,404,'NO_HABILITADO');
-   if(!portal&&(env.EDT_R7_ENABLE_WRITER!=='true'||drive&&env.EDT_R7_ENABLE_DRIVE!=='true'))
+   const modoPiloto=nuevo&&env.EDT_PILOTO_AU3_ON==='true';
+   if(sync&&!modoPiloto&&env.EDT_CUENTA_SYNC_ON!=='true')return response(res,404,'NO_HABILITADO');
+   if(agent&&!modoPiloto&&env.EDT_AGENTE_ON!=='true')return response(res,404,'NO_HABILITADO');
+   if(!portal&&!sync&&!agent&&(env.EDT_R7_ENABLE_WRITER!=='true'||drive&&env.EDT_R7_ENABLE_DRIVE!=='true'))
     return response(res,503,drive?'BUZON_DESACTIVADO':'EDT_DESACTIVADO');
    try{
-    const d=await getBackend(p);
+    let configPiloto, piloto;
+    if(modoPiloto){
+     piloto=await import('./server/piloto-au3.mjs');
+     configPiloto=piloto.leerPiloto(env);
+     if(!configPiloto||p.emulator)return response(res,404,'NO_HABILITADO');
+    }
+    let d=await getBackend(p);
     if(d.projectId!==p.projectId)return response(res,503,'PROYECTO_NO_VERIFICADO');
+    if(configPiloto){
+     const auth=await piloto.autorizarPiloto(req,configPiloto,d,method);
+     if(!auth.ok)return response(res,auth.status,auth.error);
+     d={...d,...auth,db:piloto.aislarDbPiloto(d.db)};
+    }
+    if(agent){
+     const {makeAgenteEdt}=await import('./server/agente-edt-http.mjs');
+     return await makeAgenteEdt({...d,appId:env.EDT_ENTRADA_APP_ID})[method](req,res);
+    }
     if(portal){const {makePortalEdt}=await import('./server/portal.mjs');return await makePortalEdt({...d,enabled:true})[method](req,res);}
+    if(sync){
+     const {makeCuentaSync}=await import('./server/cuenta-sync.mjs');
+     const entradaEdt=!p.emulator&&(modoPiloto||env.EDT_ENTRADA_ON==='true')&&env.EDT_ENTRADA_APP_ID&&typeof d.verifyAppCheck==='function'
+      ?{projectId:p.projectId,appId:env.EDT_ENTRADA_APP_ID,verifyAppCheck:d.verifyAppCheck}:null;
+     return await makeCuentaSync({...d,enabled:true,entradaEdt})(req,res);
+    }
     if(!drive){
      const {makeHandlers}=await import('./server/http.mjs');
      return await makeHandlers(d)[method](req,res);
