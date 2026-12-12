@@ -1,0 +1,23 @@
+{
+  "version": "PIRO-DIR/1",
+  "escenario": "esc_habitacion_lab",
+  "zona": "habitacion",
+  "personajes": [
+    { "id": "per_busca", "nombre": "Ana", "posicion": "izq", "cuerpo": "cuerpo_con_bolsillos" },
+    { "id": "per_sostiene", "nombre": "Leo", "posicion": "der", "cuerpo": "cuerpo_base" }
+  ],
+  "props": {
+    "telefono_lab": { "slot": "acc_telefono", "size": 108 }
+  },
+  "beats": [
+    { "id": "entrada", "tipo": "entrada", "actor": "per_busca", "duracion": 2.5 },
+    { "id": "busca", "tipo": "busqueda", "actor": "per_busca" },
+    { "id": "no_esta", "tipo": "descubrimiento", "actor": "per_busca" },
+    { "id": "sospecha", "tipo": "mirada", "actor": "per_busca", "objetivo": "per_sostiene" },
+    { "id": "pregunta", "tipo": "dialogo", "actor": "per_busca", "objetivo": "per_sostiene", "texto": "¿Tú viste mi teléfono?", "reaccionSimultanea": true, "duracion": 1.85 },
+    { "id": "reacciona", "tipo": "reaccion", "actor": "per_sostiene", "objetivo": "per_busca", "prop": "telefono_lab", "anclaje": "mano_del" },
+    { "id": "detalle", "tipo": "detalle", "actor": "per_sostiene", "prop": "telefono_lab" },
+    { "id": "silencio", "tipo": "pausa" },
+    { "id": "responde", "tipo": "dialogo", "actor": "per_sostiene", "objetivo": "per_busca", "texto": "¿Este?", "duracion": 1.2 }
+  ]
+}
