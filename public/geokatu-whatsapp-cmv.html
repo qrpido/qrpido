@@ -2,268 +2,555 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GEOKATU · Panel Operativo WhatsApp CMV</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GEOKATU · WhatsApp CMV v2.4</title>
   <link rel="stylesheet" href="./wa-cmv/styles.css" />
 </head>
 <body>
-  <div class="bg-orb bg-orb-a" aria-hidden="true"></div>
-  <div class="bg-orb bg-orb-b" aria-hidden="true"></div>
-
-  <header class="topbar glass">
-    <div class="brand">
-      <svg class="icon-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-      </svg>
-      <div>
-        <h1>WhatsApp CMV</h1>
-        <p class="subtitle" id="tenant-label">Comercio autenticado · Aislamiento activo</p>
+  <div id="app-root">
+    <!-- Barra superior fija 46px -->
+    <header class="topbar glass">
+      <div class="brand-compact">
+        <span class="led-dot led-on" id="bot-led" aria-hidden="true"></span>
+        <svg class="icon-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+        </svg>
+        <div class="brand-meta">
+          <strong class="brand-title" id="tenant-label">GEOKATU WhatsApp</strong>
+          <span class="mode-chip" id="modo-badge">Retail</span>
+        </div>
       </div>
-    </div>
 
-    <div class="topbar-actions">
-      <span class="pill pill-offline" id="sync-status" role="status" aria-live="polite">
-        <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
-        <span id="sync-status-text">Offline-First listo</span>
-      </span>
-      <button type="button" class="btn-toggle" id="btn-toggle-bot" aria-pressed="true">
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-        <span id="bot-state-label">Asistente activo</span>
+      <div class="topbar-actions">
+        <span class="pill-mini" id="sync-status" role="status" aria-live="polite">
+          <span id="sync-status-text">Listo</span>
+        </span>
+        <button type="button" class="btn-toggle-mini" id="btn-toggle-bot" aria-pressed="true">
+          <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          <span id="bot-state-label">ON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Área central acotada (minmax(0, 1fr)) -->
+    <main class="stage-viewport">
+      <!-- VISTA 1: ESTADO -->
+      <section class="tab-view scroll-container-y is-active" data-view="estado" id="view-estado" aria-label="Estado y telemetría">
+        <div class="view-inner">
+          <!-- Tarjeta Tarea Pendiente: Auditoría Humana (GWA-10 r6) -->
+          <article class="card glass card-audit-cta" id="card-tarea-auditoria">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M9 11l3 3L22 4"/>
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                </svg>
+                <h2>Tarea Pendiente: Auditoría Humana</h2>
+              </div>
+              <span class="badge" id="auditoria-estado-badge">0%</span>
+            </div>
+            <p class="row-meta" id="auditoria-estado-texto">Revisa y aprueba tus respuestas de WhatsApp deslizando en modo Tinder antes de salir a producción.</p>
+            <div class="progress-track">
+              <div class="progress-fill" id="auditoria-estado-fill" style="width: 0%"></div>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn-primary" id="btn-continuar-auditoria">Continuar auditoría</button>
+            </div>
+          </article>
+
+          <article class="card glass">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+                <h2>Telemetría y Ahorro 3 Capas</h2>
+              </div>
+              <span class="badge" id="periodo-badge">2026-12</span>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="kpi-tile">
+                <span class="kpi-label">Mensajes (In / Out)</span>
+                <strong class="kpi-value" id="kpi-mensajes">0 / 0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Sesiones 24h</span>
+                <strong class="kpi-value" id="kpi-sesiones">0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Tokens Gemini</span>
+                <strong class="kpi-value" id="kpi-tokens">0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label" id="kpi-gestiones-label">Pre-órdenes</span>
+                <strong class="kpi-value" id="kpi-preordenes">0</strong>
+              </div>
+              <div class="kpi-tile kpi-accent">
+                <span class="kpi-label">Resueltos Capa 0 ($0)</span>
+                <strong class="kpi-value" id="kpi-capa0-pct">0%</strong>
+              </div>
+              <div class="kpi-tile kpi-ok">
+                <span class="kpi-label">Tokens ahorrados est.</span>
+                <strong class="kpi-value" id="kpi-tokens-ahorrados">0</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="card glass">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                <h2>Resumen Operativo del Tenant</h2>
+              </div>
+              <span class="badge" id="perfil-progreso-badge">Encuesta 0%</span>
+            </div>
+            <p class="row-meta" id="resumen-capacidades-texto">Modo activo: comercio_ventas · Catálogo, Pre-órdenes y Domicilios.</p>
+            <div class="action-row">
+              <button type="button" class="btn-primary" id="btn-ir-encuesta">Configurar Cerebro</button>
+              <button type="button" class="btn-secondary" id="btn-ir-simulador">Abrir Simulador</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 2: CEREBRO (4 Sub-tabs: Encuesta, Auditar Tinder, Playbooks, Simulador) -->
+      <section class="tab-view" data-view="cerebro" id="view-cerebro" aria-label="Cerebro del asistente">
+        <div class="subtab-bar glass" role="tablist" aria-label="Módulos de Cerebro">
+          <button type="button" class="subtab-btn is-active" data-subtab="encuesta" role="tab" aria-selected="true">Encuesta</button>
+          <button type="button" class="subtab-btn" data-subtab="auditar" role="tab" aria-selected="false">Auditar Tinder</button>
+          <button type="button" class="subtab-btn" data-subtab="playbooks" role="tab" aria-selected="false">Playbooks</button>
+          <button type="button" class="subtab-btn" data-subtab="simulador" role="tab" aria-selected="false">Simulador</button>
+        </div>
+
+        <!-- SUBTAB 2.1: ENCUESTA DUAL DUOLINGO -->
+        <div class="subtab-panel scroll-container-y is-active" data-subpanel="encuesta" id="subpanel-encuesta">
+          <div class="view-inner">
+            <article class="card glass wizard-shell">
+              <div class="wizard-top-controls">
+                <div class="mode-switch" role="group" aria-label="Nivel de encuesta">
+                  <button type="button" class="chip-btn is-active" id="btn-nivel-rapido" data-nivel="rapido">Rápido (12 · 2 min)</button>
+                  <button type="button" class="chip-btn" id="btn-nivel-profesional" data-nivel="profesional">Profesional (54 · 6 bloques)</button>
+                </div>
+                <div class="json-io-actions">
+                  <button type="button" class="btn-ghost" id="btn-export-json">Exportar JSON</button>
+                  <label class="btn-ghost file-trigger" for="input-import-json">Importar JSON</label>
+                  <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+                </div>
+              </div>
+
+              <!-- Riel de 6 bloques (visible en Profesional) -->
+              <div class="block-rail" id="wizard-block-rail" hidden></div>
+
+              <!-- Barra de progreso animada -->
+              <div class="progress-wrap">
+                <div class="progress-meta">
+                  <span id="wizard-step-counter">Pregunta 1 de 12</span>
+                  <span id="wizard-progress-pct">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="wizard-progress-fill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- Tarjeta única de pregunta activa -->
+              <div class="wizard-card" id="wizard-card">
+                <span class="badge" id="wizard-block-tag">Bloque 1</span>
+                <h3 class="wizard-question" id="wizard-question-text">Cargando pregunta...</h3>
+                <p class="wizard-help" id="wizard-question-help"></p>
+                <div class="wizard-input-host" id="wizard-input-host"></div>
+              </div>
+
+              <!-- Controles fijos del wizard -->
+              <div class="wizard-nav">
+                <button type="button" class="btn-secondary" id="btn-wiz-prev">Atrás</button>
+                <button type="button" class="btn-ghost" id="btn-wiz-skip">Saltar</button>
+                <button type="button" class="btn-primary" id="btn-wiz-next">Siguiente</button>
+              </div>
+              <button type="button" class="btn-accent-full" id="btn-wiz-finish" hidden>
+                Guardar y Fabricar Playbook (1 clic)
+              </button>
+            </article>
+          </div>
+        </div>
+
+        <!-- SUBTAB 2.2: AUDITAR TINDER (Mecánica inmueble.html) -->
+        <div class="subtab-panel tinder-panel" data-subpanel="auditar" id="subpanel-auditar">
+          <div class="tinder-top glass">
+            <div class="story-barras" id="audit-story-barras" aria-hidden="true"></div>
+            <div class="tinder-meta-row">
+              <span class="row-meta" id="audit-counter-label">0 de 0 auditadas (0%)</span>
+              <div class="tinder-meta-controls">
+                <label class="toggle-mini">
+                  <input type="checkbox" id="chk-audit-solo-aprobadas" />
+                  <span>Solo aprobadas</span>
+                </label>
+                <button type="button" class="btn-ghost btn-xs" id="btn-audit-pause">Pausar y seguir luego</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tinder-stage">
+            <article class="tinder-card glass" id="audit-swipe-card" hidden>
+              <div class="sello-swipe sello-aprobar" id="sello-aprobar">APROBAR</div>
+              <div class="sello-swipe sello-editar" id="sello-editar">PERSONALIZAR</div>
+
+              <div class="tinder-card-head">
+                <strong id="audit-card-title">Plantilla</strong>
+                <div class="sim-meta-chips">
+                  <span class="sim-chip" id="audit-card-capa">Capa 0 ($0)</span>
+                  <span class="sim-chip" id="audit-card-etiqueta" hidden></span>
+                </div>
+              </div>
+
+              <div class="audit-wa-preview">
+                <div class="audit-bubble audit-bubble-client">
+                  <span class="audit-bubble-label">Cliente pregunta:</span>
+                  <p id="audit-msg-cliente"></p>
+                </div>
+                <div class="audit-bubble audit-bubble-bot">
+                  <span class="audit-bubble-label">Asistente responde:</span>
+                  <p id="audit-msg-bot"></p>
+                </div>
+              </div>
+              <p class="row-meta tinder-hint">Desliza derecha para aprobar o izquierda para personalizar.</p>
+            </article>
+
+            <div class="card glass tinder-empty" id="audit-empty-state">
+              <h3 id="audit-empty-title">Fabrica tus Playbooks primero</h3>
+              <p class="row-meta" id="audit-empty-desc">Completa la Encuesta o pulsa Fabricar Playbooks para auditar tus respuestas.</p>
+            </div>
+          </div>
+
+          <div class="tinder-actions glass">
+            <button type="button" class="btn-tinder btn-rewind" id="btn-audit-rewind" aria-label="Deshacer revisión anterior" disabled>
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+              <span>Rewind</span>
+            </button>
+            <button type="button" class="btn-tinder btn-tinder-edit" id="btn-audit-edit">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>Personalizar</span>
+            </button>
+            <button type="button" class="btn-tinder btn-tinder-approve" id="btn-audit-approve">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Aprobar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUBTAB 2.3: PLAYBOOKS BLIB Y REGLAS DEL TENANT -->
+        <div class="subtab-panel scroll-container-y" data-subpanel="playbooks" id="subpanel-playbooks">
+          <div class="view-inner">
+            <article class="card glass">
+              <div class="card-header">
+                <div>
+                  <h2>Banco de Playbooks BLIB</h2>
+                  <p class="row-meta" id="playbooks-resumen">0 plantillas activas</p>
+                </div>
+                <button type="button" class="btn-primary" id="btn-regenerar-playbooks">Fabricar Playbooks</button>
+              </div>
+              <div class="list-stack" id="playbooks-list"></div>
+            </article>
+
+            <article class="card glass">
+              <div class="card-header">
+                <h2>Modo Operativo y Capacidades</h2>
+              </div>
+              <div class="form-stack">
+                <label class="field">
+                  <span>Modo operativo del tenant</span>
+                  <select id="select-modo-operativo">
+                    <option value="comercio_ventas">Comercio y Ventas (Retail / Catálogo)</option>
+                    <option value="soporte_campana">Soporte / Campaña (BLIB No-Voz)</option>
+                    <option value="servicios_citas">Servicios y Citas (Agenda)</option>
+                    <option value="atencion_general">Atención General</option>
+                  </select>
+                </label>
+
+                <div class="cap-grid" id="capacidades-toggles">
+                  <label class="toggle-chip"><input type="checkbox" data-cap="catalogo_stock" /><span>Catálogo y Stock</span></label>
+                  <label class="toggle-chip"><input type="checkbox" data-cap="preordenes" /><span>Pre-órdenes</span></label>
+                  <label class="toggle-chip"><input type="checkbox" data-cap="domicilios" /><span>Domicilios</span></label>
+                  <label class="toggle-chip"><input type="checkbox" data-cap="agenda_bloques" /><span>Agenda por Bloques</span></label>
+                  <label class="toggle-chip"><input type="checkbox" data-cap="tipificacion_casos" /><span>Tipificación @</span></label>
+                </div>
+              </div>
+            </article>
+
+            <article class="card glass">
+              <div class="card-header">
+                <h2>Configuración base del asistente</h2>
+              </div>
+              <form id="form-config" class="form-stack" novalidate>
+                <label class="field">
+                  <span>Tono de respuesta</span>
+                  <select id="input-tono" name="tono">
+                    <option value="amable, claro y conciso">Amable, claro y conciso</option>
+                    <option value="profesional y directo">Profesional y directo</option>
+                    <option value="cercano y local">Cercano y local</option>
+                    <option value="institucional y formal">Institucional y formal</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Mensaje de bienvenida</span>
+                  <textarea id="input-bienvenida" name="mensaje_bienvenida" rows="2" maxlength="320" placeholder="Hola, te saluda {{nombre_agente}} de {{nombre_negocio}}."></textarea>
+                </label>
+
+                <label class="field">
+                  <span>Horarios de atención ({{horarios}})</span>
+                  <input type="text" id="input-horarios" name="horarios" maxlength="140" placeholder="Lun-Sab 8:00 a 19:00" />
+                </label>
+
+                <label class="field" id="field-areas-transfer">
+                  <span>Áreas de transferencia (separadas por coma)</span>
+                  <input type="text" id="input-areas" placeholder="Asesor humano, Soporte técnico" />
+                </label>
+
+                <label class="field" id="field-etiquetas-cierre">
+                  <span>Etiquetas de cierre @ (separadas por coma)</span>
+                  <input type="text" id="input-etiquetas" placeholder="@Confirma, @Reagenda, @Cancela, @Transferencia" />
+                </label>
+
+                <button type="submit" class="btn-primary" id="btn-guardar-config">Guardar configuración</button>
+              </form>
+            </article>
+          </div>
+        </div>
+
+        <!-- SUBTAB 2.4: SIMULADOR INTERNO E2E -->
+        <div class="subtab-panel sim-panel" data-subpanel="simulador" id="subpanel-simulador">
+          <div class="sim-header glass">
+            <div>
+              <strong>Simulador de Chat (0 envíos Meta)</strong>
+              <span class="row-meta">Prueba Capa 0, Capa 1 y Capa 2 sin escribir en producción.</span>
+            </div>
+            <button type="button" class="btn-ghost" id="btn-sim-reset">Reiniciar</button>
+          </div>
+
+          <div class="sim-messages scroll-container-y" id="sim-messages" aria-live="polite"></div>
+
+          <form class="sim-composer glass" id="form-simulador" novalidate>
+            <input type="text" id="input-sim-msg" autocomplete="off" placeholder="Escribe un mensaje de prueba (ej. Hola, Confirmo cita, Horarios)..." />
+            <button type="submit" class="btn-primary" id="btn-sim-send">Probar</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- VISTA 3: PEDIDOS / GESTIONES (dinámica por capacidades.preordenes) -->
+      <section class="tab-view scroll-container-y" data-view="gestiones" id="view-gestiones" aria-label="Pedidos o Gestiones">
+        <div class="view-inner">
+          <article class="card glass">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+                  <line x1="3" y1="6" x2="21" y2="6"/>
+                  <path d="M16 10a4 4 0 0 1-8 0"/>
+                </svg>
+                <h2 id="heading-preordenes">Pre-órdenes entrantes</h2>
+              </div>
+              <span class="badge" id="preordenes-count">0 pendientes</span>
+            </div>
+            <div class="list-stack" id="preordenes-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 4: HANDOFF HUMANO -->
+      <section class="tab-view scroll-container-y" data-view="handoff" id="view-handoff" aria-label="Handoff humano">
+        <div class="view-inner">
+          <article class="card glass">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+                <h2 id="heading-handoff">Conversaciones y Handoff humano</h2>
+              </div>
+              <span class="badge" id="handoff-count">0 en pausa</span>
+            </div>
+            <div class="list-stack" id="conversaciones-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 5: CONEXIONES (Bóveda Write-Only GWA-09 + Auth GWA-09b intactos) -->
+      <section class="tab-view scroll-container-y" data-view="conexiones" id="view-conexiones" aria-label="Conexiones y bóveda">
+        <div class="view-inner">
+          <article class="card glass" id="card-conexiones" aria-labelledby="heading-conexiones">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <h2 id="heading-conexiones">Conexiones del Asistente</h2>
+              </div>
+              <span class="badge" id="conexiones-resumen">0 / 4 conectadas</span>
+            </div>
+
+            <p class="vault-intro">Guarda cada clave directo en la bóveda cifrada del servidor. Nunca se vuelve a mostrar en pantalla y se valida en vivo.</p>
+            <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
+              <div>
+                <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
+                <p class="auth-banner-text">Autentícate con tu cuenta para guardar y verificar tus claves en la bóveda segura.</p>
+              </div>
+              <a href="./index.html" class="btn-secondary" id="link-auth-return">Ir a GEOKATU</a>
+            </div>
+
+            <div class="vault-stack" id="vault-list">
+              <div class="vault-item" data-item="gemini_ia">
+                <div class="vault-item-head">
+                  <div>
+                    <p class="vault-title">Inteligencia Artificial (Gemini)</p>
+                    <p class="vault-hint">Google AI Studio · API Keys</p>
+                  </div>
+                  <span class="conn-badge conn-pending" data-badge="gemini_ia">Pendiente</span>
+                </div>
+                <div class="vault-inputs">
+                  <input type="password" autocomplete="new-password" class="vault-input" data-input="gemini_ia" placeholder="Pega tu clave de Gemini" />
+                  <button type="button" class="btn-secondary btn-verify" data-save="gemini_ia">Guardar y probar</button>
+                </div>
+                <p class="vault-meta" data-meta="gemini_ia">Sin verificar aún.</p>
+              </div>
+
+              <div class="vault-item" data-item="meta_whatsapp">
+                <div class="vault-item-head">
+                  <div>
+                    <p class="vault-title">WhatsApp Cloud API</p>
+                    <p class="vault-hint">Meta Developers · Configuración de la API</p>
+                  </div>
+                  <span class="conn-badge conn-pending" data-badge="meta_whatsapp">Pendiente</span>
+                </div>
+                <div class="vault-inputs vault-inputs-col">
+                  <input type="text" inputmode="numeric" class="vault-input" data-phone-id="meta_whatsapp" placeholder="ID de número de teléfono (solo dígitos)" />
+                  <div class="vault-inputs">
+                    <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_whatsapp" placeholder="Token de acceso de WhatsApp" />
+                    <button type="button" class="btn-secondary btn-verify" data-save="meta_whatsapp">Guardar y probar</button>
+                  </div>
+                </div>
+                <p class="vault-meta" data-meta="meta_whatsapp">Sin verificar aún.</p>
+              </div>
+
+              <div class="vault-item" data-item="meta_firma">
+                <div class="vault-item-head">
+                  <div>
+                    <p class="vault-title">Firma de seguridad Meta</p>
+                    <p class="vault-hint">Meta Developers · Configuración básica · Clave secreta</p>
+                  </div>
+                  <span class="conn-badge conn-pending" data-badge="meta_firma">Pendiente</span>
+                </div>
+                <div class="vault-inputs">
+                  <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_firma" placeholder="Pega la clave secreta de tu app" />
+                  <button type="button" class="btn-secondary btn-verify" data-save="meta_firma">Guardar y probar</button>
+                </div>
+                <p class="vault-meta" data-meta="meta_firma">Sin verificar aún.</p>
+              </div>
+
+              <div class="vault-item" data-item="webhook_token">
+                <div class="vault-item-head">
+                  <div>
+                    <p class="vault-title">Token de verificación Webhook</p>
+                    <p class="vault-hint">Genera una clave en 1 clic y úsala en Meta Webhooks</p>
+                  </div>
+                  <span class="conn-badge conn-pending" data-badge="webhook_token">Pendiente</span>
+                </div>
+                <div class="vault-inputs">
+                  <input type="password" autocomplete="new-password" class="vault-input" data-input="webhook_token" placeholder="Crea o pega tu token de webhook" />
+                  <button type="button" class="btn-secondary" id="btn-gen-webhook">Generar</button>
+                  <button type="button" class="btn-secondary btn-verify" data-save="webhook_token">Guardar y probar</button>
+                </div>
+
+                <div class="webhook-url-box">
+                  <span class="webhook-url-label">URL del Webhook para Meta (copiar y pegar):</span>
+                  <div class="vault-inputs">
+                    <code class="webhook-url-code" id="webhook-url-display"></code>
+                    <button type="button" class="btn-secondary" id="btn-copy-webhook">Copiar URL</button>
+                  </div>
+                </div>
+                <p class="vault-meta" data-meta="webhook_token">Sin verificar aún.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Dock inferior fijo de 5 pestañas (>= 44px táctil + safe-area-inset-bottom) -->
+    <nav class="bottom-dock glass" aria-label="Navegación principal">
+      <button type="button" class="dock-btn is-active" data-tab="estado" aria-current="page">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Estado</span>
       </button>
+      <button type="button" class="dock-btn" data-tab="cerebro">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Cerebro</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="gestiones">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span id="dock-gestiones-label">Pedidos</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="handoff">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+        <span>Handoff</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="conexiones">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Conexiones</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Bottom-sheet deslizante para personalizar o descartar plantilla (patrón inmueble.html) -->
+  <div class="bottom-sheet-overlay" id="audit-bottom-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="audit-sheet-title">
+    <div class="bottom-sheet-contenido glass scroll-container-y">
+      <div class="drag-handle" aria-hidden="true"></div>
+      <div class="card-header">
+        <h2 id="audit-sheet-title">Personalizar plantilla</h2>
+        <button type="button" class="btn-ghost btn-xs" id="btn-audit-sheet-close">Cerrar</button>
+      </div>
+      <form id="form-audit-edit" class="form-stack" novalidate>
+        <label class="field">
+          <span>Respuesta del asistente (admite {{variables}})</span>
+          <textarea id="audit-edit-texto" rows="3"></textarea>
+        </label>
+        <label class="field">
+          <span>Disparadores (separados por coma)</span>
+          <input type="text" id="audit-edit-disparadores" />
+        </label>
+        <label class="field">
+          <span>Encabezado opcional</span>
+          <input type="text" id="audit-edit-encabezado" />
+        </label>
+        <label class="field">
+          <span>Cierre opcional</span>
+          <input type="text" id="audit-edit-cierre" />
+        </label>
+        <label class="field">
+          <span>Etiqueta de cierre @ (opcional)</span>
+          <input type="text" id="audit-edit-etiqueta" placeholder="@Confirma" />
+        </label>
+        <div class="action-row">
+          <button type="submit" class="btn-primary">Guardar y Aprobar</button>
+          <button type="button" class="btn-danger-ghost" id="btn-audit-sheet-discard">Descartar plantilla</button>
+        </div>
+      </form>
     </div>
-  </header>
-
-  <main class="layout-golden">
-    <!-- Columna principal (proporción áurea ~1.618fr) -->
-    <section class="col-primary">
-      <!-- Telemetría técnica (sin facturación ni secretos) -->
-      <article class="card glass" aria-labelledby="heading-telemetria">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-            </svg>
-            <h2 id="heading-telemetria">Telemetría técnica del periodo</h2>
-          </div>
-          <span class="badge" id="periodo-badge">2026-12</span>
-        </div>
-
-        <div class="kpi-grid">
-          <div class="kpi-tile">
-            <span class="kpi-label">Mensajes (In / Out)</span>
-            <strong class="kpi-value" id="kpi-mensajes">0 / 0</strong>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">Sesiones 24h</span>
-            <strong class="kpi-value" id="kpi-sesiones">0</strong>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">Tokens Gemini</span>
-            <strong class="kpi-value" id="kpi-tokens">0</strong>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">Pre-órdenes</span>
-            <strong class="kpi-value" id="kpi-preordenes">0</strong>
-          </div>
-        </div>
-      </article>
-
-      <!-- Pre-órdenes entrantes -->
-      <article class="card glass" aria-labelledby="heading-preordenes">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-              <line x1="3" y1="6" x2="21" y2="6"/>
-              <path d="M16 10a4 4 0 0 1-8 0"/>
-            </svg>
-            <h2 id="heading-preordenes">Pre-órdenes entrantes</h2>
-          </div>
-          <span class="badge" id="preordenes-count">0 pendientes</span>
-        </div>
-
-        <div class="list-stack" id="preordenes-list"></div>
-      </article>
-
-      <!-- Conversaciones y control Handoff -->
-      <article class="card glass" aria-labelledby="heading-handoff">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-              <circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-            </svg>
-            <h2 id="heading-handoff">Conversaciones y Handoff humano</h2>
-          </div>
-          <span class="badge" id="handoff-count">0 en pausa</span>
-        </div>
-
-        <div class="list-stack" id="conversaciones-list"></div>
-      </article>
-    </section>
-
-    <!-- Columna secundaria (proporción áurea ~1fr) -->
-    <aside class="col-secondary">
-      <!-- Conexiones y Claves (Bóveda Write-Only para cualquier usuario) -->
-      <article class="card glass" id="card-conexiones" aria-labelledby="heading-conexiones">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-            <h2 id="heading-conexiones">Conexiones del Asistente</h2>
-          </div>
-          <span class="badge" id="conexiones-resumen">0 / 4 conectadas</span>
-        </div>
-
-        <p class="vault-intro">Guarda cada clave directo en la bóveda cifrada del servidor. Nunca se vuelve a mostrar en pantalla y se valida en vivo.</p>
-        <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
-          <div>
-            <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
-            <p class="auth-banner-text">Autentícate con tu cuenta para guardar y verificar tus claves en la bóveda segura.</p>
-          </div>
-          <a href="./index.html" class="btn-secondary" id="link-auth-return">Ir a GEOKATU</a>
-        </div>
-
-
-        <div class="vault-stack" id="vault-list">
-          <!-- Ítem 1: Gemini IA -->
-          <div class="vault-item" data-item="gemini_ia">
-            <div class="vault-item-head">
-              <div>
-                <p class="vault-title">Inteligencia Artificial (Gemini)</p>
-                <p class="vault-hint">Google AI Studio · API Keys</p>
-              </div>
-              <span class="conn-badge conn-pending" data-badge="gemini_ia">Pendiente</span>
-            </div>
-            <div class="vault-inputs">
-              <input type="password" autocomplete="new-password" class="vault-input" data-input="gemini_ia" placeholder="Pega tu clave de Gemini" />
-              <button type="button" class="btn-secondary btn-verify" data-save="gemini_ia">Guardar y probar</button>
-            </div>
-            <p class="vault-meta" data-meta="gemini_ia">Sin verificar aún.</p>
-          </div>
-
-          <!-- Ítem 2: WhatsApp Cloud API -->
-          <div class="vault-item" data-item="meta_whatsapp">
-            <div class="vault-item-head">
-              <div>
-                <p class="vault-title">WhatsApp Cloud API</p>
-                <p class="vault-hint">Meta Developers · Configuración de la API</p>
-              </div>
-              <span class="conn-badge conn-pending" data-badge="meta_whatsapp">Pendiente</span>
-            </div>
-            <div class="vault-inputs vault-inputs-col">
-              <input type="text" inputmode="numeric" class="vault-input" data-phone-id="meta_whatsapp" placeholder="ID de número de teléfono (solo dígitos)" />
-              <div class="vault-inputs">
-                <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_whatsapp" placeholder="Token de acceso de WhatsApp" />
-                <button type="button" class="btn-secondary btn-verify" data-save="meta_whatsapp">Guardar y probar</button>
-              </div>
-            </div>
-            <p class="vault-meta" data-meta="meta_whatsapp">Sin verificar aún.</p>
-          </div>
-
-          <!-- Ítem 3: Firma de seguridad Meta -->
-          <div class="vault-item" data-item="meta_firma">
-            <div class="vault-item-head">
-              <div>
-                <p class="vault-title">Firma de seguridad Meta</p>
-                <p class="vault-hint">Meta Developers · Configuración básica · Clave secreta</p>
-              </div>
-              <span class="conn-badge conn-pending" data-badge="meta_firma">Pendiente</span>
-            </div>
-            <div class="vault-inputs">
-              <input type="password" autocomplete="new-password" class="vault-input" data-input="meta_firma" placeholder="Pega la clave secreta de tu app" />
-              <button type="button" class="btn-secondary btn-verify" data-save="meta_firma">Guardar y probar</button>
-            </div>
-            <p class="vault-meta" data-meta="meta_firma">Sin verificar aún.</p>
-          </div>
-
-          <!-- Ítem 4: Token Webhook -->
-          <div class="vault-item" data-item="webhook_token">
-            <div class="vault-item-head">
-              <div>
-                <p class="vault-title">Token de verificación Webhook</p>
-                <p class="vault-hint">Genera una clave en 1 clic y úsala en Meta Webhooks</p>
-              </div>
-              <span class="conn-badge conn-pending" data-badge="webhook_token">Pendiente</span>
-            </div>
-            <div class="vault-inputs">
-              <input type="password" autocomplete="new-password" class="vault-input" data-input="webhook_token" placeholder="Crea o pega tu token de webhook" />
-              <button type="button" class="btn-secondary" id="btn-gen-webhook">Generar</button>
-              <button type="button" class="btn-secondary btn-verify" data-save="webhook_token">Guardar y probar</button>
-            </div>
-            
-            <div class="webhook-url-box">
-              <span class="webhook-url-label">URL del Webhook para Meta (copiar y pegar):</span>
-              <div class="vault-inputs">
-                <code class="webhook-url-code" id="webhook-url-display"></code>
-                <button type="button" class="btn-secondary" id="btn-copy-webhook">Copiar URL</button>
-              </div>
-            </div>
-            <p class="vault-meta" data-meta="webhook_token">Sin verificar aún.</p>
-          </div>
-        </div>
-      </article>
-
-      <article class="card glass" aria-labelledby="heading-config">
-        <div class="card-header">
-          <div class="card-title-group">
-            <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-            <h2 id="heading-config">Configuración del asistente</h2>
-          </div>
-        </div>
-
-        <form id="form-config" class="form-stack" novalidate>
-          <label class="field">
-            <span>Tono de respuesta</span>
-            <select id="input-tono" name="tono">
-              <option value="amable, claro y conciso">Amable, claro y conciso</option>
-              <option value="profesional y directo">Profesional y directo</option>
-              <option value="cercano y local">Cercano y local</option>
-            </select>
-          </label>
-
-          <label class="field">
-            <span>Mensaje de bienvenida</span>
-            <textarea id="input-bienvenida" name="mensaje_bienvenida" rows="3" maxlength="320" placeholder="Hola, bienvenido a nuestra tienda. ¿Qué producto buscas hoy?"></textarea>
-          </label>
-
-          <label class="field">
-            <span>Horarios de atención</span>
-            <input type="text" id="input-horarios" name="horarios" maxlength="140" placeholder="Lun-Sab 8:00 a 19:00" />
-          </label>
-
-          <button type="submit" class="btn-primary" id="btn-guardar-config">
-            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
-            <span>Guardar configuración</span>
-          </button>
-        </form>
-
-        <div class="security-note">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-          <p>Este panel opera estrictamente sobre tu comercio autenticado. Las credenciales de integración permanecen selladas en servidor.</p>
-        </div>
-      </article>
-    </aside>
-  </main>
+  </div>
 
   <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
 
-    <script src="/__/firebase/firebase-app-compat.js" defer></script>
+  <script src="/__/firebase/firebase-app-compat.js" defer></script>
   <script src="/__/firebase/firebase-auth-compat.js" defer></script>
   <script src="/__/firebase/init.js" defer></script>
+  <script src="./wa-cmv/wizard.js" defer></script>
+  <script src="./wa-cmv/auditor-tinder.js" defer></script>
   <script src="./wa-cmv/app.js" defer></script>
 </body>
 </html>

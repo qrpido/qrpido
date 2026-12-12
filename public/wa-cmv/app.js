@@ -2,13 +2,33 @@
   'use strict';
 
   /**
-   * Módulo Vanilla JS Offline-First para el Panel Operativo WhatsApp CMV (GWA-06).
-   * - Cero dependencias CDN, cero emojis nativos, cero diálogos bloqueantes nativos.
+   * Módulo Vanilla JS Offline-First para el Panel Operativo WhatsApp CMV (GWA-06 + GWA-09b + GWA-10).
+   * - Arquitectura 100dvh Zero-Scroll, 5 pestañas en dock inferior, 4 sub-tabs en Cerebro.
+   * - Encuesta Dual tipo Duolingo (wizard.js), Playbooks BLIB y Simulador de Chat interno.
+   * - Cero dependencias CDN, cero emojis nativos, cero alert/confirm/prompt, cero secretos en cliente.
    * - Aislamiento estricto por comercioId autenticado.
-   * - Nunca expone ni manipula secretos de Meta ni lógica de facturación.
    */
 
-  const STORAGE_PREFIX = 'geokatu_wa_cmv_v1_';
+  const STORAGE_PREFIX = 'geokatu_wa_cmv_v2_';
+  const VAULT_ITEMS = ['gemini_ia', 'meta_whatsapp', 'meta_firma', 'webhook_token'];
+  const MODO_LABELS = {
+    comercio_ventas: 'Retail',
+    soporte_campana: 'Soporte BLIB',
+    servicios_citas: 'Citas',
+    atencion_general: 'General',
+  };
+
+  let sesionUsuarioActual = null;
+  let wizardIndiceActual = 0;
+  let auditorTinderCtrl = null;
+
+  function obtenerWizard() {
+    return window.GeokatuWaWizard || null;
+  }
+
+  function obtenerAuditor() {
+    return window.GeokatuWaAuditorTinder || null;
+  }
 
   function resolverComercioAutenticado() {
     if (window.GEOKATU_AUTH_CONTEXT && typeof window.GEOKATU_AUTH_CONTEXT.comercioId === 'string') {
@@ -22,10 +42,54 @@
     return 'demo_comercio_local';
   }
 
+  function crearConexionesIniciales() {
+    const out = {};
+    VAULT_ITEMS.forEach(function (k) {
+      out[k] = { estado: 'pendiente', etiqueta: 'Pendiente', ultimos4: '', detalle: '' };
+    });
+    return out;
+  }
+
   function crearEstadoInicial(comercioId) {
     return {
       comercioId,
       activo: true,
+      modo_operativo: 'comercio_ventas',
+      capacidades: {
+        catalogo_stock: true,
+        preordenes: true,
+        domicilios: true,
+        agenda_bloques: false,
+        tipificacion_casos: false,
+      },
+      variables_negocio: {
+        nombre_negocio: comercioId,
+        nombre_agente: 'Asistente GEOKATU',
+        horarios: 'Lun-Sab 8:00 a 19:00',
+      },
+      areas_transferencia: ['Asesor humano', 'Soporte especializado'],
+      etiquetas_cierre: ['@Pedido', '@Consulta', '@Transferencia'],
+      perfil_encuesta: {
+        nivel: 'rapido',
+        completada: false,
+        porcentaje: 0,
+        bloques: {},
+        respuestas: {},
+      },
+      playbooks: [],
+      auditoria_playbooks: {
+        habilitada: true,
+        solo_aprobadas: false,
+        estado: 'pendiente',
+        total: 0,
+        revisadas: 0,
+        aprobadas: 0,
+        personalizadas: 0,
+        descartadas: 0,
+        porcentaje: 0,
+        ultimo_indice: 0,
+        actualizado_en_ms: Date.now(),
+      },
       config: {
         tono: 'amable, claro y conciso',
         mensaje_bienvenida: 'Hola, bienvenido a nuestra tienda. ¿Qué producto deseas consultar hoy?',
@@ -38,6 +102,10 @@
         sesiones_ventana_24h: 11,
         tokens_totales_gemini: 6420,
         preordenes_creadas: 3,
+        turnos_capa0_cero_tokens: 14,
+        turnos_capa1_playbook: 6,
+        turnos_capa2_ia: 4,
+        tokens_ahorrados_est: 5754,
       },
       preordenes: [
         {
@@ -51,12 +119,29 @@
           items_resumen: '3x Pan Masa Madre',
         },
       ],
+      gestiones: [
+        {
+          casoId: 'CASO-001',
+          comercioId,
+          cliente_nombre: 'Camila Rojas',
+          etiqueta_cierre: '@Confirma',
+          resumen: 'Confirmó asistencia para franja mañana 09:00 - 11:00.',
+        },
+        {
+          casoId: 'CASO-002',
+          comercioId,
+          cliente_nombre: 'Diego Morales',
+          etiqueta_cierre: '@Reagenda',
+          resumen: 'Solicitó cambio de visita para el jueves en la tarde.',
+        },
+      ],
       conversaciones: [
         {
           conversacionId: `${comercioId}__chat_001`,
           comercioId,
           nombre_cliente: 'Carlos Ruiz',
           ultimo_mensaje: '¿Me confirmas si tienen domicilio hoy?',
+          ultima_etiqueta_cierre: '@Consulta',
           handoff_activo: false,
         },
         {
@@ -64,9 +149,11 @@
           comercioId,
           nombre_cliente: 'Andrea Mejía',
           ultimo_mensaje: 'Quisiera hablar con un asesor del local.',
+          ultima_etiqueta_cierre: '@Transferencia',
           handoff_activo: true,
         },
       ],
+      conexiones: crearConexionesIniciales(),
       colaOffline: [],
     };
   }
@@ -78,7 +165,7 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.comercioId === comercioId) {
-          return parsed;
+          return Object.assign(crearEstadoInicial(comercioId), parsed);
         }
       }
     } catch (_) {
@@ -120,192 +207,27 @@
     }
   }
 
-  function renderizar(estado) {
-    const tenantLabel = document.getElementById('tenant-label');
-    if (tenantLabel) {
-      tenantLabel.textContent = `Comercio: ${estado.comercioId} · Aislamiento activo`;
-    }
-
-    const btnToggle = document.getElementById('btn-toggle-bot');
-    const stateLabel = document.getElementById('bot-state-label');
-    if (btnToggle && stateLabel) {
-      btnToggle.setAttribute('aria-pressed', String(estado.activo));
-      stateLabel.textContent = estado.activo ? 'Asistente activo' : 'Asistente pausado';
-    }
-
-    const syncText = document.getElementById('sync-status-text');
-    if (syncText) {
-      const pendientes = Array.isArray(estado.colaOffline) ? estado.colaOffline.length : 0;
-      if (!navigator.onLine) {
-        syncText.textContent = pendientes > 0 ? `Offline (${pendientes} en cola)` : 'Modo Offline-First';
-      } else {
-        syncText.textContent = pendientes > 0 ? `Sincronizando (${pendientes})` : 'Conectado · Offline-First';
-      }
-    }
-
-    // KPIs de telemetría técnica
-    const t = estado.telemetria || {};
-    const setTxt = function (id, val) {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
-    };
-    setTxt('periodo-badge', t.periodo || '2026-12');
-    setTxt('kpi-mensajes', `${t.mensajes_entrantes || 0} / ${t.mensajes_salientes || 0}`);
-    setTxt('kpi-sesiones', String(t.sesiones_ventana_24h || 0));
-    setTxt('kpi-tokens', Number(t.tokens_totales_gemini || 0).toLocaleString('es-CO'));
-    setTxt('kpi-preordenes', String(t.preordenes_creadas || 0));
-
-    // Formulario de configuración
-    const tonoEl = document.getElementById('input-tono');
-    const bienEl = document.getElementById('input-bienvenida');
-    const horEl = document.getElementById('input-horarios');
-    if (tonoEl) tonoEl.value = estado.config.tono || 'amable, claro y conciso';
-    if (bienEl) bienEl.value = estado.config.mensaje_bienvenida || '';
-    if (horEl) horEl.value = estado.config.horarios || '';
-
-    // Pre-órdenes (filtradas estrictamente por comercioId del tenant activo)
-    const poContainer = document.getElementById('preordenes-list');
-    const preordenesPropias = (estado.preordenes || []).filter(function (p) {
-      return p.comercioId === estado.comercioId;
+  function activarPestana(tabId) {
+    document.querySelectorAll('.dock-btn').forEach(function (btn) {
+      const active = btn.getAttribute('data-tab') === tabId;
+      btn.classList.toggle('is-active', active);
+      if (active) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
-    const pendientesCount = preordenesPropias.filter(function (p) {
-      return p.estado === 'pendiente_confirmacion';
-    }).length;
-    setTxt('preordenes-count', `${pendientesCount} pendientes`);
-
-    if (poContainer) {
-      poContainer.textContent = '';
-      if (preordenesPropias.length === 0) {
-        const empty = document.createElement('p');
-        empty.className = 'row-meta';
-        empty.textContent = 'Sin pre-órdenes registradas aún.';
-        poContainer.appendChild(empty);
-      } else {
-        preordenesPropias.forEach(function (po) {
-          const row = document.createElement('div');
-          row.className = 'row-item';
-
-          const main = document.createElement('div');
-          main.className = 'row-main';
-
-          const title = document.createElement('p');
-          title.className = 'row-title';
-          title.textContent = `${po.preordenId} · ${po.cliente_nombre || 'Cliente'}`;
-
-          const tag = document.createElement('span');
-          tag.className = `status-tag ${po.estado === 'confirmada' ? 'status-ok' : 'status-warn'}`;
-          tag.textContent = po.estado === 'confirmada' ? 'Confirmada' : 'Pendiente';
-          title.appendChild(tag);
-
-          const meta = document.createElement('p');
-          meta.className = 'row-meta';
-          meta.textContent = `${po.items_resumen || ''} · ${po.modalidad} · ${formatearMoneda(po.total_oficial, po.moneda)}`;
-
-          main.appendChild(title);
-          main.appendChild(meta);
-
-          const actions = document.createElement('div');
-          actions.className = 'row-actions';
-
-          if (po.estado !== 'confirmada') {
-            const btnConfirm = document.createElement('button');
-            btnConfirm.type = 'button';
-            btnConfirm.className = 'btn-secondary';
-            btnConfirm.textContent = 'Confirmar pedido';
-            btnConfirm.addEventListener('click', function () {
-              po.estado = 'confirmada';
-              estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: po.preordenId, ts: Date.now() });
-              guardarEstado(estado);
-              renderizar(estado);
-    renderizarConexiones(estado);
-    sincronizarEstadoConexiones(estado);
-              mostrarToast(`Pre-orden ${po.preordenId} confirmada.`);
-            });
-            actions.appendChild(btnConfirm);
-          }
-
-          row.appendChild(main);
-          row.appendChild(actions);
-          poContainer.appendChild(row);
-        });
-      }
-    }
-
-    // Conversaciones y handoff (filtradas estrictamente por comercioId del tenant activo)
-    const convContainer = document.getElementById('conversaciones-list');
-    const convPropias = (estado.conversaciones || []).filter(function (c) {
-      return c.comercioId === estado.comercioId;
+    document.querySelectorAll('.tab-view').forEach(function (view) {
+      view.classList.toggle('is-active', view.getAttribute('data-view') === tabId);
     });
-    const pausadas = convPropias.filter(function (c) {
-      return c.handoff_activo === true;
-    }).length;
-    setTxt('handoff-count', `${pausadas} en pausa`);
-
-    if (convContainer) {
-      convContainer.textContent = '';
-      convPropias.forEach(function (conv) {
-        const row = document.createElement('div');
-        row.className = 'row-item';
-
-        const main = document.createElement('div');
-        main.className = 'row-main';
-
-        const title = document.createElement('p');
-        title.className = 'row-title';
-        title.textContent = conv.nombre_cliente || conv.conversacionId;
-
-        const tag = document.createElement('span');
-        tag.className = `status-tag ${conv.handoff_activo ? 'status-warn' : 'status-ok'}`;
-        tag.textContent = conv.handoff_activo ? 'Handoff humano' : 'Bot activo';
-        title.appendChild(tag);
-
-        const meta = document.createElement('p');
-        meta.className = 'row-meta';
-        meta.textContent = conv.ultimo_mensaje || '';
-
-        main.appendChild(title);
-        main.appendChild(meta);
-
-        const actions = document.createElement('div');
-        actions.className = 'row-actions';
-
-        const btnHandoff = document.createElement('button');
-        btnHandoff.type = 'button';
-        btnHandoff.className = 'btn-secondary';
-        btnHandoff.textContent = conv.handoff_activo ? 'Devolver al bot' : 'Tomar conversación';
-        btnHandoff.addEventListener('click', function () {
-          conv.handoff_activo = !conv.handoff_activo;
-          estado.colaOffline.push({
-            tipo: conv.handoff_activo ? 'activar_handoff' : 'desactivar_handoff',
-            conversacionId: conv.conversacionId,
-            ts: Date.now(),
-          });
-          guardarEstado(estado);
-          renderizar(estado);
-          mostrarToast(
-            conv.handoff_activo
-              ? `Bot pausado para ${conv.nombre_cliente}.`
-              : `Control devuelto al bot para ${conv.nombre_cliente}.`
-          );
-        });
-        actions.appendChild(btnHandoff);
-
-        row.appendChild(main);
-        row.appendChild(actions);
-        convContainer.appendChild(row);
-      });
-    }
   }
 
-  
-  const VAULT_ITEMS = ['gemini_ia', 'meta_whatsapp', 'meta_firma', 'webhook_token'];
-
-  function crearConexionesIniciales() {
-    const out = {};
-    VAULT_ITEMS.forEach(function (k) {
-      out[k] = { estado: 'pendiente', etiqueta: 'Pendiente', ultimos4: '', detalle: '' };
+  function activarSubtab(subtabId) {
+    document.querySelectorAll('.subtab-btn').forEach(function (btn) {
+      const active = btn.getAttribute('data-subtab') === subtabId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
     });
-    return out;
+    document.querySelectorAll('.subtab-panel').forEach(function (panel) {
+      panel.classList.toggle('is-active', panel.getAttribute('data-subpanel') === subtabId);
+    });
   }
 
   function resolverApiBase() {
@@ -314,9 +236,6 @@
     }
     return '/api/wa/credenciales';
   }
-
-  
-  let sesionUsuarioActual = null;
 
   function construirUrlWebhook(comercioId) {
     const base =
@@ -410,13 +329,8 @@
       const badge = document.querySelector('[data-badge="' + item + '"]');
       const meta = document.querySelector('[data-meta="' + item + '"]');
 
-      if (info.estado === 'conectado') {
-        totalConectadas += 1;
-      }
-
-      if (card) {
-        card.classList.toggle('is-connected', info.estado === 'conectado');
-      }
+      if (info.estado === 'conectado') totalConectadas += 1;
+      if (card) card.classList.toggle('is-connected', info.estado === 'conectado');
 
       if (badge) {
         badge.textContent = '';
@@ -495,12 +409,10 @@
       mostrarToast('Ingresa una clave antes de guardar y probar.');
       return;
     }
-
     if (!navigator.onLine) {
       mostrarToast('Necesitas conexión a internet para verificar la clave en vivo.');
       return;
     }
-
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'Verificando...';
@@ -512,7 +424,6 @@
         mostrarToast('Inicia sesión en GEOKATU para guardar claves en tu bóveda.');
         return;
       }
-
       const res = await window.fetch(resolverApiBase(), {
         method: 'POST',
         headers: {
@@ -526,7 +437,6 @@
           phone_number_id: phoneId || undefined,
         }),
       });
-
       const data = await res.json().catch(function () { return {}; });
       if (!estado.conexiones) estado.conexiones = crearConexionesIniciales();
 
@@ -561,11 +471,786 @@
     }
   }
 
+  function renderizarWizard(estado) {
+    const wiz = obtenerWizard();
+    if (!wiz) return;
+
+    const nivel = estado.perfil_encuesta?.nivel === 'profesional' ? 'profesional' : 'rapido';
+    const preguntas = wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel });
+    if (wizardIndiceActual >= preguntas.length) wizardIndiceActual = Math.max(0, preguntas.length - 1);
+    if (wizardIndiceActual < 0) wizardIndiceActual = 0;
+
+    const prog = wiz.calcularProgreso({
+      modo_operativo: estado.modo_operativo,
+      nivel,
+      respuestas: estado.perfil_encuesta.respuestas || {},
+    });
+    estado.perfil_encuesta.porcentaje = prog.porcentaje;
+    estado.perfil_encuesta.bloques = prog.bloques;
+    estado.perfil_encuesta.completada = prog.porcentaje === 100;
+
+    const btnRap = document.getElementById('btn-nivel-rapido');
+    const btnPro = document.getElementById('btn-nivel-profesional');
+    if (btnRap) btnRap.classList.toggle('is-active', nivel === 'rapido');
+    if (btnPro) btnPro.classList.toggle('is-active', nivel === 'profesional');
+
+    const rail = document.getElementById('wizard-block-rail');
+    if (rail) {
+      rail.hidden = nivel !== 'profesional';
+      if (nivel === 'profesional') {
+        rail.textContent = '';
+        const qAct = preguntas[wizardIndiceActual];
+        wiz.BLOQUES.forEach(function (b) {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'block-pill' + (qAct && qAct.bloque === b.id ? ' is-active' : '');
+          pill.textContent = `B${b.numero} ${prog.bloques[b.id] || 0}%`;
+          pill.title = b.titulo;
+          pill.addEventListener('click', function () {
+            const idx = preguntas.findIndex(function (q) { return q.bloque === b.id; });
+            if (idx >= 0) {
+              wizardIndiceActual = idx;
+              renderizarWizard(estado);
+            }
+          });
+          rail.appendChild(pill);
+        });
+      }
+    }
+
+    const q = preguntas[wizardIndiceActual];
+    const stepEl = document.getElementById('wizard-step-counter');
+    const pctEl = document.getElementById('wizard-progress-pct');
+    const fillEl = document.getElementById('wizard-progress-fill');
+    const tagEl = document.getElementById('wizard-block-tag');
+    const qTextEl = document.getElementById('wizard-question-text');
+    const qHelpEl = document.getElementById('wizard-question-help');
+    const hostEl = document.getElementById('wizard-input-host');
+    const btnFinish = document.getElementById('btn-wiz-finish');
+
+    if (stepEl) stepEl.textContent = `Pregunta ${wizardIndiceActual + 1} de ${preguntas.length}`;
+    if (pctEl) pctEl.textContent = `${prog.porcentaje}%`;
+    if (fillEl) fillEl.style.width = `${prog.porcentaje}%`;
+
+    if (q && hostEl) {
+      const bObj = wiz.BLOQUES.find(function (b) { return b.id === q.bloque; });
+      if (tagEl) tagEl.textContent = bObj ? `Bloque ${bObj.numero} · ${bObj.titulo}` : q.bloque;
+      if (qTextEl) qTextEl.textContent = q.etiqueta;
+      if (qHelpEl) qHelpEl.textContent = q.ayuda || '';
+
+      hostEl.textContent = '';
+      const valorActual = (estado.perfil_encuesta.respuestas && estado.perfil_encuesta.respuestas[q.id]) || '';
+      let ctrl;
+
+      if (q.tipo === 'select' && Array.isArray(q.opciones)) {
+        ctrl = document.createElement('select');
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = 'Selecciona una opción...';
+        ctrl.appendChild(emptyOpt);
+        q.opciones.forEach(function (op) {
+          const opt = document.createElement('option');
+          opt.value = op;
+          opt.textContent = op;
+          ctrl.appendChild(opt);
+        });
+        ctrl.value = valorActual;
+      } else if (q.tipo === 'textarea') {
+        ctrl = document.createElement('textarea');
+        ctrl.rows = 3;
+        ctrl.placeholder = q.placeholder || '';
+        ctrl.value = valorActual;
+      } else {
+        ctrl = document.createElement('input');
+        ctrl.type = 'text';
+        ctrl.placeholder = q.placeholder || '';
+        ctrl.value = valorActual;
+      }
+
+      ctrl.id = 'wizard-active-input';
+      ctrl.addEventListener('input', function () {
+        estado.perfil_encuesta.respuestas[q.id] = ctrl.value.trim();
+        estado.variables_negocio = wiz.derivarVariablesDesdeRespuestas(
+          estado.perfil_encuesta.respuestas,
+          estado.variables_negocio
+        );
+        wiz.guardarBorradorLocal(estado.comercioId, {
+          modo_operativo: estado.modo_operativo,
+          perfil_encuesta: estado.perfil_encuesta,
+          variables_negocio: estado.variables_negocio,
+        });
+        guardarEstado(estado);
+      });
+      ctrl.addEventListener('change', function () {
+        estado.perfil_encuesta.respuestas[q.id] = ctrl.value.trim();
+        estado.variables_negocio = wiz.derivarVariablesDesdeRespuestas(
+          estado.perfil_encuesta.respuestas,
+          estado.variables_negocio
+        );
+        guardarEstado(estado);
+      });
+      hostEl.appendChild(ctrl);
+    }
+
+    if (btnFinish) {
+      btnFinish.hidden = wizardIndiceActual < preguntas.length - 1;
+    }
+  }
+
+  function renderizarPlaybooks(estado) {
+    const list = document.getElementById('playbooks-list');
+    const resumen = document.getElementById('playbooks-resumen');
+    const pbs = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+    const activas = pbs.filter(function (p) { return p.activa !== false; }).length;
+    if (resumen) resumen.textContent = `${activas} / ${pbs.length} plantillas activas`;
+    if (!list) return;
+
+    list.textContent = '';
+    if (pbs.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'row-meta';
+      empty.textContent = 'Aún no has fabricado el banco de playbooks. Completa la Encuesta o pulsa "Fabricar Playbooks".';
+      list.appendChild(empty);
+      return;
+    }
+
+    pbs.forEach(function (pb) {
+      const row = document.createElement('div');
+      row.className = 'row-item';
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+
+      const title = document.createElement('p');
+      title.className = 'row-title';
+      title.textContent = pb.titulo || pb.id;
+
+      const modeTag = document.createElement('span');
+      modeTag.className = 'status-tag ' + (pb.modo === 'capa0_fijo' ? 'status-ok' : 'status-info');
+      modeTag.textContent = pb.modo === 'capa0_fijo' ? 'Capa 0 ($0)' : 'Capa 1';
+      title.appendChild(modeTag);
+
+      if (pb.etiqueta_cierre) {
+        const et = document.createElement('span');
+        et.className = 'status-tag status-warn';
+        et.textContent = pb.etiqueta_cierre;
+        title.appendChild(et);
+      }
+
+      const estAud = pb.estado_auditoria || 'pendiente';
+      const audTag = document.createElement('span');
+      audTag.className =
+        'status-tag ' +
+        (estAud === 'aprobada' || estAud === 'personalizada'
+          ? 'status-ok'
+          : estAud === 'descartada'
+            ? 'status-warn'
+            : 'status-info');
+      audTag.textContent = estAud;
+      title.appendChild(audTag);
+
+      const meta = document.createElement('p');
+      meta.className = 'row-meta';
+      meta.textContent = pb.texto || '';
+
+      main.appendChild(title);
+      main.appendChild(meta);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-secondary';
+      btn.textContent = pb.activa === false ? 'Activar' : 'Pausar';
+      btn.addEventListener('click', function () {
+        pb.activa = pb.activa === false;
+        guardarEstado(estado);
+        renderizarPlaybooks(estado);
+      });
+
+      row.appendChild(main);
+      row.appendChild(btn);
+      list.appendChild(row);
+    });
+  }
+
+  async function fabricarPlaybooksRemotoOLocal(estado, abrirSimuladorAlTerminar) {
+    const btn = document.getElementById('btn-regenerar-playbooks');
+    if (btn) btn.disabled = true;
+
+    try {
+      const token = await obtenerTokenSesion();
+      if (token && navigator.onLine) {
+        const res = await window.fetch('/api/wa/playbook-generar', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + token,
+          },
+          body: JSON.stringify({
+            comercioId: estado.comercioId,
+            modo_operativo: estado.modo_operativo,
+            capacidades: estado.capacidades,
+            variables_negocio: estado.variables_negocio,
+            areas_transferencia: estado.areas_transferencia,
+            etiquetas_cierre: estado.etiquetas_cierre,
+            perfil_encuesta: estado.perfil_encuesta,
+          }),
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.ok && data.ok && Array.isArray(data.playbooks)) {
+          estado.playbooks = data.playbooks;
+          if (data.auditoria_playbooks) estado.auditoria_playbooks = data.auditoria_playbooks;
+          guardarEstado(estado);
+          renderizar(estado);
+          mostrarToast(`Banco fabricado en servidor: ${data.playbooks.length} plantillas. Listo para auditar.`);
+          if (abrirSimuladorAlTerminar) activarSubtab('auditar');
+          return;
+        }
+      }
+    } catch (_) {
+      // Fallback local controlado para modo demo/offline
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+
+    // Fallback local determinista cuando no hay sesión remota activa
+    const esComercio = estado.modo_operativo === 'comercio_ventas' && estado.capacidades.catalogo_stock;
+    estado.playbooks = [
+      {
+        id: 'pb_saludo',
+        categoria: 'bienvenida',
+        titulo: 'Saludo inicial',
+        disparadores: ['hola', 'buenas', 'buenos dias'],
+        ejemplo_cliente: 'Hola, buenas tardes',
+        modo: 'capa0_fijo',
+        texto: `Hola, te saluda ${estado.variables_negocio.nombre_agente || 'nuestro asistente'} de ${estado.variables_negocio.nombre_negocio || estado.comercioId}.`,
+        etiqueta_cierre: null,
+        dispara_handoff: false,
+        estado_auditoria: 'pendiente',
+        activa: true,
+      },
+      {
+        id: 'pb_horarios',
+        categoria: 'informacion',
+        titulo: 'Horarios de atención',
+        disparadores: ['horario', 'horarios', 'estan abiertos'],
+        ejemplo_cliente: '¿Cuál es su horario de atención hoy?',
+        modo: 'capa0_fijo',
+        texto: `Nuestro horario de atención es: ${estado.variables_negocio.horarios || estado.config.horarios}.`,
+        etiqueta_cierre: esComercio ? '@Consulta' : null,
+        dispara_handoff: false,
+        estado_auditoria: 'pendiente',
+        activa: true,
+      },
+      esComercio
+        ? {
+            id: 'pb_domicilios',
+            categoria: 'operacion',
+            titulo: 'Domicilios y envíos',
+            disparadores: ['domicilio', 'envio'],
+            ejemplo_cliente: '¿Hacen envíos a domicilio?',
+            modo: 'capa0_fijo',
+            texto: `Manejamos domicilios según zona (${estado.variables_negocio.costo_domicilio || 'tarifa vigente'}).`,
+            etiqueta_cierre: '@Consulta',
+            dispara_handoff: false,
+            estado_auditoria: 'pendiente',
+            activa: true,
+          }
+        : {
+            id: 'pb_confirmar_cita',
+            categoria: 'agenda',
+            titulo: 'Confirmación de cita',
+            disparadores: ['confirmo', 'confirmar cita', 'si confirmo'],
+            ejemplo_cliente: 'Sí, confirmo la cita para esa franja',
+            modo: 'capa0_fijo',
+            texto: 'Perfecto, hemos registrado tu confirmación en la franja acordada.',
+            etiqueta_cierre: '@Confirma',
+            dispara_handoff: false,
+            estado_auditoria: 'pendiente',
+            activa: true,
+          },
+    ];
+    const aud = obtenerAuditor();
+    if (aud) {
+      estado.auditoria_playbooks = aud.calcularResumenAuditoria(estado.playbooks, {
+        habilitada: true,
+        solo_aprobadas: estado.auditoria_playbooks?.solo_aprobadas === true,
+        ultimo_indice: 0,
+      });
+    }
+    guardarEstado(estado);
+    renderizar(estado);
+    mostrarToast(`Banco local listo (${estado.playbooks.length} plantillas). Desliza en Auditar Tinder.`);
+    if (abrirSimuladorAlTerminar) activarSubtab('auditar');
+  }
+
+  function agregarBurbujaSimulador({ rol, texto, meta }) {
+    const box = document.getElementById('sim-messages');
+    if (!box) return;
+    const bubble = document.createElement('div');
+    bubble.className = 'sim-bubble ' + (rol === 'user' ? 'sim-bubble-user' : 'sim-bubble-bot');
+
+    const body = document.createElement('div');
+    body.textContent = texto;
+    bubble.appendChild(body);
+
+    if (meta && rol === 'bot') {
+      const chips = document.createElement('div');
+      chips.className = 'sim-meta-chips';
+      const items = [
+        meta.capa_ejecutada || 'CAPA_0',
+        meta.plantilla_id ? `ID: ${meta.plantilla_id}` : null,
+        meta.estado_auditoria_plantilla ? `Audit: ${meta.estado_auditoria_plantilla}` : null,
+        meta.etiqueta_cierre || null,
+        `${meta.tokens_usados || 0} tok`,
+        `${meta.latencia_ms || 0} ms`,
+      ].filter(Boolean);
+      items.forEach(function (txt) {
+        const c = document.createElement('span');
+        c.className = 'sim-chip';
+        c.textContent = txt;
+        chips.appendChild(c);
+      });
+      bubble.appendChild(chips);
+    }
+
+    box.appendChild(bubble);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function enviarMensajeSimulador(estado, texto) {
+    agregarBurbujaSimulador({ rol: 'user', texto });
+    const inicio = Date.now();
+
+    try {
+      const token = await obtenerTokenSesion();
+      if (token && navigator.onLine) {
+        const res = await window.fetch('/api/wa/simular', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + token,
+          },
+          body: JSON.stringify({
+            comercioId: estado.comercioId,
+            mensaje: texto,
+            tenant_preview: {
+              modo_operativo: estado.modo_operativo,
+              capacidades: estado.capacidades,
+              variables_negocio: estado.variables_negocio,
+              areas_transferencia: estado.areas_transferencia,
+              etiquetas_cierre: estado.etiquetas_cierre,
+              perfil_encuesta: estado.perfil_encuesta,
+              playbooks: estado.playbooks,
+              auditoria_playbooks: estado.auditoria_playbooks,
+              config: estado.config,
+            },
+          }),
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.ok && data.ok) {
+          agregarBurbujaSimulador({ rol: 'bot', texto: data.respuesta || '', meta: data });
+          return;
+        }
+      }
+    } catch (_) {
+      // Fallback local en modo sin sesión
+    }
+
+    // Simulación local Capa 0 si no hay sesión remota
+    const norm = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const match = (estado.playbooks || []).find(function (pb) {
+      return pb && pb.activa !== false && Array.isArray(pb.disparadores) && pb.disparadores.some(function (d) {
+        const dn = String(d || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        return dn && (norm === dn || norm.includes(dn));
+      });
+    });
+
+    if (match) {
+      agregarBurbujaSimulador({
+        rol: 'bot',
+        texto: match.texto,
+        meta: {
+          capa_ejecutada: 'CAPA_0',
+          plantilla_id: match.id,
+          etiqueta_cierre: match.etiqueta_cierre || null,
+          tokens_usados: 0,
+          latencia_ms: Date.now() - inicio,
+        },
+      });
+    } else {
+      agregarBurbujaSimulador({
+        rol: 'bot',
+        texto: 'Sin coincidencia en Capa 0 local. Inicia sesión para evaluar Capa 1 / Capa 2 en el servidor de simulación.',
+        meta: {
+          capa_ejecutada: 'CAPA_2',
+          plantilla_id: null,
+          etiqueta_cierre: null,
+          tokens_usados: 0,
+          latencia_ms: Date.now() - inicio,
+        },
+      });
+    }
+  }
+
+  function renderizar(estado) {
+    const setTxt = function (id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+
+    setTxt('tenant-label', estado.variables_negocio?.nombre_negocio || estado.comercioId);
+    setTxt('modo-badge', MODO_LABELS[estado.modo_operativo] || 'Retail');
+
+    const led = document.getElementById('bot-led');
+    if (led) {
+      led.classList.toggle('led-on', Boolean(estado.activo));
+      led.classList.toggle('led-off', !estado.activo);
+    }
+
+    const btnToggle = document.getElementById('btn-toggle-bot');
+    const stateLabel = document.getElementById('bot-state-label');
+    if (btnToggle && stateLabel) {
+      btnToggle.setAttribute('aria-pressed', String(estado.activo));
+      stateLabel.textContent = estado.activo ? 'ON' : 'OFF';
+    }
+
+    const syncText = document.getElementById('sync-status-text');
+    if (syncText) {
+      const pendientes = Array.isArray(estado.colaOffline) ? estado.colaOffline.length : 0;
+      syncText.textContent = !navigator.onLine
+        ? (pendientes > 0 ? `Offline (${pendientes})` : 'Offline')
+        : (pendientes > 0 ? `Cola (${pendientes})` : 'Listo');
+    }
+
+    // KPIs y ahorro Capa 0
+    const t = estado.telemetria || {};
+    const totalTurnos =
+      Number(t.turnos_capa0_cero_tokens || 0) +
+      Number(t.turnos_capa1_playbook || 0) +
+      Number(t.turnos_capa2_ia || 0);
+    const pctCapa0 = totalTurnos > 0 ? Math.round((Number(t.turnos_capa0_cero_tokens || 0) / totalTurnos) * 100) : 0;
+
+    setTxt('periodo-badge', t.periodo || '2026-12');
+    setTxt('kpi-mensajes', `${t.mensajes_entrantes || 0} / ${t.mensajes_salientes || 0}`);
+    setTxt('kpi-sesiones', String(t.sesiones_ventana_24h || 0));
+    setTxt('kpi-tokens', Number(t.tokens_totales_gemini || 0).toLocaleString('es-CO'));
+    setTxt('kpi-preordenes', String(t.preordenes_creadas || 0));
+    setTxt('kpi-capa0-pct', `${pctCapa0}%`);
+    setTxt('kpi-tokens-ahorrados', Number(t.tokens_ahorrados_est || 0).toLocaleString('es-CO'));
+    setTxt('perfil-progreso-badge', `Encuesta ${estado.perfil_encuesta?.porcentaje || 0}%`);
+
+    const capsActivas = Object.keys(estado.capacidades || {}).filter(function (k) {
+      return estado.capacidades[k] === true;
+    });
+    setTxt(
+      'resumen-capacidades-texto',
+      `Modo activo: ${estado.modo_operativo} · Capacidades: ${capsActivas.join(', ') || 'básicas'}.`
+    );
+
+    // Sincronizar selector de modo y toggles de capacidades
+    const selectModo = document.getElementById('select-modo-operativo');
+    if (selectModo) selectModo.value = estado.modo_operativo;
+    document.querySelectorAll('[data-cap]').forEach(function (chk) {
+      const cap = chk.getAttribute('data-cap');
+      chk.checked = Boolean(estado.capacidades && estado.capacidades[cap]);
+    });
+
+    // Formulario de configuración
+    const tonoEl = document.getElementById('input-tono');
+    const bienEl = document.getElementById('input-bienvenida');
+    const horEl = document.getElementById('input-horarios');
+    const areasEl = document.getElementById('input-areas');
+    const etiqEl = document.getElementById('input-etiquetas');
+    if (tonoEl) tonoEl.value = estado.config.tono || 'amable, claro y conciso';
+    if (bienEl) bienEl.value = estado.config.mensaje_bienvenida || '';
+    if (horEl) horEl.value = estado.config.horarios || '';
+    if (areasEl) areasEl.value = (estado.areas_transferencia || []).join(', ');
+    if (etiqEl) etiqEl.value = (estado.etiquetas_cierre || []).join(', ');
+
+    // Pestaña 3 dinámica: Pedidos vs Citas vs Gestiones
+    const usaPreordenes = Boolean(estado.capacidades && estado.capacidades.preordenes);
+    const labelDock3 = usaPreordenes
+      ? 'Pedidos'
+      : estado.modo_operativo === 'servicios_citas'
+        ? 'Citas'
+        : 'Gestiones';
+    setTxt('dock-gestiones-label', labelDock3);
+    setTxt('kpi-gestiones-label', usaPreordenes ? 'Pre-órdenes' : 'Gestiones');
+    setTxt('heading-preordenes', usaPreordenes ? 'Pre-órdenes entrantes' : `${labelDock3} tipificadas`);
+
+    const poContainer = document.getElementById('preordenes-list');
+    if (usaPreordenes) {
+      const preordenesPropias = (estado.preordenes || []).filter(function (p) {
+        return p.comercioId === estado.comercioId;
+      });
+      const pendientesCount = preordenesPropias.filter(function (p) {
+        return p.estado === 'pendiente_confirmacion';
+      }).length;
+      setTxt('preordenes-count', `${pendientesCount} pendientes`);
+
+      if (poContainer) {
+        poContainer.textContent = '';
+        if (preordenesPropias.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'row-meta';
+          empty.textContent = 'Sin pre-órdenes registradas aún.';
+          poContainer.appendChild(empty);
+        } else {
+          preordenesPropias.forEach(function (po) {
+            const row = document.createElement('div');
+            row.className = 'row-item';
+
+            const main = document.createElement('div');
+            main.className = 'row-main';
+
+            const title = document.createElement('p');
+            title.className = 'row-title';
+            title.textContent = `${po.preordenId} · ${po.cliente_nombre || 'Cliente'}`;
+
+            const tag = document.createElement('span');
+            tag.className = `status-tag ${po.estado === 'confirmada' ? 'status-ok' : 'status-warn'}`;
+            tag.textContent = po.estado === 'confirmada' ? 'Confirmada' : 'Pendiente';
+            title.appendChild(tag);
+
+            const meta = document.createElement('p');
+            meta.className = 'row-meta';
+            meta.textContent = `${po.items_resumen || ''} · ${po.modalidad} · ${formatearMoneda(po.total_oficial, po.moneda)}`;
+
+            main.appendChild(title);
+            main.appendChild(meta);
+            row.appendChild(main);
+
+            if (po.estado !== 'confirmada') {
+              const btnConfirm = document.createElement('button');
+              btnConfirm.type = 'button';
+              btnConfirm.className = 'btn-secondary';
+              btnConfirm.textContent = 'Confirmar';
+              btnConfirm.addEventListener('click', function () {
+                po.estado = 'confirmada';
+                estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: po.preordenId, ts: Date.now() });
+                guardarEstado(estado);
+                renderizar(estado);
+                mostrarToast(`Pre-orden ${po.preordenId} confirmada.`);
+              });
+              row.appendChild(btnConfirm);
+            }
+
+            poContainer.appendChild(row);
+          });
+        }
+      }
+    } else {
+      const gestionesPropias = (estado.gestiones || []).filter(function (g) {
+        return g.comercioId === estado.comercioId;
+      });
+      setTxt('preordenes-count', `${gestionesPropias.length} casos`);
+      if (poContainer) {
+        poContainer.textContent = '';
+        gestionesPropias.forEach(function (g) {
+          const row = document.createElement('div');
+          row.className = 'row-item';
+          const main = document.createElement('div');
+          main.className = 'row-main';
+          const title = document.createElement('p');
+          title.className = 'row-title';
+          title.textContent = `${g.casoId} · ${g.cliente_nombre}`;
+          const tag = document.createElement('span');
+          tag.className = 'status-tag status-info';
+          tag.textContent = g.etiqueta_cierre || '@Seguimiento';
+          title.appendChild(tag);
+          const meta = document.createElement('p');
+          meta.className = 'row-meta';
+          meta.textContent = g.resumen || '';
+          main.appendChild(title);
+          main.appendChild(meta);
+          row.appendChild(main);
+          poContainer.appendChild(row);
+        });
+      }
+    }
+
+    // Conversaciones y handoff (aislamiento estricto por comercioId)
+    const convContainer = document.getElementById('conversaciones-list');
+    const convPropias = (estado.conversaciones || []).filter(function (c) {
+      return c.comercioId === estado.comercioId;
+    });
+    const pausadas = convPropias.filter(function (c) {
+      return c.handoff_activo === true;
+    }).length;
+    setTxt('handoff-count', `${pausadas} en pausa`);
+
+    if (convContainer) {
+      convContainer.textContent = '';
+      convPropias.forEach(function (conv) {
+        const row = document.createElement('div');
+        row.className = 'row-item';
+
+        const main = document.createElement('div');
+        main.className = 'row-main';
+
+        const title = document.createElement('p');
+        title.className = 'row-title';
+        title.textContent = conv.nombre_cliente || conv.conversacionId;
+
+        const tag = document.createElement('span');
+        tag.className = `status-tag ${conv.handoff_activo ? 'status-warn' : 'status-ok'}`;
+        tag.textContent = conv.handoff_activo ? 'Handoff humano' : 'Bot activo';
+        title.appendChild(tag);
+
+        if (conv.ultima_etiqueta_cierre) {
+          const et = document.createElement('span');
+          et.className = 'status-tag status-info';
+          et.textContent = conv.ultima_etiqueta_cierre;
+          title.appendChild(et);
+        }
+
+        const meta = document.createElement('p');
+        meta.className = 'row-meta';
+        meta.textContent = conv.ultimo_mensaje || '';
+
+        main.appendChild(title);
+        main.appendChild(meta);
+
+        const btnHandoff = document.createElement('button');
+        btnHandoff.type = 'button';
+        btnHandoff.className = 'btn-secondary';
+        btnHandoff.textContent = conv.handoff_activo ? 'Devolver al bot' : 'Tomar chat';
+        btnHandoff.addEventListener('click', function () {
+          conv.handoff_activo = !conv.handoff_activo;
+          estado.colaOffline.push({
+            tipo: conv.handoff_activo ? 'activar_handoff' : 'desactivar_handoff',
+            conversacionId: conv.conversacionId,
+            ts: Date.now(),
+          });
+          guardarEstado(estado);
+          renderizar(estado);
+          mostrarToast(
+            conv.handoff_activo
+              ? `Bot pausado para ${conv.nombre_cliente}.`
+              : `Control devuelto al bot para ${conv.nombre_cliente}.`
+          );
+        });
+
+        row.appendChild(main);
+        row.appendChild(btnHandoff);
+        convContainer.appendChild(row);
+      });
+    }
+
+    renderizarTarjetaAuditoria(estado);
+    renderizarWizard(estado);
+    renderizarPlaybooks(estado);
+    if (auditorTinderCtrl) auditorTinderCtrl.refrescar();
+    renderizarConexiones(estado);
+    renderizarUrlWebhook(estado.comercioId);
+  }
+
+  function renderizarTarjetaAuditoria(estado) {
+    const aud = obtenerAuditor();
+    const resumen = aud
+      ? aud.calcularResumenAuditoria(estado.playbooks || [], estado.auditoria_playbooks)
+      : (estado.auditoria_playbooks || { total: 0, revisadas: 0, porcentaje: 0, estado: 'pendiente' });
+    estado.auditoria_playbooks = resumen;
+
+    const card = document.getElementById('card-tarea-auditoria');
+    const badge = document.getElementById('auditoria-estado-badge');
+    const texto = document.getElementById('auditoria-estado-texto');
+    const fill = document.getElementById('auditoria-estado-fill');
+    const btn = document.getElementById('btn-continuar-auditoria');
+
+    if (card) card.classList.toggle('is-completed', resumen.estado === 'completada');
+    if (badge) badge.textContent = `${resumen.porcentaje}%`;
+    if (fill) fill.style.width = `${resumen.porcentaje}%`;
+    if (texto) {
+      if (resumen.total === 0) {
+        texto.textContent = 'Fabrica tu banco de Playbooks en Cerebro para auditar tus respuestas en modo Tinder.';
+      } else if (resumen.estado === 'completada') {
+        texto.textContent = `Auditoría completada (${resumen.aprobadas} aprobadas, ${resumen.personalizadas} personalizadas, ${resumen.descartadas} descartadas).`;
+      } else {
+        texto.textContent = `Llevas ${resumen.revisadas} de ${resumen.total} plantillas revisadas (${resumen.porcentaje}%). Continúa justo donde pausaste.`;
+      }
+    }
+    if (btn) {
+      btn.textContent = resumen.total === 0
+        ? 'Ir a Encuesta y Fabricar'
+        : resumen.estado === 'completada'
+          ? 'Revisar Playbooks'
+          : 'Continuar auditoría';
+    }
+  }
+
   function inicializar() {
-    const comercioId = resolverComercioAutenticado();
-    const estado = cargarEstado(comercioId);
+    let estado = cargarEstado(resolverComercioAutenticado());
     renderizar(estado);
 
+    suscribirAuthFirebase(estado, function (nuevoComercioId) {
+      estado = cargarEstado(nuevoComercioId);
+      renderizar(estado);
+      sincronizarEstadoConexiones(estado);
+    });
+
+    // Dock inferior 5 pestañas
+    document.querySelectorAll('.dock-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activarPestana(btn.getAttribute('data-tab'));
+      });
+    });
+
+    // Sub-tabs de Cerebro
+    document.querySelectorAll('.subtab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activarSubtab(btn.getAttribute('data-subtab'));
+      });
+    });
+
+    const aud = obtenerAuditor();
+    if (aud) {
+      auditorTinderCtrl = aud.montarAuditorTinder({
+        contenedor: document.getElementById('subpanel-auditar'),
+        bottomSheet: document.getElementById('audit-bottom-sheet'),
+        estadoTenant: estado,
+        onCambio: function (resumen) {
+          estado.auditoria_playbooks = resumen;
+          guardarEstado(estado);
+          renderizarTarjetaAuditoria(estado);
+          renderizarPlaybooks(estado);
+        },
+        onPausar: function () {
+          activarPestana('estado');
+        },
+        onToast: mostrarToast,
+      });
+    }
+
+    const btnContinuarAud = document.getElementById('btn-continuar-auditoria');
+    if (btnContinuarAud) {
+      btnContinuarAud.addEventListener('click', function () {
+        activarPestana('cerebro');
+        if (!estado.playbooks || estado.playbooks.length === 0) {
+          activarSubtab('encuesta');
+        } else {
+          activarSubtab('auditar');
+          if (auditorTinderCtrl) auditorTinderCtrl.refrescar();
+        }
+      });
+    }
+
+    const btnIrEncuesta = document.getElementById('btn-ir-encuesta');
+    if (btnIrEncuesta) {
+      btnIrEncuesta.addEventListener('click', function () {
+        activarPestana('cerebro');
+        activarSubtab('encuesta');
+      });
+    }
+    const btnIrSim = document.getElementById('btn-ir-simulador');
+    if (btnIrSim) {
+      btnIrSim.addEventListener('click', function () {
+        activarPestana('cerebro');
+        activarSubtab('simulador');
+      });
+    }
+
+    // Toggle maestro bot ON/OFF
     const btnToggle = document.getElementById('btn-toggle-bot');
     if (btnToggle) {
       btnToggle.addEventListener('click', function () {
@@ -577,6 +1262,175 @@
       });
     }
 
+    // Selector modo_operativo y capacidades
+    const selectModo = document.getElementById('select-modo-operativo');
+    if (selectModo) {
+      selectModo.addEventListener('change', function () {
+        const wiz = obtenerWizard();
+        estado.modo_operativo = selectModo.value;
+        if (wiz && wiz.CAPACIDADES_BASE[estado.modo_operativo]) {
+          estado.capacidades = Object.assign({}, wiz.CAPACIDADES_BASE[estado.modo_operativo]);
+        }
+        wizardIndiceActual = 0;
+        guardarEstado(estado);
+        renderizar(estado);
+        mostrarToast(`Modo actualizado a ${MODO_LABELS[estado.modo_operativo] || estado.modo_operativo}.`);
+      });
+    }
+
+    document.querySelectorAll('[data-cap]').forEach(function (chk) {
+      chk.addEventListener('change', function () {
+        const cap = chk.getAttribute('data-cap');
+        estado.capacidades[cap] = chk.checked;
+        guardarEstado(estado);
+        renderizar(estado);
+      });
+    });
+
+    // Navegación del Wizard Dual
+    const btnRap = document.getElementById('btn-nivel-rapido');
+    const btnPro = document.getElementById('btn-nivel-profesional');
+    if (btnRap) {
+      btnRap.addEventListener('click', function () {
+        estado.perfil_encuesta.nivel = 'rapido';
+        wizardIndiceActual = 0;
+        guardarEstado(estado);
+        renderizarWizard(estado);
+      });
+    }
+    if (btnPro) {
+      btnPro.addEventListener('click', function () {
+        const wiz = obtenerWizard();
+        if (wiz) {
+          estado.perfil_encuesta = wiz.migrarRapidoAProfesional(estado.perfil_encuesta, estado.modo_operativo);
+        } else {
+          estado.perfil_encuesta.nivel = 'profesional';
+        }
+        wizardIndiceActual = 0;
+        guardarEstado(estado);
+        renderizarWizard(estado);
+      });
+    }
+
+    const btnPrev = document.getElementById('btn-wiz-prev');
+    const btnSkip = document.getElementById('btn-wiz-skip');
+    const btnNext = document.getElementById('btn-wiz-next');
+    const btnFinish = document.getElementById('btn-wiz-finish');
+
+    if (btnPrev) {
+      btnPrev.addEventListener('click', function () {
+        if (wizardIndiceActual > 0) {
+          wizardIndiceActual -= 1;
+          renderizarWizard(estado);
+        }
+      });
+    }
+    if (btnSkip) {
+      btnSkip.addEventListener('click', function () {
+        const wiz = obtenerWizard();
+        const total = wiz ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length : 12;
+        if (wizardIndiceActual < total - 1) {
+          wizardIndiceActual += 1;
+          renderizarWizard(estado);
+        }
+      });
+    }
+    if (btnNext) {
+      btnNext.addEventListener('click', function () {
+        const wiz = obtenerWizard();
+        const total = wiz ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length : 12;
+        if (wizardIndiceActual < total - 1) {
+          wizardIndiceActual += 1;
+          renderizarWizard(estado);
+        } else {
+          fabricarPlaybooksRemotoOLocal(estado, true);
+        }
+      });
+    }
+    if (btnFinish) {
+      btnFinish.addEventListener('click', function () {
+        fabricarPlaybooksRemotoOLocal(estado, true);
+      });
+    }
+
+    // Exportar / Importar Perfil JSON (sin secretos)
+    const btnExport = document.getElementById('btn-export-json');
+    if (btnExport) {
+      btnExport.addEventListener('click', function () {
+        const wiz = obtenerWizard();
+        if (!wiz) return;
+        const payload = wiz.exportarPerfilJson(estado);
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `geokatu_wa_perfil_${estado.comercioId}.json`;
+        a.click();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        mostrarToast('Perfil JSON exportado sin secretos.');
+      });
+    }
+
+    const inputImport = document.getElementById('input-import-json');
+    if (inputImport) {
+      inputImport.addEventListener('change', function () {
+        const file = inputImport.files && inputImport.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          try {
+            const wiz = obtenerWizard();
+            const importado = wiz.importarPerfilJson(String(reader.result || ''));
+            estado.modo_operativo = importado.modo_operativo;
+            estado.capacidades = importado.capacidades;
+            estado.variables_negocio = importado.variables_negocio;
+            estado.areas_transferencia = importado.areas_transferencia;
+            estado.etiquetas_cierre = importado.etiquetas_cierre;
+            estado.perfil_encuesta = importado.perfil_encuesta;
+            if (importado.playbooks.length > 0) estado.playbooks = importado.playbooks;
+            wizardIndiceActual = 0;
+            guardarEstado(estado);
+            renderizar(estado);
+            mostrarToast('Perfil JSON importado y validado correctamente.');
+          } catch (_) {
+            mostrarToast('El archivo JSON no tiene un formato válido.');
+          }
+        };
+        reader.readAsText(file);
+        inputImport.value = '';
+      });
+    }
+
+    // Botón fabricar playbooks
+    const btnRegen = document.getElementById('btn-regenerar-playbooks');
+    if (btnRegen) {
+      btnRegen.addEventListener('click', function () {
+        fabricarPlaybooksRemotoOLocal(estado, false);
+      });
+    }
+
+    // Simulador de chat
+    const formSim = document.getElementById('form-simulador');
+    if (formSim) {
+      formSim.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        const input = document.getElementById('input-sim-msg');
+        const msg = input ? input.value.trim() : '';
+        if (!msg) return;
+        input.value = '';
+        enviarMensajeSimulador(estado, msg);
+      });
+    }
+    const btnSimReset = document.getElementById('btn-sim-reset');
+    if (btnSimReset) {
+      btnSimReset.addEventListener('click', function () {
+        const box = document.getElementById('sim-messages');
+        if (box) box.textContent = '';
+        mostrarToast('Simulación reiniciada.');
+      });
+    }
+
+    // Formulario de configuración base
     const form = document.getElementById('form-config');
     if (form) {
       form.addEventListener('submit', function (ev) {
@@ -584,6 +1438,11 @@
         estado.config.tono = document.getElementById('input-tono').value;
         estado.config.mensaje_bienvenida = document.getElementById('input-bienvenida').value.trim();
         estado.config.horarios = document.getElementById('input-horarios').value.trim();
+        estado.variables_negocio.horarios = estado.config.horarios;
+        const areasRaw = document.getElementById('input-areas').value;
+        const etiqRaw = document.getElementById('input-etiquetas').value;
+        estado.areas_transferencia = areasRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        estado.etiquetas_cierre = etiqRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
         estado.colaOffline.push({ tipo: 'actualizar_config', config: estado.config, ts: Date.now() });
         guardarEstado(estado);
         renderizar(estado);
@@ -591,6 +1450,7 @@
       });
     }
 
+    // Bóveda Write-Only GWA-09 + Webhook copy
     document.querySelectorAll('[data-save]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         guardarYProbarCredencial(estado, btn.getAttribute('data-save'));
@@ -626,12 +1486,8 @@
       });
     }
 
-    window.addEventListener('online', function () {
-      renderizar(estado);
-    });
-    window.addEventListener('offline', function () {
-      renderizar(estado);
-    });
+    window.addEventListener('online', function () { renderizar(estado); });
+    window.addEventListener('offline', function () { renderizar(estado); });
   }
 
   if (document.readyState === 'loading') {

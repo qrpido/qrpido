@@ -11,6 +11,8 @@ const { enviarMensajeTextoMeta } = require('./src/meta/client');
 const { crearProcesadorCmv } = require('./src/cmv/cmvPipeline');
 const { leerSecretoBoveda } = require('./src/security/credentialsVault');
 const { createCredentialsApiHandler } = require('./src/security/credentialsApi');
+const { createPlaybookGeneratorApiHandler } = require('./src/playbooks/playbookGeneratorApi');
+const { createChatSimulatorApiHandler } = require('./src/simulator/chatSimulatorApi');
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -73,16 +75,18 @@ function resolverVaultKey() {
   }
 }
 
+const getGeminiApiKey = (comercioId) =>
+  leerSecretoBoveda({
+    db,
+    comercioId,
+    item: 'gemini_ia',
+    vaultKey: resolverVaultKey(),
+    fallback: process.env.GEMINI_API_KEY || '',
+  });
+
 const procesadorCmv = crearProcesadorCmv({
   db,
-  getGeminiApiKey: (comercioId) =>
-    leerSecretoBoveda({
-      db,
-      comercioId,
-      item: 'gemini_ia',
-      vaultKey: resolverVaultKey(),
-      fallback: process.env.GEMINI_API_KEY || '',
-    }),
+  getGeminiApiKey,
   getDefaultAccessToken: (comercioId) =>
     leerSecretoBoveda({
       db,
@@ -146,11 +150,42 @@ const waCredencialesApi = onRequest(
   })
 );
 
+const waPlaybookGenerarApi = onRequest(
+  {
+    region: 'us-central1',
+    memory: '256MiB',
+    maxInstances: 10,
+    secrets: [WA_VAULT_KEY],
+  },
+  createPlaybookGeneratorApiHandler({
+    db,
+    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
+  })
+);
+
+const waSimuladorApi = onRequest(
+  {
+    region: 'us-central1',
+    memory: '256MiB',
+    maxInstances: 10,
+    secrets: [WA_VAULT_KEY],
+  },
+  createChatSimulatorApiHandler({
+    db,
+    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
+    getGeminiApiKey,
+  })
+);
+
 module.exports = {
   waWebhook,
   waCredencialesApi,
+  waPlaybookGenerarApi,
+  waSimuladorApi,
   createWebhookHandler,
   createCredentialsApiHandler,
+  createPlaybookGeneratorApiHandler,
+  createChatSimulatorApiHandler,
   crearProcesadorCmv,
   obtenerTokenMeta,
   enviarMensajeTextoMeta,
