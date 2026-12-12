@@ -1,0 +1,87 @@
+--- a/public/wa-cmv/app.js
++++ b/public/wa-cmv/app.js
+@@ -892,6 +892,42 @@
+     }
+   }
+ 
++  // Contrato local de acuse. No conectarlo a un transporte que no verifique la respuesta.
++  function vistaConfirmacionPreorden(estado, preorden) {
++    if (preorden.acuseConfirmacion && preorden.estado === 'confirmada') return 'Confirmada';
++    if (estado.colaOffline.some(x => x.tipo === 'confirmar_preorden' && x.preordenId === preorden.preordenId)) return 'Pendiente de confirmación del servidor';
++    if (preorden.confirmacionRechazada) return 'Rechazada';
++    if (preorden.estado === 'confirmada') return 'Sin acuse verificable';
++    return 'Pendiente';
++  }
++
++  function solicitarConfirmacionPreorden(estado, preorden, ts = Date.now()) {
++    if (preorden.comercioId !== estado.comercioId || !preorden.preordenId
++        || vistaConfirmacionPreorden(estado, preorden) !== 'Pendiente') return false;
++    estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: preorden.preordenId, ts });
++    return true;
++  }
++
++  function aplicarAcuseConfirmacionPreorden(estado, preorden, acuse) {
++    if (preorden.comercioId !== estado.comercioId || acuse?.comercioId !== estado.comercioId
++        || acuse.preordenId !== preorden.preordenId || !['confirmada','rechazada'].includes(acuse.estado)
++        || (acuse.estado === 'confirmada' && (typeof acuse.reciboId !== 'string' || !acuse.reciboId.trim()))) return false;
++    const index = estado.colaOffline.findIndex(x => x.tipo === 'confirmar_preorden'
++        && x.preordenId === preorden.preordenId && x.ts === acuse.tsSolicitud);
++    if (index < 0) return false;
++    estado.colaOffline.splice(index, 1);
++    if (acuse.estado === 'confirmada') {
++      preorden.estado = 'confirmada';
++      preorden.acuseConfirmacion = acuse.reciboId;
++      delete preorden.confirmacionRechazada;
++    } else {
++      preorden.estado = 'pendiente_confirmacion';
++      preorden.confirmacionRechazada = true;
++      delete preorden.acuseConfirmacion;
++    }
++    return true;
++  }
++
+   function renderizar(estado) {
+     const setTxt = function (id, val) {
+       const el = document.getElementById(id);
+@@ -984,7 +1020,7 @@
+         return p.comercioId === estado.comercioId;
+       });
+       const pendientesCount = preordenesPropias.filter(function (p) {
+-        return p.estado === 'pendiente_confirmacion';
++        return vistaConfirmacionPreorden(estado, p) !== 'Confirmada';
+       }).length;
+       setTxt('preordenes-count', `${pendientesCount} pendientes`);
+ 
+@@ -1008,8 +1044,9 @@
+             title.textContent = `${po.preordenId} · ${po.cliente_nombre || 'Cliente'}`;
+ 
+             const tag = document.createElement('span');
+-            tag.className = `status-tag ${po.estado === 'confirmada' ? 'status-ok' : 'status-warn'}`;
+-            tag.textContent = po.estado === 'confirmada' ? 'Confirmada' : 'Pendiente';
++            const estadoConfirmacion = vistaConfirmacionPreorden(estado, po);
++            tag.className = `status-tag ${estadoConfirmacion === 'Confirmada' ? 'status-ok' : 'status-warn'}`;
++            tag.textContent = estadoConfirmacion;
+             title.appendChild(tag);
+ 
+             const meta = document.createElement('p');
+@@ -1020,17 +1057,16 @@
+             main.appendChild(meta);
+             row.appendChild(main);
+ 
+-            if (po.estado !== 'confirmada') {
++            if (estadoConfirmacion === 'Pendiente') {
+               const btnConfirm = document.createElement('button');
+               btnConfirm.type = 'button';
+               btnConfirm.className = 'btn-secondary';
+               btnConfirm.textContent = 'Confirmar';
+               btnConfirm.addEventListener('click', function () {
+-                po.estado = 'confirmada';
+-                estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: po.preordenId, ts: Date.now() });
++                if (!solicitarConfirmacionPreorden(estado, po)) return;
+                 guardarEstado(estado);
+                 renderizar(estado);
+-                mostrarToast(`Pre-orden ${po.preordenId} confirmada.`);
++                mostrarToast(`Pre-orden ${po.preordenId}: pendiente de confirmación del servidor.`);
+               });
+               row.appendChild(btnConfirm);
+             }

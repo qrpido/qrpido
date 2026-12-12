@@ -8,13 +8,15 @@ const fixed=defaultValue=>({type:'fixed',defaultValue});
 const choice=(defaultValue,values)=>({type:'choice',defaultValue,values});
 const list=(defaultValue,values)=>({type:'list',defaultValue,values});
 function entry(description,instructions,check,parameters){return {version:1,description,instructions,check,parameters};}
+const evidenciaV1=entry('Registrar resultados','Registrar base, entorno, versiones, esperado/real, referencias, bloqueo y responsable.','Una segunda lectura reproduce el estado y evita repetir.',{guardarEnPrivado:fixed(true),capturas:n(2,0,20)});
+const evidenciaV2={version:2,description:'Registrar resultados por operación',instructions:'Distinguir preparación, ejecución, verificación y publicación. Registrar esperado, observado, referencia sin secretos, causa confirmada o desconocida, responsable y condición de reanudación. Conservar el último recibo confirmado; no inferir un acuse.',check:'Una segunda lectura diferencia revisado, ejecutado y aprobado y no repite efectos. Si hay un bloqueo, queda en el ticket y se continúa por una operación independiente autorizada.',parameters:evidenciaV1.parameters};
 export const catalog=freeze({
  'visual-movil':entry('Cambio de interfaz','Comparar PNG aprobado y candidato con los mismos datos; conservar estados, funciones y foco.','Mismo ancho, teclado, barra inferior y scroll interno.',{ancho:choice(372,supportedWidths),telefono:flag(false)}),
  persistencia:entry('Guardar, migrar o sincronizar','Definir dueño, identificador, revisión y operación. Confirmar antes de retirar el origen.','Recarga, corte, reintento y conflicto conservan los datos.',{soloVista:flag(true)}),
  identidad:entry('Sesión y preferencias','Usar la identidad de EDT, separar caché por usuario y comprobar permisos en servidor.','Dos cuentas y verificación después de cerrar sesión.',{sesionVerificada:fixed(true)}),
  agente:entry('Asignación y devolución','Comprobar identidad, alcance, reserva y revisión; guardar recepción y entrega.','Reintento no duplica; revocado no reclama; solo el dueño aprueba.',{acciones:list(['leer','reclamar','entregar'],operations),maxOperaciones:n(1,0,100)}),
  presupuesto:entry('Operaciones medidas','Reservar según la política vigente del dueño y conciliar por ID.','Dos solicitudes para el último cupo: una sola comienza.',{maxOperaciones:n(0,0,100),permitirGasto:flag(false)}),
- evidencia:entry('Registrar resultados','Registrar base, entorno, versiones, esperado/real, referencias, bloqueo y responsable.','Una segunda lectura reproduce el estado y evita repetir.',{guardarEnPrivado:fixed(true),capturas:n(2,0,20)}),
+ evidencia:{...evidenciaV2,versions:{1:evidenciaV1}},
  catalogo:entry('Configurar la ficha','Fijar versiones y parámetros exactos; no actualizar una referencia existente automáticamente.','La ficha anterior sigue resolviendo su versión; entrada inválida no se ejecuta.',{versionFija:fixed(true)})
 });
 const own=(x,k)=>Object.hasOwn(x,k);

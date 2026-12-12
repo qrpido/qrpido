@@ -1,3 +1,4 @@
+import {proyectarRiel} from './riel-privado.mjs';
 import {createFor} from './portal-piloto-r11.mjs';
 import {edt1Uuid,normalizarLegado} from './traslado-legado.mjs';
 import {makeTicketSkills} from './skills-ticket.mjs';
@@ -131,17 +132,17 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      // Traslados anteriores a este cambio se recuperan sin importar ni escribir otra vez.
      const receipt=legacy||!main.edt1Id?record(await tx.get(user.collection('traslados').doc(root.id))):null;
      if(legacy)demand(receipt?.projectId===root.id&&(!main.edt1Id||main.edt1Id===legacy),'ACCESO_DENEGADO',403);
-     const tickets=(await tx.get(root.collection('tickets').limit(251))).docs.map(x=>({id:x.id,...x.data()}));
+     const tickets=(await tx.get(root.collection('tickets').limit(251))).docs.map(x=>({...x.data(),id:x.id}));
      const eventsRef=root.collection('eventos');
      const latest=(await tx.get(eventsRef.orderBy('at','desc').limit(101))).docs;
      // La ventana reciente no debe expulsar la bitácora importada al crecer el historial.
      const carried=(main.edt1Id||receipt?.projectId===root.id)?(await tx.get(eventsRef.where('legacy','==',true).limit(281))).docs:[];
      const combined=new Map([...latest.slice(0,100),...carried.slice(0,280)].map(x=>[x.id,x.data()]));
-     const events=[...combined.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+     const entries=[...combined.entries()].sort(([,a],[,b])=>Date.parse(b.at)-Date.parse(a.at));
+     const events=entries.map(([,e])=>e);
      if(secured)return {
       project:{id:legacy??root.id,spaceId:root.id,name:main.name,goal:main.goal},
-      tickets:tickets.slice(0,250).map(t=>({id:t.id,title:t.title,goal:t.goal??'',criteria:t.criteria??[],deps:t.deps??[],state:t.state,proof:t.proof??'',notes:t.notes??'',revision:t.rev,asignado:!!t.assigned,...Number.isSafeInteger(t.execRev)?{execRev:t.execRev}:{}})),
-      events:events.map(e=>({event:e.event,at:e.at})),
+      ...proyectarRiel(tickets.slice(0,250),entries.map(([docId,event])=>({docId,event})),main.ownerUid),
       eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>250};
      return {project:{id:root.id,...publicDoc(main),...(legacy?{edt1Id:legacy}:{})},tickets,events,
       eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>250};

@@ -6,6 +6,8 @@ const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const control={
  reclamar:'generation,op,requestId,spaceId,ticketId',
  renovar:'execRev,generation,op,requestId,spaceId,ticketId',
+ consultarEntrega:'generation,op,requestId,spaceId,ticketId',
+ liberar:'execRev,generation,op,requestId,spaceId,ticketId',
  entregar:'execRev,generation,notes,op,proof,requestId,spaceId,ticketId',
  aprobar:'checks,execRev,op,requestId,spaceId,ticketId',
  asignar:'generation,op,requestId,spaceId,ticketId',
@@ -35,10 +37,11 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
   demand(p&&typeof p==='object'&&!Array.isArray(p)&&typeof p.op==='string'&&Object.hasOwn(control,p.op)&&
     Object.keys(p).sort().join(',')===(recibosCanonicos&&p.op==='asignar'?'baseRev,'+control[p.op]:control[p.op])&&id(p.spaceId)&&id(p.ticketId)&&
     typeof p.requestId==='string'&&uuid.test(p.requestId),'SOLICITUD_INVALIDA');
-  const {op,spaceId,ticketId,execRev}=p, approval=op==='aprobar',assignment=op==='asignar',revision=op==='pedirAjustes',ownerAction=approval||assignment||revision;
+  const {op,spaceId,ticketId,execRev}=p, release=op==='liberar', consulta=op==='consultarEntrega', approval=op==='aprobar',assignment=op==='asignar',revision=op==='pedirAjustes',ownerAction=approval||assignment||revision;
+  if(release||consulta)demand(recibosCanonicos&&manualOnly,'SOLICITUD_INVALIDA');
   if(recibosCanonicos&&assignment)demand(integer(p.baseRev),'REVISION_INVALIDA');
   if(!ownerAction||assignment)demand(validGeneration(p.generation),'SOLICITUD_INVALIDA');
-  if(op!=='reclamar'&&!assignment)demand(integer(execRev)&&execRev>0,'SOLICITUD_INVALIDA');
+  if(op!=='reclamar'&&!assignment&&!consulta)demand(integer(execRev)&&execRev>0,'SOLICITUD_INVALIDA');
   if(op==='entregar')demand(typeof p.notes==='string'&&p.notes.length<=8000&&validText(p.proof,8000),'ENTREGA_INVALIDA');
   if(revision)demand(validText(p.notes,8000),'AJUSTE_INVALIDO');
   if(approval)demand(Array.isArray(p.checks)&&p.checks.length>0&&p.checks.length<=30&&p.checks.every(x=>x===true),'APROBACION_INCOMPLETA');
@@ -55,10 +58,20 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
    demand(allowed,'NO_DISPONIBLE',404);
    const t=read(await tx.get(ref));
    demand(t?.id===ticketId&&integer(t.rev)&&t.rev<Number.MAX_SAFE_INTEGER,'NO_DISPONIBLE',404);
-   const plan=!ownerAction&&ticketGate?await ticketGate({tx,uid,spaceId,ticketId,t,ownerUid:project.ownerUid,op}):null;
+   const plan=!ownerAction&&!release&&!consulta&&ticketGate?await ticketGate({tx,uid,spaceId,ticketId,t,ownerUid:project.ownerUid,op}):null;
    if(!ownerAction&&manualOnly)demand(t.assigned?.uid===uid&&t.assigned?.generation===generation&&t.assigned.mode==='manual-sin-gasto','TAREA_NO_ASIGNADA',404);
    const oldEpoch=t.execRev===undefined?0:t.execRev;
    demand(integer(oldEpoch)&&oldEpoch<Number.MAX_SAFE_INTEGER,'ESTADO_NO_DISPONIBLE',409);
+   if(consulta){
+    const common={op,projectId:project.edt1Id??spaceId,ticketId,state:t.state};
+    if(!['revision','aprobado'].includes(t.state)||!validGeneration(t.lastDeliveryReceiptId))
+     return {...common,status:'sin_recibo'};
+    const known=read(await tx.get(ref.collection('ejecuciones').doc(t.lastDeliveryReceiptId)))?.result;
+    if(known?.op!=='entregar'||known.ticketId!==ticketId||known.projectId!==common.projectId
+        ||known.orderId!==t.assigned?.orderId||known.execRev!==oldEpoch||known.receiptId!==t.lastDeliveryReceiptId)
+     return {...common,status:'sin_recibo'};
+    return {...common,status:'confirmada',receiptId:known.receiptId,orderId:known.orderId};
+   }
    const prior=read(await tx.get(receiptRef));
    const currentLease=()=>t.state==='activo'&&t.lease?.uid===uid&&t.lease?.generation===generation&&
     t.lease?.until?.toMillis?.()>clock();
@@ -69,7 +82,25 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
     const view=op==='reclamar'&&currentLease()&&oldEpoch===prior.result.execRev?{ticket:ticketView(t),...plan?{plan}: {}}:{};
     return {...prior.result,...view,...(op==='renovar'?{hasta:t.lease.until.toMillis()}:{}),status:'reabierta'};
    }
-   let result,patch,view;
+   let result,patch,view,resourceWrite=()=>{};
+   const lockProject=recibosCanonicos&&manualOnly&&!ownerAction;
+   const keysFor=()=>{
+    const items=t.resources??[];
+    demand(Array.isArray(items)&&items.length<=8&&items.every(id)&&new Set(items).size===items.length,'RECURSOS_INVALIDOS',409);
+    return [...items].sort().map(x=>hash(['edt-r14-recurso-v1',x]));
+   };
+   const locks=keys=>keys.map(k=>projectRef.collection('arbitraje_locks').doc('recurso-'+k));
+   const loadLocks=async refs=>Promise.all(refs.map(async k=>read(await tx.get(k))));
+   const held=x=>typeof x?.until==='number'&&x.until>clock();
+   const ours=x=>held(x)&&x.actor===uid&&x.generation===generation&&x.ticketId===ticketId&&x.execRev===execRev;
+   const currentResources=async({releasing=false}={})=>{
+    const keys=t.lease?.resourceKeys??[];
+    demand(Array.isArray(keys)&&keys.length<=8&&new Set(keys).size===keys.length&&keys.every(validGeneration),'RECURSOS_INVALIDOS',409);
+    if(!releasing)demand(JSON.stringify(keys)===JSON.stringify(keysFor()),'RECURSOS_CAMBIARON',409);
+    const refs=locks(keys), values=await loadLocks(refs);
+    demand(values.every(ours),'RESERVA_RECURSO_NO_VIGENTE',409);
+    return refs;
+   };
    if(assignment){
     if(recibosCanonicos)demand(t.rev===p.baseRev,'REVISION_CAMBIO',409);
     demand(manualOnly&&t.state==='pendiente'&&!t.assigned,'TICKET_NO_ASIGNABLE',409);
@@ -92,8 +123,12 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
      demand(d!==ticketId&&read(await tx.get(projectRef.collection('tickets').doc(d)))?.state==='aprobado',
       'DEPENDENCIA_PENDIENTE',409);
     }
+    const resourceKeys=lockProject?keysFor():[];
+    const rr=locks(resourceKeys), locked=await loadLocks(rr);
+    demand(!locked.some(held),'RECURSO_OCUPADO',409);
     const hasta=clock()+ttl;
-    patch={state:'activo',execRev:oldEpoch+1,rev:t.rev+1,lease:{uid,generation,until:toTimestamp(hasta),...plan?{planHash:plan.hash}:{}}};
+    resourceWrite=()=>rr.forEach(k=>tx.set(k,{actor:uid,generation,ticketId,execRev:oldEpoch+1,until:hasta}));
+    patch={state:'activo',execRev:oldEpoch+1,rev:t.rev+1,lease:{uid,generation,until:toTimestamp(hasta),...lockProject?{resourceKeys}:{},...plan?{planHash:plan.hash}:{}}};
     result={op,execRev:patch.execRev,rev:patch.rev,hasta};
     view={...view,state:patch.state,rev:patch.rev};
    }else if(revision){
@@ -105,17 +140,25 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
      ticketView(t).criteria.length===p.checks.length,'APROBACION_OBSOLETA_O_INCOMPLETA',409);
     patch={state:'aprobado',checks:p.checks,rev:t.rev+1};
     result={op,execRev,rev:patch.rev};
+   }else if(release){
+    demand(currentLease()&&oldEpoch===execRev,'RESERVA_NO_VIGENTE',409);
+    const rr=await currentResources({releasing:true});resourceWrite=()=>rr.forEach(k=>tx.delete(k));
+    patch={state:'pendiente',lease:null,rev:t.rev+1};
+    result={op,execRev,rev:patch.rev};
    }else{
     demand(currentLease()&&oldEpoch===execRev,'RESERVA_NO_VIGENTE',409);
     if(ticketGate)demand((t.lease?.planHash??null)===(plan?.hash??null),'FICHA_CAMBIO_RECLAMAR_DE_NUEVO',409);
+    const rr=lockProject?await currentResources():[];
     if(op==='renovar'){
      const now=clock(),until=t.lease.until.toMillis();
      if(until-now>ttl/2)return {op,execRev,rev:t.rev,hasta:until,status:'vigente'};
      const hasta=now+ttl;
+     resourceWrite=()=>rr.forEach(k=>tx.set(k,{actor:uid,generation,ticketId,execRev,until:hasta}));
      patch={'lease.until':toTimestamp(hasta)};
      result={op,execRev,rev:t.rev,hasta};
     }else{
-     patch={state:'revision',notes:p.notes,proof:p.proof,lease:null,rev:t.rev+1};
+     resourceWrite=()=>rr.forEach(k=>tx.delete(k));
+     patch={state:'revision',notes:p.notes,proof:p.proof,lease:null,rev:t.rev+1,...recibosCanonicos?{lastDeliveryReceiptId:rId}:{}};
      result={op,execRev,rev:patch.rev};
     }
    }
@@ -125,11 +168,12 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
     result={...result,projectId:project.edt1Id??spaceId,ticketId,orderId,receiptId:rId,
      state:patch.state??t.state};
    }
+   resourceWrite();
    tx.update(ref,patch);
-   tx.create(receiptRef,{fingerprint,result,...ticketGate&&!ownerAction?{planHash:plan?.hash??null}:{}});
+   tx.create(receiptRef,{fingerprint,result,...ticketGate&&!ownerAction&&!release?{planHash:plan?.hash??null}:{}});
    if(op!=='renovar')tx.create(projectRef.collection('eventos').doc(rId),
      {actorUid:uid,ticket:ticketId,event:op,at:new Date(clock()).toISOString(),
-      ...manualOnly&&op==='entregar'?{detail:{notes:p.notes,proof:p.proof,execRev,planHash:plan?.hash??null}}:
+      ...manualOnly&&op==='entregar'?{detail:{notes:p.notes,proof:p.proof,execRev,planHash:plan?.hash??null,...recibosCanonicos?{receiptId:rId}:{}}}:
          manualOnly&&revision?{detail:{notes:p.notes,execRev}}:
          manualOnly&&op==='reclamar'?{detail:{execRev:result.execRev,planHash:plan?.hash??null}}:{}});
 

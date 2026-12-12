@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "mode": "canonico",
+  "site": "geo-katu",
+  "entry": "/edt.html",
+  "live": false,
+  "version": "ace7230cd27578f8",
+  "assets": {
+    "/edt/v-ace7230cd27578f8/acceso-core.mjs": "36ea0aacf5f8f4374cae0274c80a105ac1183b7efe7bd528a8086a0da61a488c",
+    "/edt/v-ace7230cd27578f8/adaptador-firebase.mjs": "90f14ac165cf47f8d126d408486c66f50a648410ffbd869720bd537bee3b5f0c",
+    "/edt/v-ace7230cd27578f8/arranque-firebase.mjs": "cbf643e4c4ed26d09661bd440a56d3df9be964661abd820af71caee953f7323f",
+    "/edt/v-ace7230cd27578f8/edt-UI02.css": "cf6664399cbd96d9a2f5f696bb7a69f9cd1c678e0e874af9e88962b767423dc3",
+    "/edt/v-ace7230cd27578f8/entrada.css": "4589fe29f196f5ef7b65e59d2535c592105ad99dbacd5d5a9287cd8385f525e6",
+    "/edt/v-ace7230cd27578f8/estudio.mjs": "88106a87571ea63a8f1bc88e188f85bacf8a592ead8728585864d0698d53e351",
+    "/edt/v-ace7230cd27578f8/inicio.mjs": "2472aa0f4af7c65bf5c846484137487b7acc34c78079e8e8a7983c740bdde6aa",
+    "/edt/v-ace7230cd27578f8/inter-400-latino.woff": "21ea9f06d6ff3584621cb3d55bf6f4808a29f6076097a036797af93a3805a533",
+    "/edt/v-ace7230cd27578f8/inter-700-latino.woff": "810efc04f5d3dd95d25c7683d6b067b90468707cc67e3d0f5b6b2700107345cb",
+    "/edt/v-ace7230cd27578f8/marca-geokatu.svg": "2d9436de0e7248f64a6c61933be47e7fc77ef8d81afc7ca85b4ac9762136cba0",
+    "/edt/v-ace7230cd27578f8/ticket-riel.mjs": "1fea7cda6d750fc91d1cf4e35332c5f92e1bb32cb383c47ed08e357821fcb5a7",
+    "/edt.html": "89aa7ddff8ec0b38f5d82b52a803490a9914f40005c5b820d0c8227fc3908f38"
+  },
+  "rewrites": []
+}
