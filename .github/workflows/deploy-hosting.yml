@@ -130,6 +130,9 @@ jobs:
           install -m 0644 candidato/{index.html,app-UI02.js,edt-UI02.css} public/edt-studio/
           printf '%s\n' '{"hosting":{"site":"geo-katu","public":"public","cleanUrls":true,"headers":[{"source":"**","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"},{"key":"Cache-Control","value":"no-store"}]}]}}' > firebase.json
           test "$(find public -type f | wc -l)" = 3
+      - name: Preparar vista visual AU3 sin red
+        if: ${{ inputs.etiqueta == 'AU3-VISUAL' }}
+        run: node docs/edt-au3/preparar-preview.cjs
       - name: Lanzar candidato al canal temporal EDT-UI-02
         id: preview
         if: ${{ inputs.solo_validar == false }}
@@ -162,7 +165,14 @@ jobs:
                   assert(r.ok,'Hosting no respondió 200');
                   assert(Buffer.from(await r.arrayBuffer()).equals(fs.readFileSync('candidato/'+f)),'Huella pública distinta: '+f);
                 }
-                const url=new URL('/edt-studio/',origin).href;
+                const au3='public/edt-studio/au3';
+                const isAu3=fs.existsSync(au3);
+                if(isAu3)for(const f of fs.readdirSync(au3)){
+                  const u=new URL('/edt-studio/au3/'+(f==='index.html'?'':f),origin);
+                  const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(12000)});
+                  assert(r.ok&&Buffer.from(await r.arrayBuffer()).equals(fs.readFileSync(au3+'/'+f)),'Vista AU3 no confirmada: '+f);
+                }
+                const url=new URL(isAu3?'/edt-studio/au3/':'/edt-studio/',origin).href;
                 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### EDT Studio · candidato en geo-katu\n\n[Abrir EDT Studio]('+url+')\n');
                 console.log('PREVISUALIZACION_EDT '+url);
                 return;
