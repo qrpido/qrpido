@@ -252,6 +252,16 @@
   .toast-ed.error { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
   .toast-ed.info { border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; }
   #estado-apertura-ed[hidden], #estado-apertura-ed [hidden] { display: none !important; }
+  #dir-piro-modal { width:min(560px, calc(100vw - 28px)); max-height:min(88vh, 760px); color:#e2e8f0; background:#141b2a; border:1px solid var(--border); border-radius:14px; padding:13px; overflow:auto; }
+  #dir-piro-modal::backdrop { background:#050813bd; }
+  #dir-piro-modal .modal-head { position:sticky; top:-13px; z-index:1; background:#141b2a; padding:5px 0; }
+  #dir-piro-modal .dir-piro-acciones { position:sticky; bottom:-13px; padding:7px 0 8px; background:#141b2a; }
+  #dir-piro-modal > p, #dir-piro-modal li p { margin:7px 0; color:#cbd5e1; font-size:12px; }
+  #dir-piro-modal textarea { width:100%; display:block; resize:vertical; }
+  #dir-piro-modal ol { margin:6px 0; padding:0; list-style:none; }
+  #dir-piro-modal li { border:1px solid var(--border); border-radius:8px; padding:8px; margin:6px 0; }
+  #dir-piro-modal label { display:block; font-size:12px; margin:5px 0; }
+  #dir-piro-modal label select, #dir-piro-modal label input { margin-left:6px; }
 </style>
 </head>
 <body>
@@ -339,6 +349,18 @@
     </div>
   </aside>
 </div>
+
+<!-- Modal de dirección local: independiente de las funciones de IA. -->
+<dialog id="dir-piro-modal" aria-labelledby="dir-piro-titulo">
+  <div class="modal-head"><h3 id="dir-piro-titulo">Dirección por beats</h3><button type="button" id="dir-piro-cerrar" class="btn btn-xs">Cerrar</button></div>
+  <p>Pega un JSON estructurado <code>PIRO-DIR/1</code> con personajes, escenario y beats. La propuesta no toca el episodio hasta que pulses «Usar tomas».</p>
+  <label for="dir-piro-entrada">Idea estructurada (JSON)</label>
+  <textarea id="dir-piro-entrada" class="inp" rows="6" maxlength="64000" spellcheck="false" placeholder='{"version":"PIRO-DIR/1","escenario":"…","personajes":[],"beats":[]}'></textarea>
+  <button type="button" id="dir-piro-proponer" class="btn btn-blue">Proponer tomas</button>
+  <p id="dir-piro-estado" role="status" aria-live="polite"></p>
+  <ol id="dir-piro-resultado"></ol>
+  <div class="dir-piro-acciones"><button type="button" id="dir-piro-usar" class="btn btn-primary" disabled>Usar tomas en episodio vacío</button></div>
+</dialog>
 
 <!-- MODAL: BÓVEDA LOCAL DE APIs -->
 <div class="modal-ov" id="modal-apis" onclick="if(event.target.id==='modal-apis') window.cerrarModalApis()">
@@ -1084,6 +1106,44 @@ function guardarBiblioteca(inmediato) {
   return Promise.resolve({ success: true, debounced: true });
 }
 
+let dialogoDireccionPiroEd = null;
+function contextoDireccionPiroEd() {
+  const g = getEp(), docId = getDocBibId();
+  return { proyecto: JSON.stringify([proyectoActivo.id, docId]), episodio: g?.id || '',
+    editable: aperturaPiroEd.edicion === true && aperturaPiroEd.docId === docId && aperturaPiroEd.proyectoId === proyectoActivo.id,
+    vacio: Array.isArray(g?.escenas) && g.escenas.length === 0 };
+}
+async function aplicarDireccionPiroEd(destino, escenas) {
+  const actual = contextoDireccionPiroEd();
+  if (!actual.editable || !actual.vacio || actual.proyecto !== destino.proyecto || actual.episodio !== destino.episodio) {
+    return { aplicada: false };
+  }
+  const g = getEp();
+  // El episodio se comprueba y cambia en la misma tarea JS, antes de esperar al guardado.
+  g.escenas = escenas;
+  clipSelIdx = 0; actorSelIdx = 0; subGuionTab = 'escenas';
+  renderTodo();
+  const r = await guardarBiblioteca(true);
+  return { aplicada: true, guardada: r?.success === true && !r.offline && Boolean(r.data) };
+}
+window.abrirDireccionPiroEd = async function() {
+  const antes = contextoDireccionPiroEd();
+  if (!antes.editable || !antes.vacio) { toast('Dirección solo añade tomas a un episodio vacío y editable.', 'info'); return; }
+  try {
+    if (!dialogoDireccionPiroEd) {
+      const m = await import('./piro-direccion-ui-v1.js');
+      if (!dialogoDireccionPiroEd) dialogoDireccionPiroEd = m.montarDireccionPiroEditor({
+        dialogo: document.getElementById('dir-piro-modal'), leerContexto: contextoDireccionPiroEd,
+        leerBiblioteca: () => biblioteca, aplicar: aplicarDireccionPiroEd
+      });
+    }
+    const ahora = contextoDireccionPiroEd();
+    if (ahora.episodio !== antes.episodio || ahora.proyecto !== antes.proyecto || !dialogoDireccionPiroEd.abrir()) {
+      toast('Cambió el episodio. Vuelve a abrir Dirección.', 'info');
+    }
+  } catch (e) { toast('No se pudo abrir Dirección: ' + e.message, 'error'); }
+};
+
 window.toggleVistaRapida = function() {
   window.setVistaEditor(vistaActual === 'guion' ? 'timeline' : 'guion');
 };
@@ -1279,7 +1339,7 @@ function renderVistaGuionIA() {
       '</div>';
   } else if (subGuionTab === 'escenas') {
     const cards = g.escenas.length === 0
-      ? '<div class="slide-card" style="justify-content:center; align-items:center; text-align:center;"><small style="color:var(--muted); margin-bottom:10px;">Sin escenas generadas aún.</small><button type="button" class="btn btn-primary" onclick="window.agregarClipTimeline()">+ Escena Manual</button></div>'
+      ? '<div class="slide-card" style="justify-content:center; align-items:center; text-align:center;"><small style="color:var(--muted); margin-bottom:10px;">Sin escenas generadas aún.</small><button type="button" class="btn btn-primary" onclick="window.agregarClipTimeline()">+ Escena Manual</button><button type="button" class="btn btn-blue" style="margin-top:6px;" onclick="window.abrirDireccionPiroEd()">Dirección por beats</button></div>'
       : g.escenas.map(function(sc, idx) {
               const actorOpts = (biblioteca.personajes || []).map(function(p) { return '<option value="' + esc(p.id) + '"' + (sc.actor === p.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('');
       const ezCard = construirOpcionesEscenarioZonaClipEd(sc, g);
