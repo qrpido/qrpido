@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {bytesFrom,demand,digest,EdtError,validText} from './validate.mjs';
 
 const version='EDT-LINK/1', ttl=10*60*1000, codePattern=/^[A-Za-z0-9_-]{43}$/;
-const projectPattern=/^alta-[a-f0-9]{48}$/;
+const projectPattern=/^[A-Za-z0-9_-]{4,128}$/;
 const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const shape=(p,k)=>p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).sort().join(',')===k;
 const read=s=>s?.exists?s.data():null;

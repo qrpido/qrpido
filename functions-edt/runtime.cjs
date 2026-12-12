@@ -42,7 +42,7 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
   const agent=method==='vincular'||method==='ejecutar';
   const nuevo=sync||agent;
   // Explicit instead of Firebase CLI's public-invoker default. Do not grant IAM by implication.
-  const opciones=nuevo?{...opts,invoker:'private'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
+  const opciones=nuevo?{...opts,invoker:'public'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
   return [name,onRequest(opciones,async(req,res)=>{
    const p=identity(env);
    if(!p.ok)return response(res,503,p.error);

@@ -1,7 +1,7 @@
 import {fijarSkills,catalog,planSkills} from './skills-catalog.mjs';
 import {demand,EdtError,digest} from './validate.mjs';
 const read=x=>x?.exists?x.data():null;
-const pid=/^alta-[a-f0-9]{48}$/;
+const pid=/^[A-Za-z0-9_-]{4,128}$/;
 const tid=/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/;
 const scope=(uid,project,ticket)=>digest(JSON.stringify(['edt-ficha-skills-v1',uid,project,ticket]));
 const order=x=>x.collection('revisiones').orderBy('revision','desc').limit(1);

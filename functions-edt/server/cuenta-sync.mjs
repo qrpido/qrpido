@@ -1,4 +1,5 @@
 import {proyectarRiel} from './riel-privado.mjs';
+import {ejecutarAccionOwnerEdt} from './acciones-edt.mjs';
 import {createFor} from './portal-piloto-r11.mjs';
 import {edt1Uuid,normalizarLegado} from './traslado-legado.mjs';
 import {makeTicketSkills} from './skills-ticket.mjs';
@@ -11,7 +12,7 @@ const exact=(x,keys)=>plain(x)&&Object.keys(x).sort().join('|')===[...keys].sort
 const text=(s,n,min=0)=>{demand(typeof s==='string'&&s.length<=n&&s.trim().length>=min,'RESPALDO_INVALIDO');return s;};
 const bounded=(a,n)=>{demand(Array.isArray(a)&&a.length<=n,'RESPALDO_INVALIDO');return a;};
 const identity=/^[a-zA-Z0-9_-]{1,128}$/;
-const projectId=/^alta-[0-9a-f]{48}$/;
+const projectId=/^[A-Za-z0-9_-]{4,128}$/;
 const legacyId=x=>typeof x==='string'&&edt1Uuid.test(x);
 const trasladoId=(uid,original,legacy)=>'alta-'+digest(stable([legacy?'traslado-edt1-v1':'traslado-local-v1',uid,original])).slice(0,48);
 const itemId=/^[a-zA-Z0-9_.-]{1,64}$/;
@@ -69,13 +70,14 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
    let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(req.rawBody));}catch{}
    demand(plain(input)&&typeof input.action==='string','SOLICITUD_INVALIDA');
    const user=privateRef(uid);
-   const secured=['abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt'].includes(input.action);
+   const secured=['abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt'].includes(input.action);
    if(secured){
     demand(entradaEdt?.projectId==='geo-katu'&&typeof entradaEdt.appId==='string'&&entradaEdt.appId&&typeof entradaEdt.verifyAppCheck==='function','NO_HABILITADO',404);
     const key=req.headers['x-firebase-appcheck'];
     demand(caller.aud===entradaEdt.projectId&&caller.email_verified===true&&typeof key==='string'&&/^[\w.-]{1,8192}$/.test(key),'ACCESO_NO_CONFIRMADO',403);
     let claim;try{claim=await entradaEdt.verifyAppCheck(key)}catch{}
     demand(claim?.appId===entradaEdt.appId,'ACCESO_NO_CONFIRMADO',403);
+    if(['crearTicketEdt','actualizarTicketEdt','importarPlanEdt'].includes(input.action)){const profile=record(await user.collection('identidad').doc('edt').get());demand(profile?.uid===uid&&profile.producto==='edt'&&profile.schema===1,'ACCESO_NO_CONFIRMADO',403);return res.status(200).json(await ejecutarAccionOwnerEdt({db,roots,uid,input,now,digest,stable}));}
     if(input.action==='crearProyectoEdt'){
      demand(exact(input,['action','draft'])&&typeof serverTimestamp==='function','SOLICITUD_INVALIDA');
      const profile=record(await user.collection('identidad').doc('edt').get());
@@ -122,16 +124,17 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
    if(input.action==='abrir'||input.action==='abrirProyectoEdt'){
     const legacy=legacyId(input.projectId)?input.projectId.toLowerCase():null;
     demand(exact(input,['action','projectId'])&&(legacy||typeof input.projectId==='string'&&projectId.test(input.projectId)),'SOLICITUD_INVALIDA');
-    const root=roots.doc(legacy?trasladoId(uid,legacy,true):input.projectId);
+    const directRef=roots.doc(input.projectId),legacyRef=legacy?roots.doc(trasladoId(uid,legacy,true)):null;
     const opened=await db.runTransaction(async tx=>{
      if(secured){
       const profile=record(await tx.get(user.collection('identidad').doc('edt')));
       demand(profile?.uid===uid&&profile.producto==='edt'&&profile.schema===1,'ACCESO_NO_CONFIRMADO',403);
      }
-     const main=record(await tx.get(root));demand(own(main,uid),'ACCESO_DENEGADO',403);
-     // Traslados anteriores a este cambio se recuperan sin importar ni escribir otra vez.
-     const receipt=legacy||!main.edt1Id?record(await tx.get(user.collection('traslados').doc(root.id))):null;
-     if(legacy)demand(receipt?.projectId===root.id&&(!main.edt1Id||main.edt1Id===legacy),'ACCESO_DENEGADO',403);
+     let root=directRef,main=record(await tx.get(directRef)),viaLegacy=false;
+     if(!main&&legacyRef){root=legacyRef;main=record(await tx.get(legacyRef));viaLegacy=true;}
+     demand(own(main,uid),'ACCESO_DENEGADO',403);
+     const receipt=viaLegacy||!main.edt1Id?record(await tx.get(user.collection('traslados').doc(root.id))):null;
+     if(viaLegacy)demand(receipt?.projectId===root.id&&(!main.edt1Id||main.edt1Id===legacy),'ACCESO_DENEGADO',403);
      const tickets=(await tx.get(root.collection('tickets').limit(251))).docs.map(x=>({...x.data(),id:x.id}));
      const eventsRef=root.collection('eventos');
      const latest=(await tx.get(eventsRef.orderBy('at','desc').limit(101))).docs;
@@ -141,7 +144,7 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      const entries=[...combined.entries()].sort(([,a],[,b])=>Date.parse(b.at)-Date.parse(a.at));
      const events=entries.map(([,e])=>e);
      if(secured)return {
-      project:{id:legacy??root.id,spaceId:root.id,name:main.name,goal:main.goal},
+      project:{id:input.projectId,spaceId:root.id,name:main.name,goal:main.goal},
       ...proyectarRiel(tickets.slice(0,250),entries.map(([docId,event])=>({docId,event})),main.ownerUid),
       eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>250};
      return {project:{id:root.id,...publicDoc(main),...(legacy?{edt1Id:legacy}:{})},tickets,events,

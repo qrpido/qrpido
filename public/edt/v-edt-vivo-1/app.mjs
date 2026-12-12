@@ -1,0 +1,344 @@
+import { bootFirebase, loginGoogle, loginEmail, registerEmail, logout, syncApi, agentLink, agentRun } from './api.mjs';
+
+const $ = id => document.getElementById(id);
+const EST = { pendiente: 'Pendiente', activo: 'En curso', revision: 'Por revisar', bloqueado: 'Bloqueado', aprobado: 'Aprobado' };
+const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
+const S = {
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj',
+  agentMode: 'owner', invites: [], lastCode: '', selExec: '', selTask: '',
+  grants: [], execCtx: null, execTask: '', lease: null, regMode: false,
+  theme: localStorage.getItem('edt_theme') || 'dark'
+};
+
+document.documentElement.dataset.theme = S.theme;
+let toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+}
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'cls') n.className = v;
+    else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn);
+    else if (k.startsWith('data-') || k.startsWith('aria-')) n.setAttribute(k, String(v));
+    else n[k] = v;
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+}
+function openModal(title, bodyNode) {
+  const root = $('modal-root');
+  const close = () => { root.hidden = true; root.replaceChildren(); };
+  const sheet = el('div', { cls: 'modal-sheet stack' },
+    el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, 'Cerrar')),
+    bodyNode
+  );
+  root.onclick = e => { if (e.target === root) close(); };
+  root.replaceChildren(sheet); root.hidden = false;
+  return close;
+}
+const spaceId = () => S.proj?.project?.spaceId || S.proj?.project?.id || '';
+
+function modalNuevoProyecto() {
+  let cat = 'Negocio';
+  const chips = el('div', { cls: 'chips' });
+  const paintCats = () => chips.replaceChildren(...CATS.map(c =>
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': c === cat, on: { click: () => { cat = c; paintCats(); } } }, c)
+  ));
+  paintCats();
+  const goal = el('textarea', { placeholder: '¿Qué quieres lograr? Ej: Lanzar el catálogo de mi tienda…' });
+  const succ = el('input', { type: 'text', placeholder: '¿Cómo sabrás que se logró? (opcional)' });
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    if (!goal.value.trim()) return toast('Describe tu objetivo primero');
+    btn.disabled = true;
+    try {
+      const r = await syncApi({ action: 'crearProyectoEdt', draft: { draftId: crypto.randomUUID(), activity: cat, goal: goal.value.trim(), success: succ.value.trim() } });
+      close(); toast('Proyecto creado'); await cargarEntrada(r.projectId);
+    } catch (e) { toast('Error: ' + e.message); btn.disabled = false; }
+  } } }, 'Crear proyecto');
+  const close = openModal('Nuevo proyecto', el('div', { cls: 'stack' }, el('h3', {}, 'Tipo de proyecto'), chips, goal, succ, btn));
+}
+
+function modalImportarPlan() {
+  const area = el('textarea', { placeholder: 'Pega aquí el JSON EDT/1 (type: "plan")…', style: 'min-height:130px;font-family:monospace;font-size:13px' });
+  const fileIn = el('input', { type: 'file', accept: '.json,application/json', on: { change: async () => { if (fileIn.files[0]) area.value = await fileIn.files[0].text(); } } });
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    btn.disabled = true;
+    try {
+      const plan = JSON.parse(area.value);
+      const r = await syncApi({ action: 'importarPlanEdt', plan });
+      close(); toast(`Plan listo (${r.count} tickets)`); await cargarEntrada(r.projectId);
+    } catch (e) { toast('JSON inválido: ' + e.message); btn.disabled = false; }
+  } } }, 'Importar plan EDT/1');
+  const close = openModal('Importar plan JSON', el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, 'Selecciona un archivo .json o pega el plan directamente.'), fileIn, area, btn));
+}
+function modalNuevoTicket() {
+  if (!S.proj) return;
+  const idIn = el('input', { type: 'text', placeholder: 'Código opcional (ej. GK-01)' });
+  const tit = el('input', { type: 'text', placeholder: 'Título breve de la misión' });
+  const goal = el('textarea', { placeholder: 'Objetivo y detalles técnicos…' });
+  const crit = el('textarea', { placeholder: 'Criterios de cierre (uno por línea)' });
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    if (!tit.value.trim()) return toast('Escribe un título');
+    btn.disabled = true;
+    try {
+      const criteria = crit.value.split('\n').map(x => x.trim()).filter(Boolean);
+      const r = await syncApi({ action: 'crearTicketEdt', projectId: spaceId(), ticket: { id: idIn.value.trim() || undefined, title: tit.value.trim(), goal: goal.value.trim(), mission: 'Misión', criteria } });
+      close(); S.tid = r.ticketId; toast('Ticket creado: ' + r.ticketId); await abrirProyecto(S.proj.project.id);
+    } catch (e) { toast('Error: ' + e.message); btn.disabled = false; }
+  } } }, 'Guardar ticket');
+  const close = openModal('Nuevo ticket', el('div', { cls: 'stack' }, idIn, tit, goal, crit, btn));
+}
+
+async function guardarTicket(tid, patch, msg = 'Actualizado') {
+  try {
+    await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });
+    toast(msg); await abrirProyecto(S.proj.project.id, true);
+  } catch (e) { toast('No se guardó: ' + e.message); }
+}
+
+function renderInicio(vp) {
+  const list = S.projects.length
+    ? el('div', { cls: 'stack' }, ...S.projects.map(p =>
+        el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => abrirProyecto(p.id) } },
+          el('strong', {}, p.nombre || p.id), el('span', { cls: 'pill' }, 'Abrir'))
+      ))
+    : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Aún no tienes proyectos. Crea el primero o importa un plan EDT/1.'));
+  vp.replaceChildren(
+    el('div', { cls: 'card stack' },
+      el('p', { cls: 'eyebrow' }, 'BIENVENIDO A GEOKATU'),
+      el('h1', {}, '¿Qué quieres construir hoy?'),
+      el('div', { cls: 'row-gap' },
+        el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, '+ Nuevo proyecto'),
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, 'Importar JSON')
+      )
+    ),
+    el('h3', { style: 'margin:10px 4px' }, `Mis proyectos (${S.projects.length})`),
+    list
+  );
+}
+
+function renderProyecto(vp) {
+  if (!S.proj) {
+    vp.replaceChildren(el('div', { cls: 'card stack' }, el('h2', {}, 'Sin proyecto abierto'), el('p', { cls: 'muted' }, 'Elige uno desde Inicio para ver su riel de misiones.'), el('button', { cls: 'btn primary', type: 'button', on: { click: () => go('inicio') } }, 'Ir a Inicio')));
+    return;
+  }
+  const { project, tickets, events } = S.proj;
+  const done = tickets.filter(t => t.state === 'aprobado').length;
+  const pct = tickets.length ? Math.round((done / tickets.length) * 100) : 0;
+  if (!tickets.some(t => t.id === S.tid)) S.tid = tickets[0]?.id || null;
+  const cur = tickets.find(t => t.id === S.tid);
+
+  const rail = el('div', { cls: 'rail' }, ...(tickets.length ? tickets.map(t =>
+    el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, EST[t.state] || t.state)),
+      el('span', { cls: 't-title' }, t.title || t.id),
+      t.asignado ? el('small', { cls: 'muted' }, t.responsable || 'Asignado') : false
+    )
+  ) : [el('p', { cls: 'muted' }, 'Sin tickets. Pulsa + Ticket arriba.')]));
+
+  const body = [];
+  if (cur) {
+    const seg = el('div', { cls: 'seg' }, ...[['obj', 'Objetivo'], ['elem', 'Elementos'], ['bit', 'Bitácora']].map(([k, l]) =>
+      el('button', { type: 'button', 'aria-pressed': S.face === k, on: { click: () => { S.face = k; render(); } } }, l)
+    ));
+    const faceBox = el('div', { cls: 'stack' });
+    if (S.face === 'obj') {
+      const stChips = el('div', { cls: 'chips' }, ...Object.entries(EST).map(([k, l]) =>
+        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, 'Estado: ' + l) } }, l)
+      ));
+      const cks = (cur.criteria || []).map((txt, i) => {
+        const cb = el('input', { type: 'checkbox', checked: !!(cur.checks || [])[i], on: { change: () => {
+          const next = (cur.criteria || []).map((_, idx) => idx === i ? cb.checked : !!(cur.checks || [])[idx]);
+          guardarTicket(cur.id, { checks: next }, 'Criterio guardado');
+        } } });
+        return el('label', { cls: 'check-row' }, cb, el('span', {}, txt));
+      });
+      faceBox.append(el('h3', {}, 'Estado'), stChips, el('h3', {}, 'Meta'), el('p', { cls: 'prose' }, cur.goal || 'Sin meta descrita.'), el('h3', {}, 'Criterios de cierre'), ...(cks.length ? cks : [el('p', { cls: 'muted' }, 'Sin criterios.')]));
+    } else if (S.face === 'elem') {
+      const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
+      const addIn = el('input', { type: 'text', placeholder: 'Añadir ruta, commit o enlace de elemento…' });
+      faceBox.append(
+        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, 'Aún no hay elementos registrados.')]),
+        el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, 'Elemento añadido'); } } }, 'Añadir'))
+      );
+    } else {
+      const txt = el('textarea', { placeholder: 'Escribe un comentario, avance o referencia de evidencia…' });
+      const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
+      faceBox.append(
+        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, 'Evidencia vigente'), el('div', { cls: 'prose' }, cur.proof)) : false,
+        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, 'Notas'), el('div', { cls: 'prose' }, cur.notes)) : false,
+        txt,
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, 'Comentario guardado') } }, 'Comentar'),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, 'Evidencia guardada') } }, 'Guardar evidencia')
+        ),
+        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, `${e.actorLabel || 'Sistema'} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
+      );
+    }
+    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, cur.title || cur.id), el('span', { cls: 'pill', 'data-s': cur.state }, EST[cur.state] || cur.state)), seg, faceBox));
+  }
+
+  vp.replaceChildren(
+    el('div', { cls: 'card' },
+      el('div', { cls: 'row-between' }, el('strong', {}, `${done} de ${tickets.length} aprobadas (${pct}%)`), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
+      el('div', { cls: 'prog-bar' }, el('i', { style: `width:${pct}%` })),
+      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, project.goal.slice(0, 220)) : false
+    ),
+    rail, ...body
+  );
+}
+function renderAgentes(vp) {
+  const sw = el('div', { cls: 'seg two' },
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, 'Invitar y asignar'),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, 'Modo ejecutor')
+  );
+  const box = el('div', { cls: 'stack' });
+  if (S.agentMode === 'owner') {
+    if (!S.proj) {
+      box.append(el('div', { cls: 'card stack' }, el('p', { cls: 'muted' }, 'Abre primero un proyecto para invitar colaboradores o agentes.'),
+        el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))
+      ));
+    } else {
+      const sid = spaceId();
+      const refreshInv = async () => { try { S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(e.message); } };
+      const genInv = async () => { try { const r = await agentLink({ op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID() }); S.lastCode = r.code || ''; toast('Código generado'); await refreshInv(); } catch (e) { toast(e.message); } };
+      const invCard = el('div', { cls: 'card stack' },
+        el('h2', {}, 'Invitaciones · ' + S.proj.project.name),
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: genInv } }, 'Generar código'),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, 'Ver solicitudes')
+        ),
+        S.lastCode ? el('div', { cls: 'stack' }, el('div', { cls: 'code-box' }, S.lastCode), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => navigator.clipboard.writeText(S.lastCode).then(() => toast('Código copiado')) } }, 'Copiar código')) : false,
+        ...S.invites.filter(i => i.scope === 'ejecutor').map(i => el('div', { cls: 'ev-item row-between' },
+          el('div', {}, el('strong', {}, i.requesterAlias || 'Ejecutor'), el('small', {}, i.state)),
+          el('div', { cls: 'row-gap' },
+            i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast('Aprobado'); refreshInv(); }) } }, 'Aprobar') : false,
+            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast('Revocado'); refreshInv(); }) } }, 'Revocar') : false
+          )
+        ))
+      );
+      const execs = S.invites.filter(i => i.scope === 'ejecutor' && i.state === 'aprobada');
+      const freeT = S.proj.tickets.filter(t => t.state === 'pendiente' && !t.asignado);
+      const assignCard = el('div', { cls: 'card stack' },
+        el('h2', {}, 'Asignar tarea'),
+        el('h3', {}, '1. Ejecutor aprobado'),
+        execs.length ? el('div', { cls: 'chips' }, ...execs.map(x => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selExec === x.id, on: { click: () => { S.selExec = x.id; render(); } } }, x.requesterAlias || 'Ejecutor'))) : el('p', { cls: 'muted' }, 'Pulsa «Ver solicitudes» para cargar ejecutores aprobados.'),
+        el('h3', {}, '2. Tarea pendiente'),
+        freeT.length ? el('div', { cls: 'chips' }, ...freeT.map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selTask === t.id, on: { click: () => { S.selTask = t.id; render(); } } }, t.id + ' · ' + (t.title || '').slice(0, 22)))) : el('p', { cls: 'muted' }, 'No hay tareas pendientes libres.'),
+        el('button', { cls: 'btn primary full', type: 'button', disabled: !(S.selExec && S.selTask), on: { click: async () => {
+          const tk = freeT.find(t => t.id === S.selTask); if (!tk) return;
+          try { await agentRun({ op: 'asignar', spaceId: sid, ticketId: tk.id, generation: S.selExec, baseRev: tk.revision, requestId: crypto.randomUUID() }); toast('Tarea asignada'); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(e.message); }
+        } } }, 'Asignar tarea')
+      );
+      box.append(invCard, assignCard);
+    }
+  } else {
+    const codeIn = el('input', { type: 'text', placeholder: 'Pega el código de invitación recibido' });
+    const reqCard = el('div', { cls: 'card stack' },
+      el('h2', {}, 'Entrar como colaborador / agente'),
+      codeIn,
+      el('div', { cls: 'row-gap' },
+        el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { if (!codeIn.value.trim()) return; try { await agentLink({ op: 'solicitar', code: codeIn.value.trim(), scope: 'ejecutor' }); codeIn.value = ''; toast('Solicitud enviada al propietario'); } catch (e) { toast(e.message); } } } }, 'Solicitar acceso'),
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { S.grants = (await agentLink({ op: 'recibir' })).grants || []; render(); } catch (e) { toast(e.message); } } } }, 'Mis accesos')
+      ),
+      ...S.grants.filter(g => g.scope === 'ejecutor').map((g, i) => el('button', { cls: 'chip', type: 'button', on: { click: async () => { try { S.execCtx = await agentLink({ op: 'acceso', id: g.id }); S.execTask = S.execCtx.assigned?.[0]?.id || ''; S.lease = null; render(); } catch (e) { toast(e.message); } } } }, 'Abrir proyecto #' + (i + 1)))
+    );
+    box.append(reqCard);
+    if (S.execCtx) {
+      const ctx = S.execCtx, notes = el('textarea', { placeholder: 'Resultado del trabajo…' }), proof = el('textarea', { placeholder: 'Enlace o evidencia verificable…' });
+      box.append(el('div', { cls: 'card stack' },
+        el('h2', {}, ctx.project?.name || 'Proyecto asignado'),
+        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ' + (EST[t.state] || t.state)))),
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast('Reserva tomada'); } catch (e) { toast(e.message); } } } }, 'Reclamar'),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? 'Entrega confirmada en servidor' : 'Sin recibo aún'); } catch (e) { toast(e.message); } } } }, 'Comprobar entrega')
+        ),
+        notes, proof,
+        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast('Primero reclama la tarea'); try { await agentRun({ op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }); S.lease = null; notes.value = proof.value = ''; toast('Entrega registrada'); } catch (e) { toast(e.message); } } } }, 'Devolver para revisión')
+      ));
+    }
+  }
+  vp.replaceChildren(sw, box);
+}
+
+function renderCuenta(vp) {
+  const setTheme = th => { S.theme = th; localStorage.setItem('edt_theme', th); document.documentElement.dataset.theme = th; render(); };
+  vp.replaceChildren(el('div', { cls: 'card stack' },
+    el('p', { cls: 'eyebrow' }, 'SESIÓN ACTIVA'),
+    el('h2', { style: 'margin:0' }, S.user?.email || 'Cuenta GEOKATU'),
+    el('p', { cls: 'muted' }, 'Espacio independiente de proyectos EDT.'),
+    el('h3', {}, 'Apariencia'),
+    el('div', { cls: 'seg two' },
+      el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, 'Oscuro'),
+      el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, 'Claro')
+    ),
+    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => logout() } }, 'Cerrar sesión')
+  ));
+}
+
+function go(v) { S.view = v; render(); }
+function render() {
+  const vp = $('viewport'), act = $('hdr-actions'); act.replaceChildren();
+  $('btn-back').hidden = S.view === 'inicio';
+  if (S.view === 'proyecto' && S.proj) {
+    $('hdr-title').textContent = S.proj.project.name;
+    $('hdr-sub').textContent = `${S.proj.tickets.length} misiones`;
+    act.append(
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: modalNuevoTicket } }, '+ Ticket'),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, 'Sync')
+    );
+  } else {
+    $('hdr-title').textContent = S.view === 'agentes' ? 'Agentes' : S.view === 'cuenta' ? 'Mi cuenta' : 'EDT Studio';
+    $('hdr-sub').textContent = 'GEOKATU · ESPACIO VIVO';
+  }
+  for (const b of $('dock').querySelectorAll('button')) {
+    if (b.dataset.nav === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  if (S.view === 'inicio') renderInicio(vp);
+  else if (S.view === 'proyecto') renderProyecto(vp);
+  else if (S.view === 'agentes') renderAgentes(vp);
+  else renderCuenta(vp);
+  vp.scrollTop = 0;
+}
+
+async function abrirProyecto(id, silent = false) {
+  if (!silent) toast('Abriendo proyecto…');
+  try {
+    S.proj = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
+    S.invites = []; S.selExec = ''; S.selTask = '';
+    if (!silent) S.view = 'proyecto';
+    render();
+  } catch (e) { toast('Error abriendo proyecto: ' + e.message); }
+}
+
+async function cargarEntrada(openId = null) {
+  $('auth-msg').textContent = 'Cargando tu estudio…';
+  try {
+    const d = await syncApi({ action: 'abrirEntradaEdt' });
+    S.projects = d.proyectos || [];
+    $('auth-view').hidden = true; $('app-shell').hidden = false;
+    if (openId) await abrirProyecto(openId); else render();
+  } catch (e) {
+    $('auth-view').hidden = false; $('app-shell').hidden = true;
+    $('auth-actions').hidden = true; $('auth-err-box').hidden = false;
+    $('auth-msg').textContent = 'Error cargando espacio: ' + e.message;
+  }
+}
+
+$('btn-back').onclick = () => go('inicio');
+for (const b of $('dock').querySelectorAll('button')) b.onclick = () => go(b.dataset.nav);
+$('btn-google').onclick = async () => { $('auth-msg').textContent = 'Abriendo Google…'; try { await loginGoogle(); } catch (e) { $('auth-msg').textContent = 'Error Google: ' + (e.code || e.message); } };
+$('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; $('btn-email-go').textContent = S.regMode ? 'Crear cuenta' : 'Entrar con correo'; $('btn-toggle-reg').textContent = S.regMode ? 'Ya tengo cuenta' : 'Crear cuenta con correo'; };
+$('form-email').onsubmit = async e => { e.preventDefault(); $('auth-msg').textContent = 'Procesando…'; try { if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); $('auth-msg').textContent = 'Cuenta creada. Verifica tu correo y pulsa Reintentar.'; } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { $('auth-msg').textContent = 'Error: ' + (err.code || err.message); } };
+$('btn-retry').onclick = () => cargarEntrada();
+$('btn-auth-out').onclick = () => logout();
+
+bootFirebase(u => {
+  S.user = u;
+  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; $('auth-msg').textContent = ''; return; }
+  if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; $('auth-msg').textContent = 'Confirma tu correo electrónico para entrar.'; return; }
+  cargarEntrada();
+}).catch(e => { $('auth-msg').textContent = 'Error arranque: ' + e.message; });
