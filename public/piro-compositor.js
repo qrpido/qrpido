@@ -3767,6 +3767,33 @@ export function normalizarMascaraObjPiro(m) {
   return null;
 }
 
+// El recorte solo afecta el muestreo del objeto; los datos del rig y del
+// lienzo se conservan. El mismo elemento de imagen se analiza una sola vez.
+const _rectAlfaObjetoPiro = new WeakMap();
+function obtenerRectAlfaObjetoPiro(im) {
+  if (_rectAlfaObjetoPiro.has(im)) return _rectAlfaObjetoPiro.get(im);
+  const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+  let rect = null;
+  if (w === 1000 && h === 1600) {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(im, 0, 0);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!data[(y * w + x) * 4 + 3]) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      if (x1 >= x0 && y1 >= y0) rect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    } catch (e) { /* sin lectura de alfa: idéntico comportamiento legado */ }
+  }
+  _rectAlfaObjetoPiro.set(im, rect);
+  return rect;
+}
+
 export function evaluarEventosObjetosActorPiro(sc, actorId, tSeg) {
   const evs = (sc && Array.isArray(sc.eventos_objetos)) ? sc.eventos_objetos : [];
   if (!evs.length) return [];
@@ -3794,6 +3821,7 @@ export function evaluarEventosObjetosActorPiro(sc, actorId, tSeg) {
           if (e.dy === undefined) base.dy = 0;
           if (e.rot === undefined) base.rot = 0;
         }
+        if (cur && ((e.prop !== undefined && String(e.prop || '') !== base.prop) || (e.slot !== undefined && String(e.slot || '') !== base.slot) || (e.url !== undefined && String(e.url || '') !== base.url))) base.punto_agarre_px = null;
         if (e.prop !== undefined) base.prop = String(e.prop || '');
         if (e.url !== undefined) base.url = String(e.url || '');
         if (e.slot !== undefined) base.slot = String(e.slot || '');
@@ -3804,6 +3832,11 @@ export function evaluarEventosObjetosActorPiro(sc, actorId, tSeg) {
         if (e.dy !== undefined) base.dy = Number(e.dy) || 0;
         if (e.rot !== undefined) base.rot = Number(e.rot) || 0;
         if (e.size !== undefined) base.size = Number(e.size) || 170;
+        if (e.escala_por_alfa !== undefined) base.escala_por_alfa = e.escala_por_alfa === true;
+        if (e.punto_agarre_px !== undefined) {
+          const p = e.punto_agarre_px;
+          base.punto_agarre_px = Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) ? p.slice() : null;
+        }
         if (e.escala !== undefined) base.escala = Number(e.escala) || 1;
         if (e.flipX !== undefined) base.flipX = Boolean(e.flipX);
         if (e.visible !== undefined) base.visible = Boolean(e.visible);
@@ -4018,7 +4051,13 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     c2.translate(dxO, dyO);
     if (rotO) c2.rotate((rotO * Math.PI) / 180);
     if (ob.flipX || scO !== 1) c2.scale((ob.flipX ? -1 : 1) * scO, scO);
-    if (ob.esLienzoCompleto) { c2.drawImage(imO, -500, -800, 1000, 1600); } else {
+    const pO = ob.punto_agarre_px;
+    const rO = ob.escala_por_alfa === true && (ob.anclaje === 'mano_del' || ob.anclaje === 'mano_tras') && pO && pO[0] >= 0 && pO[0] < 1000 && pO[1] >= 0 && pO[1] < 1600 ? obtenerRectAlfaObjetoPiro(imO) : null;
+    const wO = Number(ob.size);
+    if (rO && wO > 0 && Number.isFinite(wO) && pO[0] >= rO.x && pO[0] < rO.x + rO.w && pO[1] >= rO.y && pO[1] < rO.y + rO.h) {
+      const kO = wO / rO.w;
+      c2.drawImage(imO, rO.x, rO.y, rO.w, rO.h, (rO.x - pO[0]) * kO, (rO.y - pO[1]) * kO, rO.w * kO, rO.h * kO);
+    } else if (ob.esLienzoCompleto) { c2.drawImage(imO, -500, -800, 1000, 1600); } else {
       const szW = Number(ob.size) || 170;
       const szH = szW * (imO.height / Math.max(1, imO.width));
       c2.drawImage(imO, -szW / 2, -szH / 2, szW, szH);
@@ -4122,6 +4161,10 @@ export async function dibujarMarionetaPiro(ctx, personaje, opts) {
     ctx.translate(-500, -880);
   }
 
+  if (typeof cfg._observeHyRootPiro === 'function') {
+    const {a,b,c,d,e,f}=ctx.getTransform();
+    cfg._observeHyRootPiro([a,b,c,d,e,f]);
+  }
   let capasDibujadas = 0;
   const drawP = function(im) {
     if (im) { ctx.drawImage(im, 0, 0, 1000, 1600); capasDibujadas++; }
@@ -5291,6 +5334,18 @@ export async function componerEscenaPiro(ctx, params) {
   const H = esH ? 540 : 960;
   const WOut = Number(params.ancho) || W;
   const HOut = Number(params.alto) || H;
+  const hyRegistro = params.hyRegistroPiro;
+  let hyModulo=null, hyResultado;
+  if (hyRegistro !== undefined) {
+    hyModulo=await import('./piro-hibrido-registro-v1.js');
+    hyModulo.comprobarRegistroHibridoPiro(hyRegistro);
+    if (!sc || sc.modo === 'plano' || (g.cine_fx !== false && sc.cine_fx !== false) ||
+      (sc.split_screen && sc.split_screen !== 'ninguno') ||
+      normalizarActoresEscena(sc).length !== 1 || normalizarActoresEscena(sc)[0].remoto ||
+      WOut !== ctx.canvas.width || HOut !== ctx.canvas.height) {
+      throw Object.assign(new Error('hy_ruta_no_admitida'),{codigo:'hy_ruta_no_admitida'});
+    }
+  }
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; if (typeof ctx.filter === 'string') ctx.filter = 'none'; ctx.clearRect(0, 0, WOut, HOut);
@@ -5430,13 +5485,15 @@ export async function componerEscenaPiro(ctx, params) {
       const objetosAncladosAct = [];
       for (let oi = 0; oi < objsEvalRaw.length; oi++) {
         const ob = objsEvalRaw[oi];
-        let urlOb = ob.url || '';
-        if (!urlOb && ob.slot && per.piezas && per.piezas[ob.slot] && per.piezas[ob.slot].url) urlOb = per.piezas[ob.slot].url;
+        let urlOb = ob.url || '', arteOb = null;
+        const piezasOb = per.piezas || {};
+        if (!urlOb && ob.slot && piezasOb[ob.slot] && piezasOb[ob.slot].url) { arteOb = piezasOb[ob.slot]; urlOb = arteOb.url; }
         if (!urlOb && ob.prop) {
           const prO = propsBib.find(function(x) { return x.id === ob.prop; });
-          if (prO && prO.archivo && prO.archivo.url) urlOb = prO.archivo.url;
-          else if (per.piezas && per.piezas[ob.prop] && per.piezas[ob.prop].url) urlOb = per.piezas[ob.prop].url;
+          if (prO && prO.archivo && prO.archivo.url) { arteOb = prO.archivo; urlOb = arteOb.url; }
+          else if (piezasOb[ob.prop] && piezasOb[ob.prop].url) { arteOb = piezasOb[ob.prop]; urlOb = arteOb.url; }
         }
+        const puntoOb = ob.punto_agarre_px || (arteOb && (arteOb.punto_agarre_px || (arteOb.anclas_px && arteOb.anclas_px.punto_agarre_px)));
         const imOb = urlOb ? await cargarImagenPiro(urlOb, corsOpt) : null;
         if (!imOb) continue;
         let urlMasc = ob.mascara_url || '';
@@ -5466,7 +5523,7 @@ export async function componerEscenaPiro(ctx, params) {
           }
           contactoGrip = { dx: lDx, dy: lDy, rot: lRot };
         }
-        objetosAncladosAct.push(Object.assign({}, ob, { img: imOb, mascaraImg: imMasc, contactoGrip: contactoGrip, esLienzoCompleto: Boolean(!ob.size && imOb.width === 1000 && imOb.height === 1600) }));
+        objetosAncladosAct.push(Object.assign({}, ob, { img: imOb, punto_agarre_px: Array.isArray(puntoOb) && puntoOb.length === 2 && puntoOb.every(Number.isFinite) ? puntoOb : null, mascaraImg: imMasc, contactoGrip: contactoGrip, esLienzoCompleto: Boolean(!ob.size && imOb.width === 1000 && imOb.height === 1600) }));
       }
 
       renderList.push({ per: per, cfg: {
@@ -5556,7 +5613,30 @@ export async function componerEscenaPiro(ctx, params) {
       for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, Object.assign({}, renderMain[i].cfg, { soloCapa: 'brazo_frente' }), W, H, luzEsc, cineOn, WOut, HOut);
     } else {
       if (sombraPisoOn) { for (let i = 0; i < renderMain.length; i++) _dibujarSombraPisoActorPiro(ctx, renderMain[i].cfg, luzEsc, renderMain[i].per); }
-      for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, renderMain[i].cfg, W, H, luzEsc, cineOn, WOut, HOut);
+      if (hyModulo) {
+        try {
+          const {per,cfg}=renderMain[0] || {};
+          if (!per || !cfg) throw Object.assign(new Error('hy_actor_no_disponible'),{codigo:'hy_actor_no_disponible'});
+          const datos={escenaId:String(sc.id||''),actorId:String(per.id),tiempoLocal:tEsc,
+            camara:[zoom,panX,panY,rotCam],
+            colocacion:[cfg.x,cfg.y,cfg.scale,Boolean(cfg.flipX)],
+            boca:String(cfg.boca||''),pose:[cfg.cabeza,cfg.angulo360,cfg.actuacionActiva,cfg.mano,cfg.manoTras,
+              cfg.rotCab,cfg.rotBrazo,cfg.rotAntebrazo,cfg.rotMano,cfg.rotBrazoTras,cfg.rotAntebrazoTras,
+              cfg.rotCuerpo,cfg.rotMusloDel,cfg.rotRodillaDel,cfg.rotMusloTras,cfg.rotRodillaTras,
+              cfg.scaleX,cfg.scaleY,cfg.offsetY,cfg.ojos,cfg.miradaVec].map(v=>v??null),
+            modoExportacion:Boolean(params.modoExportacion)};
+          if (hyRegistro.accion === 'capturar') {
+            hyResultado=await hyModulo.captarPasadaHibridaPiro(ctx,hyRegistro,datos,
+              (ca,observador,diag)=>_dibujarActorCinematograficoPiro(ca,per,
+                Object.assign({},cfg,{_observeHyRootPiro:observador,_diagBucket:diag}),W,H,luzEsc,cineOn,WOut,HOut));
+            await _dibujarActorCinematograficoPiro(ctx,per,cfg,W,H,luzEsc,cineOn,WOut,HOut);
+          } else {
+            hyResultado=await hyModulo.reinsertarPasadaHibridaPiro(ctx,hyRegistro,datos);
+          }
+        } catch(e) { ctx.restore(); ctx.restore(); throw e; }
+      } else {
+        for (let i = 0; i < renderMain.length; i++) await _dibujarActorCinematograficoPiro(ctx, renderMain[i].per, renderMain[i].cfg, W, H, luzEsc, cineOn, WOut, HOut);
+      }
     }
     if (renderRem.length && !usoSplit) {
       const rr=renderRem[0], r=rr.cfg._remotoCfg;
@@ -5646,4 +5726,5 @@ export async function componerEscenaPiro(ctx, params) {
     ctx.restore();
   }
   ctx.restore();
+  return hyResultado;
 }

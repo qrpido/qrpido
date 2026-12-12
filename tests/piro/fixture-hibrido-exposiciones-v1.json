@@ -1,0 +1,30 @@
+{
+  "contrato": {
+    "version": 1,
+    "fps": {"num": 24, "den": 1},
+    "duracion": 12,
+    "base": "rig",
+    "pistas": [{
+      "id": "tomar_taza",
+      "instancia": "daniel_01",
+      "operacion": "reemplazar",
+      "regiones": ["mano_der", "taza_01"],
+      "tecnica": "secuencia",
+      "inicio": 4,
+      "finExclusivo": 10,
+      "espacio": "ancla",
+      "ancla": "muneca_der",
+      "pasada": "brazo_frente",
+      "luz": "heredar",
+      "bucle": false,
+      "exposiciones": [
+        {"recurso": "a", "duracion": 2, "pivotePx": [70, 96]},
+        {"recurso": "b", "duracion": 1, "pivotePx": [72, 96]},
+        {"recurso": "c", "duracion": 3, "pivotePx": [73, 97]}
+      ]
+    }]
+  },
+  "recursos": ["a", "b", "c"],
+  "esperados": ["rig", "rig", "rig", "rig", "a", "a", "b", "c", "c", "c", "rig", "rig"],
+  "estadoRig": {"actor":"daniel_01", "voz":"linea_unica", "tazaAlRegresar":"mano_der"}
+}

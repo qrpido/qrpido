@@ -72,6 +72,11 @@
 
   /* VISTA 2: CONSOLA SANDWICH OFFLINE + RUEDA 2D ESTILO TRADINGVIEW */
   #vista-rueda { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+
+  .guia-piezas-fab { display:flex; align-items:flex-start; justify-content:space-between; gap:5px 10px; flex-wrap:wrap; flex:0 0 auto; padding:6px 10px; border-bottom:1px solid var(--border); background:var(--panel,#101722); font-size:11px; }
+  .guia-piezas-fab p { margin:2px 0 0; overflow-wrap:anywhere; }
+  .guia-piezas-fab > div { flex:1 1 190px; min-width:0; }
+  .guia-piezas-fab button { min-height:44px; }
   .pasos-ribbon {
     height: 44px; flex-shrink: 0; padding: 0 8px; background: rgba(10, 14, 22, 0.96); border-bottom: 1px solid var(--border);
     display: flex; align-items: center; gap: 5px; overflow-x: auto;
@@ -305,6 +310,13 @@
     <button type="button" id="btn-reanudar-cola-ajob" class="btn btn-xs btn-danger hidden" style="margin-left:auto;" onclick="window.reanudarColaAjusteObligatorioFab()">Ajuste obligatorio (0)</button>
   </div>
   <div class="pasos-ribbon" id="ribbon-pasos"></div>
+  <aside class="guia-piezas-fab" aria-label="Guía de piezas del personaje">
+    <div aria-live="polite" aria-atomic="true">
+      <strong id="guia-piezas-resumen">Consultando piezas…</strong>
+      <p id="guia-piezas-paso"></p>
+    </div>
+    <button type="button" id="guia-piezas-accion" class="btn btn-xs btn-blue" hidden></button>
+  </aside>
     <div id="barra-lote-1clic" class="lote-bar hidden">
       <span id="lote-1clic-txt" style="font-size:10.5px; font-weight:800; color:#7dd3fc; white-space:nowrap;">Fabricando...</span>
       <div class="lote-track"><div id="lote-1clic-fill" class="lote-fill"></div></div>
@@ -802,8 +814,9 @@ window.setVistaFab = function(v) {
 </script>
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
+import { esOjoPiro, sellarOjoPiro, proyectarOjoPiro, resolverOjoActivoPiro, actoresOjosSelladosPiro, avisarSellosOcularesPiro } from './piro-ojos-integridad.js?v=2';
 import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro, evaluarEpisodioEnTiempoPiro, dibujarMarionetaPiro, cargarImagenPiro, precargarPiezasPersonajePiro, extraerEnvolventeAudio, recalcularVisemasAcusticosPiro, obtenerAmpSuavizadaEnvPiro, parsearMoldes, parsearPivotes, parsearAjustesCapas, parsearAjustePiezaPiro, normalizarAjusteObjPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, esModoBocaHocicoPiro, CUERPOS_ANGULO_STD_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, resolverUrlRecursoPiro, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, ACTUACIONES_PIRO, POSES_MANO_PIRO, extraerEstiloManoPersonajePiro, evaluarAnimacionActorPiro, evaluarMiradaActorPiro, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, dibujarElementosVivosPiro, obtenerUltimoDiagnosticoFramePiro } from './piro-compositor.js?v=392';
-import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376';
+import { listarBandejaPorRevisar, descartarPiezaPorRevisar, registrarRechazoBuzonLocal, actualizarMetaActivoPorRevisar, detectarEscleroticasEnBlobPiro, asegurarEscleroticasPorRevisar, limpiarChromaPiezaPorRevisar, normalizarSlugBuzon, claveCompactaBuzon, leerBorradorCalibracion, guardarBorradorCalibracion, borrarBorradorCalibracion, validarHashesBorradorCalibracion, archivarEntregaBuzon } from './piro-drive-sync.js?v=376-ojos2';
 import { PIRO_V3_MOTOR_VERSION, PIRO_GUION_PRUEBA_V3_VERSION, PERFILES_PRODUCCION_V3, VISTAS_360_V3, ESTACIONES_V3, ARQUETIPOS_VOCALES_V3, PROPS_PATRON_V3, normalizarPerfilVocalV3, normalizarEstiloOjosV3, normalizarCalibracionRomV3, normalizarAcoplePropV3, obtenerVistaDefV3, calcularFirmasEstacionV3, evaluarVigenciaEstacionV3, evaluarCertificacionV3Personaje, construirAprobacionEstacionV3, auditarRostroEnEspacioCabezaV3, compararTrufaRgbaV3, esPersonajeHocicoV3, crearAudioPatronSinteticoV3, crearGuionPruebaIntegrada8sV3, medirBBoxSiluetaCanvasV3, capturarHuellaCorridaIntegradaV3, compararHuellaCorridaIntegradaV3, evaluarResultadoPruebaIntegrada8sV3, construirSelloIntegradoV3, evaluarSelloIntegradoV3, dibujarOverlayEscenaRealV3, dibujarOndaYVisemasV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3 } from './piro-certificador-v3.js?v=392';
 import { PIRO_GUIA_360_VERSION, construirContratoGuia360MoldePiro, obtenerGuiaHorizontalReferenciaPiro, aplicarContratoGuia360EnPivotesRawPiro } from './piro-guia-360-v1.js?v=398b';
 import { PIRO_FABRICA_PLANTILLA_VERSION } from './piro-fabrica-plantilla-maestra-v1.1.1.js?v=399';
@@ -1062,7 +1075,7 @@ window.crearYAplicarEncuestaJsonPegado = async function() {
   if (!String(txt || '').trim()) { toast('Pega o sube un archivo JSON primero.', 'error'); return; }
   try { extraerJsonSeguro(txt); } catch (eJ) { toast('JSON inválido: ' + eJ.message, 'error', 4200); return; }
   const nid = generarIdUnicoFab(biblioteca.personajes, 'per_');
-  const nuevo = { id: nid, nombre: 'Personaje ' + nid, raza: '', contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '', voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural', piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null };
+  const nuevo = { id: nid, nombre: 'Personaje ' + nid, raza: '', contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '', voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural', piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null, ojos_sha_v1: true };
     biblioteca.personajes.push(nuevo);
   selPerSeqFab++;
   perIdActual = nid;
@@ -1201,7 +1214,7 @@ async function guardarBiblioteca(notificar) {
   (biblioteca.personajes || []).forEach(function(pe) {
     if (pe && pe._esclPend && pe.piezas) {
       Object.keys(pe._esclPend).forEach(function(sk) {
-        if (pe.piezas[sk]) { pe.piezas[sk].pupila_dinamica = true; pe.piezas[sk].escleroticas = pe._esclPend[sk]; }
+        if (pe.piezas[sk] && !pe.ojos_sha_v1) { pe.piezas[sk].pupila_dinamica = true; pe.piezas[sk].escleroticas = pe._esclPend[sk]; }
       });
       delete pe._esclPend;
     }
@@ -1215,7 +1228,13 @@ async function guardarBiblioteca(notificar) {
       (copiaNube.personajes || []).forEach(function(pe) {
         if (!pe || !pe.piezas) return;
         Object.keys(pe.piezas).forEach(function(sk) {
-          const u = pe.piezas[sk] && pe.piezas[sk].url;
+          const pzOjo = pe.piezas[sk];
+          const u = pzOjo && pzOjo.url;
+          // Una URL anterior puede contener otro PNG; no combinarla con el sello nuevo.
+          if (pe.ojos_sha_v1 && esOjoPiro(sk) && esUrlNoCompartibleFab(u)) {
+            pzOjo.url = ''; pzOjo.soloLocal = true;
+            return;
+          }
           if (esUrlNoCompartibleFab(u)) { const uPrev = obtenerUrlNubeValidaFab(pe.id, sk); if (uPrev) { pe.piezas[sk].url = uPrev; pe.piezas[sk].soloLocal = false; } else { pe.piezas[sk].url = ''; pe.piezas[sk].soloLocal = true; } }
         });
       });
@@ -1253,7 +1272,7 @@ async function hidratarCacheOfflinePersonaje(p) {
     const k = keys[i];
     const loc = await idbLeer('pz_' + targetProyId + '_' + targetPerId + '_' + k);
     if (hSeq !== hidrSeqFab || proyectoActivo.id !== targetProyId || perIdActual !== targetPerId) return;
-    if (!loc) continue;
+    if (!loc || (p.ojos_sha_v1 && esOjoPiro(k))) continue;
     const pzObj = pzs[k] || {};
     const pzRev = Number(pzObj.assetRevision || pzObj.updatedAt || 0);
     const urlRem = typeof pzObj.url === 'string' ? pzObj.url.trim() : '';
@@ -1347,7 +1366,7 @@ window.confirmarNuevoPersonajeFab = function() {
     nombre: nom, tipo_esqueleto: esOtro ? 'otro' : 'bipedo', cadenas_extra: cadenasIni,
     raza: espTxt, contextura: '', pelaje: '', vestuario: '', pose: '', personalidad: '',
     voz_motor: 'edge_tts', voz_id: 'es-CO-GonzaloNeural',
-    piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null
+    piezas: {}, variantes: [], encuesta_v2: {}, blueprint_v2: null, ojos_sha_v1: true
   };
     biblioteca.personajes.push(nuevo);
   selPerSeqFab++;
@@ -1709,7 +1728,7 @@ function asegurarPersonajeDesdeEncuesta() {
   let p = obtenerPersonajeActual();
   if (!p) {
     const idx = (biblioteca.personajes || []).length + 1;
-    p = { id: generarIdUnicoFab(biblioteca.personajes, 'per_'), nombre: datosEncuesta.nombre_personaje || ('Personaje ' + idx), piezas: {}, variantes: [] };
+    p = { id: generarIdUnicoFab(biblioteca.personajes, 'per_'), nombre: datosEncuesta.nombre_personaje || ('Personaje ' + idx), piezas: {}, variantes: [], ojos_sha_v1: true };
     biblioteca.personajes.push(p);
     perIdActual = p.id;
   }
@@ -1839,6 +1858,27 @@ async function actualizarHashesEdicionLocalFab(p,proy,lote,cambios) {
   const guardado=await persistirBorradorCalFab(p,{...br,hashesPiezas:h,ajustes_piezas:a,aprobado:false});
   if(!guardado?.success)throw Error('No se pudo actualizar el borrador de calibración');
 }
+async function guardarPngOcularNuevoFab(p, sk, cv, escleroticas) {
+  const proyectoOjo = { ...proyectoActivo };
+  const blob = await canvasABlob(cv);
+  const sha = await calcularSha256BytesFab(blob);
+  if (!esSha256HexValidoFab(sha)) throw Error('No se pudo sellar el PNG de ' + sk);
+  const svc = GeokatuDB.PirobonianosService;
+  const clave = 'rig_activo/' + normalizarSlugBuzon(proyectoOjo.id || 'pirobonianos') + '/' + p.id + '/' + sk + '_' + sha;
+  const meta = sellarOjoPiro(sk, sha, escleroticas);
+  const guardado = await svc.guardarActivoLocalPiro(clave, blob, { ...meta, origen: 'fabricacion_ojo', personajeId: p.id, slot: sk, mime: 'image/png' });
+  if (!guardado || !guardado.success) throw Error('No se guardó el PNG ocular local de ' + sk);
+  let url = guardado.idbUrl;
+  if (navigator.onLine && svc.subirActivoPirobonianos) {
+    try {
+      const st = await svc.subirActivoPirobonianos(proyectoOjo.storageDir || 'biblioteca_contenido', 'personajes/' + p.id + '/ojos/' + sk + '_' + sha + '.png', new File([blob], sk + '.png', { type: 'image/png' }));
+      if (st && st.success && /^https:\/\//i.test(st.url || '')) url = st.url;
+    } catch (e) { /* El original exacto se conserva en IndexedDB. */ }
+  }
+  const rev = Date.now();
+  return { ...meta, url, soloLocal: url === guardado.idbUrl, assetRevision: rev, updatedAt: rev };
+}
+
 window.convertirOjosActualesAPupilaDinamica = async function() {
   const p = obtenerPersonajeActual(); if (!p || ocupandoApi) return;
   const enBorOjos = vistaActual === 'v3' ? certV3St.fuente !== 'activo' : Boolean(probarPorRevisarOn || esModoBorradorPorRevisar(p));
@@ -1885,18 +1925,28 @@ window.convertirOjosActualesAPupilaDinamica = async function() {
     return;
   }
   if (!p.piezas) return;
-  const claves = Object.keys(p.piezas).filter(function(k) { return k.indexOf('ojos_') === 0 && k.indexOf('cerrad') < 0 && (cacheLocalUrls[k] || (p.piezas[k] && p.piezas[k].url)); });
+  const obtenerUrlOjo = k => p.ojos_sha_v1 ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, p.piezas[k])?.url : (cacheLocalUrls[k] || p.piezas[k]?.url);
+  const claves = Object.keys(p.piezas).filter(function(k) { return k.indexOf('ojos_') === 0 && k.indexOf('cerrad') < 0 && obtenerUrlOjo(k); });
   if (!claves.length) { toast('No hay ojos abiertos guardados todavía.', 'info'); return; }
   ocupandoApi = true; toast('Vaciando pupilas y detectando cavidades en ' + claves.length + ' ojos...', 'info');
   let okN = 0;
   try {
     for (let i = 0; i < claves.length; i++) {
-      const sk = claves[i], src = cacheLocalUrls[sk] || p.piezas[sk].url;
-      const im = await cargarImg(src);
+      const sk = claves[i], src = obtenerUrlOjo(sk);
+      const srcReal = src.startsWith('piro-idb://') ? await GeokatuDB.PirobonianosService.resolverUrlActivoLocalPiro(src) : src;
+      if (!srcReal) continue;
+      const im = await cargarImg(srcReal);
       const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1600;
       const cO = cv.getContext('2d', { willReadFrequently: true }); cO.drawImage(im, 0, 0, 1000, 1600); quitarChromaExterior(cO, 1000, 1600, true);
       const escl = detectarYVaciarPupilasOjo(cv, true);
       if (!escl.length) continue;
+      if (p.ojos_sha_v1) {
+        const sello = await guardarPngOcularNuevoFab(p, sk, cv, escl);
+        p.piezas[sk] = Object.assign({}, p.piezas[sk], sello);
+        delete cacheLocalUrls[sk];
+        okN++;
+        continue;
+      }
       const dUrl = cv.toDataURL('image/png');
       cacheLocalUrls[sk] = dUrl;
       // idb revisionado al guardar pieza abajo
@@ -2825,7 +2875,8 @@ function anclarRecorteEn1000x1600(cvCell, bbox, cajaDst) {
   }
   if (metaRecorteOjoTmp && metaRecorteOjoTmp.esOjoAb) {
     const escl = detectarYVaciarPupilasOjo(out, vaciarPupilaAuto);
-    if (escl && escl.length && metaRecorteOjoTmp.p) {
+    out._escleroticasOjoPiro = vaciarPupilaAuto ? escl : [];
+    if (escl && escl.length && metaRecorteOjoTmp.p && !metaRecorteOjoTmp.p.ojos_sha_v1) {
       if (!metaRecorteOjoTmp.p._esclPend) metaRecorteOjoTmp.p._esclPend = {};
       metaRecorteOjoTmp.p._esclPend[metaRecorteOjoTmp.sk] = escl;
     }
@@ -3351,8 +3402,20 @@ async function procesarYRecortarImagenLienzo(p, lienzo, imgSrc) {
     if (!bb || bb.w < 5 || bb.h < 5) { faltantes.push('R' + (r + 1) + 'C' + (c + 1) + ' ' + (sp.slot_key || idx)); continue; }
     const cajaDst = obtenerCajaDestino(p, sp.tipo_anclaje, sp.slot_key, sp.etiqueta_ui, sp.zona_anclaje);
     const cvCanon = anclarRecorteEn1000x1600(cvC, bb, cajaDst);
-    const dataUrlLoc = cvCanon.toDataURL('image/png');
     const sk = slug(sp.slot_key, 'pz_' + idx);
+    if (p.ojos_sha_v1 && esOjoPiro(sk)) {
+      const sello = await guardarPngOcularNuevoFab(p, sk, cvCanon, cvCanon._escleroticasOjoPiro);
+      if (!p.piezas) p.piezas = {};
+      p.piezas[sk] = Object.assign({}, p.piezas[sk], sello, {
+        etiqueta: sp.etiqueta_ui || p.piezas[sk]?.etiqueta || sk,
+        calibrado_manual: false
+      }, sp.zona_anclaje ? { zona_anclaje: sp.zona_anclaje } : {});
+      delete cacheLocalUrls[sk];
+      guardadas++;
+      creadas.push({ slotKey: sk, etiqueta: p.piezas[sk].etiqueta, tipoAnclaje: sp.tipo_anclaje || '', vista: inferirVistaDesdeSlotFab(sk), avisoEmpalme: null });
+      continue;
+    }
+    const dataUrlLoc = cvCanon.toDataURL('image/png');
         const revNow = Date.now();
     cacheLocalUrls[sk] = dataUrlLoc;
     let urlNube = dataUrlLoc;
@@ -3673,7 +3736,7 @@ async function ejecutarDibujoOfflineSerial(r) {
   const ctx = cvFabBuf.getContext('2d'); ctx.clearRect(0, 0, 1000, 1600);
   const pzsOffline = {};
   const srcPzs = p.piezas || {};
-  Object.keys(srcPzs).forEach(function(k) { pzsOffline[k] = Object.assign({}, srcPzs[k], { url: cacheLocalUrls[k] || srcPzs[k].url }); });
+  Object.keys(srcPzs).forEach(function(k) { pzsOffline[k] = p.ojos_sha_v1 && esOjoPiro(k) ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, srcPzs[k]) : Object.assign({}, srcPzs[k], { url: cacheLocalUrls[k] || srcPzs[k].url }); });
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOffline[k]) pzsOffline[k] = { url: cacheLocalUrls[k] }; });
   const revMapDraw = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const revKeysDraw = Object.keys(revMapDraw);
@@ -5596,7 +5659,7 @@ window.togglePlayDemoFab = async function(forzarPlay) {
   const vCfg = resolverVozFab(p);
   const cKey = p.id + '|' + vCfg.motor + '|' + vCfg.voiceId + '|' + (vCfg.pitch || '') + '|' + (vCfg.rate || '') + '|' + frase;
   const pzsOff = {};
-  Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+  Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = p.ojos_sha_v1 && esOjoPiro(k) ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, p.piezas[k]) : Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
   Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   const revLiveMap = probarPorRevisarOn ? obtenerPiezasPorRevisarDePer(p) : {};
   const esSoloLotePlay = Boolean(modoVistaLote === 'solo_lote' && Object.keys(revLiveMap).length > 0);
@@ -5904,8 +5967,9 @@ async function cargarBandejaPorRevisarFab(hidratadasRecientes) {
   const targetProy = proyectoActivo ? proyectoActivo.id : 'pirobonianos';
   const targetPer = perIdActual;
   try {
-    await asegurarEscleroticasPorRevisar(targetProy);
+    const ojosEnBuzon = await asegurarEscleroticasPorRevisar(targetProy, { ojosSellados: actoresOjosSelladosPiro(biblioteca.personajes) });
     if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy) return;
+    avisarSellosOcularesPiro(ojosEnBuzon, m => toast(m, 'info'));
     const res = await listarBandejaPorRevisar(targetProy);
     if (bSeq !== bandejaSeqFab || (proyectoActivo ? proyectoActivo.id : 'pirobonianos') !== targetProy) return;
     bandejaRevMapa = res.por_revisar || {};
@@ -6990,6 +7054,9 @@ window.publicarBorradorAlRigFab = async function() {
       if (!rVer.ok) throw new Error('Verificacion HTTP ' + rVer.status + ' fallida para ' + subidas[j].sk);
       const bVer = await rVer.blob();
       if (!bVer || bVer.size <= 0) throw new Error('Archivo vacio al verificar ' + subidas[j].sk);
+      if (p.ojos_sha_v1 && esOjoPiro(subidas[j].sk) && (await calcularSha256BytesFab(bVer)) !== subidas[j].it.sha256) {
+        throw Error('El PNG ocular publicado no coincide con su SHA: ' + subidas[j].sk);
+      }
     }
     const checkRem2 = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(docId, { soloMaestro: true });
     if (!checkRem2 || !checkRem2.success || !checkRem2.data) throw new Error('No se pudo revalidar la revision remota.');
@@ -7000,7 +7067,9 @@ window.publicarBorradorAlRigFab = async function() {
     subidas.forEach(function(sb) {
       const prev = (pPub.piezas[sb.sk] && typeof pPub.piezas[sb.sk] === 'object') ? pPub.piezas[sb.sk] : {};
             const esOjoPubOk = sb.sk.indexOf('ojos_') === 0 && sb.sk.indexOf('cerrad') < 0 && sb.it.pupila_dinamica && Array.isArray(sb.it.escleroticas) && sb.it.escleroticas.length;
-      pPub.piezas[sb.sk] = Object.assign({}, prev, { url: sb.url, rutaStorage: sb.rutaStorage, etiqueta: prev.etiqueta || sb.sk, soloLocal: false, origen_agente: true, sha256: sb.it.sha256, lote_id: lid, id_entrega: sb.it.id_entrega, rig_rev: nuevaRigRev, updatedAt: revPubTs, assetRevision: revPubTs }, sb.sk.indexOf('ojos_') === 0 ? { pupila_dinamica: Boolean(esOjoPubOk), escleroticas: esOjoPubOk ? sb.it.escleroticas : [], escleroticas_sha: esOjoPubOk ? String(sb.it.sha256 || '').toLowerCase() : '' } : {}, sb.it.lado ? { lado: sb.it.lado } : {});
+      const metadatosOjo = pPub.ojos_sha_v1 ? proyectarOjoPiro(sb.sk, sb.it) :
+        (sb.sk.indexOf('ojos_') === 0 ? { pupila_dinamica: Boolean(esOjoPubOk), escleroticas: esOjoPubOk ? sb.it.escleroticas : [], escleroticas_sha: esOjoPubOk ? String(sb.it.sha256 || '').toLowerCase() : '' } : {});
+      pPub.piezas[sb.sk] = Object.assign({}, prev, { url: sb.url, rutaStorage: sb.rutaStorage, etiqueta: prev.etiqueta || sb.sk, soloLocal: false, origen_agente: true, sha256: sb.it.sha256, lote_id: lid, id_entrega: sb.it.id_entrega, rig_rev: nuevaRigRev, updatedAt: revPubTs, assetRevision: revPubTs }, metadatosOjo || {}, sb.it.lado ? { lado: sb.it.lado } : {});
     });
     if (br.pivotes_json) pPub.pivotes_json = br.pivotes_json;
     if (br.ajustes_capas && typeof br.ajustes_capas === 'object') pPub.ajustes_capas = JSON.parse(JSON.stringify(br.ajustes_capas));
@@ -7199,7 +7268,8 @@ window.procesarPngAlineado1a1 = async function(file) {
     if (!saved || !saved.success) throw new Error((saved && saved.error) || 'No se pudo guardar en borrador IndexedDB.');
     if (!bandejaRevLotes[fijado.personajeId]) bandejaRevLotes[fijado.personajeId] = {};
     if (!bandejaRevLotes[fijado.personajeId][loteId]) bandejaRevLotes[fijado.personajeId][loteId] = {};
-    bandejaRevLotes[fijado.personajeId][loteId][fijado.slot] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: fijado.proyectoId, proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), bytes: saved.bytes, sha256: saved.sha256, sha256_remoto: valid.sha256, id_entrega: idEntrega, entrega_id: idEntrega, updatedAt: Date.now() };
+    bandejaRevLotes[fijado.personajeId][loteId][fijado.slot] = { key: saved.key, idbUrl: saved.idbUrl, proyecto: fijado.proyectoId, proyectoId: fijado.proyectoId, personajeId: fijado.personajeId, entidad: fijado.personajeId, loteId: loteId, vista: fijado.vista, ranura: fijado.slot, slot: fijado.slot, nombre_archivo: file.name || (fijado.slot + '.png'), bytes: saved.bytes, sha256: saved.sha256, sha256_remoto: valid.sha256, id_entrega: idEntrega, entrega_id: idEntrega, updatedAt: Date.now(),
+      ...(pAct.ojos_sha_v1 && esOjoPiro(fijado.slot) ? sellarOjoPiro(fijado.slot, valid.sha256, detOjoImp.escleroticas) : {}) };
     if (!bandejaRevMapa[fijado.personajeId]) bandejaRevMapa[fijado.personajeId] = {};
     bandejaRevMapa[fijado.personajeId][fijado.slot] = bandejaRevLotes[fijado.personajeId][loteId][fijado.slot];
     const br = await asegurarBorradorCalCargadoFab(pAct);
@@ -8421,7 +8491,81 @@ function construirPromptPiezaUnicaMinuciosoFab(p, lienzo, moldeRes) {
   const bloqueMolde = construirBloqueAnclajesPromptFab(moldeRes, lienzo, p);
     return pref + cuerpo + bloqueMolde + ' VERTICAL 1000x1600 PX CANVAS, 5:8 PORTRAIT ASPECT RATIO (NEVER SQUARE); SINGLE ISOLATED PIECE ONLY, NO GRID, NO MULTIPLE POSES, NO COLLAGE. Pure flat solid #00FF00 chroma green background, ZERO grid lines, ZERO text, ZERO borders, ZERO X marks.';
 }
+// Indica el avance del plano sin duplicar su estado ni iniciar operaciones de pago.
+function renderGuiaPiezasFab(p) {
+  const estado = document.getElementById('guia-piezas-resumen');
+  const paso = document.getElementById('guia-piezas-paso');
+  const boton = document.getElementById('guia-piezas-accion');
+  if (!estado || !paso || !boton) return;
+  function pintar(resumen, instruccion, etiqueta, accion) {
+    if (estado.textContent !== resumen) estado.textContent = resumen;
+    if (paso.textContent !== instruccion) paso.textContent = instruccion;
+    boton.hidden = !accion;
+    if (boton.textContent !== (etiqueta || '')) boton.textContent = etiqueta || '';
+    boton.onclick = accion || null;
+  }
+  if (cargandoContextoPerFab || (p && p.id !== perIdActual)) {
+    pintar('Consultando piezas…', 'Espera a que se abra el personaje.');
+    return;
+  }
+  if (!p) {
+    pintar('Sin personaje seleccionado', 'Crea o elige un personaje en Encuesta.', 'Ir a Encuesta', () => window.setVistaFab('encuesta'));
+    return;
+  }
+  const piezasGuia = listarPiezasMinuciosoFab(p);
+  if (!piezasGuia.length) {
+    pintar('Paso 1 · Define el personaje', 'Completa Encuesta y luego pega o genera su plano.', 'Ir a Encuesta', () => window.setVistaFab('encuesta'));
+    return;
+  }
+  const pzs = p.piezas || {};
+  // Solo presencia detectada en el personaje activo. No equivale a calibración ni aprobación.
+  const maestras = new Set(CAL_VISTAS_5.map(v => v.maestros[0]));
+  const activos = ({slotKey}) => Boolean(cacheLocalUrls[slotKey] || (typeof pzs[slotKey]?.url === 'string' && pzs[slotKey].url.trim().length > 4));
+  const faltan = piezasGuia.filter(item => !activos(item));
+  const resumen = (piezasGuia.length - faltan.length) + '/' + piezasGuia.length + ' piezas con imagen detectada';
+  const cola = Array.isArray(colaRevisionPngFab) ? colaRevisionPngFab.length : 0;
+  if (cola && colaRevisionMetaFab?.perId === p.id) {
+    pintar(resumen, 'Primero resuelve el ajuste obligatorio (' + cola + ' en cola).', 'Reanudar ajuste', () => window.reanudarColaAjusteObligatorioFab());
+    return;
+  }
+  if (cola) {
+    pintar(resumen, 'Hay un ajuste obligatorio abierto de otro personaje. Retómalo antes de crear piezas.');
+    return;
+  }
+  if (ocupandoApi || lote1ClicActivo) {
+    pintar(resumen, 'Hay una operación en curso. La guía se actualiza al terminar.');
+    return;
+  }
+  const primeraMaestra = faltan.find(item => maestras.has(item.slotKey));
+  const tieneMaestra = CAL_VISTAS_5.some(v => activos({slotKey:v.maestros[0]}));
+  const falta = primeraMaestra || faltan[0];
+  const esLoteBase = modoCreacionFab !== 'minucioso' && ['turnaround_360','maestro_cuerpo'].includes(falta?.lienzoPadre?.id_lienzo);
+  if (tieneMaestra && !esLoteBase) {
+    let raw = {};
+    try { raw = JSON.parse(p.pivotes_json || '{}') || {}; } catch (e) {}
+    const cal = evaluarEstadoCalibracionRig(raw._moldes || {}, raw, p);
+    if (!cal.completo) {
+      pintar(resumen, 'Completa cajas y puntos de giro de las vistas base.', 'Abrir Calibrador', () => window.abrirCalibradorRig(cal.primeraFaltante));
+      return;
+    }
+  }
+  if (!falta) {
+    pintar(resumen, 'El plano tiene imágenes. Comprueba encajes y movimiento antes de usar el personaje.');
+    return;
+  }
+  const etiqueta = falta.pieza.etiqueta_ui || falta.slotKey;
+  const destino = modoCreacionFab === 'minucioso' ? 'min_' + falta.slotKey : falta.lienzoPadre.id_lienzo;
+  pintar(resumen, 'Falta: ' + etiqueta + '. Abre la pieza para preparar el prompt o subir una imagen.', 'Seleccionar siguiente', function() {
+    if (cargandoContextoPerFab || perIdActual !== p.id || obtenerPersonajeActual()?.id !== p.id) return;
+    window.seleccionarLienzoChip(destino);
+    const chip = Array.from(document.querySelectorAll('#ribbon-pasos [data-lienzo-id]')).find(b => b.dataset.lienzoId === destino);
+    if (chip) chip.focus({preventScroll:true});
+    else document.getElementById('btn-subir-lienzo-manual')?.focus({preventScroll:true});
+  });
+}
+
 function actualizarBarraModoCreacionFab(p) {
+  renderGuiaPiezasFab(p);
   const bR = document.getElementById('btn-modo-crea-rapido'), bM = document.getElementById('btn-modo-crea-minucioso'), selF = document.getElementById('sel-filtro-minucioso'), lbl = document.getElementById('lbl-progreso-creacion-fab'), btnCol = document.getElementById('btn-reanudar-cola-ajob');
   if (bR) bR.classList.toggle('activo', modoCreacionFab === 'rapido');
   if (bM) bM.classList.toggle('activo', modoCreacionFab === 'minucioso');
@@ -8641,7 +8785,7 @@ function construirPerYCfgAjObFab(p, st) {
     const pivJsonUse = (br && br.pivotes_json) ? br.pivotes_json : p.pivotes_json;
     const pzs = {};
     if (st.modoMezcla) {
-      Object.keys(p.piezas || {}).forEach(function(k) { pzs[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+      Object.keys(p.piezas || {}).forEach(function(k) { pzs[k] = p.ojos_sha_v1 && esOjoPiro(k) ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, p.piezas[k]) : Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
       Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzs[k]) pzs[k] = { url: cacheLocalUrls[k] }; });
     }
     Object.keys(loteMap).forEach(function(rk) {
@@ -8668,7 +8812,7 @@ function construirPerYCfgAjObFab(p, st) {
     calcoInfo = resolverCalcoEstrictoAjObFab(p, st, loteMap, pivJsonUse);
   } else {
     const pzsN = {};
-    Object.keys(p.piezas || {}).forEach(function(k) { pzsN[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+    Object.keys(p.piezas || {}).forEach(function(k) { pzsN[k] = p.ojos_sha_v1 && esOjoPiro(k) ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, p.piezas[k]) : Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
     Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsN[k]) pzsN[k] = { url: cacheLocalUrls[k] }; });
     perUse = Object.assign({}, p, { piezas: pzsN });
     const calSlotN = v === 'frente' ? 'maestro_frente' : (v === 'perfil' ? 'maestro_perfil' : (v === 'espalda_3_4' ? 'maestro_espalda_3_4' : (v === 'espalda' ? 'maestro_espalda' : 'maestro_cuerpo')));
@@ -9581,7 +9725,7 @@ function construirPerEfectivoCertV3Fab(p) {
   const esMezcla = certV3St.fuente === 'mezcla' && revKs.length > 0;
   const pzsOff = {};
     if (!esSolo && !(p.rig_estandar === 'v3' && certV3St.fuente === 'solo_lote')) {
-    Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
+    Object.keys(p.piezas || {}).forEach(function(k) { pzsOff[k] = p.ojos_sha_v1 && esOjoPiro(k) ? resolverOjoActivoPiro(p, normalizarSlugBuzon(proyectoActivo.id), k, p.piezas[k]) : Object.assign({}, p.piezas[k], { url: cacheLocalUrls[k] || p.piezas[k].url }); });
     Object.keys(cacheLocalUrls).forEach(function(k) { if (!pzsOff[k]) pzsOff[k] = { url: cacheLocalUrls[k] }; });
   }
   const lidActV3 = (esSolo || esMezcla) ? obtenerLoteActivoIdFab(p) : '';

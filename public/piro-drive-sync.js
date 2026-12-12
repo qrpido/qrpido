@@ -654,10 +654,22 @@ export async function asegurarEscleroticasPorRevisar(proyectoId, opts) {
   const band = await listarBandejaPorRevisar(proyectoId);
   const ojosItems = (band.lista || []).filter(function(it) { return it && String(it.ranura || it.slot || '').indexOf('ojos_') === 0; });
   let actualizadas = 0;
+  const sellosPendientes = [];
+  const idsSellados = new Set(opts?.ojosSellados?.ids || []);
+  const aliasSellados = new Set(opts?.ojosSellados?.alias || []);
   for (let i = 0; i < ojosItems.length; i++) {
     const it = ojosItems[i], sk = it.ranura || it.slot || '', shaAct = String(it.sha256 || '').toLowerCase();
     const esCerr = sk.indexOf('cerrad') >= 0;
     const shaVigente = Boolean(shaAct && it.escleroticas_sha && it.escleroticas_sha === shaAct);
+    const actorId = normalizarSlugBuzon(it.personajeId);
+    const actorSellado = it.tipo_entidad === 'personaje' && (actorId ? idsSellados.has(actorId) :
+      (idsSellados.has(it.entidad) || aliasSellados.has(claveCompactaBuzon(it.entidad))));
+    if (actorSellado) {
+      // Un recálculo de mantenimiento no puede convertir un sello ausente o viejo en uno aprobado.
+      // La ingestión de un PNG nuevo y «Limpiar ojos» ya sellan explícitamente los bytes nuevos.
+      if (!esCerr && (!shaVigente || !/^[a-f0-9]{64}$/.test(shaAct))) sellosPendientes.push({ key: it.key, ranura: sk, motivo: it.escleroticas_sha ? 'SHA_NO_COINCIDE' : 'SELLO_AUSENTE' });
+      continue;
+    }
     if (shaVigente && (!esCerr || !it.pupila_dinamica)) continue;
     if (esCerr) {
       await actualizarMetaActivoPorRevisar(it.key, { pupila_dinamica: false, escleroticas: [], escleroticas_sha: shaAct || 'cerrados' });
@@ -670,7 +682,7 @@ export async function asegurarEscleroticasPorRevisar(proyectoId, opts) {
     await actualizarMetaActivoPorRevisar(it.key, { pupila_dinamica: Boolean(det.pupila_dinamica), escleroticas: det.escleroticas || [], escleroticas_sha: shaAct || String(reg.sha256 || '').toLowerCase() });
     actualizadas++;
   }
-  return { actualizadas: actualizadas, totalOjos: ojosItems.length };
+  return { actualizadas: actualizadas, totalOjos: ojosItems.length, sellosPendientes };
 }
 
 export async function actualizarMetaActivoPorRevisar(claveOUri, patchMeta) {

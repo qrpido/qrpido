@@ -251,6 +251,7 @@
   .toast-ed.exito { border-color: rgba(34, 197, 94, 0.6); color: #86efac; }
   .toast-ed.error { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
   .toast-ed.info { border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; }
+  #estado-apertura-ed[hidden], #estado-apertura-ed [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -275,6 +276,11 @@
   </header>
 
   <!-- PESTAÑA 1: GUION IA ZERO-SCROLL -->
+  <div id="estado-apertura-ed" hidden style="padding:10px 14px;color:#eceef5;background:#202739;flex-shrink:0" role="status" aria-live="polite">
+    <span id="estado-apertura-texto-ed"></span>
+    <button type="button" class="btn btn-xs" id="reintentar-apertura-ed">Volver a cargar</button>
+    <button type="button" class="btn btn-xs btn-primary" id="nuevo-episodio-apertura-ed" hidden>Crear primer episodio</button>
+  </div>
   <section id="pane-guion" class="view-pane activa"></section>
 
   <!-- PESTAÑA 2: TIMELINE ZERO-SCROLL ESTILO SNAPSEED + YOUCUT -->
@@ -596,7 +602,9 @@
 
 <script type="module">
 import GeokatuDB from './core-db.js?v=376';
-import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=376';
+import { proyectarOjoPiro, resolverOjosActivosPiro, actoresOjosSelladosPiro, avisarSellosOcularesPiro } from './piro-ojos-integridad.js?v=2';
+import { bibliotecaVaciaPiro, resolverAperturaPiro, mensajeAperturaPiro, revisarGuardadoPiro, revisionBibliotecaPiro } from './piro-proyecto-apertura-v1.js';
+import { listarBandejaPorRevisar, asegurarEscleroticasPorRevisar, leerBorradorCalibracion, normalizarSlugBuzon, claveCompactaBuzon } from './piro-drive-sync.js?v=376-ojos2';
 import { PIRO_COMPOSITOR_VERSION, componerEscenaPiro as _componerEscenaPiroBase, precargarRecursosEpisodioPiro as _precargarRecursosEpisodioPiroBase, evaluarEpisodioEnTiempoPiro as _evaluarEpisodioEnTiempoPiroBase, obtenerUltimoDiagnosticoFramePiro, resolverCuerpoPiro, normalizarActoresEscena, normalizarSubCfgPiro, obtenerDuracionClipIdiomaPiro, resolverCapacidadesRigPiro, resolverModoBrazosPiro, resolverPiezaPerspectiva, CUERPOS_ANGULO_STD_PIRO, extraerEnvolventeAudio, obtenerBocaDesdeEnvolvente, construirVisemasDesdeMarcasPiro, obtenerBocaLipSyncPiro, limpiarBloqueosCorsPiro, obtenerBloqueosCorsPiro, ACTUACIONES_PIRO, INTERACCIONES_PIRO, MIRADAS_PIRO, ANGULOS_360_PIRO, CEJAS_PIRO, CROWD_PRESETS_PIRO, GOBOS_PIRO, POSES_MANO_PIRO, limpiarCacheCompositor, invalidarImagenCachePiro, hibernarCompositorPiro, obtenerEstadoMotorPiro } from './piro-compositor.js?v=392';
 import { evaluarCertificacionV3Personaje, evaluarSelloIntegradoV3, ESTILOS_CAMINATA_V3, normalizarPerfilCaminataV3, resolverPerfilCaminataEventoV3 } from './piro-certificador-v3.js?v=392';
 
@@ -618,7 +626,7 @@ try {
     if (rawP) { const parsed = JSON.parse(rawP); if (parsed && (parsed.id || parsed.docBibId)) { proyectoActivo = Object.assign(proyectoActivo, parsed); if (!parsed.docBibId && parsed.id) proyectoActivo.docBibId = 'bib_' + normalizarSlugBuzon(parsed.id); } }
   const qsEd = new URLSearchParams(window.location.search || '');
   const qProy = qsEd.get('proyecto') || qsEd.get('proy'), qEp = qsEd.get('ep') || qsEd.get('episodio');
-  if (qProy) { proyectoActivo.id = normalizarSlugBuzon(qProy); proyectoActivo.nombre = qProy; proyectoActivo.docBibId = 'bib_' + proyectoActivo.id; }
+  if (qProy) { delete proyectoActivo.provision_piro_v1; proyectoActivo.id = normalizarSlugBuzon(qProy); proyectoActivo.nombre = qProy; proyectoActivo.docBibId = 'bib_' + proyectoActivo.id; }
   if (qEp) window._epInicialUrlEd = String(qEp).trim();
 } catch (e) {}
 proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
@@ -693,7 +701,7 @@ function setSync(txt, cls) {
 }
 
 function getEp() {
-  return biblioteca.guiones.find(function(g) { return g.id === epIdActivo; }) || biblioteca.guiones[0] || null;
+  return (biblioteca.guiones || []).find(function(g) { return g && g.id === epIdActivo; }) || null;
 }
 
 function getAspectoEp(g) {
@@ -768,14 +776,23 @@ async function hidratarEpisodioActivoEd(forzar) {
   const g = getEp();
   if (!g || (!g._ep_sharded && !forzar) || !GeokatuDB.PirobonianosService || !GeokatuDB.PirobonianosService.cargarEpisodioEDT) return g;
   setSync('Cargando ep...', 'warn');
-  const resE = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(getDocBibId(), g, Boolean(forzar));
-  if (resE && resE.success && resE.data) {
+  const seq = loadSeqEd, doc = getDocBibId(), base = aperturaPiroEd;
+  let resE;
+  try { resE = await GeokatuDB.PirobonianosService.cargarEpisodioEDT(doc, g, Boolean(forzar)); } catch (e) {}
+  if (seq !== loadSeqEd || doc !== getDocBibId() || g.id !== epIdActivo || base !== aperturaPiroEd) return null;
+  if (resE?.success && resE.data?.id === g.id && resE.origen !== 'vacio' &&
+      Array.isArray(resE.data.escenas) && (resE.data.escenas.length || !g._ep_clips_count)) {
     const idxG = (biblioteca.guiones || []).findIndex(function(x) { return x && x.id === g.id; });
     if (idxG >= 0) biblioteca.guiones[idxG] = resE.data;
-    setSync('Nube OK', 'ok');
+    const confirmada = ['nube_storage', 'local_idb', 'memoria'].includes(resE.origen);
+    base.edicion = confirmada && Boolean(base.baseRevision) && base.estado !== 'local';
+    base.estado = base.edicion ? 'listo' : 'local';
+    mostrarAperturaEd();
     return resE.data;
   }
-  setSync('Local', 'warn');
+  base.edicion = false;
+  base.estado = 'episodio_no_disponible';
+  mostrarAperturaEd();
   return g;
 }
 function obtenerPersonajesOrdenadosParaEp(g) {
@@ -891,112 +908,175 @@ function guardarEstadoUIEditor() {
 }
 
 let loadSeqEd = 0;
+let cambioProyectoSeqEd = 0;
 let pendingSaveEdRun = null;
+let colaGuardadoEd = Promise.resolve();
+let aperturaPiroEd = { estado: 'hidratando', edicion: false };
+let episodioSolicitadoEd = String(window._epInicialUrlEd || '');
 
+const ayudaAperturaEd = {
+  nuevo: 'Proyecto nuevo. Crea el primer episodio cuando estés listo.',
+  sin_episodios: 'Este proyecto está cargado, pero todavía no tiene episodios.',
+  hidratando: 'Cargando el proyecto solicitado. No se guardarán cambios mientras carga.',
+  episodio_pendiente: 'Cargando los clips del episodio seleccionado.',
+  episodio_no_encontrado: 'El episodio solicitado no está en este proyecto. Puedes elegir otro desde Menú Editor.',
+  episodio_no_disponible: 'Los clips de este episodio no están disponibles. Reintenta; no abriremos otro episodio.',
+  inexistente: 'No encontramos este proyecto. Para crear uno distinto, usa Crear nuevo en PIRO Studio.',
+  sin_acceso: 'No hay acceso a esta biblioteca. Comprueba tu sesión antes de editar.',
+  local: 'Estás viendo una copia local. Vuelve a cargar antes de guardar cambios.',
+  carga_incompleta: 'No se pudo verificar el proyecto. No se reemplazó ni guardó la biblioteca.',
+  sin_conexion: 'No hay conexión ni copia local disponible. No se creó otro episodio.'
+};
+function mostrarAperturaEd() {
+  const a = aperturaPiroEd;
+  const box = document.getElementById('estado-apertura-ed');
+  const boxTexto = document.getElementById('estado-apertura-texto-ed');
+  const reload = document.getElementById('reintentar-apertura-ed');
+  const btnNuevo = document.getElementById('nuevo-episodio-apertura-ed');
+  const sinEpisodio = !getEp();
+  box.hidden = a.estado === 'listo';
+  boxTexto.textContent = ayudaAperturaEd[a.estado] || '';
+  reload.hidden = ['nuevo', 'sin_episodios', 'hidratando', 'episodio_pendiente'].includes(a.estado);
+  reload.onclick = function() { cargarBiblioteca(); };
+  btnNuevo.hidden = !a.edicion || !sinEpisodio;
+  btnNuevo.onclick = function() { window.crearEpisodioRapido(); };
+  for (const id of ['pane-guion', 'pane-timeline']) {
+    const pane = document.getElementById(id);
+    pane.inert = !a.edicion || sinEpisodio;
+    pane.style.visibility = sinEpisodio ? 'hidden' : '';
+  }
+  if (sinEpisodio) {
+    for (const id of ['pane-guion', 'track-visual', 'track-voces', 'track-fx']) document.getElementById(id).replaceChildren();
+    const cv = document.getElementById('canvas-preview');
+    if (cv) cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height);
+    document.getElementById('hdr-ed-tit').textContent = proyectoActivo.nombre || 'Editor';
+    document.getElementById('hdr-ed-sub').textContent = mensajeAperturaPiro(a.estado);
+  }
+  setSync(mensajeAperturaPiro(a.estado), a.estado === 'listo' || a.estado === 'sin_episodios' ? 'ok' : 'warn');
+}
 async function vaciarGuardadoPendienteEd() {
   if (debounceSync) { clearTimeout(debounceSync); debounceSync = null; }
   if (pendingSaveEdRun) {
     const fn = pendingSaveEdRun; pendingSaveEdRun = null;
     try { await fn(); } catch (eFl) {}
   }
+  try { await colaGuardadoEd; } catch (eFl) {}
 }
 
 async function cargarBiblioteca() {
   const seq = ++loadSeqEd;
   const targetProyId = proyectoActivo.id;
   const targetDocId = getDocBibId();
+  const provision = proyectoActivo.provision_piro_v1;
   const kLoc = getLocalBibKey();
-  const bp = document.getElementById('badge-proy-ed'); if (bp) bp.textContent = proyectoActivo.nombre || 'Pirobonianos';
-  setSync('...', 'warn');
-  let bibTmp = { tipo_doc: 'biblioteca', personajes: [], escenarios: [], props: [], guiones: [] };
-  try { const idbB = GeokatuDB.PirobonianosService && GeokatuDB.PirobonianosService.obtenerCacheLocalEDT ? await GeokatuDB.PirobonianosService.obtenerCacheLocalEDT(targetDocId) : null; if (idbB && Array.isArray(idbB.personajes)) bibTmp = idbB; else { const raw = localStorage.getItem(kLoc); if (raw) bibTmp = JSON.parse(raw); } } catch (e) {}
-  biblioteca = bibTmp;
-
-  if (GeokatuDB.PirobonianosService && navigator.onLine) {
-    const res = await GeokatuDB.PirobonianosService.obtenerProyectoEDT(targetDocId, { soloMaestro: true });
-    if (seq !== loadSeqEd || proyectoActivo.id !== targetProyId) return;
-    if (res.success && res.data && Array.isArray(res.data.personajes)) {
-      if (!biblioteca.fecha_actualizacion || String(res.data.fecha_actualizacion || '') >= String(biblioteca.fecha_actualizacion)) {
-        biblioteca = res.data;
-        try { const sB = JSON.stringify(biblioteca); if (sB.length < 300000) localStorage.setItem(kLoc, sB); else localStorage.removeItem(kLoc); } catch (e) {}
-      }
-      setSync(res.origen === 'nube' ? 'Nube OK' : 'Local', res.origen === 'nube' ? 'ok' : 'warn');
-    } else {
-      setSync('Local', 'warn');
-    }
-  } else {
-    setSync('Offline', 'warn');
-  }
-  if (seq !== loadSeqEd || proyectoActivo.id !== targetProyId) return;
-
-  if (!Array.isArray(biblioteca.guiones)) biblioteca.guiones = [];
-  if (biblioteca.guiones.length === 0) {
-    biblioteca.guiones.push({
-      id: 'ep001', titulo: 'Episodio 001',
-      escenario_id: biblioteca.escenarios[0] ? biblioteca.escenarios[0].id : '',
-      zona_id: 'zona_01', reparto: biblioteca.personajes[0] ? [biblioteca.personajes[0].id] : [],
-      estado: 'Borrador', anecdota: '', escenas: []
-    });
-  }
+  const epAnterior = epIdActivo;
+  const sigue = function() { return seq === loadSeqEd && proyectoActivo.id === targetProyId && getDocBibId() === targetDocId; };
+  aperturaPiroEd = { estado: 'hidratando', edicion: false };
+  biblioteca = bibliotecaVaciaPiro();
+  epIdActivo = null;
+  mostrarAperturaEd();
+  const bp = document.getElementById('badge-proy-ed'); if (bp) bp.textContent = proyectoActivo.nombre || 'PIRO';
+  const service = GeokatuDB.PirobonianosService;
+  const online = navigator.onLine;
+  let cache = null, remoto = null, rawUi = null;
   try {
-    const rawUi = localStorage.getItem('piro_editor_ui_' + targetProyId);
-    if (rawUi) {
-      const u = JSON.parse(rawUi);
-      if (!epIdActivo && u.epIdActivo && biblioteca.guiones.some(function(g) { return g.id === u.epIdActivo; })) epIdActivo = u.epIdActivo;
-      if (typeof u.clipSelIdx === 'number') clipSelIdx = u.clipSelIdx;
-      if (typeof u.zoomPxSeg === 'number') zoomPxSeg = u.zoomPxSeg;
-      if (typeof u.duracionObjetivoSeg === 'number') duracionObjetivoSeg = u.duracionObjetivoSeg;
-      if (u.vistaActual === 'timeline' || u.vistaActual === 'guion') vistaActual = u.vistaActual;
-    }
+    cache = await service?.obtenerCacheLocalEDT?.(targetDocId);
+    if (!cache) { const raw = localStorage.getItem(kLoc); if (raw) cache = JSON.parse(raw); }
+    const raw = localStorage.getItem('piro_editor_ui_' + targetProyId);
+    if (raw) rawUi = JSON.parse(raw);
   } catch (e) {}
-    if (window._epInicialUrlEd && biblioteca.guiones.some(function(g) { return g.id === window._epInicialUrlEd; })) { epIdActivo = window._epInicialUrlEd; window._epInicialUrlEd = ''; vistaActual = 'timeline'; }
-  if (!epIdActivo || !biblioteca.guiones.some(function(g) { return g.id === epIdActivo; })) epIdActivo = biblioteca.guiones[0].id;
-  await cargarBandejaLotesEditor();
-  await hidratarEpisodioActivoEd();
+  if (!sigue()) return;
+  if (service && online) {
+    try { remoto = await service.obtenerProyectoEDT(targetDocId, { soloMaestro: true }); }
+    catch (e) { remoto = { success: false, error: String(e?.message || e) }; }
+  }
+  if (!sigue()) return;
+  const a = resolverAperturaPiro({ docId: targetDocId, proyectoId: targetProyId, remoto, cache, online, provision,
+    episodioSolicitado: episodioSolicitadoEd, episodioPreferido: epAnterior || rawUi?.epIdActivo || '' });
+  aperturaPiroEd = a;
+  biblioteca = Object.assign(bibliotecaVaciaPiro(), a.biblioteca);
+  epIdActivo = a.episodio;
+  if (rawUi && epIdActivo === rawUi.epIdActivo) {
+    if (typeof rawUi.clipSelIdx === 'number') clipSelIdx = rawUi.clipSelIdx;
+    if (typeof rawUi.zoomPxSeg === 'number') zoomPxSeg = rawUi.zoomPxSeg;
+    if (typeof rawUi.duracionObjetivoSeg === 'number') duracionObjetivoSeg = rawUi.duracionObjetivoSeg;
+    if (rawUi.vistaActual === 'timeline' || rawUi.vistaActual === 'guion') vistaActual = rawUi.vistaActual;
+  }
+  if (episodioSolicitadoEd && epIdActivo === episodioSolicitadoEd) vistaActual = 'timeline';
+  mostrarAperturaEd();
+  if (epIdActivo) {
+    await cargarBandejaLotesEditor();
+    if (!sigue()) return;
+    await hidratarEpisodioActivoEd();
+    if (!sigue()) return;
+  }
+  mostrarAperturaEd();
   renderTodo();
   window.setVistaEditor(vistaActual);
 }
 
 function guardarBiblioteca(inmediato) {
+  const a = aperturaPiroEd;
   const snapProy = Object.assign({}, proyectoActivo);
   const snapProyId = snapProy.id;
-  const snapDocId = normalizarDocBibId(snapProy.docBibId, snapProyId);
-  const snapLocalKey = snapProyId === 'pirobonianos' ? 'piro_biblioteca_maestra_v1' : ('piro_bib_' + snapProyId + '_v1');
+  const snapDocId = getDocBibId();
+  const snapLocalKey = getLocalBibKey();
+  const esActual = function() { return proyectoActivo.id === snapProyId && getDocBibId() === snapDocId; };
+  if (!a.edicion || a.docId !== snapDocId || a.proyectoId !== snapProyId) {
+    if (esActual()) toast('Primero vuelve a cargar el proyecto. No se guardaron cambios.', 'error');
+    return Promise.resolve({ success: false, error: 'proyecto_no_editable' });
+  }
   hayCambiosPendientesEd = true;
-  biblioteca.tipo_doc = 'biblioteca';
-  biblioteca.meta_proyecto = snapProy;
-  biblioteca.fecha_actualizacion = new Date().toISOString();
-  const limpioJson = JSON.parse(JSON.stringify(biblioteca));
-  try { const sL = JSON.stringify(limpioJson); if (sL.length < 300000) localStorage.setItem(snapLocalKey, sL); else localStorage.removeItem(snapLocalKey); } catch (e) {}
-  setSync('Guardando...', 'warn');
+  const limpioJson = JSON.parse(JSON.stringify(Object.assign({}, biblioteca, {
+    tipo_doc: 'biblioteca', meta_proyecto: snapProy, fecha_actualizacion: new Date().toISOString()
+  })));
+  setSync('Guardando…', 'warn');
   clearTimeout(debounceSync);
-  const run = async function() {
-    pendingSaveEdRun = null;
-    if (!GeokatuDB.PirobonianosService) { if (proyectoActivo.id === snapProyId) setSync('Local', 'warn'); return { success: false, offline: true }; }
-    const res = await GeokatuDB.PirobonianosService.guardarProyectoEDT(snapDocId, limpioJson, { seccion: 'editor' });
-    if (res && res.success && res.data && proyectoActivo.id === snapProyId) {
-      if (res.data._doc_rev) biblioteca._doc_rev = res.data._doc_rev;
-      if (res.data._storage_rev) biblioteca._storage_rev = res.data._storage_rev;
-      if (res.data._storage_overflow) biblioteca._storage_overflow = true;
-      if (res.data._storage_url) biblioteca._storage_url = res.data._storage_url;
-      if (Array.isArray(res.data.guiones)) {
-        res.data.guiones.forEach(function(sg) {
-          const locG = (biblioteca.guiones || []).find(function(x) { return x && sg && x.id === sg.id; });
-          if (locG && sg._ep_url) { locG._ep_url = sg._ep_url; locG._ep_rev = sg._ep_rev || locG._ep_rev; }
-        });
+  const run = function() {
+    if (pendingSaveEdRun === run) pendingSaveEdRun = null;
+    const trabajo = async function() {
+      const service = GeokatuDB.PirobonianosService;
+      let remoto = null;
+      try {
+        if (service && navigator.onLine) remoto = await service.obtenerProyectoEDT(snapDocId, { soloMaestro: true, forzarRed: true });
+      } catch (e) {}
+      const control = revisarGuardadoPiro(a, remoto, limpioJson);
+      if (!control.ok) {
+        try { const borrador = JSON.stringify(limpioJson); if (borrador.length < 300000) localStorage.setItem(snapLocalKey + '_sin_confirmar', borrador); } catch (e) {}
+        if (esActual()) { setSync('Cambios sin guardar', 'warn'); toast('No se reemplazó la biblioteca: vuelve a cargar antes de guardar.', 'error'); }
+        return { success: false, error: control.motivo };
       }
-    }
-    const esActual = proyectoActivo.id === snapProyId;
-    if (res && res.success && !res.offline) {
-      if (esActual) { hayCambiosPendientesEd = false; setSync('Nube OK', 'ok'); }
-    } else {
-      if (esActual) setSync('Local', 'warn');
-      if (res && res.error) toast('Aviso nube: ' + res.error, 'error');
-    }
-    if (res && res.success && window.self !== window.top) {
-      window.parent.postMessage({ tipo: 'PIRO_BIBLIOTECA_ACTUALIZADA', origen: 'editor', proyectoId: snapProyId }, '*');
-    }
-    return res || { success: false };
+      if (remoto?.data?._doc_rev) limpioJson._doc_rev = remoto.data._doc_rev;
+      let res;
+      try { res = await service.guardarProyectoEDT(snapDocId, limpioJson, { seccion: 'editor' }); }
+      catch (e) { res = { success: false, error: String(e?.message || e) }; }
+      if (res?.success && !res.offline && res.data) {
+        a.baseRevision = revisionBibliotecaPiro(res.data);
+        a.ausenteConfirmado = false;
+        if (esActual() && aperturaPiroEd === a) {
+          if (res.data._doc_rev) biblioteca._doc_rev = res.data._doc_rev;
+          if (res.data._storage_rev) biblioteca._storage_rev = res.data._storage_rev;
+          if (res.data._storage_overflow) biblioteca._storage_overflow = true;
+          if (res.data._storage_url) biblioteca._storage_url = res.data._storage_url;
+          if (Array.isArray(res.data.guiones)) res.data.guiones.forEach(function(sg) {
+            const locG = (biblioteca.guiones || []).find(x => x && sg && x.id === sg.id);
+            if (locG && sg._ep_url) { locG._ep_url = sg._ep_url; locG._ep_rev = sg._ep_rev || locG._ep_rev; }
+          });
+          hayCambiosPendientesEd = Boolean(pendingSaveEdRun);
+          a.estado = getEp() ? 'listo' : 'sin_episodios';
+          mostrarAperturaEd();
+        }
+        try { const data = JSON.stringify(res.data); if (data.length < 300000) localStorage.setItem(snapLocalKey, data); else localStorage.removeItem(snapLocalKey); localStorage.removeItem(snapLocalKey + '_sin_confirmar'); } catch (e) {}
+        if (window.self !== window.top) window.parent.postMessage({ tipo: 'PIRO_BIBLIOTECA_ACTUALIZADA', origen: 'editor', proyectoId: snapProyId }, window.location.origin);
+      } else if (esActual()) {
+        setSync('Cambios sin confirmar', 'warn');
+        if (res?.error) toast('Aviso nube: ' + res.error, 'error');
+      }
+      return res || { success: false };
+    };
+    const resultado = colaGuardadoEd.then(trabajo, trabajo);
+    colaGuardadoEd = resultado.catch(function() {});
+    return resultado;
   };
   if (inmediato) { pendingSaveEdRun = null; return run(); }
   pendingSaveEdRun = run;
@@ -1025,13 +1105,15 @@ window.setVistaEditor = function(v) {
 
 window.seleccionarEpisodio = async function(id) {
   window.detenerTimeline();
-  epIdActivo = id; clipSelIdx = 0; actorSelIdx = 0; tlToolActiva = null;
-  try { const u = new URL(window.location.href); u.searchParams.set('proyecto', proyectoActivo.id); u.searchParams.set('ep', epIdActivo); history.replaceState(null, '', u.toString()); } catch (eU) {}
-  await hidratarEpisodioActivoEd();
-  renderTodo();
+  episodioSolicitadoEd = String(id || '');
+  clipSelIdx = 0; actorSelIdx = 0; tlToolActiva = null;
+  try { const u = new URL(window.location.href); u.searchParams.set('proyecto', proyectoActivo.id); u.searchParams.set('ep', episodioSolicitadoEd); history.replaceState(null, '', u.toString()); } catch (eU) {}
+  await vaciarGuardadoPendienteEd();
+  await cargarBiblioteca();
 };
 
-window.crearEpisodioRapido = function() {
+window.crearEpisodioRapido = async function() {
+  if (!aperturaPiroEd.edicion) { toast('El proyecto no está listo para editar.', 'error'); return; }
   const idEpN = generarIdUnicoEd(biblioteca.guiones, 'ep', 3), num = idEpN.replace('ep', '');
   const nuevo = {
     id: 'ep' + num, titulo: 'Episodio ' + num,
@@ -1040,12 +1122,14 @@ window.crearEpisodioRapido = function() {
     estado: 'Borrador', anecdota: '', escenas: []
   };
   biblioteca.guiones.push(nuevo);
-  epIdActivo = nuevo.id; clipSelIdx = 0; actorSelIdx = 0;
-  guardarBiblioteca(true); renderTodo();
-  toast('Episodio ' + nuevo.id + ' creado.', 'exito');
+  epIdActivo = nuevo.id; episodioSolicitadoEd = ''; clipSelIdx = 0; actorSelIdx = 0;
+  renderTodo();
+  const res = await guardarBiblioteca(true);
+  if (res?.success && !res.offline) toast('Episodio ' + nuevo.id + ' guardado.', 'exito');
 };
 
 window.crearPackPruebasRig10s = function(personajeIdOpcional) {
+  if (!aperturaPiroEd.edicion) { toast('El proyecto no está listo para editar.', 'error'); return; }
   const per = (biblioteca.personajes || []).find(function(p) { return p.id === personajeIdOpcional; }) || (biblioteca.personajes || [])[0];
   const pid = per ? per.id : 'per_001';
   const pNom = per ? per.nombre : 'Personaje';
@@ -1080,6 +1164,7 @@ window.crearPackPruebasRig10s = function(personajeIdOpcional) {
 };
 
 window.crearEscenaCinematografica2Actores = function(personajeIdOpcional) {
+  if (!aperturaPiroEd.edicion) { toast('El proyecto no está listo para editar.', 'error'); return; }
   const listaP = biblioteca.personajes || [];
   if (!listaP.length) { toast('Crea al menos 1 personaje en Fábrica v2 primero.', 'info'); return; }
   const p1 = listaP.find(function(p) { return p.id === personajeIdOpcional; }) || listaP[0];
@@ -3311,10 +3396,10 @@ function _construirTarBlobPiro(entradas) {
   parts.push(new Uint8Array(1024));
   return new Blob(parts, { type: 'application/x-tar' });
 }
-async function _mezclarAudioOfflinePiro(clipsData, musBuf, g, totDur, sr) {
+async function _mezclarAudioOfflinePiro(clipsData, musBuf, g, totDur, sr, muestrasExactas) {
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OAC) return null;
-  const rate = sr || 48000, totSamps = Math.max(rate, Math.ceil((totDur + 0.05) * rate));
+  const rate = sr || 48000, totSamps = muestrasExactas ?? Math.max(rate, Math.ceil((totDur + 0.05) * rate));
   const oac = new OAC(2, totSamps, rate);
   if (g && g.room_tone && g.room_tone !== 'ninguno') {
     const rtBuf = _generarBufferRoomTonePiro(oac, g.room_tone, totDur + 0.05);
@@ -3551,11 +3636,24 @@ window.exportarPaqueteFramesTermux = async function() {
   try {
     const fps = Number(document.getElementById('exp-fps').value) || 24, esH = getAspectoEp(g) === '16:9', W = esH ? 1280 : 720, H = esH ? 720 : 1280;
     const prep = await _prepararRecursosExportPiro(g, fps, setProg);
+    // TAR: el reloj CFR manda. El último cuadro cubre el remanente en vez de recortar el episodio.
+    if (fps !== 24 && fps !== 30) throw new Error('FPS no válido para TAR.');
+    const sampleRate = 48000, totalFrames = Math.max(1, Math.ceil(prep.totDur * fps - 1e-9));
+    const muestrasTar = totalFrames * (sampleRate / fps), duracionTar = muestrasTar / sampleRate;
+    // El preflight legado admite una tolerancia. No dejar que se convierta en un corte al exportar TAR.
+    const vocesFuera = prep.clipsData.flatMap(function(cd, i) {
+      if (!cd.aBuf) return [];
+      const offset = Number(cd.sc && cd.sc.audio_offset) || 0;
+      const inicio = Math.max(0, cd.ini + offset);
+      const duracion = Math.min(cd.aBuf.duration, cd.durSpan + Math.abs(offset));
+      return inicio + duracion > duracionTar + 0.5 / sampleRate ? [i + 1] : [];
+    });
+    if (vocesFuera.length) throw new Error('La voz excede el último cuadro (clips ' + vocesFuera.join(', ') + '). Ajusta la duración o el desfase de audio antes de exportar.');
     const entradas = [];
-    const mixBuf = await _mezclarAudioOfflinePiro(prep.clipsData, prep.musBuf, g, prep.totDur, 48000);
+    const mixBuf = await _mezclarAudioOfflinePiro(prep.clipsData, prep.musBuf, g, prep.totDur, sampleRate, muestrasTar);
     if (mixBuf) entradas.push({ name: 'audio_master.wav', data: _audioBufferAWavBytesPiro(mixBuf) });
     const cvExp = document.createElement('canvas'); cvExp.width = W; cvExp.height = H; const ctxExp = cvExp.getContext('2d');
-    const totalFrames = Math.max(1, Math.round(prep.totDur * fps)), modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g);
+    const modoLS = obtenerModoLipSyncEp(g), idmExp = obtenerIdiomaEp(g);
     const dimsTarN = obtenerResolucionExportEd(esH); cvExp.width = dimsTarN.w; cvExp.height = dimsTarN.h;
     const MAX_FRAMES_TAR = Math.max(fps * 45, Math.min(1440, fps * 60));
     const totalBloques = Math.max(1, Math.ceil(totalFrames / MAX_FRAMES_TAR));
@@ -3563,7 +3661,7 @@ window.exportarPaqueteFramesTermux = async function() {
     const baseNomTar = proyectoActivo.id + '_' + g.id + '_' + idmExp + '_frames';
     const emitirBloqueTar = async function(esUltimo) {
       if (!entradas.length) return null;
-      const manStrB = JSON.stringify({ proyecto: proyectoActivo.id, episodio: g.id, idioma: idmExp, fps: fps, ancho: dimsTarN.w, alto: dimsTarN.h, total_frames: totalFrames, bloque: bloqueAct, total_bloques: totalBloques, duracion: Number(prep.totDur.toFixed(3)) }, null, 2);
+      const manStrB = JSON.stringify({ proyecto: proyectoActivo.id, episodio: g.id, idioma: idmExp, fps: fps, ancho: dimsTarN.w, alto: dimsTarN.h, total_frames: totalFrames, bloque: bloqueAct, total_bloques: totalBloques, duracion: Number(duracionTar.toFixed(6)), duracion_escenas: Number(prep.totDur.toFixed(6)) }, null, 2);
       entradas.unshift({ name: 'manifest.json', data: new TextEncoder().encode(manStrB) });
       const bTar = _construirTarBlobPiro(entradas);
       bytesTotTar += bTar.size;
@@ -3719,6 +3817,23 @@ window.pasoCuadroTimeline = function(deltaFrames) {
   actualizarPlayheadUI(playOffsetSeg); renderTimeline();
   window.renderPreviewCanvas(ev.bocaHablante, ev.hablanteId, ev.subtitulo, ev.tLocalVisual, ev.clipIdx, ev.ampHabla);
 };
+function validarPuntoAgarreObjetoEd(p) {
+  return Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= 0 && p[0] < 1000 && p[1] >= 0 && p[1] < 1600 ? p.slice() : null;
+}
+function leerPuntoAgarreObjetoEd(valor) {
+  const s = String(valor || '').trim();
+  if (!s) return { ok: true, punto: null };
+  const xy = s.split(',').map(function(n) { return n.trim(); });
+  if (xy.some(function(n) { return !/^\d+(?:\.\d+)?$/.test(n); })) return { ok: false };
+  const punto = validarPuntoAgarreObjetoEd(xy.map(Number));
+  return { ok: Boolean(punto), punto: punto };
+}
+window.cambiarPuntoAgarreObjetoEd = function(idx, input) {
+  const p = leerPuntoAgarreObjetoEd(input.value);
+  input.setCustomValidity(p.ok ? '' : 'Usa x,y en el lienzo original: x de 0 a menos de 1000; y de 0 a menos de 1600.');
+  if (!p.ok) { input.reportValidity(); return; }
+  window.editEventoObjetoClip(idx, 'punto_agarre_px', p.punto);
+};
 function renderListaEventosObjetosEd() {
   const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null, box = document.getElementById('lista-eventos-objetos-ed');
   if (!box || !sc) return;
@@ -3730,6 +3845,7 @@ function renderListaEventosObjetosEd() {
     const actOpts = actsC.map(function(ac) { const pe = (biblioteca.personajes || []).find(function(x) { return x.id === ac.id; }); return '<option value="' + esc(ac.id) + '"' + (ev.actorId === ac.id ? ' selected' : '') + '>' + esc(pe ? pe.nombre : ac.id) + '</option>'; }).join('');
     const prOpts = '<option value="">Sin prop/URL</option>' + propsImg.map(function(pr) { return '<option value="' + esc(pr.id) + '"' + (ev.prop === pr.id ? ' selected' : '') + '>' + esc(pr.nombre || pr.id) + '</option>'; }).join('');
     const ancOpts = [['bolsillo','Bolsillo'],['mano_tras','Mano Izq (Tras)'],['mano_del','Mano Der (Del)'],['escena','Escena (Rig)'],['oculto','Oculto']].map(function(o) { return '<option value="' + o[0] + '"' + ((ev.anclaje || 'bolsillo') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    const grip = validarPuntoAgarreObjetoEd(ev.punto_agarre_px);
     const mascStr = (ev.mascara && typeof ev.mascara === 'object') ? [ev.mascara.x || 0, ev.mascara.y || 0, ev.mascara.w || 0, ev.mascara.h || 0].join(',') : '';
     return '<div class="card-sub" style="margin:0; padding:8px; display:flex; flex-direction:column; gap:5px;">' +
       '<div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' +
@@ -3743,6 +3859,11 @@ function renderListaEventosObjetosEd() {
         '<select class="sel-mini" onchange="window.editEventoObjetoClip(' + i + ',\'prop\',this.value)">' + prOpts + '</select>' +
         '<input class="inp" style="flex:1; min-width:110px; padding:4px 6px; font-size:11px;" value="' + esc(ev.slot || ev.url || '') + '" placeholder="o slot/URL PNG" oninput="window.editEventoObjetoClip(' + i + ',\'urlOrSlot\',this.value)">' +
         '<input type="number" class="sel-mini" style="width:54px;" value="' + (Number(ev.size) || 170) + '" title="Tam px" oninput="window.editEventoObjetoClip(' + i + ',\'size\',Number(this.value))">' +
+      '</div>' +
+      '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:10.5px;">' +
+        '<label style="display:inline-flex; align-items:center; gap:3px; color:#86efac;"><input type="checkbox"' + (ev.escala_por_alfa === true ? ' checked' : '') + ' onchange="window.editEventoObjetoClip(' + i + ',\'escala_por_alfa\',this.checked)"> Ancho visible (alfa)</label>' +
+        '<input class="inp" style="width:132px; padding:3px 6px; font-size:10.5px;" aria-label="Pivote de agarre PNG x,y" title="Coordenadas del agarre en el PNG 1000×1600. Vacío: usa el pivote registrado del arte, si existe." value="' + esc(grip ? grip.join(',') : '') + '" placeholder="Pivote PNG x,y" oninput="this.setCustomValidity(\'\')" onchange="window.cambiarPuntoAgarreObjetoEd(' + i + ',this)">' +
+        '<span>Solo mano; sin pivote válido conserva la escala anterior.</span>' +
       '</div>' +
       '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; font-size:10px; color:var(--muted);">' +
         'X:<input type="number" class="sel-mini" style="width:52px;" value="' + (Number(ev.x) || 520) + '" oninput="window.editEventoObjetoClip(' + i + ',\'x\',Number(this.value))">' +
@@ -3768,16 +3889,30 @@ window.agregarEventoObjetoClip = function(anclaje) {
   const actsC = normalizarActoresEscena(sc), aAct = actsC[actorSelIdx] || actsC[0];
   const prevObj = sc.eventos_objetos[sc.eventos_objetos.length - 1] || null;
   const esTransfer = anclaje !== 'bolsillo' && Boolean(prevObj);
-  sc.eventos_objetos.push({ id: esTransfer ? prevObj.id : ('obj_' + (sc.eventos_objetos.length + 1)), actorId: aAct ? aAct.id : (sc.actor || ''), t: Number(Math.max(0, tLocalPreviewActual || 0).toFixed(2)), anclaje: anclaje || 'bolsillo', prop: esTransfer ? (prevObj.prop || '') : '', x: 520, y: 860, dx: 0, dy: 0, rot: 0, size: esTransfer ? (prevObj.size || 170) : 170, conservar_pose: esTransfer, sobre_torso: true });
+  const nuevo = { id: esTransfer ? prevObj.id : ('obj_' + (sc.eventos_objetos.length + 1)), actorId: aAct ? aAct.id : (sc.actor || ''), t: Number(Math.max(0, tLocalPreviewActual || 0).toFixed(2)), anclaje: anclaje || 'bolsillo', prop: esTransfer ? (prevObj.prop || '') : '', x: 520, y: 860, dx: 0, dy: 0, rot: 0, size: esTransfer ? (prevObj.size || 170) : 170, conservar_pose: esTransfer, sobre_torso: true };
+  if (esTransfer && nuevo.actorId === prevObj.actorId && prevObj.escala_por_alfa === true) {
+    nuevo.escala_por_alfa = true;
+    nuevo.slot = prevObj.slot || '';
+    nuevo.url = prevObj.url || '';
+    nuevo.punto_agarre_px = validarPuntoAgarreObjetoEd(prevObj.punto_agarre_px);
+  }
+  sc.eventos_objetos.push(nuevo);
   guardarBiblioteca(false); renderListaEventosObjetosEd(); window.pasoCuadroTimeline(0);
 };
 window.editEventoObjetoClip = function(idx, campo, val) {
   const g = getEp(), sc = g && g.escenas ? g.escenas[clipSelIdx] : null; if (!sc || !Array.isArray(sc.eventos_objetos) || !sc.eventos_objetos[idx]) return;
-  const ev = sc.eventos_objetos[idx];
+  const ev = sc.eventos_objetos[idx], fuente = [ev.actorId, ev.prop, ev.slot, ev.url].map(function(x) { return String(x || ''); }).join('\u0000');
   if (campo === 'urlOrSlot') { const s = String(val || '').trim(); if (/^(https?:|piro-idb:|data:|blob:)/i.test(s)) { ev.url = s; ev.slot = ''; } else { ev.slot = s; ev.url = ''; } }
   else if (campo === 'mascUrlOrSlot') { const sM = String(val || '').trim(); if (/^(https?:|piro-idb:|data:|blob:)/i.test(sM)) { ev.mascara_url = sM; ev.mascara_slot = ''; } else { ev.mascara_slot = sM; ev.mascara_url = ''; } }
   else if (campo === 'mascaraStr') { const ps = String(val || '').split(',').map(function(n) { return Number(n.trim()); }); ev.mascara = (ps.length === 4 && ps[2] > 0 && ps[3] > 0) ? { x: ps[0] || 0, y: ps[1] || 0, w: ps[2], h: ps[3] } : null; }
+  else if (campo === 'punto_agarre_px') { ev.punto_agarre_px = validarPuntoAgarreObjetoEd(val); }
+  else if (campo === 'escala_por_alfa') { ev.escala_por_alfa = val === true; }
   else { ev[campo] = val; }
+  if (fuente !== [ev.actorId, ev.prop, ev.slot, ev.url].map(function(x) { return String(x || ''); }).join('\u0000') && ev.punto_agarre_px) {
+    ev.punto_agarre_px = null;
+    const campoPivote = document.querySelectorAll('#lista-eventos-objetos-ed input[aria-label="Pivote de agarre PNG x,y"]')[idx];
+    if (campoPivote) { campoPivote.value = ''; campoPivote.setCustomValidity(''); }
+  }
   guardarBiblioteca(false); window.pasoCuadroTimeline(0);
 };
 window.borrarEventoObjetoClip = function(idx) {
@@ -3889,10 +4024,13 @@ window.exportarPaqueteEpisodio = function() {
 // 7. PUENTE POSTMESSAGE + PERSISTENCIA
 // =========================================================================
 window.addEventListener('message', async function(e) {
-  if (!e.data || !e.data.tipo) return;
+  if (!e.data || !e.data.tipo || e.origin !== window.location.origin || e.source !== window.parent) return;
   if (e.data.tipo === 'PIRO_SHELL_CAMBIAR_PROYECTO' && e.data.proyecto) {
+    const cambio = ++cambioProyectoSeqEd;
     window.detenerTimeline();
     await vaciarGuardadoPendienteEd();
+    if (cambio !== cambioProyectoSeqEd) return;
+    episodioSolicitadoEd = '';
     limpiarCacheCompositor();
     proyectoActivo = Object.assign({}, proyectoActivo, e.data.proyecto);
     proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
@@ -3912,7 +4050,12 @@ window.addEventListener('message', async function(e) {
     if (vistaActual === 'timeline') { renderDockTimeline(); window.renderPreviewCanvas(); }
   } else if (e.data.tipo === 'PIRO_SHELL_AUTH' || e.data.tipo === 'PIRO_BIBLIOTECA_ACTUALIZADA') {
     if (e.data.tipo === 'PIRO_BIBLIOTECA_ACTUALIZADA' && e.data.proyectoId && e.data.proyectoId !== proyectoActivo.id) return;
-    if (e.data.proyecto && e.data.proyecto.id !== proyectoActivo.id) await vaciarGuardadoPendienteEd();
+    if (e.data.proyecto && e.data.proyecto.id !== proyectoActivo.id) {
+      const cambio = ++cambioProyectoSeqEd;
+      await vaciarGuardadoPendienteEd();
+      if (cambio !== cambioProyectoSeqEd) return;
+      episodioSolicitadoEd = ''; epIdActivo = null;
+    }
     if (e.data.proyecto) {
       proyectoActivo = Object.assign({}, proyectoActivo, e.data.proyecto);
       proyectoActivo.docBibId = normalizarDocBibId(proyectoActivo.docBibId, proyectoActivo.id);
@@ -3931,13 +4074,8 @@ window.addEventListener('message', async function(e) {
   } else if (e.data.tipo === 'PIRO_EDITOR_CREAR_ESCENA_2_ACTORES') {
     cargarBiblioteca().then(function() { window.crearEscenaCinematografica2Actores(e.data.personajeId); });
   } else if (e.data.tipo === 'PIRO_EDITOR_ABRIR_EPISODIO') {
-    cargarBiblioteca().then(function() {
-      if (e.data.episodioId) epIdActivo = e.data.episodioId;
-      clipSelIdx = 0; actorSelIdx = 0;
-      hidratarEpisodioActivoEd().then(function() { actualizarHeaderEditor(); window.setVistaEditor('timeline'); });
-      clipSelIdx = 0; actorSelIdx = 0;
-      /* render diferido tras hidratarEpisodioActivoEd */
-    });
+    if (e.data.episodioId) await window.seleccionarEpisodio(e.data.episodioId);
+    else await cargarBiblioteca();
   }
 });
 
@@ -3975,7 +4113,9 @@ function obtenerLotesParaPerEd(per) {
 }
 async function cargarBandejaLotesEditor() {
   try {
-        await asegurarEscleroticasPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
+    const proyectoOjosEd = proyectoActivo ? proyectoActivo.id : 'pirobonianos';
+    const ojosEnBuzon = await asegurarEscleroticasPorRevisar(proyectoOjosEd, { ojosSellados: actoresOjosSelladosPiro(biblioteca.personajes) });
+    if ((proyectoActivo ? proyectoActivo.id : 'pirobonianos') === proyectoOjosEd) avisarSellosOcularesPiro(ojosEnBuzon, m => toast(m, 'info'));
     const res = await listarBandejaPorRevisar(proyectoActivo ? proyectoActivo.id : 'pirobonianos');
     bandejaRevLotesEd = (res && res.por_lote) || {};
     buzonTotalEd = (res && res.total) || 0;
@@ -4038,7 +4178,7 @@ window.setLotePruebaActorClip = async function(idx, aIdx, val) {
 };
 function resolverPersonajeEfectivoActorEd(a) {
   if (!a || !a.id) return null;
-  const base = (biblioteca.personajes || []).find(function(p) { return p.id === a.id; });
+  const base = resolverOjosActivosPiro((biblioteca.personajes || []).find(function(p) { return p.id === a.id; }), normalizarSlugBuzon(proyectoActivo.id || 'pirobonianos'));
   if (!base || !a.lotePrueba) return base || null;
   const lm = obtenerLotesParaPerEd(base), loteMap = lm[a.lotePrueba];
   if (!loteMap || !Object.keys(loteMap).length) {
@@ -4065,10 +4205,15 @@ function resolverPersonajeEfectivoActorEd(a) {
     const esCerrO = rk.indexOf('cerrad') >= 0;
     const esclOk = Boolean(itL && rk.indexOf('ojos_') === 0 && !esCerrO && itL.pupila_dinamica && Array.isArray(itL.escleroticas) && itL.escleroticas.length && (!shaL || !itL.escleroticas_sha || String(itL.escleroticas_sha).toLowerCase() === shaL));
     const pzObj = Object.assign({}, solo ? { etiqueta: rk } : (pzs[rk] || {}), { url: itL.idbUrl, por_revisar: true, alineado_1a1: true, lote_id: a.lotePrueba, sha256: shaL, estado_ajuste: itL.estado_ajuste || '', contexto_molde_v3: { proyecto: normalizarSlugBuzon((proyectoActivo && proyectoActivo.id) || 'pirobonianos'), lote: a.lotePrueba, vista: itL.vista || '', pose: itL.pose || '', encuadre: itL.encuadre || '', molde: itL.molde_id || '' } });
-    if (rk.indexOf('ojos_') === 0) { pzObj.pupila_dinamica = esclOk; pzObj.escleroticas = esclOk ? itL.escleroticas : []; pzObj.escleroticas_sha = esclOk ? shaL : ''; if (esCerrO) pzObj.es_cerrados = true; }
+    if (base.ojos_sha_v1) Object.assign(pzObj, proyectarOjoPiro(rk, itL));
+    else if (rk.indexOf('ojos_') === 0) { pzObj.pupila_dinamica = esclOk; pzObj.escleroticas = esclOk ? itL.escleroticas : []; pzObj.escleroticas_sha = esclOk ? shaL : ''; if (esCerrO) pzObj.es_cerrados = true; }
     if (itL && itL.lado) pzObj.lado = itL.lado;
     if (itL && itL.agarre_lado) pzObj.agarre_lado = itL.agarre_lado;
     if (itL && itL.orden_solape) pzObj.orden_solape = itL.orden_solape;
+    const gripArte = validarPuntoAgarreObjetoEd(itL && (itL.punto_agarre_px || (itL.anclas_px && itL.anclas_px.punto_agarre_px)));
+    if (gripArte) pzObj.punto_agarre_px = gripArte;
+    else delete pzObj.punto_agarre_px; // No reutilizar el pivote de otra imagen mezclada.
+    delete pzObj.anclas_px; // No heredar un pivote alternativo del mismo slot de un lote anterior.
     pzs[rk] = pzObj;
   });
   const br = borradoresCalEd[base.id + '|' + a.lotePrueba] || null;
@@ -4109,10 +4254,15 @@ function resolverPersonajeEfectivoActorEd(a) {
 function clipTieneLotePruebaEd(sc) {
   return Boolean(sc && normalizarActoresEscena(sc).some(function(a) { return Boolean(a && a.lotePrueba); }));
 }
+function clipTieneOjosSelladosEd(sc) {
+  return Boolean(sc && normalizarActoresEscena(sc).some(function(a) {
+    return a && (biblioteca.personajes || []).some(p => p.id === a.id && p.ojos_sha_v1);
+  }));
+}
 function resolverBibliotecaParaEscenaEd(sc) {
-  if (!clipTieneLotePruebaEd(sc)) return biblioteca;
+  if (!clipTieneOjosSelladosEd(sc) && !clipTieneLotePruebaEd(sc)) return biblioteca;
   const mapOver = {};
-  normalizarActoresEscena(sc).forEach(function(a) { if (a && a.lotePrueba) { const pe = resolverPersonajeEfectivoActorEd(a); if (pe) mapOver[a.id] = pe; } });
+  normalizarActoresEscena(sc).forEach(function(a) { if (a) { const pe = resolverPersonajeEfectivoActorEd(a); if (pe) mapOver[a.id] = pe; } });
   if (!Object.keys(mapOver).length) return biblioteca;
   return Object.assign({}, biblioteca, { personajes: (biblioteca.personajes || []).map(function(p) { return mapOver[p.id] || p; }) });
 }
@@ -4120,13 +4270,13 @@ async function precargarLotesDeEpisodioEd(g, strictCors) {
   if (!g || !Array.isArray(g.escenas)) return;
   for (let i = 0; i < g.escenas.length; i++) {
     const sc = g.escenas[i];
-    if (!clipTieneLotePruebaEd(sc)) continue;
+    if (!clipTieneLotePruebaEd(sc) && !clipTieneOjosSelladosEd(sc)) continue;
     await precargarRecursosEpisodioPiro(Object.assign({}, g, { escenas: [sc] }), resolverBibliotecaParaEscenaEd(sc), { strictCors: Boolean(strictCors) });
   }
 }
 async function componerEscenaPiro(ctx, params) {
   const pEf = Object.assign({}, params || {});
-  if (pEf.escena && pEf.biblioteca === biblioteca && clipTieneLotePruebaEd(pEf.escena)) pEf.biblioteca = resolverBibliotecaParaEscenaEd(pEf.escena);
+  if (pEf.escena && pEf.biblioteca === biblioteca) pEf.biblioteca = resolverBibliotecaParaEscenaEd(pEf.escena);
   if (pEf.modoExportacion && ctx && ctx.canvas) { pEf.ancho = ctx.canvas.width; pEf.alto = ctx.canvas.height; }
   return await _componerEscenaPiroBase(ctx, pEf);
 }

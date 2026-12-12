@@ -1239,11 +1239,13 @@ window.PiroShell = {
       }
     }
     const slug = nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || ('proy_' + Date.now());
-    const idUnico = listaProyectosStudio.some(function(x) { return x.id === slug; }) ? (slug + '_' + String(Date.now()).slice(-4)) : slug;
+    // Identidad nueva por operación explícita, no por ausencia aparente de datos.
+    const idUnico = slug + '_' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
     const nuevo = {
       id: idUnico,
       nombre: nom,
-            docBibId: 'bib_' + idUnico,
+      docBibId: 'bib_' + idUnico,
+      provision_piro_v1: 'bib_' + idUnico,
       storageDir: 'bib_' + idUnico,
       plantilla: pl,
       bilingue: bil,
