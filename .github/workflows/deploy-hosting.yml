@@ -21,7 +21,7 @@ on:
 
 jobs:
   deploy_live:
-    if: ${{ inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' && inputs.alcance != 'piloto-edt-privado-preflight' && inputs.alcance != 'piro-fase4' }}
+    if: ${{ inputs.alcance == 'hosting' && github.repository == 'qrpido/qrpido' && github.ref == 'refs/heads/rescate-mapas' }}
     runs-on: ubuntu-latest
     steps:
       - name: Mostrar parámetros recibidos
@@ -239,3 +239,46 @@ jobs:
           PIRO_HOSTING_SCOPE: piro-fase4
           PIRO_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
         run: node .github/scripts/piro-fase4-hosting.cjs --publicar
+
+
+  verify_piro_fase4_manifest:
+    if: ${{ inputs.alcance == 'piro-fase4-manifest' && github.repository == 'qrpido/qrpido' && (github.ref == 'refs/heads/rescate-mapas' || github.ref == 'refs/heads/piro/integracion-ronda2') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - name: Rechazar solicitud de mutacion sin exclusion global
+        if: ${{ inputs.solo_validar != true }}
+        run: |
+          echo "::error::PIRO_LIVE_ESCRITURA_BLOQUEADA_EXCLUSION_NO_ACREDITADA"
+          exit 1
+      - name: Checkout del SHA solicitado
+        if: ${{ inputs.solo_validar == true }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fijar Node y zlib del manifiesto
+        if: ${{ inputs.solo_validar == true }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Leer inventario y verificar nueve rutas sin cambios
+        if: ${{ inputs.solo_validar == true }}
+        env:
+          PIRO_HOSTING_SCOPE: piro-fase4-manifest
+          PIRO_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEO_KATU }}
+        run: node .github/scripts/piro-fase4-manifest.cjs
+
+  reject_unknown_hosting_scope:
+    if: ${{ inputs.alcance != 'hosting' && inputs.alcance != 'edt-tablero' && inputs.alcance != 'edt-ui-02-preview' && inputs.alcance != 'piloto-edt-privado-preflight' && inputs.alcance != 'piro-fase4' && inputs.alcance != 'piro-fase4-manifest' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 1
+    steps:
+      - name: Rechazar alcance no reconocido
+        run: |
+          echo "::error::Alcance desconocido. No se ejecutó ninguna publicación."
+          exit 1

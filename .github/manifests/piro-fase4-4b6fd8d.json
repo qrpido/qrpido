@@ -1,0 +1,521 @@
+{
+  "tipo": "PIRO.Hosting.Manifest",
+  "version": 1,
+  "fechaUTC": "2026-12-12T22:43:25.937Z",
+  "baseGit": "503ef62d0515c7cba8f0d9ea097caa2cfe6bdf84",
+  "candidatoGit": "a94987c79702399c941f12304f181d664c9ad59e",
+  "headRemotoRescateMapas": "503ef62d0515c7cba8f0d9ea097caa2cfe6bdf84",
+  "candidatoPresenteEnHeadRemoto": false,
+  "resumen": {
+    "archivosHosting": 9,
+    "reemplazos": 5,
+    "altas": 4,
+    "eliminaciones": 0,
+    "archivosNoHosting": 5
+  },
+  "soloLectura": true,
+  "releaseAlcanceAutorizado": false,
+  "deployEjecutado": false,
+  "huellas": {
+    "raw": "SHA-256 de bytes de Git o cuerpo HTTP decodificado.",
+    "gzip": "SHA-256 de gzipSync(level=9) para cotejar con huella de alojamiento. Recalcular y exigir coincidencia al preparar con el Node/zlib fijado en el ejecutor; no es inventario live.",
+    "node": "v24.24.0",
+    "zlib": "1.4-02826db"
+  },
+  "archivos": [
+    {
+      "git": "public/piro-compositor.js",
+      "ruta": "/piro-compositor.js",
+      "rutaPublica": "/piro-compositor.js",
+      "operacion": "reemplazo",
+      "base": {
+        "bytes": 368737,
+        "sha256": "15d780d833e533a5ec4c84492e6621cc03e51a922b53cadc3cf47a99b77912af",
+        "bytesGzipNivel9": 89454,
+        "sha256GzipNivel9": "cff44d61875eabd1497641d2aff0385dfd6a9e7883170f1fbecc1ee302609a11"
+      },
+      "candidato": {
+        "bytes": 373651,
+        "sha256": "526fb8f238ebf749f16fc97ac522e73c4328e000df5d59a9ce40f9ac041de0d7",
+        "bytesGzipNivel9": 91068,
+        "sha256GzipNivel9": "faa8a9f2198dfae325600e5157851767ca9ca27fa616a605adcfeb97d2485192"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-compositor.js",
+          "status": 200,
+          "destino": "https://www.geokatu.com/piro-compositor.js",
+          "bytes": 368737,
+          "sha256": "15d780d833e533a5ec4c84492e6621cc03e51a922b53cadc3cf47a99b77912af",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-compositor.js",
+          "status": 200,
+          "destino": "https://geo-katu.web.app/piro-compositor.js",
+          "bytes": 368737,
+          "sha256": "15d780d833e533a5ec4c84492e6621cc03e51a922b53cadc3cf47a99b77912af",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        }
+      ]
+    },
+    {
+      "git": "public/piro-drive-sync.js",
+      "ruta": "/piro-drive-sync.js",
+      "rutaPublica": "/piro-drive-sync.js",
+      "operacion": "reemplazo",
+      "base": {
+        "bytes": 47303,
+        "sha256": "d8d41505755781ce7217f071986f2db8ed7759bddc087f615def93c506d4f5e3",
+        "bytesGzipNivel9": 11780,
+        "sha256GzipNivel9": "9073b767d566b98b7cd998a52b169cc0bb2ba87990015d4e1c86af707155a627"
+      },
+      "candidato": {
+        "bytes": 48164,
+        "sha256": "5db4d11b1598e8f1a69572f738a83576e562c03d90ce0135b163fce6efb995a2",
+        "bytesGzipNivel9": 12121,
+        "sha256GzipNivel9": "fbd95748d38b7887e94662c1d89111451b7bbc1d076cb6dc53b7b1e10dbe9b30"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-drive-sync.js",
+          "status": 200,
+          "destino": "https://www.geokatu.com/piro-drive-sync.js",
+          "bytes": 47303,
+          "sha256": "d8d41505755781ce7217f071986f2db8ed7759bddc087f615def93c506d4f5e3",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-drive-sync.js",
+          "status": 200,
+          "destino": "https://geo-katu.web.app/piro-drive-sync.js",
+          "bytes": 47303,
+          "sha256": "d8d41505755781ce7217f071986f2db8ed7759bddc087f615def93c506d4f5e3",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        }
+      ]
+    },
+    {
+      "git": "public/piro-editor.html",
+      "ruta": "/piro-editor.html",
+      "rutaPublica": "/piro-editor",
+      "operacion": "reemplazo",
+      "base": {
+        "bytes": 373574,
+        "sha256": "b90bff15bf6f6ce7be443dafa7eefd1e10f2b4a7528cb472a68eabcef7fffa38",
+        "bytesGzipNivel9": 93462,
+        "sha256GzipNivel9": "29a207eb8833a9acd84a5472c8a391670ef6fb3e92ba391b1602922406930980"
+      },
+      "candidato": {
+        "bytes": 383914,
+        "sha256": "d0e91e0c4db17cdca07af56752891f16697e58e49f1d1f345668a98d8aace9a4",
+        "bytesGzipNivel9": 96708,
+        "sha256GzipNivel9": "2daec3adf083de3705ae40514845e70f0c475afdf7892fb98c7006adfce32f9b"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-editor",
+          "status": 200,
+          "destino": "https://www.geokatu.com/piro-editor",
+          "bytes": 373574,
+          "sha256": "b90bff15bf6f6ce7be443dafa7eefd1e10f2b4a7528cb472a68eabcef7fffa38",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-editor",
+          "status": 200,
+          "destino": "https://geo-katu.web.app/piro-editor",
+          "bytes": 373574,
+          "sha256": "b90bff15bf6f6ce7be443dafa7eefd1e10f2b4a7528cb472a68eabcef7fffa38",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        }
+      ]
+    },
+    {
+      "git": "public/piro-fabrica.html",
+      "ruta": "/piro-fabrica.html",
+      "rutaPublica": "/piro-fabrica",
+      "operacion": "reemplazo",
+      "base": {
+        "bytes": 857531,
+        "sha256": "15e35a0b9c09c095e857fee848fae7ceea77dbef7e5e739ddd7267718f7edc40",
+        "bytesGzipNivel9": 213389,
+        "sha256GzipNivel9": "ae7a3c9c43bd72b64efd90d934aea50d23f6a9ae8b8b58cb048d90fb4b074463"
+      },
+      "candidato": {
+        "bytes": 866643,
+        "sha256": "85edb295b9d5d8089abd8a9c06445c029419a8baf0edec7d8d3a1257d6ccb008",
+        "bytesGzipNivel9": 216117,
+        "sha256GzipNivel9": "9697f3cd8d418c544612770ac67a8b4ea6fd6d7f4711d8af57bd441e065f1832"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-fabrica",
+          "status": 200,
+          "destino": "https://www.geokatu.com/piro-fabrica",
+          "bytes": 857531,
+          "sha256": "15e35a0b9c09c095e857fee848fae7ceea77dbef7e5e739ddd7267718f7edc40",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-fabrica",
+          "status": 200,
+          "destino": "https://geo-katu.web.app/piro-fabrica",
+          "bytes": 857531,
+          "sha256": "15e35a0b9c09c095e857fee848fae7ceea77dbef7e5e739ddd7267718f7edc40",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        }
+      ]
+    },
+    {
+      "git": "public/piro-hibrido-exposiciones-v1.js",
+      "ruta": "/piro-hibrido-exposiciones-v1.js",
+      "rutaPublica": "/piro-hibrido-exposiciones-v1.js",
+      "operacion": "alta",
+      "base": null,
+      "candidato": {
+        "bytes": 10588,
+        "sha256": "7c7462a51aacd7a7052a6c691bf56e4b09c2d6de8eb031ec0595fbf7412eaa70",
+        "bytesGzipNivel9": 3571,
+        "sha256GzipNivel9": "62101dcf382337204e7578a5321332000958227b80f4ac69e23f38ea605de733"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-hibrido-exposiciones-v1.js",
+          "status": 404,
+          "destino": "https://www.geokatu.com/piro-hibrido-exposiciones-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-hibrido-exposiciones-v1.js",
+          "status": 404,
+          "destino": "https://geo-katu.web.app/piro-hibrido-exposiciones-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        }
+      ]
+    },
+    {
+      "git": "public/piro-hibrido-registro-v1.js",
+      "ruta": "/piro-hibrido-registro-v1.js",
+      "rutaPublica": "/piro-hibrido-registro-v1.js",
+      "operacion": "alta",
+      "base": null,
+      "candidato": {
+        "bytes": 4938,
+        "sha256": "582b588e3b12374f62a6b706254a1e4c164e6b547d0c0c60988bc19a556f0b51",
+        "bytesGzipNivel9": 2112,
+        "sha256GzipNivel9": "93581670c743f469ec70e76938367ef6311c53e8bdafdb9368f4e465753c4235"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-hibrido-registro-v1.js",
+          "status": 404,
+          "destino": "https://www.geokatu.com/piro-hibrido-registro-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-hibrido-registro-v1.js",
+          "status": 404,
+          "destino": "https://geo-katu.web.app/piro-hibrido-registro-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        }
+      ]
+    },
+    {
+      "git": "public/piro-ojos-integridad.js",
+      "ruta": "/piro-ojos-integridad.js",
+      "rutaPublica": "/piro-ojos-integridad.js",
+      "operacion": "alta",
+      "base": null,
+      "candidato": {
+        "bytes": 3739,
+        "sha256": "0cbdf3c69e823a7799249ba80e25781adcbee58d20ea25c0d5531a72fdc50c58",
+        "bytesGzipNivel9": 1463,
+        "sha256GzipNivel9": "5ecc9293fb67dcbaf65cb0bfa0274ee4079cdacd0b5bcb4462cf3bf12ec5e34b"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-ojos-integridad.js",
+          "status": 404,
+          "destino": "https://www.geokatu.com/piro-ojos-integridad.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-ojos-integridad.js",
+          "status": 404,
+          "destino": "https://geo-katu.web.app/piro-ojos-integridad.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        }
+      ]
+    },
+    {
+      "git": "public/piro-proyecto-apertura-v1.js",
+      "ruta": "/piro-proyecto-apertura-v1.js",
+      "rutaPublica": "/piro-proyecto-apertura-v1.js",
+      "operacion": "alta",
+      "base": null,
+      "candidato": {
+        "bytes": 4821,
+        "sha256": "ed31172d4fe0651eb74caa706b9264d1daeb75018a682d6c5765432bd97c4954",
+        "bytesGzipNivel9": 1611,
+        "sha256GzipNivel9": "689f3e57c839e9aea5bd7d6b4bc348bbcf8e60fc8b6d16307b4d4b6be0e0dd6b"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-proyecto-apertura-v1.js",
+          "status": 404,
+          "destino": "https://www.geokatu.com/piro-proyecto-apertura-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-proyecto-apertura-v1.js",
+          "status": 404,
+          "destino": "https://geo-katu.web.app/piro-proyecto-apertura-v1.js",
+          "bytes": 21376,
+          "sha256": "a5209717d04e1213c517d38211b545d82963a4880c6524eb29713b8c4972df36",
+          "coincideBase": false,
+          "coincidePropuesto": false,
+          "ausenciaPublica": true
+        }
+      ]
+    },
+    {
+      "git": "public/piro-shell.html",
+      "ruta": "/piro-shell.html",
+      "rutaPublica": "/piro-shell",
+      "operacion": "reemplazo",
+      "base": {
+        "bytes": 130443,
+        "sha256": "dbfe372c83d296e750d736af64600aa6a9bbabd9bb555162d76145ec7f84e151",
+        "bytesGzipNivel9": 30646,
+        "sha256GzipNivel9": "4bd706018c731852f8070a168850d8725280af643400a74cfc67428b65e5675a"
+      },
+      "candidato": {
+        "bytes": 130511,
+        "sha256": "4bc7660eec27dd701b49a2e659856b7e4a0b48bbb93c0390eee1e9135d2c5eda",
+        "bytesGzipNivel9": 30709,
+        "sha256GzipNivel9": "75719f974928c96a703806033eeac782d3506d1392728291c7ce0ef92c2ca27d"
+      },
+      "publico": [
+        {
+          "origen": "https://www.geokatu.com",
+          "ruta": "/piro-shell",
+          "status": 200,
+          "destino": "https://www.geokatu.com/piro-shell",
+          "bytes": 130443,
+          "sha256": "dbfe372c83d296e750d736af64600aa6a9bbabd9bb555162d76145ec7f84e151",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        },
+        {
+          "origen": "https://geo-katu.web.app",
+          "ruta": "/piro-shell",
+          "status": 200,
+          "destino": "https://geo-katu.web.app/piro-shell",
+          "bytes": 130443,
+          "sha256": "dbfe372c83d296e750d736af64600aa6a9bbabd9bb555162d76145ec7f84e151",
+          "coincideBase": true,
+          "coincidePropuesto": false,
+          "ausenciaPublica": false
+        }
+      ]
+    }
+  ],
+  "excluidos": [
+    "tests/piro/fixture-hibrido-exposiciones-v1.json",
+    "tests/piro/piro-hibrido-exposiciones-v1.test.mjs",
+    "tests/piro/piro-hibrido-registro-v1.chromium.test.mjs",
+    "tests/piro/piro-proyecto-apertura-browser.cjs",
+    "tests/piro/piro-proyecto-apertura-v1.test.mjs"
+  ],
+  "controlesPublicos": [
+    {
+      "origen": "https://www.geokatu.com",
+      "ruta": "/edt",
+      "status": 200,
+      "destino": "https://www.geokatu.com/edt",
+      "bytes": 4968,
+      "sha256": "f9e71eccd541276bad60ceac7438f5e04681dbc016616696d0ba3b3dec7fac19"
+    },
+    {
+      "origen": "https://www.geokatu.com",
+      "ruta": "/pos",
+      "status": 200,
+      "destino": "https://www.geokatu.com/pos",
+      "bytes": 93539,
+      "sha256": "72e32ce5e36a812aabe5c0ab94794a4f873a5fc474c71cd26aedf2002ea8b008"
+    },
+    {
+      "origen": "https://www.geokatu.com",
+      "ruta": "/piro-shell-universo-v1.js",
+      "status": 200,
+      "destino": "https://www.geokatu.com/piro-shell-universo-v1.js",
+      "bytes": 24344,
+      "sha256": "96304565cd8561761d9c799029021f005efadbb97a2cc7fa3ca8dd4181913725"
+    },
+    {
+      "origen": "https://www.geokatu.com",
+      "ruta": "/sw.js",
+      "status": 200,
+      "destino": "https://www.geokatu.com/sw.js",
+      "bytes": 9311,
+      "sha256": "e93243867fc74918ed5d17a6e34b0072f52def8b9ed629a953b3c1746a117686"
+    },
+    {
+      "origen": "https://www.geokatu.com",
+      "ruta": "/edt-api/inicio/mis-proyectos",
+      "status": 405,
+      "destino": "https://www.geokatu.com/edt-api/inicio/mis-proyectos",
+      "bytes": 31,
+      "sha256": "0d31903d0ba87e738cd00d2529bbab40134905d2196c5d2df0548662b20c100f"
+    },
+    {
+      "origen": "https://geo-katu.web.app",
+      "ruta": "/edt",
+      "status": 200,
+      "destino": "https://geo-katu.web.app/edt",
+      "bytes": 4968,
+      "sha256": "f9e71eccd541276bad60ceac7438f5e04681dbc016616696d0ba3b3dec7fac19"
+    },
+    {
+      "origen": "https://geo-katu.web.app",
+      "ruta": "/pos",
+      "status": 200,
+      "destino": "https://geo-katu.web.app/pos",
+      "bytes": 93539,
+      "sha256": "72e32ce5e36a812aabe5c0ab94794a4f873a5fc474c71cd26aedf2002ea8b008"
+    },
+    {
+      "origen": "https://geo-katu.web.app",
+      "ruta": "/piro-shell-universo-v1.js",
+      "status": 200,
+      "destino": "https://geo-katu.web.app/piro-shell-universo-v1.js",
+      "bytes": 24344,
+      "sha256": "96304565cd8561761d9c799029021f005efadbb97a2cc7fa3ca8dd4181913725"
+    },
+    {
+      "origen": "https://geo-katu.web.app",
+      "ruta": "/sw.js",
+      "status": 200,
+      "destino": "https://geo-katu.web.app/sw.js",
+      "bytes": 9311,
+      "sha256": "e93243867fc74918ed5d17a6e34b0072f52def8b9ed629a953b3c1746a117686"
+    },
+    {
+      "origen": "https://geo-katu.web.app",
+      "ruta": "/edt-api/inicio/mis-proyectos",
+      "status": 405,
+      "destino": "https://geo-katu.web.app/edt-api/inicio/mis-proyectos",
+      "bytes": 31,
+      "sha256": "0d31903d0ba87e738cd00d2529bbab40134905d2196c5d2df0548662b20c100f"
+    }
+  ],
+  "comparacionPublica": {
+    "reemplazosExactosEnAmbosDominios": 5,
+    "altasAusentesEnAmbosDominios": 4,
+    "nota": "GET público no acredita el inventario completo, la política efectiva ni el ID de la release de Hosting."
+  },
+  "rutas": {
+    "limitadaExistente": {
+      "entrada": "alcance=piro-fase4",
+      "ruta": ".github/scripts/piro-fase4-hosting.cjs",
+      "soloPermite": [
+        "/piro-shell.html",
+        "/piro-shell-universo-v1.js"
+      ],
+      "fuenteFija": "9d4093a45a93d230f2b96aa2c910aa8d3af38268",
+      "readAssetsSinOAuth": "PIRO_ACOPLE_HUELLA_NO_COINCIDE /piro-shell.html",
+      "limitaciones": [
+        "La certificación fija dos rutas y hashes viejos; la lista final exige exactamente una ruta nueva y que no existiera el módulo.",
+        "Mantiene inventario y config live en su propio acople, pero su guardia de rutas EDT 404 y su shell base son del acople histórico; no deben imponerse sin una nueva certificación.",
+        "No admite la promoción del candidato ni en modo solo_validar. No cambiarle alcance ni hashes para eludir su contrato."
+      ]
+    },
+    "generalExistente": {
+      "entrada": "alcance=hosting o valor desconocido no excluido",
+      "ruta": ".github/workflows/deploy-hosting.yml#deploy_live",
+      "checkout": "rama rescate-mapas, no github.sha",
+      "destino": "geo-katu/live",
+      "admisibleParaEsteCandidato": false,
+      "motivo": "Sube todo public/ según firebase.json desde la rama y reemplaza inventario/config; solo_validar=true corre sintaxis y no acredita ni el aislamiento de la subida ni el inventario live."
+    }
+  },
+  "condicionMinimaAntesDePublicar": [
+    "Aprobar y certificar por separado una vía PIRO exclusiva, existente o formalmente extendida; manifest cerrado a estos nueve paths, candidato SHA completo y archivos regulares byte a byte. No reutilizar la vía general ni cambiar reglas, permisos o secretos aquí.",
+    "Con solo_validar=true y la identidad de release ya autorizada, leer la versión activa, release ID, config completa y todas las páginas del inventario con huellas comprimidas. Bloquear si cualquiera de los cinco reemplazos no tiene la huella base (o no se ha certificado una nueva base), si existe alguna de las cuatro altas o si una ruta excluida se modificaría.",
+    "Serializar/coordinar a todos los escritores del canal live durante la publicación, incluida la vía general sin grupo de concurrencia común y despliegues manuales. Una lectura inmediatamente antes del POST reduce la carrera pero no es un CAS. Si no se garantiza exclusión, no publicar.",
+    "Crear una versión preparada clonando el inventario activo completo, no public/ del repo. Superponer solo los nueve hashes y conservar sin cambio la config efectiva (rewrites, headers, cleanURLs, redirects, etc.). Negar uploads de hashes ajenos a la lista. Finalizar staging y comparar todas las rutas y hashes y el hash canónico de config.",
+    "Registrar anterior (version+release+config+inventario) y candidato preparado; verificar que la release live sigue siendo exactamente la leída antes de publicar. Tras activarla, comprobar release activa, hashes raw de nueve rutas en ambos dominios (incluidos canónicos HTML) y controles no PIRO vivos. Mantener los permisos y los datos intactos; validar ruta nativa de PIRO independientemente de HTTP 200.",
+    "Reversión segura: reactivar la versión anterior solo si la release activa sigue siendo la release de este candidato y no hay escritores concurrentes; verificar hashes y ausencia de las cuatro altas. Si hubo publicación posterior, no revenir la variante completa: solo reversión por delta inverso sobre inventario actual tras verificar que las nueve rutas siguen con sus hashes candidatos, conservando el resto y config. Si no coincide, detenerse y reconciliar."
+  ],
+  "noVerificado": [
+    "Identidad y permisos efectivos de una futura vía de release PIRO-only",
+    "Inventario/config/ID activo vía API autenticada",
+    "Ausencia de escritores concurrentes",
+    "Versión de rollback preservada y accionable en la consola"
+  ],
+  "dictamen": "NO PUBLICABLE SOLO PIRO con las rutas certificadas existentes. Manifest listo para certificar publicación limitada en un paso separado; no se solicitó autenticación ni se cambió release.",
+  "candidatoLocalOrigen": "4b6fd8da4d54910695dff02e7b4312b5040cf65e",
+  "ramaCandidato": "piro/integracion-ronda2"
+}

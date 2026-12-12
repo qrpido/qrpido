@@ -196,7 +196,7 @@ function readAssets(dir=path.resolve(__dirname,'../../public')){
  }));
  certify(assets,certified);return assets;
 }
-module.exports={deploy,sha,readAssets,publicVerify,sourceCommit,baseShellSha,known};
+module.exports={deploy,sha,readAssets,publicVerify,sourceCommit,baseShellSha,known,makeClient};
 if(require.main===module)(async()=>{
  requireOk(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY==='qrpido/qrpido'&&process.env.GITHUB_REF==='refs/heads/rescate-mapas'&&process.env.PIRO_HOSTING_SCOPE==='piro-fase4','El publicador solo puede ejecutarse en el workflow autorizado de qrpido/qrpido.');
  const arg=process.argv.slice(2);requireOk(arg.length===0||(arg.length===1&&arg[0]==='--publicar'),'Modo no autorizado.');
