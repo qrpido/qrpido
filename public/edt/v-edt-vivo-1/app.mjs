@@ -1,4 +1,3 @@
-import { getLang, setLang, t, tCount, stateLabel, applyStaticI18n } from './i18n.mjs';
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 
 let dictionary = {
@@ -291,7 +290,7 @@ let dictionary = {
     "action.modified": "Modificado",
     "action.deleted": "Eliminado",
     "file.choose": "Elegir archivo JSON",
-    "file.empty": "No file selected",
+    "file.empty": "Ningún archivo seleccionado",
     "auto.activity": "Tipo de proyecto",
     "auto.goal": "Objetivo",
     "auto.result": "Resultado esperado",
@@ -602,68 +601,70 @@ let dictionary = {
   }
 };
 try {
-  const resp = await fetch(new URL('./EDT-Studio.es-en.json?v=lang1', import.meta.url), { cache: 'no-cache', signal: AbortSignal.timeout(2500) });
-  if (resp.ok) {
-    const catalog = await resp.json();
-    const vars = str => JSON.stringify(str.match(/\{\w+\}/g)?.sort() || []);
-    if (['es', 'en'].every(l => Object.keys(dictionary[l]).every(k => typeof catalog[l]?.[k] === 'string' && catalog[l][k].trim() && vars(catalog[l][k]) === vars(dictionary[l][k])))) dictionary = catalog;
-  }
-} catch {}
-let lang = 'es';
-try { if (localStorage.getItem('edt.language') === 'en') lang = 'en'; } catch {}
-const readLabel = v => typeof v === 'function' ? v() : String(v);
-const L = (key, args = {}) => () => dictionary[lang][key].replace(/\{(\w+)\}/g, (_, k) => readLabel(args[k]));
-function issue(e, fallback = 'error.generic') {
-  const code = e?.code || e?.message;
-  const known = { 'auth/invalid-email': 'email', 'auth/weak-password': 'password', 'auth/invalid-credential': 'credentials', 'auth/invalid-login-credentials': 'credentials', 'auth/wrong-password': 'credentials', 'auth/user-not-found': 'credentials', 'auth/email-already-in-use': 'used', 'auth/too-many-requests': 'busy', 'auth/network-request-failed': 'offline', 'auth/popup-closed-by-user': 'cancel', 'NO_AUTENTICADO': 'session', 401: 'session', 403: 'denied', 404: 'missing', 409: 'conflict', 429: 'busy' };
-  const key = (Object.hasOwn(known, code) && known[code]) || known[e?.status];
-  return L(!navigator.onLine ? 'error.offline' : key ? 'error.' + key : e instanceof SyntaxError && fallback === 'error.import' ? 'error.json' : fallback);
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=lang1',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ if(resp.ok){
+  const catalog=await resp.json();
+  const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
+  if(['es','en'].every(l=>Object.keys(dictionary[l]).every(k=>typeof catalog[l]?.[k]==='string'&&catalog[l][k].trim()&&vars(catalog[l][k])===vars(dictionary[l][k])))) dictionary=catalog;
+ }
+} catch { /* Usar el catálogo incluido en esta versión. */ }
+// Textos explícitos. Los datos del proyecto no se buscan ni se sustituyen.
+let lang='es';
+try {if(localStorage.getItem('edt.language')==='en')lang='en'}catch{}
+const readLabel=v=>typeof v==='function'?v():String(v);
+const L=(key,args={})=>()=>dictionary[lang][key].replace(/\{(\w+)\}/g,(_,k)=>readLabel(args[k]));
+function issue(e,fallback='error.generic'){
+ const code=e?.code||e?.message;
+ const known={'auth/invalid-email':'email','auth/weak-password':'password','auth/invalid-credential':'credentials','auth/invalid-login-credentials':'credentials','auth/wrong-password':'credentials','auth/user-not-found':'credentials','auth/email-already-in-use':'used','auth/too-many-requests':'busy','auth/network-request-failed':'offline','auth/popup-closed-by-user':'cancel','NO_AUTENTICADO':'session',401:'session',403:'denied',404:'missing',409:'conflict',429:'busy'};
+ const key=(Object.hasOwn(known,code)&&known[code])||known[e?.status];
+ return L(!navigator.onLine?'error.offline':key?'error.'+key:e instanceof SyntaxError&&fallback==='error.import'?'error.json':fallback);
 }
-const redraw = new WeakMap();
-function bind(node, slot, label) {
-  let map = redraw.get(node);
-  if (!map) redraw.set(node, map = new Map());
-  const apply = () => { const text = readLabel(label); if (slot === 'text') node.textContent = text; else node.setAttribute(slot, text); };
-  if (typeof label === 'function') map.set(slot, apply); else map.delete(slot);
-  apply();
+const redraw=new WeakMap();
+function bind(node,slot,label){
+ let map=redraw.get(node);
+ if(!map)redraw.set(node,map=new Map());
+ const apply=()=>{const text=readLabel(label);if(slot==='text')node.textContent=text;else node.setAttribute(slot,text)};
+ if(typeof label==='function')map.set(slot,apply);else map.delete(slot);
+ apply();
 }
-function localizedText(label) {
-  const n = document.createTextNode('');
-  bind(n, 'text', label);
-  return n;
+function localizedText(label){
+ const n=document.createTextNode('');
+ bind(n,'text',label);
+ return n;
 }
-function switchLang() {
-  lang = lang === 'es' ? 'en' : 'es';
-  try { localStorage.setItem('edt.language', lang); } catch {}
-  for (const input of document.querySelectorAll('#form-email input')) input.setCustomValidity('');
-  document.documentElement.lang = lang;
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-  let n; while ((n = walker.nextNode())) redraw.get(n)?.forEach(fn => fn());
+function switchLang(){
+ lang=lang==='es'?'en':'es';
+ try{localStorage.setItem('edt.language',lang)}catch{}
+ for(const input of document.querySelectorAll('#form-email input'))input.setCustomValidity('');
+ document.documentElement.lang=lang;
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
+ let n;while((n=walker.nextNode()))redraw.get(n)?.forEach(fn=>fn());
 }
-function languageButton() {
-  const b = document.createElement('button'); b.className = 'lang-toggle'; b.type = 'button';
-  bind(b, 'aria-label', L('language.switch')); bind(b, 'title', L('language.switch'));
-  bind(b, 'text', () => lang === 'es' ? 'EN' : 'ES'); b.addEventListener('click', switchLang); return b;
+function languageButton(){
+ const b=document.createElement('button');b.className='lang-toggle';b.type='button';
+ bind(b,'aria-label',L('language.switch'));bind(b,'title',L('language.switch'));
+ bind(b,'text',()=>lang==='es'?'EN':'ES');b.addEventListener('click',switchLang);return b;
 }
-document.documentElement.lang = lang;
-document.querySelectorAll('[data-msg]').forEach(n => bind(n, 'text', L(n.dataset.msg)));
-document.querySelectorAll('[data-ph]').forEach(n => { for (const attr of ['placeholder', 'aria-label']) bind(n, attr, L(n.dataset.ph)); });
-document.querySelectorAll('[data-label]').forEach(n => bind(n, 'aria-label', L(n.dataset.label)));
-for (const sel of ['.brand', '.topbar']) document.querySelector(sel)?.append(languageButton());
-function goalView(text) {
-  const match = /^Actividad: (Negocio|Crear web|Contenido|Organización|Otro)\nObjetivo: ([\s\S]*?)\nResultado verificable: ([\s\S]*)$/.exec(text || '');
-  if (!match) return text;
-  const category = ['business', 'website', 'content', 'organization', 'other'][CATS.indexOf(match[1])];
-  const result = match[3] === 'por acordar con el propietario.' ? L('auto.pending') : match[3];
-  return () => [L('auto.activity')() + ': ' + L('category.' + category)(), L('auto.goal')() + ': ' + match[2], L('auto.result')() + ': ' + readLabel(result)].join('\n');
+document.documentElement.lang=lang;
+document.querySelectorAll('[data-msg]').forEach(n=>bind(n,'text',L(n.dataset.msg)));
+document.querySelectorAll('[data-ph]').forEach(n=>{for(const attr of ['placeholder','aria-label'])bind(n,attr,L(n.dataset.ph))});
+document.querySelectorAll('[data-label]').forEach(n=>bind(n,'aria-label',L(n.dataset.label)));
+for(const sel of ['.brand','.topbar'])document.querySelector(sel).append(languageButton());
+// Solo plantillas de alta reconocidas. No modificar los datos ni los campos libres.
+function goalView(text){
+ const match=/^Actividad: (Negocio|Crear web|Contenido|Organización|Otro)\nObjetivo: ([\s\S]*?)\nResultado verificable: ([\s\S]*)$/.exec(text||'');
+ if(!match)return text;
+ const category=['business','website','content','organization','other'][CATS.indexOf(match[1])];
+ const result=match[3]==='por acordar con el propietario.'?L('auto.pending'):match[3];
+ return ()=>[L('auto.activity')()+': '+L('category.'+category)(),L('auto.goal')()+': '+match[2],L('auto.result')()+': '+readLabel(result)].join('\n');
 }
-function diagnostic(t) {
-  return t?.id === 'diagnostico' && t.title === 'Aclarar alcance y primer paso' && typeof goalView(t.goal) === 'function';
+function diagnostic(t){
+ return t?.id==='diagnostico'&&t.title==='Aclarar alcance y primer paso'&&typeof goalView(t.goal)==='function';
 }
-function taskTitle(t) { return diagnostic(t) ? L('auto.title') : t.title || t.id; }
-for (const input of document.querySelectorAll('#form-email input')) {
-  input.addEventListener('invalid', () => { input.setCustomValidity(''); input.setCustomValidity(L(input.validity.typeMismatch ? 'error.email' : 'auth.required')()); });
-  input.addEventListener('input', () => input.setCustomValidity(''));
+function taskTitle(t){return diagnostic(t)?L('auto.title'):t.title||t.id}
+for(const input of document.querySelectorAll('#form-email input')){
+ input.addEventListener('invalid',()=>{input.setCustomValidity('');input.setCustomValidity(L(input.validity.typeMismatch?'error.email':'auth.required')())});
+ input.addEventListener('input',()=>input.setCustomValidity(''));
 }
 
 const $ = id => document.getElementById(id);
@@ -673,20 +674,20 @@ const S = {
   user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj',
   agentMode: 'owner', invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null,
-  theme: localStorage.getItem('edt_theme') || 'dark'
+  theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
 };
 
 document.documentElement.dataset.theme = S.theme;
 let toastTimer;
 function toast(msg) {
-  const t = $('toast'); bind(t, 'text', msg); t.hidden = false;
+  const t = $('toast'); bind(t,'text',msg); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
 }
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (typeof v === 'function' && ['title', 'placeholder', 'aria-label'].includes(k)) { bind(n, k, v); if (k === 'placeholder') bind(n, 'aria-label', v); }
+    if (typeof v === 'function' && ['title','placeholder','aria-label'].includes(k)) { bind(n,k,v); if(k==='placeholder')bind(n,'aria-label',v); }
     else if (k === 'cls') n.className = v;
     else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn);
     else if (k.startsWith('data-') || k.startsWith('aria-')) n.setAttribute(k, String(v));
@@ -694,14 +695,6 @@ function el(tag, attrs = {}, ...kids) {
   }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : localizedText(c));
   return n;
-}
-function appendNodes(parent, ...nodes) {
-  for (const n of nodes.flat()) if (n != null && n !== false) parent.append(n.nodeType ? n : document.createTextNode(String(n)));
-}
-function toggleLang() {
-  setLang(getLang() === "es" ? "en" : "es");
-  applyStaticI18n();
-  if (S.user) render();
 }
 function openModal(title, bodyNode) {
   const root = $('modal-root');
@@ -733,123 +726,124 @@ function modalNuevoProyecto() {
   let cat = 'Negocio';
   const chips = el('div', { cls: 'chips' });
   const paintCats = () => chips.replaceChildren(...CATS.map(c =>
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': c === cat, on: { click: () => { cat = c; paintCats(); } } }, c)
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': c === cat, on: { click: () => { cat = c; paintCats(); } } }, L(['category.business','category.website','category.content','category.organization','category.other'][CATS.indexOf(c)]))
   ));
   paintCats();
-  const goal = el('textarea', { placeholder: '¿Qué quieres lograr? Ej: Lanzar el catálogo de mi tienda…' });
-  const succ = el('input', { type: 'text', placeholder: '¿Cómo sabrás que se logró? (opcional)' });
+  const goal = el('textarea', { placeholder: L('project.goal') });
+  const succ = el('input', { type: 'text', placeholder: L('project.success') });
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
-    if (!goal.value.trim()) return toast('Describe tu objetivo primero');
+    if (!goal.value.trim()) return toast(L('project.required'));
     btn.disabled = true;
     try {
       const r = await syncApi({ action: 'crearProyectoEdt', draft: { draftId: crypto.randomUUID(), activity: cat, goal: goal.value.trim(), success: succ.value.trim() } });
-      close(); toast('Proyecto creado'); await cargarEntrada(r.projectId);
-    } catch (e) { toast('Error: ' + e.message); btn.disabled = false; }
-  } } }, 'Crear proyecto');
-  const close = openModal('Nuevo proyecto', el('div', { cls: 'stack' }, el('h3', {}, 'Tipo de proyecto'), chips, goal, succ, btn));
+      close(); toast(L('project.created')); await cargarEntrada(r.projectId);
+    } catch (e) { toast(issue(e,'error.generic')); btn.disabled = false; }
+  } } }, L('project.create'));
+  const close = openModal(L('project.new'), el('div', { cls: 'stack' }, el('h3', {}, L('project.type')), chips, goal, succ, btn));
 }
 
 function modalImportarPlan() {
-  const area = el('textarea', { placeholder: 'Pega aquí el JSON EDT/1 (type: "plan")…', style: 'min-height:130px;font-family:monospace;font-size:13px' });
-  const fileIn = el('input', { type: 'file', accept: '.json,application/json', on: { change: async () => { if (fileIn.files[0]) area.value = await fileIn.files[0].text(); } } });
+  const area = el('textarea', { placeholder: L('import.paste'), style: 'min-height:130px;font-family:monospace;font-size:13px' });
+  const fileInfo=el('small',{},L('file.empty'));
+  const fileIn = el('input', { hidden:true, type: 'file', accept: '.json,application/json', on: { change: async () => { if (fileIn.files[0]) {fileInfo.replaceChildren(fileIn.files[0].name);try{area.value=await fileIn.files[0].text()}catch(e){toast(issue(e,'error.import'))}} } } });
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     btn.disabled = true;
     try {
       const plan = JSON.parse(area.value);
       const r = await syncApi({ action: 'importarPlanEdt', plan });
-      close(); toast(`Plan listo (${r.count} tickets)`); await cargarEntrada(r.projectId);
-    } catch (e) { toast('JSON inválido: ' + e.message); btn.disabled = false; }
-  } } }, 'Importar plan EDT/1');
-  const close = openModal('Importar plan JSON', el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, 'Selecciona un archivo .json o pega el plan directamente.'), fileIn, area, btn));
+      close(); toast(L(r.count===1?'import.one':'import.done',{count:r.count})); await cargarEntrada(r.projectId);
+    } catch (e) { toast(issue(e,'error.import')); btn.disabled = false; }
+  } } }, L('import.confirm'));
+  const close = openModal(L('import.title'), el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, L('import.help')), fileIn, el('button',{type:'button',cls:'btn ghost',on:{click:()=>fileIn.click()}},L('file.choose')),fileInfo, area, btn));
 }
 function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
-  const idIn = el('input', { type: 'text', placeholder: 'Código opcional (ej. GK-01)' });
-  const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: 'Título breve de la misión' });
-  const goal = el('textarea', { value: preset?.goal || '', placeholder: 'Objetivo y detalles técnicos…' });
-  const crit = el('textarea', { placeholder: 'Criterios de cierre (uno por línea)' });
+  const idIn = el('input', { type: 'text', placeholder: L('task.code') });
+  const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: L('task.title') });
+  const goal = el('textarea', { value: preset?.goal || '', placeholder: L('task.goal') });
+  const crit = el('textarea', { placeholder: L('task.criteria') });
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
-    if (!tit.value.trim()) return toast('Escribe un título');
+    if (!tit.value.trim()) return toast(L('task.required'));
     btn.disabled = true;
     try {
       const criteria = crit.value.split('\n').map(x => x.trim()).filter(Boolean);
       const r = await syncApi({ action: 'crearTicketEdt', projectId: spaceId(), ticket: { id: idIn.value.trim() || undefined, title: tit.value.trim(), goal: goal.value.trim(), mission: 'Misión', criteria } });
-      close(); S.tid = r.ticketId; toast('Ticket creado: ' + r.ticketId); await abrirProyecto(S.proj.project.id);
-    } catch (e) { toast('Error: ' + e.message); btn.disabled = false; }
-  } } }, 'Guardar ticket');
-  const close = openModal('Nuevo ticket', el('div', { cls: 'stack' }, idIn, tit, goal, crit, btn));
+      close(); S.tid = r.ticketId; toast(L('task.created',{id:r.ticketId})); await abrirProyecto(S.proj.project.id);
+    } catch (e) { toast(issue(e,'error.generic')); btn.disabled = false; }
+  } } }, L('task.save'));
+  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, goal, crit, btn));
 }
 
 function modalPublicarRama(cur) {
   if (!S.proj || !cur) return;
   const slug = String(cur.id || 'ticket').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
-  const fileIn = el('input', { type: 'text', placeholder: 'ID del archivo .json en Drive' });
-  const shaIn = el('input', { type: 'text', placeholder: 'SHA-256 esperado (64 hex)' });
-  const baseIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: 'Rama base' });
-  const branchIn = el('input', { type: 'text', value: 'feat/' + slug, placeholder: 'Rama destino (feat/...)' });
-  const msgIn = el('input', { type: 'text', value: cur.id + ': ' + (cur.title || 'Entrega'), placeholder: 'Mensaje commit' });
-  const pathsIn = el('textarea', { value: (cur.files || []).join('\n'), placeholder: 'Rutas permitidas (una por línea)' });
+  const fileIn = el('input', { type: 'text', placeholder: L('git.file') });
+  const shaIn = el('input', { type: 'text', placeholder: L('git.hash') });
+  const baseIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: L('git.base') });
+  const branchIn = el('input', { type: 'text', value: 'feat/' + slug, placeholder: L('git.target') });
+  const msgIn = el('input', { type: 'text', value: cur.id + ': ' + (cur.title || L('git.delivery')()), placeholder: L('git.message') });
+  const pathsIn = el('textarea', { value: (cur.files || []).join('\n'), placeholder: L('git.paths') });
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     const allowedPaths = pathsIn.value.split('\n').map(x => x.trim()).filter(Boolean);
-    if (!fileIn.value.trim() || !shaIn.value.trim() || !branchIn.value.trim() || !allowedPaths.length) return toast('Completa ID Drive, SHA-256, rama y rutas');
+    if (!fileIn.value.trim() || !shaIn.value.trim() || !branchIn.value.trim() || !allowedPaths.length) return toast(L('git.required'));
     btn.disabled = true;
     try {
       const r = await syncApi({ action: 'publicarRamaEdt', projectId: spaceId(), ticketId: cur.id, fileId: fileIn.value.trim(), expectedSha256: shaIn.value.trim(), baseBranch: baseIn.value.trim() || 'edt-vivo', targetBranch: branchIn.value.trim(), commitMessage: msgIn.value.trim() || (cur.id + ': entrega'), allowedPaths });
-      close(); toast('Rama publicada: ' + r.branch + ' @ ' + r.sha.slice(0, 7)); await abrirProyecto(S.proj.project.id, true);
-    } catch (e) { toast('Error puente: ' + e.message); btn.disabled = false; }
-  } } }, 'Confirmar publicación en GitHub');
-  const close = openModal('Publicar rama · ' + cur.id, el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Solo propietario. Bloquea rescate-mapas, main y rutas protegidas.'), fileIn, shaIn, baseIn, branchIn, msgIn, pathsIn, btn));
+      close(); toast(L('git.done',{branch:r.branch,sha:r.sha.slice(0,7)})); await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e,'error.git')); btn.disabled = false; }
+  } } }, L('git.publish'));
+  const close = openModal(L('git.title',{id:cur.id}), el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, L('git.rules')), fileIn, shaIn, baseIn, branchIn, msgIn, pathsIn, btn));
 }
 function modalDesplegarVivo(cur) {
   if (!S.proj || !cur) return;
   let soloValidar = true;
-  const refIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: 'Rama GitHub Actions' });
+  const refIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: L('deploy.ref') });
   const chips = el('div', { cls: 'chips' });
   const paint = () => chips.replaceChildren(
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': soloValidar, on: { click: () => { soloValidar = true; paint(); } } }, 'Solo validar (Preflight)'),
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': !soloValidar, on: { click: () => { soloValidar = false; paint(); } } }, 'Desplegar a vivo (/edt)')
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': soloValidar, on: { click: () => { soloValidar = true; paint(); } } }, L('deploy.check')),
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': !soloValidar, on: { click: () => { soloValidar = false; paint(); } } }, L('deploy.live'))
   );
   paint();
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     btn.disabled = true;
     try {
       const r = await syncApi({ action: 'desplegarVivoEdt', projectId: spaceId(), ticketId: cur.id, ref: refIn.value.trim() || 'edt-vivo', soloValidar });
-      close(); toast((r.soloValidar ? 'Preflight disparado en ' : 'Deploy disparado en ') + r.ref); await abrirProyecto(S.proj.project.id, true);
-    } catch (e) { toast('Error deploy: ' + e.message); btn.disabled = false; }
-  } } }, 'Confirmar ejecución');
-  const close = openModal('Desplegar a vivo · ' + cur.id, el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Dispara el workflow aislado de /edt sin tocar POS, PIRO ni WhatsApp.'), chips, refIn, btn));
+      close(); toast(L(r.soloValidar?'deploy.checkStarted':'deploy.started',{ref:r.ref})); await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e,'error.deploy')); btn.disabled = false; }
+  } } }, L('deploy.confirm'));
+  const close = openModal(L('deploy.title',{id:cur.id}), el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, L('deploy.scope')), chips, refIn, btn));
 }
-async function guardarTicket(tid, patch, msg = 'Actualizado') {
+async function guardarTicket(tid, patch, msg = L('common.updated')) {
   try {
     await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });
     toast(msg); await abrirProyecto(S.proj.project.id, true);
-  } catch (e) { toast('No se guardó: ' + e.message); }
+  } catch (e) { toast(issue(e,'error.save')); }
 }
 
 function renderInicio(vp) {
   const list = S.projects.length
     ? el('div', { cls: 'stack' }, ...S.projects.map(p =>
         el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => abrirProyecto(p.id) } },
-          el('strong', {}, p.nombre || p.id), el('span', { cls: 'pill' }, 'Abrir'))
+          el('strong', {}, p.nombre || p.id), el('span', { cls: 'pill' }, L('common.open')))
       ))
-    : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Aún no tienes proyectos. Crea el primero o importa un plan EDT/1.'));
+    : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, L('home.empty')));
   vp.replaceChildren(
     el('div', { cls: 'card stack' },
-      el('p', { cls: 'eyebrow' }, 'BIENVENIDO A GEOKATU'),
-      el('h1', {}, '¿Qué quieres construir hoy?'),
+      el('p', { cls: 'eyebrow' }, L('home.welcome')),
+      el('h1', {}, L('home.ask')),
       el('div', { cls: 'row-gap' },
-        el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, t('btn_new_proj')),
-        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, t('btn_import_json'))
+        el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, L('home.new')),
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import'))
       )
     ),
-    el('h3', { style: 'margin:10px 4px' }, t('my_projects', { n: S.projects.length })),
+    el('h3', { style: 'margin:10px 4px' }, L('home.projects',{count:S.projects.length})),
     list
   );
 }
 
 function renderProyecto(vp) {
   if (!S.proj) {
-    vp.replaceChildren(el('div', { cls: 'card stack' }, el('h2', {}, 'Sin proyecto abierto'), el('p', { cls: 'muted' }, 'Elige uno desde Inicio para ver su riel de misiones.'), el('button', { cls: 'btn primary', type: 'button', on: { click: () => go('inicio') } }, 'Ir a Inicio')));
+    vp.replaceChildren(el('div', { cls: 'card stack' }, el('h2', {}, L('task.noProject')), el('p', { cls: 'muted' }, L('task.openFirst')), el('button', { cls: 'btn primary', type: 'button', on: { click: () => go('inicio') } }, L('task.home'))));
     return;
   }
   const { project, tickets, events } = S.proj;
@@ -860,84 +854,85 @@ function renderProyecto(vp) {
 
   const rail = el('div', { cls: 'rail' }, ...(tickets.length ? tickets.map(t =>
     el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
-      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, stateLabel(t.state))),
-      el('span', { cls: 't-title' }, t.title || t.id),
-      t.asignado ? el('small', { cls: 'muted' }, t.responsable || 'Asignado') : false
+      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, EST[t.state] || t.state)),
+      el('span', { cls: 't-title' }, taskTitle(t)),
+      t.asignado ? el('small', { cls: 'muted' }, t.responsable || L('task.assigned')) : false
     )
-  ) : [el('p', { cls: 'muted' }, 'Sin tickets. Pulsa + Ticket arriba.')]));
+  ) : [el('p', { cls: 'muted' }, L('task.empty'))]));
 
   const body = [];
   if (cur) {
-    const seg = el('div', { cls: 'seg' }, ...[['obj', t('tab_obj')], ['elem', t('tab_elem')], ['bit', t('tab_bit')]].map(([k, l]) =>
+    const seg = el('div', { cls: 'seg' }, ...[['obj', L('task.overview')], ['elem', L('task.assets')], ['bit', L('task.log')]].map(([k, l]) =>
       el('button', { type: 'button', 'aria-pressed': S.face === k, on: { click: () => { S.face = k; render(); } } }, l)
     ));
     const faceBox = el('div', { cls: 'stack' });
     if (S.face === 'obj') {
-      const stChips = el('div', { cls: 'chips' }, ...Object.keys(EST).map(k => { const l = stateLabel(k); return
-        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, t('lbl_state') + ': ' + l) } }, l); }) );
+      const stChips = el('div', { cls: 'chips' }, ...Object.entries(EST).map(([k, l]) =>
+        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, L('task.statusChanged',{state:l})) } }, l)
+      ));
       const cks = (cur.criteria || []).map((txt, i) => {
         const cb = el('input', { type: 'checkbox', checked: !!(cur.checks || [])[i], on: { change: () => {
           const next = (cur.criteria || []).map((_, idx) => idx === i ? cb.checked : !!(cur.checks || [])[idx]);
-          guardarTicket(cur.id, { checks: next }, 'Criterio guardado');
+          guardarTicket(cur.id, { checks: next }, L('task.checked'));
         } } });
-        return el('label', { cls: 'check-row' }, cb, el('span', {}, txt));
+        return el('label', { cls: 'check-row' }, cb, el('span', {}, diagnostic(cur)&&txt==='Acordar con el propietario cómo verificar el resultado.'?L('auto.criteria'):txt));
       });
       const reviewBar = cur.deliveryState === 'recibida' && Number.isSafeInteger(cur.execRev)
         ? el('div', { cls: 'ev-item stack' },
-            el('strong', {}, 'Entrega lista para revisar' + (cur.lastDelivery?.artifact?.previewId ? ' · ' + cur.lastDelivery.artifact.previewId : '')),
+            el('strong', {}, L('review.ready',{suffix:cur.lastDelivery?.artifact?.previewId?' · '+cur.lastDelivery.artifact.previewId:''})), el('p',{cls:'edt-hint'},L('review.warning')),
             el('div', { cls: 'row-gap' },
               el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
                 try {
                   const checks = (cur.criteria?.length ? cur.criteria : ['OK']).map(() => true);
                   await agentRun({ op: 'aprobar', spaceId: spaceId(), ticketId: cur.id, execRev: cur.execRev, checks, requestId: crypto.randomUUID() });
-                  toast('Entrega aprobada'); await abrirProyecto(S.proj.project.id, true);
-                } catch (e) { toast(e.message); }
-              } } }, 'Me gusta (Aprobar)'),
+                  toast(L('review.approved')); await abrirProyecto(S.proj.project.id, true);
+                } catch (e) { toast(issue(e)); }
+              } } }, L('review.approve')),
               el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
-                const inp = el('textarea', { placeholder: '¿Qué quieres cambiar?' });
+                const inp = el('textarea', { placeholder: L('review.what') });
                 const okBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
-                  if (!inp.value.trim()) return toast('Describe el cambio');
+                  if (!inp.value.trim()) return toast(L('review.required'));
                   okBtn.disabled = true;
                   try {
                     await agentRun({ op: 'pedirAjustes', spaceId: spaceId(), ticketId: cur.id, execRev: cur.execRev, notes: inp.value.trim(), requestId: crypto.randomUUID() });
-                    close(); toast('Ajustes solicitados'); await abrirProyecto(S.proj.project.id, true);
-                  } catch (e) { toast(e.message); okBtn.disabled = false; }
-                } } }, 'Enviar solicitud de cambio');
-                const close = openModal('Pedir cambios · ' + cur.id, el('div', { cls: 'stack' }, inp, okBtn));
-              } } }, 'Quiero cambiar algo')
+                    close(); toast(L('review.requested')); await abrirProyecto(S.proj.project.id, true);
+                  } catch (e) { toast(issue(e)); okBtn.disabled = false; }
+                } } }, L('review.submit'));
+                const close = openModal(L('review.title',{id:cur.id}), el('div', { cls: 'stack' }, inp, okBtn));
+              } } }, L('review.edit'))
             )
           )
         : false;
-      appendNodes(faceBox, reviewBar, el('h3', {}, t('lbl_state')), stChips, el('h3', {}, t('lbl_goal')), el('p', { cls: 'prose' }, cur.goal || t('no_goal')), el('h3', {}, t('lbl_criteria')), ...(cks.length ? cks : [el('p', { cls: 'muted' }, t('no_criteria'))]));
+      faceBox.append(...(reviewBar?[reviewBar]:[]), el('h3', {}, L('task.state')), stChips, el('h3', {}, L('task.target')), el('p', { cls: 'prose' }, goalView(cur.goal) || L('task.noGoal')), el('h3', {}, L('task.requirements')), ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))]));
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
-      const addIn = el('input', { type: 'text', placeholder: 'Añadir ruta, commit o enlace de elemento…' });
+      const addIn = el('input', { type: 'text', placeholder: L('asset.placeholder') });
       faceBox.append(
-        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, 'Aún no hay elementos registrados.')]),
-        el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, 'Elemento añadido'); } } }, 'Añadir'))
+        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, L('asset.empty'))]),
+        el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, L('asset.added')); } } }, L('asset.add')))
       );
     } else {
-      const txt = el('textarea', { placeholder: 'Escribe un comentario, avance o referencia de evidencia…' });
+      const txt = el('textarea', { placeholder: L('log.placeholder') });
       const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
-      appendNodes(faceBox,
-        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, t('lbl_proof')), el('div', { cls: 'prose' }, cur.proof)) : false,
-        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, t('lbl_notes')), el('div', { cls: 'prose' }, cur.notes)) : false,
+      faceBox.append(
+        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.proof')), el('div', { cls: 'prose' }, cur.proof)) : document.createDocumentFragment(),
+        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.notes')), el('div', { cls: 'prose' }, cur.notes)) : document.createDocumentFragment(),
         txt,
         el('div', { cls: 'row-gap' },
-          el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, 'Comentario guardado') } }, 'Comentar'),
-          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, 'Evidencia guardada') } }, 'Guardar evidencia')
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof'))
         ),
-        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, `${e.actorLabel || 'Sistema'} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
+        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, ()=>`${e.actorLabel || L('common.system')()} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
       );
     }
-    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, cur.title || cur.id), el('span', { cls: 'pill', 'data-s': cur.state }, stateLabel(cur.state))), seg, faceBox));
+    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, taskTitle(cur)), el('span', { cls: 'pill', 'data-s': cur.state }, EST[cur.state] || cur.state)), seg, faceBox));
   }
 
   vp.replaceChildren(
     el('div', { cls: 'card' },
-      el('div', { cls: 'row-between' }, el('strong', {}, t('approved_prog', { done, total: tickets.length, pct })), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
+      el('div', { cls: 'row-between' }, el('strong', {}, L(tickets.length===1?'task.one':'task.progress',{done,count:tickets.length,pct})), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
       el('div', { cls: 'prog-bar' }, el('i', { style: `width:${pct}%` })),
-      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, project.goal.slice(0, 220)) : false
+      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, ()=>readLabel(goalView(project.goal)).slice(0,220)) : false
     ),
     rail, ...body
   );
@@ -995,121 +990,121 @@ function renderPuenteDriveCard() {
       S.bridgeLoaded = true;
       S.bridgeKeys = (await bridgeKeys({ op: 'listar' })).llaves || [];
       render();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(issue(e)); }
   };
   if (!S.bridgeLoaded) { S.bridgeLoaded = true; void refreshKeys(); }
-  const lblIn = el('input', { type: 'text', placeholder: 'Nombre del puente (ej. Drive Principal)' });
+  const lblIn = el('input', { type: 'text', placeholder: L('drive.name') });
   const crearLlave = async () => {
     try {
-      const r = await bridgeKeys({ op: 'crear', label: lblIn.value.trim() || 'Mi puente Drive' });
+      const r = await bridgeKeys({ op: 'crear', label: lblIn.value.trim() || L('drive.default')() });
       S.lastBridge = { bridgeId: r.bridgeId, secret: r.secret, label: r.label };
       lblIn.value = '';
-      toast('Llave de puente creada');
+      toast(L('drive.created'));
       await refreshKeys();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(issue(e)); }
   };
-  const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast('No se pudo copiar'));
+  const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast(L('clipboard.error')));
   const nb = S.lastBridge;
   return el('div', { cls: 'card stack' },
-    el('h2', {}, t('bridge_title')),
-    el('p', { cls: 'muted' }, t('bridge_sub')),
+    el('h2', {}, L('drive.title')),
+    el('p', { cls: 'muted' }, L('drive.help')),
     lblIn,
     el('div', { cls: 'row-gap' },
-      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, t('bridge_gen')),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, t('bridge_refresh'))
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, L('drive.generate')),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, L('common.refresh'))
     ),
     nb ? el('div', { cls: 'stack' },
-      el('small', { cls: 'muted' }, 'Guarda el secreto ahora (no volverá a mostrarse):'),
-      el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, 'Bridge ID: ' + nb.bridgeId + '\nSecret: ' + nb.secret),
+      el('small', { cls: 'muted' }, L('drive.warning')),
+      el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, L('drive.credentials',{id:nb.bridgeId,secret:nb.secret})),
       el('div', { cls: 'row-gap' },
-        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.bridgeId, 'Bridge ID copiado') } }, 'Copiar ID'),
-        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.secret, 'Secreto copiado') } }, 'Copiar secreto'),
-        el('button', { cls: 'btn sm primary', type: 'button', on: { click: () => copyTxt(appsScriptTemplate(nb.bridgeId), 'Script listo copiado') } }, 'Copiar script listo')
+        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.bridgeId, L('drive.copied')) } }, L('drive.copy')),
+        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.secret, L('drive.secretCopied')) } }, L('drive.secret')),
+        el('button', { cls: 'btn sm primary', type: 'button', on: { click: () => copyTxt(appsScriptTemplate(nb.bridgeId), L('drive.scriptCopied')) } }, L('drive.script'))
       )
     ) : false,
     ...(S.bridgeKeys || []).map(k => el('div', { cls: 'ev-item row-between' },
       el('div', {},
-        el('strong', {}, (k.label || 'Puente') + ' · ' + k.bridgeId),
-        el('small', {}, k.active ? t('bridge_active') : t('bridge_revoked'))
+        el('strong', {}, k.label || L('drive.connection'), ' · ' + k.bridgeId),
+        el('small', {}, k.active ? L('drive.active') : L('drive.revoked'))
       ),
       k.active ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
-        try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast('Llave revocada'); await refreshKeys(); } catch (e) { toast(e.message); }
-      } } }, t('bridge_revoke')) : false
+        try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast(L('drive.revokedToast')); await refreshKeys(); } catch (e) { toast(issue(e)); }
+      } } }, L('drive.revoke')) : false
     ))
   );
 }
 
 function renderAgentes(vp) {
   const sw = el('div', { cls: 'seg two' },
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, t('seg_owner')),
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, t('seg_exec'))
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, L('team.owner')),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, L('team.member'))
   );
   const box = el('div', { cls: 'stack' });
   if (S.agentMode === 'owner') {
     if (!S.proj) {
-      box.append(el('div', { cls: 'card stack' }, el('p', { cls: 'muted' }, 'Abre primero un proyecto para invitar colaboradores o agentes.'),
+      box.append(el('div', { cls: 'card stack' }, el('p', { cls: 'muted' }, L('team.open')),
         el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))
       ));
     } else {
       const sid = spaceId();
-      const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(e.message); } };
+      const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(issue(e)); } };
         if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
-      const mailIn = el('input', { type: 'email', placeholder: 'Correo del invitado (opcional: sin vencimiento)' });
-      const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? 'Código vinculado a ' + em + ' (sin vencimiento)' : 'Código clásico generado (7 días)'); await refreshInv(); } catch (e) { toast(e.message); } };
+      const mailIn = el('input', { type: 'email', placeholder: L('invite.email') });
+      const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? L('invite.bound',{email:em}) : L('invite.temp')); await refreshInv(); } catch (e) { toast(issue(e)); } };
       const invCard = el('div', { cls: 'card stack' },
-        el('h2', {}, 'Invitaciones · ' + S.proj.project.name),
-        mailIn,
+        el('h2', {}, L('invite.title',{name:S.proj.project.name})),
+        mailIn, el('p',{cls:'edt-hint'},L('invite.help')),
         el('div', { cls: 'row-gap' },
-          el('button', { cls: 'btn primary sm', type: 'button', on: { click: genInv } }, 'Generar código'),
-          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, 'Ver solicitudes')
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: genInv } }, L('invite.create')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, L('invite.requests'))
         ),
-        S.lastCode ? el('div', { cls: 'stack' }, el('div', { cls: 'code-box' }, S.lastCode), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => navigator.clipboard.writeText(S.lastCode).then(() => toast('Código copiado')) } }, 'Copiar código')) : false,
+        S.lastCode ? el('div', { cls: 'stack' }, el('div', { cls: 'code-box' }, S.lastCode), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => Promise.resolve().then(()=>navigator.clipboard.writeText(S.lastCode)).then(()=>toast(L('invite.copied'))).catch(()=>toast(L('error.copyCode'))) } }, L('invite.copy'))) : false,
         ...S.invites.filter(i => i.scope === 'ejecutor').map(i => el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, i.requesterAlias || 'Ejecutor'), el('small', {}, i.state)),
+          el('div', {}, el('strong', {}, i.requesterAlias || L('team.person')), el('small', {}, L(Object.hasOwn(dictionary.es,'invite.'+i.state)?'invite.'+i.state:i.state==='expirada'?'invite.vencida':'invite.unknown'))),
           el('div', { cls: 'row-gap' },
-            i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast('Aprobado'); refreshInv(); }) } }, 'Aprobar') : false,
-            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast('Revocado'); refreshInv(); }) } }, t('bridge_revoke')) : false
+            i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast(L('invite.granted')); refreshInv(); }).catch(e=>toast(issue(e))) } }, L('invite.approve')) : false,
+            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast(L(i.state==='aprobada'?'invite.revoked':'invite.cancelled')); refreshInv(); }).catch(e=>toast(issue(e))) } }, L(i.state==='aprobada'?'invite.revoke':'invite.cancel')) : false
           )
         ))
       );
       const execs = S.invites.filter(i => i.scope === 'ejecutor' && i.state === 'aprobada');
       const freeT = S.proj.tickets.filter(t => t.state === 'pendiente' && !t.asignado);
       const assignCard = el('div', { cls: 'card stack' },
-        el('h2', {}, 'Asignar tarea'),
-        el('h3', {}, '1. Ejecutor aprobado'),
-        execs.length ? el('div', { cls: 'chips' }, ...execs.map(x => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selExec === x.id, on: { click: () => { S.selExec = x.id; render(); } } }, x.requesterAlias || 'Ejecutor'))) : el('p', { cls: 'muted' }, 'Pulsa «Ver solicitudes» para cargar ejecutores aprobados.'),
-        el('h3', {}, '2. Tarea pendiente'),
-        freeT.length ? el('div', { cls: 'chips' }, ...freeT.map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selTask === t.id, on: { click: () => { S.selTask = t.id; render(); } } }, t.id + ' · ' + (t.title || '').slice(0, 22)))) : el('p', { cls: 'muted' }, 'No hay tareas pendientes libres.'),
+        el('h2', {}, L('assign.title')),
+        el('h3', {}, L('assign.who')),
+        execs.length ? el('div', { cls: 'chips' }, ...execs.map(x => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selExec === x.id, on: { click: () => { S.selExec = x.id; render(); } } }, x.requesterAlias || L('team.person')))) : el('p', { cls: 'muted' }, L('assign.empty')),
+        el('h3', {}, L('assign.what')),
+        freeT.length ? el('div', { cls: 'chips' }, ...freeT.map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selTask === t.id, on: { click: () => { S.selTask = t.id; render(); } } }, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,22)))) : el('p', { cls: 'muted' }, L('assign.none')),
         el('button', { cls: 'btn primary full', type: 'button', disabled: !(S.selExec && S.selTask), on: { click: async () => {
           const tk = freeT.find(t => t.id === S.selTask); if (!tk) return;
-          try { await agentRun({ op: 'asignar', spaceId: sid, ticketId: tk.id, generation: S.selExec, baseRev: tk.revision, requestId: crypto.randomUUID() }); toast('Tarea asignada'); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(e.message); }
-        } } }, 'Asignar tarea')
+          try { await agentRun({ op: 'asignar', spaceId: sid, ticketId: tk.id, generation: S.selExec, baseRev: tk.revision, requestId: crypto.randomUUID() }); toast(L('assign.done')); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
+        } } }, L('assign.title'))
       );
       box.append(invCard, assignCard);
     }
   } else {
-    const codeIn = el('input', { type: 'text', placeholder: 'Pega el código de invitación recibido' });
+    const codeIn = el('input', { type: 'text', placeholder: L('access.code') });
     const reqCard = el('div', { cls: 'card stack' },
-      el('h2', {}, 'Entrar como colaborador / agente'),
+      el('h2', {}, L('access.join')),
       codeIn,
       el('div', { cls: 'row-gap' },
-        el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { if (!codeIn.value.trim()) return; try { await agentLink({ op: 'solicitar', code: codeIn.value.trim(), scope: 'ejecutor' }); codeIn.value = ''; toast('Solicitud enviada al propietario'); } catch (e) { toast(e.message); } } } }, 'Solicitar acceso'),
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { S.grants = (await agentLink({ op: 'recibir' })).grants || []; render(); } catch (e) { toast(e.message); } } } }, 'Mis accesos')
+        el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { if (!codeIn.value.trim()) return; try { await agentLink({ op: 'solicitar', code: codeIn.value.trim(), scope: 'ejecutor' }); codeIn.value = ''; toast(L('access.sent')); } catch (e) { toast(issue(e)); } } } }, L('access.request')),
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { S.grants = (await agentLink({ op: 'recibir' })).grants || []; render(); } catch (e) { toast(issue(e)); } } } }, L('access.mine'))
       ),
-      ...S.grants.filter(g => g.scope === 'ejecutor').map((g, i) => el('button', { cls: 'chip', type: 'button', on: { click: async () => { try { S.execCtx = await agentLink({ op: 'acceso', id: g.id }); S.execTask = S.execCtx.assigned?.[0]?.id || ''; S.lease = null; render(); } catch (e) { toast(e.message); } } } }, 'Abrir proyecto #' + (i + 1)))
+      ...S.grants.filter(g => g.scope === 'ejecutor').map((g, i) => el('button', { cls: 'chip', type: 'button', on: { click: async () => { try { S.execCtx = await agentLink({ op: 'acceso', id: g.id }); S.execTask = S.execCtx.assigned?.[0]?.id || ''; S.lease = null; render(); } catch (e) { toast(issue(e)); } } } }, L('access.open',{number:i+1})))
     );
     box.append(reqCard);
     if (S.execCtx) {
-      const ctx = S.execCtx, notes = el('textarea', { placeholder: 'Resultado del trabajo…' }), proof = el('textarea', { placeholder: 'Enlace o evidencia verificable…' }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: 'Versión (ej. 1)' }), htmlIn = el('textarea', { placeholder: 'HTML de la app (opcional, activa Entrega v2 + En vivo)…', style: 'min-height:96px;font-family:monospace;font-size:12px' });
+      const ctx = S.execCtx, notes = el('textarea', { placeholder: L('submit.notes') }), proof = el('textarea', { placeholder: L('submit.proof') }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: L('submit.version') }), htmlIn = el('textarea', { placeholder: L('submit.html'), style: 'min-height:96px;font-family:monospace;font-size:12px' });
       box.append(el('div', { cls: 'card stack' },
-        el('h2', {}, ctx.project?.name || 'Proyecto asignado'),
-        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ' + (stateLabel(t.state))))),
+        el('h2', {}, ctx.project?.name || L('submit.project')),
+        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ', EST[t.state] || t.state))),
         el('div', { cls: 'row-gap' },
-          el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast('Reserva tomada'); } catch (e) { toast(e.message); } } } }, 'Reclamar'),
-          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? 'Entrega confirmada en servidor' : 'Sin recibo aún'); } catch (e) { toast(e.message); } } } }, 'Comprobar entrega')
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast(L('submit.started')); } catch (e) { toast(issue(e)); } } } }, L('submit.start')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? L('submit.received') : L('submit.waiting')); } catch (e) { toast(issue(e)); } } } }, L('submit.check'))
         ),
         notes, proof, verIn, htmlIn,
-        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast('Primero reclama la tarea'); try { const body = { op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }; if (htmlIn.value.trim()) body.delivery = await buildDeliveryV2(htmlIn.value, verIn.value); const r = await agentRun(body); S.lease = null; notes.value = proof.value = htmlIn.value = ''; toast(r.previewId ? 'Entrega v2 registrada: ' + r.previewId : 'Entrega registrada'); } catch (e) { toast(e.message); } } } }, 'Devolver para revisión')
+        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast(L('submit.first')); try { const body = { op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }; if (htmlIn.value.trim()) body.delivery = await buildDeliveryV2(htmlIn.value, verIn.value); const r = await agentRun(body); S.lease = null; notes.value = proof.value = htmlIn.value = ''; toast(r.previewId ? L('submit.preview',{id:r.previewId}) : L('submit.done')); } catch (e) { toast(issue(e)); } } } }, L('submit.send'))
       ));
     }
   }
@@ -1128,39 +1123,39 @@ function svgIcon(paths) {
 }
 
 function modalCuenta() {
-  const setTheme = th => { S.theme = th; localStorage.setItem('edt_theme', th); document.documentElement.dataset.theme = th; close(); modalCuenta(); };
-  const close = openModal('Mi cuenta', el('div', { cls: 'stack' },
-    el('p', { cls: 'eyebrow', style: 'margin:0' }, 'SESIÓN ACTIVA'),
-    el('strong', {}, S.user?.email || 'Cuenta GEOKATU'),
-    el('h3', {}, 'Apariencia'),
+  const setTheme = th => { S.theme = th; try{localStorage.setItem('edt_theme', th)}catch{} document.documentElement.dataset.theme = th; close(); modalCuenta(); };
+  const close = openModal(L('account.title'), el('div', { cls: 'stack' },
+    el('p', { cls: 'eyebrow', style: 'margin:0' }, L('account.active')),
+    el('strong', {}, S.user?.email || L('account.default')),
+    el('h3', {}, L('account.theme')),
     el('div', { cls: 'seg two' },
-      el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, 'Oscuro'),
-      el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, 'Claro')
+      el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, L('account.dark')),
+      el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, L('account.light'))
     ),
-    (!S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast('Correo de verificación reenviado'); } catch (e) { toast(e.message); } } } }, 'Reenviar correo de verificación') : false),
-    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, 'Cerrar sesión')
+    (!S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast(L('account.resent')); } catch (e) { toast(issue(e)); } } } }, L('account.resend')) : false),
+    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, L('account.logout'))
   ));
 }
 
 function modalHistorial() {
-  if (!S.proj) return toast('Abre un proyecto para ver su historial');
+  if (!S.proj) return toast(L('history.open'));
   let tab = 'evs';
   const box = el('div', { cls: 'stack' });
   const paint = () => {
     const sw = el('div', { cls: 'seg two' },
-      el('button', { type: 'button', 'aria-pressed': tab === 'evs', on: { click: () => { tab = 'evs'; paint(); } } }, 'Actividad (' + (S.proj.events || []).length + ')'),
-      el('button', { type: 'button', 'aria-pressed': tab === 'done', on: { click: () => { tab = 'done'; paint(); } } }, 'Concluidos (' + S.proj.tickets.filter(t => t.state === 'aprobado').length + ')')
+      el('button', { type: 'button', 'aria-pressed': tab === 'evs', on: { click: () => { tab = 'evs'; paint(); } } }, L('history.activity',{count:(S.proj.events||[]).length})),
+      el('button', { type: 'button', 'aria-pressed': tab === 'done', on: { click: () => { tab = 'done'; paint(); } } }, L('history.done',{count:S.proj.tickets.filter(t=>t.state==='aprobado').length}))
     );
     const list = tab === 'evs'
       ? (S.proj.events || []).slice(0, 60).map(e => el('div', { cls: 'ev-item' },
-          el('small', {}, (e.ticketId || e.ticket || 'Proyecto') + ' · ' + (e.actorLabel || 'Sistema') + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')),
+          el('small', {}, ()=>(e.ticketId || e.ticket || L('common.project')()) + ' · ' + (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')),
           e.event))
       : S.proj.tickets.filter(t => t.state === 'aprobado').map(t => el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => { S.tid = t.id; S.view = 'proyecto'; close(); render(); } } },
-          el('strong', {}, t.id + ' · ' + (t.title || '')), el('span', { cls: 'pill', 'data-s': 'aprobado' }, 'Aprobado')));
-    box.replaceChildren(sw, ...(list.length ? list : [el('p', { cls: 'muted' }, 'Sin registros todavía.')]));
+          el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t))), el('span', { cls: 'pill', 'data-s': 'aprobado' }, L('state.approved'))));
+    box.replaceChildren(sw, ...(list.length ? list : [el('p', { cls: 'muted' }, L('history.empty'))]));
   };
   paint();
-  const close = openModal('Historial · ' + S.proj.project.name, box);
+  const close = openModal(L('history.title',{name:S.proj.project.name}), box);
 }
 
 function modalInspectorElemento(info) {
@@ -1176,45 +1171,45 @@ function modalInspectorElemento(info) {
   const list = related.length ? related : tickets.slice(0, 6);
   const box = el('div', { cls: 'stack' });
   const paint = () => {
-    const refText = S.refs.length ? 'Referencias activas: ' + S.refs.join(', ') : 'Sin tickets referenciados aún.';
+    const refText = S.refs.length ? L('inspect.links',{ids:S.refs.join(', ')}) : L('inspect.empty');
     box.replaceChildren(
       el('div', { cls: 'ev-item' },
-        el('small', {}, compId ? 'Componente ' + compId + ' · ' + info.path : 'Elemento en ' + info.path),
+        el('small', {}, compId ? L('inspect.component',{id:compId,path:info.path}) : L('inspect.element',{path:info.path})),
         el('strong', {}, info.selector),
         info.label ? el('div', { cls: 'muted' }, info.label) : false
       ),
       el('p', { cls: 'muted', style: 'margin:0' }, refText),
       el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
         close();
-        if (!S.proj) return toast('Abre un proyecto primero');
-        const refsLine = S.refs.length ? '\nReferencias: ' + S.refs.join(', ') : '';
+        if (!S.proj) return toast(L('inspect.open'));
+        const refsLine = S.refs.length ? "\n" + L('inspect.refs')() + ": " + S.refs.join(', ') : '';
         modalNuevoTicket({
-          title: 'Ajuste en ' + (compId || info.path) + ' (' + (info.label || info.selector).slice(0, 28) + ')',
-          goal: (compId ? 'Componente (data-edt-id): ' + compId + '\n' : '') + 'Ruta: ' + info.path + '\nSelector: ' + info.selector + (info.label ? '\nTexto: ' + info.label : '') + refsLine + '\n\nCambio solicitado:'
+          title: L('inspect.draft',{target:compId||info.path,label:(info.label||info.selector).slice(0,28)})(),
+          goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + refsLine + "\n\n" + L('inspect.change')() + ":"
         });
-      } } }, 'Crear ticket sobre este elemento'),
+      } } }, L('inspect.new')),
       ...(compHist.length ? [
-        el('h3', {}, 'Historial exacto de ' + compId),
+        el('h3', {}, L('inspect.history',{id:compId})),
         ...compHist.map(h => el('div', { cls: 'ev-item' },
-          el('small', {}, 'V' + (h.version || '?') + ' · ' + h.ticketId + ' · ' + (h.actorLabel || 'Agente') + ' · ' + (h.action || '')),
-          h.summary || h.selector || h.route || 'Modificación registrada'
+          el('small', {}, ()=>'V' + (h.version || '?') + ' · ' + h.ticketId + ' · ' + (h.actorLabel || L('inspect.agent')()) + ' · ' + (Object.hasOwn(dictionary.es,'action.'+h.action)?L('action.'+h.action)():h.action||'')),
+          h.summary || h.selector || h.route || L('inspect.recorded')
         ))
       ] : []),
-      el('h3', {}, related.length ? 'Tickets relacionados (referenciar)' : 'Tickets del proyecto (referenciar)'),
+      el('h3', {}, related.length ? L('inspect.related') : L('inspect.all')),
       ...list.map(t => {
         const isRef = S.refs.includes(t.id);
         return el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, t.id + ' · ' + (t.title || '').slice(0, 36)), el('small', {}, stateLabel(t.state))),
+          el('div', {}, el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,36)), el('small', {}, EST[t.state] || t.state)),
           el('button', { cls: isRef ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
             S.refs = isRef ? S.refs.filter(x => x !== t.id) : [...S.refs, t.id];
             paint();
-          } } }, isRef ? 'Referenciado' : 'Referenciar')
+          } } }, isRef ? L('inspect.remove') : L('inspect.link'))
         );
       })
     );
   };
   paint();
-  const close = openModal('Inspector visual', box);
+  const close = openModal(L('inspect.title'), box);
 }
 
 function attachLiveInspector(frame) {
@@ -1272,20 +1267,20 @@ async function cargarVersionEnVivo(slot, previewId) {
     S.liveHtml = r.version?.artifact?.bundleHtml || '';
     S.liveSession = crypto.randomUUID();
     render();
-  } catch (e) { toast('Error cargando versión: ' + e.message); }
+  } catch (e) { toast(issue(e,'error.version')); }
 }
 
 function renderVivo(vp) {
   const vers = S.proj?.versions || {};
-  const slots = [['enRevision', 'En revisión'], ['aprobada', 'Aprobada'], ['publicada', 'Publicada']].filter(([k]) => !!vers[k]);
+  const slots = [['enRevision', L('preview.review')], ['aprobada', L('preview.approved')], ['publicada', L('preview.published')]].filter(([k]) => !!vers[k]);
   if (!S.liveSlot && slots.length) {
     S.liveSlot = slots[0][0];
     void cargarVersionEnVivo(slots[0][0], vers[slots[0][0]]);
   }
   const useSandbox = !!S.liveHtml && S.liveSlot !== 'local';
   const frame = useSandbox
-    ? el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), sandbox: 'allow-scripts', srcdoc: buildSandboxedDoc(S.liveHtml, S.liveSession, spaceId(), S.editMode), title: 'Vista previa aislada' })
-    : el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), src: S.liveUrl, title: 'Vista en vivo' });
+    ? el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), sandbox: 'allow-scripts', srcdoc: buildSandboxedDoc(S.liveHtml, S.liveSession, spaceId(), S.editMode), title: L('preview.sandbox') })
+    : el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), src: S.liveUrl, title: L('preview.title') });
   S.liveFrame = frame;
   if (!useSandbox) frame.addEventListener('load', () => attachLiveInspector(frame));
 
@@ -1294,7 +1289,7 @@ function renderVivo(vp) {
     frame.classList.toggle('edit-on', S.editMode);
     if (useSandbox) frame.contentWindow?.postMessage({ type: 'edt:mode', sessionId: S.liveSession, editMode: S.editMode }, '*');
     else attachLiveInspector(frame);
-    toast(S.editMode ? 'Modo edición activo: toca cualquier elemento' : 'Modo navegación normal');
+    toast(S.editMode ? L('preview.picking') : L('preview.browsing'));
     render();
   };
 
@@ -1302,23 +1297,23 @@ function renderVivo(vp) {
   if (slots.length) {
     const curPreviewId = vers[S.liveSlot] || '';
     controls.push(el('div', { cls: 'chips' },
-      ...slots.map(([k, lbl]) => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveSlot === k, on: { click: () => cargarVersionEnVivo(k, vers[k]) } }, lbl + ' · ' + vers[k])),
-      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveSlot === 'local', on: { click: () => { S.liveSlot = 'local'; render(); } } }, 'Rutas locales')
+      ...slots.map(([k, lbl]) => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveSlot === k, on: { click: () => cargarVersionEnVivo(k, vers[k]) } }, lbl, ' · ' + vers[k])),
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveSlot === 'local', on: { click: () => { S.liveSlot = 'local'; render(); } } }, L('preview.local'))
     ));
     controls.push(el('div', { cls: 'row-gap' },
-      el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? 'Edición: ON' : 'Modo edición'),
+      el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect')),
       curPreviewId && S.liveSlot !== 'publicada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
-        try { await syncApi({ action: 'publicarVersionEdt', projectId: spaceId(), previewId: curPreviewId }); toast('Versión publicada: ' + curPreviewId); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(e.message); }
-      } } }, 'Publicar esta versión') : false,
+        try { await syncApi({ action: 'publicarVersionEdt', projectId: spaceId(), previewId: curPreviewId }); toast(L('preview.publishedToast',{id:curPreviewId})); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
+      } } }, L('preview.publish')) : false,
       vers.anteriorPublicada ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
-        try { const r = await syncApi({ action: 'recuperarVersionEdt', projectId: spaceId() }); toast('Recuperada: ' + r.publicada); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(e.message); }
-      } } }, 'Recuperar anterior') : false
+        try { const r = await syncApi({ action: 'recuperarVersionEdt', projectId: spaceId() }); toast(L('preview.restored',{id:r.publicada})); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
+      } } }, L('preview.restore')) : false
     ));
   } else {
-    const urlIn = el('input', { type: 'text', value: S.liveUrl, placeholder: '/pos, /mapatienda, /piro-shell…' });
+    const urlIn = el('input', { type: 'text', value: S.liveUrl, placeholder: L('preview.path') });
     const loadPath = p => { const c = p.startsWith('/') ? p : '/' + p; S.liveUrl = c; urlIn.value = c; frame.src = c; };
     controls.push(
-      el('div', { cls: 'live-bar' }, urlIn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, 'Ir'), el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? 'Edición: ON' : 'Modo edición')),
+      el('div', { cls: 'live-bar' }, urlIn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, L('preview.go')), el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))),
       el('div', { cls: 'chips' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
     );
   }
@@ -1330,23 +1325,22 @@ function render() {
   const vp = $('viewport'), act = $('hdr-actions'); act.replaceChildren();
   $('btn-back').hidden = S.view === 'inicio';
   if (S.view === 'proyecto' && S.proj) {
-    bind($('hdr-title'), 'text', S.proj.project.name);
-    $('hdr-sub').textContent = tCount(S.proj.tickets.length, 'mission_one', 'mission_many');
+    bind($('hdr-title'),'text',S.proj.project.name);
+    bind($('hdr-sub'),'text',L(S.proj.tickets.length===1?'nav.one':'nav.count',{count:S.proj.tickets.length}));
     act.append(
-      el('button', { cls: 'btn primary sm', type: 'button', on: { click: modalNuevoTicket } }, '+ Ticket'),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, 'Sync')
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: modalNuevoTicket } }, L('nav.add')),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, L('nav.sync'))
     );
   } else {
-    $('hdr-title').textContent = S.view === 'agentes' ? t('hdr_agentes') : S.view === 'vivo' ? t('hdr_vivo') : 'EDT Studio';
-    $('hdr-sub').textContent = t('hdr_sub_live');
+    bind($('hdr-title'),'text',S.view === 'agentes' ? L('nav.team') : S.view === 'vivo' ? L('preview.title') : 'EDT Studio');
+    bind($('hdr-sub'),'text',L('nav.workspace'));
   }
   act.append(
-    el('button', { cls: 'btn ghost sm', type: 'button', 'aria-label': 'Idioma / Language', on: { click: toggleLang } }, getLang() === 'es' ? 'EN' : 'ES'),
-    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': 'Historial y notificaciones', on: { click: modalHistorial } },
+    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('nav.history'), on: { click: modalHistorial } },
       svgIcon(['M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0']),
       (S.proj?.events?.length ? el('i', { cls: 'hdr-dot' }) : false)
     ),
-    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': 'Mi cuenta', on: { click: modalCuenta } },
+    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('account.title'), on: { click: modalCuenta } },
       svgIcon(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21v-2a8 8 0 0 1 16 0v2'])
     )
   );
@@ -1361,17 +1355,17 @@ function render() {
 }
 
 async function abrirProyecto(id, silent = false) {
-  if (!silent) toast('Abriendo proyecto…');
+  if (!silent) toast(L('project.opening'));
   try {
     S.proj = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
     S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
     if (!silent) S.view = 'proyecto';
     render();
-  } catch (e) { toast('Error abriendo proyecto: ' + e.message); }
+  } catch (e) { toast(issue(e,'error.project')); }
 }
 
 async function cargarEntrada(openId = null) {
-  $('auth-msg').textContent = 'Cargando tu estudio…';
+  bind($('auth-msg'),'text',L('auth.loading'));
   try {
     const d = await syncApi({ action: 'abrirEntradaEdt' });
     S.projects = d.proyectos || [];
@@ -1380,31 +1374,27 @@ async function cargarEntrada(openId = null) {
   } catch (e) {
     $('auth-view').hidden = false; $('app-shell').hidden = true;
     $('auth-actions').hidden = true; $('auth-err-box').hidden = false;
-    $('auth-msg').textContent = 'Error cargando espacio: ' + e.message;
+    bind($('auth-msg'),'text',issue(e,'error.workspace'));
   }
 }
 
 $('btn-back').onclick = () => go('inicio');
 for (const b of $('dock').querySelectorAll('button')) b.onclick = () => go(b.dataset.nav);
-$('btn-google').onclick = async () => { $('auth-msg').textContent = 'Abriendo Google…'; try { await loginGoogle(); } catch (e) { $('auth-msg').textContent = 'Error Google: ' + (e.code || e.message); } };
-$('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; $('btn-email-go').textContent = S.regMode ? 'Crear cuenta' : 'Entrar con correo'; $('btn-toggle-reg').textContent = S.regMode ? 'Ya tengo cuenta' : 'Crear cuenta con correo'; };
-$('form-email').onsubmit = async e => { e.preventDefault(); $('auth-msg').textContent = 'Procesando…'; try { if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); $('auth-msg').textContent = 'Cuenta creada. Verifica tu correo y pulsa Reintentar.'; } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { $('auth-msg').textContent = 'Error: ' + (err.code || err.message); } };
+$('btn-google').onclick = async () => { bind($('auth-msg'),'text',L('auth.googleWait')); try { await loginGoogle(); } catch (e) { bind($('auth-msg'),'text',issue(e,'error.google')); } };
+$('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; bind($('btn-email-go'),'text',S.regMode ? L('auth.create') : L('auth.signin')); bind($('btn-toggle-reg'),'text',S.regMode ? L('auth.existing') : L('auth.register')); };
+$('form-email').onsubmit = async e => { e.preventDefault(); bind($('auth-msg'),'text',L('auth.wait')); try { if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); bind($('auth-msg'),'text',L('auth.created')); } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { bind($('auth-msg'),'text',issue(err,'error.auth')); } };
 $('btn-retry').onclick = () => cargarEntrada();
 $('btn-auth-out').onclick = () => logout();
 
 bootFirebase(u => {
   S.user = u;
-  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; $('auth-msg').textContent = ''; return; }
-  if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; $('auth-msg').textContent = 'Confirma tu correo electrónico para entrar.'; return; }
+  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); return; }
+  if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; bind($('auth-msg'),'text',L('auth.verify')); return; }
   cargarEntrada();
-}).catch(e => { $('auth-msg').textContent = 'Error arranque: ' + e.message; });
+}).catch(e => { bind($('auth-msg'),'text',issue(e,'error.boot')); });
 
 $('btn-reset-pass')?.addEventListener('click', async () => {
   const em = $('in-email')?.value?.trim();
-  if (!em) return toast('Escribe primero tu correo electrónico');
-  try { await resetPassword(em); toast('Te enviamos un enlace para restablecer tu contraseña'); } catch (e) { toast(e.message); }
+  if (!em) return toast(L('auth.enterEmail'));
+  try { await resetPassword(em); toast(L('auth.sent')); } catch (e) { toast(issue(e)); }
 });
-
-
-applyStaticI18n();
-if ($('btn-lang-auth')) $('btn-lang-auth').addEventListener('click', toggleLang);

@@ -288,7 +288,7 @@
     "action.modified": "Modificado",
     "action.deleted": "Eliminado",
     "file.choose": "Elegir archivo JSON",
-    "file.empty": "No file selected",
+    "file.empty": "Ningún archivo seleccionado",
     "auto.activity": "Tipo de proyecto",
     "auto.goal": "Objetivo",
     "auto.result": "Resultado esperado",
