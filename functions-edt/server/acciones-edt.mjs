@@ -3,6 +3,9 @@ const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status
 const REC = s => (s?.exists ? s.data() : null);
 const PID = /^[A-Za-z0-9_-]{4,128}$/, TID = /^[A-Za-z0-9_.-]{1,64}$/;
 const STS = new Set(['pendiente', 'activo', 'revision', 'bloqueado', 'aprobado']);
+const STATE_ALIAS = { en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' };
+const normState = s => STATE_ALIAS[s] || s;
+
 const TXT = (v, max, min = 0) => {
   const s = typeof v === 'string' ? v.trim() : '';
   demand(s.length >= min && s.length <= max, 'SOLICITUD_INVALIDA');
@@ -23,6 +26,110 @@ const isProtectedPath = p => {
 };
 
 export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, digest, stable, env = process.env, fetchImpl = globalThis.fetch }) {
+  if (input.action === 'importarLoteEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const rawList = Array.isArray(input.tickets) ? input.tickets : (Array.isArray(input.plan?.tickets) ? input.plan.tickets : null);
+    demand(Array.isArray(rawList) && rawList.length > 0 && rawList.length <= 100, 'LOTE_INVALIDO');
+    const mode = input.onDuplicate === 'update' ? 'update' : 'skip';
+    const strictDeps = input.strictDeps === true;
+    const seen = new Set();
+    const items = rawList.map(x => {
+      demand(x && typeof x === 'object' && !Array.isArray(x), 'LOTE_INVALIDO');
+      const id = TXT(x.id, 64, 1);
+      demand(TID.test(id) && id !== '.' && id !== '..' && id !== '__proto__', 'CODIGO_INVALIDO');
+      demand(!seen.has(id), 'CODIGO_DUPLICADO_EN_LOTE');
+      seen.add(id);
+      const hasTitle = x.title !== undefined;
+      const title = hasTitle ? TXT(x.title, 160, 1) : '';
+      const hasGoal = x.goal !== undefined;
+      const goal = hasGoal ? TXT(x.goal, 24000, 0) : '';
+      const hasMission = x.mission !== undefined;
+      const mission = hasMission ? TXT(x.mission, 160, 1) : 'General';
+      const hasCriteria = x.criteria !== undefined;
+      const crit = hasCriteria ? ARR(x.criteria, 30, 1000) : [];
+      const hasDeps = x.deps !== undefined;
+      const deps = hasDeps ? ARR(x.deps, 12, 64).filter(d => TID.test(d) && d !== id) : [];
+      const hasState = x.state !== undefined;
+      const state = hasState ? normState(String(x.state)) : 'pendiente';
+      demand(STS.has(state), 'ESTADO_INVALIDO');
+      const hasFiles = x.files !== undefined;
+      const files = hasFiles ? ARR(x.files, 12, 160) : [];
+      const hasNotes = x.notes !== undefined;
+      const notes = hasNotes ? TXT(x.notes, 24000, 0) : '';
+      return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasNotes, notes };
+    });
+    const root = roots.doc(input.projectId);
+    const existingSnap = await root.collection('tickets').limit(500).get();
+    const knownIds = new Set([...existingSnap.docs.map(d => d.id), ...items.map(it => it.id)]);
+    const missingDeps = [];
+    for (const it of items) {
+      for (const dep of it.deps) if (!knownIds.has(dep)) missingDeps.push({ ticketId: it.id, missing: dep });
+    }
+    if (strictDeps) demand(missingDeps.length === 0, 'DEPENDENCIA_INEXISTENTE');
+    return db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      const refs = items.map(it => root.collection('tickets').doc(it.id));
+      const snaps = await Promise.all(refs.map(r => tx.get(r)));
+      let created = 0, updated = 0, skipped = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], cur = REC(snaps[i]), tRef = refs[i];
+        if (!cur) {
+          demand(it.title.length >= 1, 'TITULO_REQUERIDO');
+          tx.create(tRef, {
+            id: it.id, title: it.title, goal: it.goal, mission: it.mission, state: it.state, rev: 1,
+            criteria: it.crit.length ? it.crit : ['Verificar resultado con el propietario.'],
+            deps: it.deps, checks: [], notes: it.notes, proof: '', files: it.files, pieces: [], changes: []
+          });
+          created++;
+        } else if (mode === 'skip') {
+          skipped++;
+        } else {
+          const upd = { rev: (Number.isInteger(cur.rev) ? cur.rev : 0) + 1 };
+          if (it.hasTitle) upd.title = it.title;
+          if (it.hasGoal) upd.goal = it.goal;
+          if (it.hasMission) upd.mission = it.mission;
+          if (it.hasCriteria && it.crit.length) upd.criteria = it.crit;
+          if (it.hasDeps) upd.deps = it.deps;
+          if (it.hasState) upd.state = it.state;
+          if (it.hasFiles) upd.files = it.files;
+          if (it.hasNotes) upd.notes = it.notes;
+          tx.update(tRef, upd);
+          updated++;
+        }
+      }
+      if (created || updated) {
+        tx.create(root.collection('eventos').doc(evId()), {
+          actorUid: uid, ticket: items[0].id,
+          event: 'Lote importado: ' + created + ' creadas, ' + updated + ' actualizadas, ' + skipped + ' omitidas',
+          at: now()
+        });
+      }
+      return { ok: true, projectId: input.projectId, created, updated, skipped, missingDeps, total: items.length };
+    });
+  }
+  if (input.action === 'exportarProyectoEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId);
+    const [pSnap, tSnap] = await Promise.all([root.get(), root.collection('tickets').limit(500).get()]);
+    const pDoc = REC(pSnap);
+    demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
+    const tickets = tSnap.docs.map(d => {
+      const x = d.data() || {};
+      return {
+        id: d.id, title: x.title || d.id, goal: x.goal || '', mission: x.mission || 'General',
+        state: normState(x.state || 'pendiente'), criteria: Array.isArray(x.criteria) ? x.criteria : [],
+        deps: Array.isArray(x.deps) ? x.deps : [], checks: Array.isArray(x.checks) ? x.checks : [],
+        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : []
+      };
+    }).sort((a, b) => a.id.localeCompare(b.id));
+    return {
+      ok: true,
+      plan: {
+        protocol: 'EDT/1', type: 'plan', exportedAt: now(),
+        projectId: input.projectId, name: pDoc.name || input.projectId, goal: pDoc.goal || '', tickets
+      }
+    };
+  }
   if (input.action === 'crearTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket, 'SOLICITUD_INVALIDA');
     const t = input.ticket;

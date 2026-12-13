@@ -9,7 +9,9 @@ const projectRe=/^[A-Za-z0-9_-]{4,128}$/;
 const ticketRe=/^[A-Za-z0-9_-]{2,48}$/;
 const bridgeRe=/^br_[a-f0-9]{16}$/;
 const hex64Re=/^[a-f0-9]{64}$/;
-const STATES=new Set(['pendiente','en_curso','en_revision','bloqueado','hecho']);
+const STATES=new Set(['pendiente','en_curso','en_revision','bloqueado','hecho','activo','revision','aprobado']);
+const CANON_MAP={en_curso:'activo',en_revision:'revision',hecho:'aprobado'};
+const canonState=s=>CANON_MAP[s]||s;
 const REOPEN_STATES=new Set(['pendiente','en_curso']);
 const OPS=new Set([
  'leer_tablero',
@@ -19,7 +21,9 @@ const OPS=new Set([
  'registrar_entrega',
  'aprobar_entrega',
  'reabrir_ticket',
- 'comentar_ticket'
+ 'comentar_ticket',
+ 'importar_lote',
+ 'exportar_proyecto'
 ]);
 const read=s=>s?.exists?s.data():null;
 
@@ -44,7 +48,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
 
  async function readBoard(projectId){
   const pRef=projects.doc(projectId);
-  const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(50).get()]);
+  const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(200).get()]);
   const p=read(pSnap);
   demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
   const tickets=tSnap.docs.map(d=>{
@@ -133,7 +137,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     await db.runTransaction(async tx=>{
      const tDoc=read(await tx.get(tRef));
      demand(tDoc,'TICKET_NO_ENCONTRADO',404);
-     demand(tDoc.state==='en_revision','TICKET_NO_EN_REVISION',409);
+     demand(tDoc.state==='en_revision'||tDoc.state==='revision','TICKET_NO_EN_REVISION',409);
      tx.update(tRef,{state:'hecho',updatedAt:now,approvedAt:now,approvedBy:callerUid||'master',approvalNotes:notes});
     });
     result={ticketId:pay.ticketId,state:'hecho'};
@@ -160,6 +164,70 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      tx.update(tRef,{updatedAt:now,lastComment:{id:commentId,body:pay.body.trim(),at:now,byUid:callerUid||'master'}});
     });
     result={ticketId:pay.ticketId,commentId};
+   }else if(p.op==='importar_lote'){
+    const rawList=Array.isArray(pay.tickets)?pay.tickets:(Array.isArray(pay.plan?.tickets)?pay.plan.tickets:null);
+    demand(Array.isArray(rawList)&&rawList.length>0&&rawList.length<=100,'LOTE_INVALIDO');
+    const mode=pay.onDuplicate==='update'?'update':'skip';
+    const strictDeps=pay.strictDeps===true;
+    const seen=new Set();
+    const items=rawList.map(x=>{
+     demand(x&&typeof x==='object'&&!Array.isArray(x),'LOTE_INVALIDO');
+     demand(typeof x.id==='string'&&ticketRe.test(x.id)&&!seen.has(x.id),'CODIGO_INVALIDO');
+     seen.add(x.id);
+     const hasTitle=x.title!==undefined;
+     const title=hasTitle?String(x.title).trim().slice(0,160):'';
+     if(hasTitle)demand(validText(title,160),'TITULO_INVALIDO');
+     const hasGoal=x.goal!==undefined;
+     const goal=hasGoal?String(x.goal).trim().slice(0,24000):'';
+     const hasMission=x.mission!==undefined;
+     const mission=hasMission&&validText(String(x.mission),160)?String(x.mission).trim():'General';
+     const hasCriteria=Array.isArray(x.criteria);
+     const criteria=hasCriteria?x.criteria.slice(0,30).map(c=>String(c||'').trim().slice(0,1000)).filter(Boolean):[];
+     const hasDeps=Array.isArray(x.deps);
+     const deps=hasDeps?x.deps.slice(0,12).map(d=>String(d||'').trim()).filter(d=>ticketRe.test(d)&&d!==x.id):[];
+     const hasState=x.state!==undefined;
+     const stateRaw=hasState?String(x.state):'pendiente';
+     demand(STATES.has(stateRaw),'ESTADO_INVALIDO');
+     const state=canonState(stateRaw);
+     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state};
+    });
+    const exSnap=await pRef.collection('tickets').limit(500).get();
+    const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
+    const missingDeps=[];
+    for(const it of items)for(const d of it.deps)if(!known.has(d))missingDeps.push({ticketId:it.id,missing:d});
+    if(strictDeps)demand(missingDeps.length===0,'DEPENDENCIA_INEXISTENTE');
+    result=await db.runTransaction(async tx=>{
+     const refs=items.map(it=>pRef.collection('tickets').doc(it.id));
+     const snaps=await Promise.all(refs.map(r=>tx.get(r)));
+     let created=0,updated=0,skipped=0;
+     for(let i=0;i<items.length;i++){
+      const it=items[i],cur=read(snaps[i]),tRef=refs[i];
+      if(!cur){
+       demand(it.title.length>=1,'TITULO_INVALIDO');
+       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+       created++;
+      }else if(mode==='skip'){skipped++;}
+      else{
+       const upd={updatedAt:now,rev:(Number.isInteger(cur.rev)?cur.rev:0)+1};
+       if(it.hasTitle)upd.title=it.title;
+       if(it.hasGoal)upd.goal=it.goal;
+       if(it.hasMission)upd.mission=it.mission;
+       if(it.hasCriteria&&it.criteria.length)upd.criteria=it.criteria;
+       if(it.hasDeps)upd.deps=it.deps;
+       if(it.hasState)upd.state=it.state;
+       tx.update(tRef,upd);
+       updated++;
+      }
+     }
+     return {created,updated,skipped,missingDeps,total:items.length};
+    });
+   }else if(p.op==='exportar_proyecto'){
+    const tSnap=await pRef.collection('tickets').limit(500).get();
+    const tickets=tSnap.docs.map(d=>{
+     const x=d.data()||{};
+     return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[]};
+    }).sort((a,b)=>a.id.localeCompare(b.id));
+    result={plan:{protocol:'EDT/1',type:'plan',exportedAt:new Date(now).toISOString(),projectId:targetProjectId,name:pDoc.name||'',goal:pDoc.goal||'',tickets}};
    }
   }
 
@@ -197,7 +265,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     callerUid=kDoc.uid;
    }
 
-   const raw=bytesFrom(req.rawBody,32768);
+   const raw=bytesFrom(req.rawBody,262144);
    const rawText=new TextDecoder('utf-8',{fatal:true}).decode(raw);
    demand(verifyHmac(signingSecret,tsRaw,nonce,rawText,sig),'FIRMA_INVALIDA',401);
 

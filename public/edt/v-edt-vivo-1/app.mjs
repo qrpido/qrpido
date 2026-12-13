@@ -298,7 +298,25 @@ let dictionary = {
     "auto.title": "Definir el alcance y el primer paso",
     "auto.criteria": "Acordar con el propietario cómo comprobar el resultado.",
     "auth.required": "Completa este campo.",
-    "error.copyCode": "No pudimos copiar el código. Selecciónalo y cópialo manualmente."
+    "error.copyCode": "No pudimos copiar el código. Selecciónalo y cópialo manualmente.",
+    "batch.open": "Importar lote",
+    "batch.export": "Exportar JSON",
+    "batch.title": "Importar tareas por lote",
+    "batch.help": "Elige un archivo .json o pega una lista de tareas para añadirlas o actualizarlas en este proyecto.",
+    "batch.paste": "Pega un JSON con {\"tickets\": [...]} o una lista [...].",
+    "batch.skip": "Omitir duplicadas",
+    "batch.update": "Actualizar duplicadas",
+    "batch.previewEmpty": "Pega o elige un JSON válido para ver la vista previa.",
+    "batch.summary": "Vista previa · {total} tareas ({fresh} nuevas, {dups} existentes)",
+    "batch.dupInFile": "Códigos repetidos dentro del JSON: {ids}",
+    "batch.missingDeps": "Aviso: {count} dependencias no encontradas en el proyecto ni en el lote.",
+    "batch.tagNew": "Nueva",
+    "batch.tagExisting": "Existente",
+    "batch.more": "+ {count} tareas más",
+    "batch.confirm": "Aplicar lote ({count})",
+    "batch.done": "Lote aplicado · {created} nuevas, {updated} actualizadas, {skipped} omitidas",
+    "batch.exported": "Proyecto exportado ({count} tareas)",
+    "batch.invalid": "Formato inválido. Incluye una lista de tareas con id y título."
   },
   "en": {
     "state.pending": "To do",
@@ -597,11 +615,29 @@ let dictionary = {
     "auto.title": "Define the scope and first step",
     "auto.criteria": "Agree with the project owner on how to verify the outcome.",
     "auth.required": "Fill in this field.",
-    "error.copyCode": "Couldn’t copy the code. Select it and copy it manually."
+    "error.copyCode": "Couldn’t copy the code. Select it and copy it manually.",
+    "batch.open": "Batch import",
+    "batch.export": "Export JSON",
+    "batch.title": "Batch import tasks",
+    "batch.help": "Choose a .json file or paste a list of tasks to add or update them in this project.",
+    "batch.paste": "Paste JSON with {\"tickets\": [...]} or a task array [...].",
+    "batch.skip": "Skip duplicates",
+    "batch.update": "Update duplicates",
+    "batch.previewEmpty": "Paste or choose valid JSON to see a preview.",
+    "batch.summary": "Preview · {total} tasks ({fresh} new, {dups} existing)",
+    "batch.dupInFile": "Duplicate IDs inside JSON: {ids}",
+    "batch.missingDeps": "Warning: {count} dependencies not found in project or batch.",
+    "batch.tagNew": "New",
+    "batch.tagExisting": "Existing",
+    "batch.more": "+ {count} more tasks",
+    "batch.confirm": "Apply batch ({count})",
+    "batch.done": "Batch applied · {created} created, {updated} updated, {skipped} skipped",
+    "batch.exported": "Project exported ({count} tasks)",
+    "batch.invalid": "Invalid format. Include a list of tasks with id and title."
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=lang1',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk25',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -669,6 +705,7 @@ for(const input of document.querySelectorAll('#form-email input')){
 
 const $ = id => document.getElementById(id);
 const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision: L('state.review'), bloqueado: L('state.blocked'), aprobado: L('state.approved') };
+const normSt = s => ({ en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' }[s] || s || 'pendiente');
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
   user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj',
@@ -740,6 +777,119 @@ function modalNuevoProyecto() {
     } catch (e) { toast(issue(e,'error.generic')); btn.disabled = false; }
   } } }, L('project.create'));
   const close = openModal(L('project.new'), el('div', { cls: 'stack' }, el('h3', {}, L('project.type')), chips, goal, succ, btn));
+}
+
+
+async function exportarProyectoActual() {
+  if (!S.proj) return;
+  try {
+    const r = await syncApi({ action: 'exportarProyectoEdt', projectId: spaceId() });
+    const plan = r.plan;
+    const slug = String(plan.name || plan.projectId || 'proyecto').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'proyecto';
+    const blob = new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = slug + '-edt1.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(L('batch.exported', { count: (plan.tickets || []).length }));
+  } catch (e) { toast(issue(e)); }
+}
+
+function modalImportarLote() {
+  if (!S.proj) return;
+  let onDuplicate = 'skip';
+  let parsed = null;
+  const existingIds = new Set((S.proj.tickets || []).map(t => t.id));
+  const area = el('textarea', { placeholder: L('batch.paste'), style: 'min-height:130px;font-family:monospace;font-size:12px' });
+  const fileInfo = el('small', {}, L('file.empty'));
+  const fileIn = el('input', { hidden: true, type: 'file', accept: '.json,application/json', on: { change: async () => {
+    if (fileIn.files[0]) {
+      fileInfo.replaceChildren(fileIn.files[0].name);
+      try { area.value = await fileIn.files[0].text(); paintPreview(); } catch (e) { toast(issue(e, 'error.import')); }
+    }
+  } } });
+  const modeBox = el('div', { cls: 'seg two' });
+  const previewBox = el('div', { cls: 'stack' });
+  const confirmBtn = el('button', { cls: 'btn primary full', type: 'button', disabled: true, on: { click: async () => {
+    if (!parsed || !parsed.valid) return;
+    confirmBtn.disabled = true;
+    try {
+      const r = await syncApi({ action: 'importarLoteEdt', projectId: spaceId(), tickets: parsed.tickets, onDuplicate });
+      close();
+      toast(L('batch.done', { created: r.created, updated: r.updated, skipped: r.skipped }));
+      await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e, 'error.import')); confirmBtn.disabled = false; }
+  } } }, L('batch.confirm', { count: 0 }));
+
+  const paintMode = () => modeBox.replaceChildren(
+    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'skip', on: { click: () => { onDuplicate = 'skip'; paintMode(); } } }, L('batch.skip')),
+    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'update', on: { click: () => { onDuplicate = 'update'; paintMode(); } } }, L('batch.update'))
+  );
+
+  const paintPreview = () => {
+    const raw = area.value.trim();
+    if (!raw) {
+      parsed = null; confirmBtn.disabled = true;
+      bind(confirmBtn, 'text', L('batch.confirm', { count: 0 }));
+      previewBox.replaceChildren(el('p', { cls: 'muted', style: 'margin:0' }, L('batch.previewEmpty')));
+      return;
+    }
+    try {
+      const data = JSON.parse(raw);
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.tickets) ? data.tickets : null);
+      if (!list || !list.length || list.length > 100) throw new Error('BAD');
+      const seen = new Set(), dupInFile = [], normalized = [];
+      for (const x of list) {
+        const id = String(x?.id || '').trim();
+        const title = String(x?.title || '').trim();
+        if (!id || !title) throw new Error('BAD');
+        if (seen.has(id)) dupInFile.push(id);
+        seen.add(id);
+        normalized.push(x);
+      }
+      const fresh = normalized.filter(x => !existingIds.has(String(x.id).trim())).length;
+      const dups = normalized.length - fresh;
+      const allKnown = new Set([...existingIds, ...seen]);
+      let missingDeps = 0;
+      for (const x of normalized) {
+        if (Array.isArray(x.deps)) for (const d of x.deps) if (d && !allKnown.has(String(d).trim())) missingDeps++;
+      }
+      parsed = { valid: dupInFile.length === 0, tickets: normalized };
+      confirmBtn.disabled = !parsed.valid;
+      bind(confirmBtn, 'text', L('batch.confirm', { count: normalized.length }));
+      const nodes = [
+        el('div', { cls: 'ev-item' }, el('strong', {}, L('batch.summary', { total: normalized.length, fresh, dups })))
+      ];
+      if (dupInFile.length) nodes.push(el('p', { cls: 'status-msg', style: 'margin:0' }, L('batch.dupInFile', { ids: dupInFile.join(', ') })));
+      if (missingDeps) nodes.push(el('p', { cls: 'edt-hint' }, L('batch.missingDeps', { count: missingDeps })));
+      for (const x of normalized.slice(0, 12)) {
+        const isEx = existingIds.has(String(x.id).trim());
+        nodes.push(el('div', { cls: 'ev-item row-between' },
+          el('span', {}, String(x.id).trim() + ' · ' + String(x.title).trim().slice(0, 40)),
+          el('span', { cls: 'pill', 'data-s': isEx ? 'revision' : 'aprobado' }, isEx ? L('batch.tagExisting') : L('batch.tagNew'))
+        ));
+      }
+      if (normalized.length > 12) nodes.push(el('small', { cls: 'muted' }, L('batch.more', { count: normalized.length - 12 })));
+      previewBox.replaceChildren(...nodes);
+    } catch {
+      parsed = null; confirmBtn.disabled = true;
+      bind(confirmBtn, 'text', L('batch.confirm', { count: 0 }));
+      previewBox.replaceChildren(el('p', { cls: 'status-msg', style: 'margin:0' }, L('batch.invalid')));
+    }
+  };
+
+  area.addEventListener('input', paintPreview);
+  paintMode(); paintPreview();
+  const close = openModal(L('batch.title'), el('div', { cls: 'stack' },
+    el('p', { cls: 'muted', style: 'margin:0' }, L('batch.help')),
+    fileIn,
+    el('div', { cls: 'row-gap' }, el('button', { type: 'button', cls: 'btn ghost sm', on: { click: () => fileIn.click() } }, L('file.choose')), fileInfo),
+    area,
+    modeBox,
+    previewBox,
+    confirmBtn
+  ));
 }
 
 function modalImportarPlan() {
@@ -847,14 +997,14 @@ function renderProyecto(vp) {
     return;
   }
   const { project, tickets, events } = S.proj;
-  const done = tickets.filter(t => t.state === 'aprobado').length;
+  const done = tickets.filter(t => normSt(t.state) === 'aprobado').length;
   const pct = tickets.length ? Math.round((done / tickets.length) * 100) : 0;
   if (!tickets.some(t => t.id === S.tid)) S.tid = tickets[0]?.id || null;
   const cur = tickets.find(t => t.id === S.tid);
 
   const rail = el('div', { cls: 'rail' }, ...(tickets.length ? tickets.map(t =>
     el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
-      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, EST[t.state] || t.state)),
+      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
       el('span', { cls: 't-title' }, taskTitle(t)),
       t.asignado ? el('small', { cls: 'muted' }, t.responsable || L('task.assigned')) : false
     )
@@ -925,14 +1075,18 @@ function renderProyecto(vp) {
         ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, ()=>`${e.actorLabel || L('common.system')()} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
       );
     }
-    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, taskTitle(cur)), el('span', { cls: 'pill', 'data-s': cur.state }, EST[cur.state] || cur.state)), seg, faceBox));
+    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, taskTitle(cur)), el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state)), seg, faceBox));
   }
 
   vp.replaceChildren(
     el('div', { cls: 'card' },
       el('div', { cls: 'row-between' }, el('strong', {}, L(tickets.length===1?'task.one':'task.progress',{done,count:tickets.length,pct})), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
       el('div', { cls: 'prog-bar' }, el('i', { style: `width:${pct}%` })),
-      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, ()=>readLabel(goalView(project.goal)).slice(0,220)) : false
+      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, ()=>readLabel(goalView(project.goal)).slice(0,220)) : false,
+      el('div', { cls: 'row-gap', style: 'margin-top:10px' },
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalImportarLote } }, L('batch.open')),
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: exportarProyectoActual } }, L('batch.export'))
+      )
     ),
     rail, ...body
   );
@@ -1098,7 +1252,7 @@ function renderAgentes(vp) {
       const ctx = S.execCtx, notes = el('textarea', { placeholder: L('submit.notes') }), proof = el('textarea', { placeholder: L('submit.proof') }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: L('submit.version') }), htmlIn = el('textarea', { placeholder: L('submit.html'), style: 'min-height:96px;font-family:monospace;font-size:12px' });
       box.append(el('div', { cls: 'card stack' },
         el('h2', {}, ctx.project?.name || L('submit.project')),
-        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ', EST[t.state] || t.state))),
+        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ', EST[normSt(t.state)] || t.state))),
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast(L('submit.started')); } catch (e) { toast(issue(e)); } } } }, L('submit.start')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? L('submit.received') : L('submit.waiting')); } catch (e) { toast(issue(e)); } } } }, L('submit.check'))
@@ -1150,7 +1304,7 @@ function modalHistorial() {
       ? (S.proj.events || []).slice(0, 60).map(e => el('div', { cls: 'ev-item' },
           el('small', {}, ()=>(e.ticketId || e.ticket || L('common.project')()) + ' · ' + (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')),
           e.event))
-      : S.proj.tickets.filter(t => t.state === 'aprobado').map(t => el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => { S.tid = t.id; S.view = 'proyecto'; close(); render(); } } },
+      : S.proj.tickets.filter(t => normSt(t.state) === 'aprobado').map(t => el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => { S.tid = t.id; S.view = 'proyecto'; close(); render(); } } },
           el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t))), el('span', { cls: 'pill', 'data-s': 'aprobado' }, L('state.approved'))));
     box.replaceChildren(sw, ...(list.length ? list : [el('p', { cls: 'muted' }, L('history.empty'))]));
   };
@@ -1199,7 +1353,7 @@ function modalInspectorElemento(info) {
       ...list.map(t => {
         const isRef = S.refs.includes(t.id);
         return el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,36)), el('small', {}, EST[t.state] || t.state)),
+          el('div', {}, el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,36)), el('small', {}, EST[normSt(t.state)] || t.state)),
           el('button', { cls: isRef ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
             S.refs = isRef ? S.refs.filter(x => x !== t.id) : [...S.refs, t.id];
             paint();
