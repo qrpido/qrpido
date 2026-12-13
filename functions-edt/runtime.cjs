@@ -25,7 +25,8 @@ const wire={
  edtImportarR7:'importarEdt',edtReservaMigracionR7:'reservaMigracionEdt',
  edtInspeccionarBuzonR7:'inspeccionar',edtConfirmarBuzonR7:'confirmar',
  edtInicioList:'list',edtInicioCreate:'create',edtCuentaSync:'cuentaSync',
- edtAgenteVinculos:'vincular',edtAgenteEjecucion:'ejecutar'
+ edtAgenteVinculos:'vincular',edtAgenteEjecucion:'ejecutar',
+ edtPuenteOrden:'puenteOrden'
 };
 function response(res,code,error){
  res.setHeader('Cache-Control','no-store');
@@ -40,7 +41,8 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
   const portal=method==='list'||method==='create';
   const sync=method==='cuentaSync';
   const agent=method==='vincular'||method==='ejecutar';
-  const nuevo=sync||agent;
+  const puente=method==='puenteOrden';
+  const nuevo=sync||agent||puente;
   // Explicit instead of Firebase CLI's public-invoker default. Do not grant IAM by implication.
   const opciones=nuevo?{...opts,invoker:'public'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
   return [name,onRequest(opciones,async(req,res)=>{
@@ -50,7 +52,8 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
    const modoPiloto=nuevo&&env.EDT_PILOTO_AU3_ON==='true';
    if(sync&&!modoPiloto&&env.EDT_CUENTA_SYNC_ON!=='true')return response(res,404,'NO_HABILITADO');
    if(agent&&!modoPiloto&&env.EDT_AGENTE_ON!=='true')return response(res,404,'NO_HABILITADO');
-   if(!portal&&!sync&&!agent&&(env.EDT_R7_ENABLE_WRITER!=='true'||drive&&env.EDT_R7_ENABLE_DRIVE!=='true'))
+   if(puente&&env.EDT_PUENTE_ON!=='true')return response(res,404,'NO_HABILITADO');
+   if(!portal&&!sync&&!agent&&!puente&&(env.EDT_R7_ENABLE_WRITER!=='true'||drive&&env.EDT_R7_ENABLE_DRIVE!=='true'))
     return response(res,503,drive?'BUZON_DESACTIVADO':'EDT_DESACTIVADO');
    try{
     let configPiloto, piloto;
@@ -65,6 +68,10 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
      const auth=await piloto.autorizarPiloto(req,configPiloto,d,method);
      if(!auth.ok)return response(res,auth.status,auth.error);
      d={...d,...auth,db:piloto.aislarDbPiloto(d.db)};
+    }
+    if(puente){
+     const {makePuenteOrden}=await import('./server/puente-orden.mjs');
+     return await makePuenteOrden({db:d.db,secret:env.EDT_PUENTE_SECRET||'',enabled:true})(req,res);
     }
     if(agent){
      const {makeAgenteEdt}=await import('./server/agente-edt-http.mjs');
@@ -86,7 +93,7 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
      return response(res,503,'BUZON_NO_CONFIGURADO');
     const {crearBuzonHttpEdt}=await import('./server/buzon-http.mjs');
     return await crearBuzonHttpEdt({...d,...cfg,enabled:true})[method](req,res);
-   }catch{return response(res,503,'RESULTADO_NO_CONFIRMADO');}
+   }catch(e){console.error('EDT_RT_503',name,e);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');return res.status(503).json({error:'RESULTADO_NO_CONFIRMADO',message:'Error runtime ('+(e?.code||e?.name||'err')+'): '+String(e?.message||'').slice(0,120)});}
   })];
  }));
 }
