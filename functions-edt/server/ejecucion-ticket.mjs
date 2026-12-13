@@ -16,6 +16,21 @@ const control={
 const read=s=>s?.exists?s.data():null;
 const hash=x=>digest(JSON.stringify(x));
 const validGeneration=x=>typeof x==='string'&&HEX.test(x);
+const V2_T=new Set(['webapp','audiovisual','document','graphic']),V2_A=new Set(['created','modified','removed']);
+const COMP_ID=/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/,SHA64=/^[a-f0-9]{64}$/i;
+function parseDeliveryV2(d){
+ demand(d&&typeof d==='object'&&!Array.isArray(d)&&d.schemaVersion===2,'ENTREGA_V2_INVALIDA');
+ const a=d.artifact;
+ demand(a&&typeof a==='object'&&!Array.isArray(a)&&V2_T.has(a.type)&&integer(a.version)&&a.version>0&&integer(a.baseVersion)&&a.baseVersion>=0&&typeof a.sha256==='string'&&SHA64.test(a.sha256)&&id(a.previewId),'ENTREGA_V2_INVALIDA');
+ if(a.commit!==undefined)demand(typeof a.commit==='string'&&/^[a-f0-9]{7,40}$/i.test(a.commit),'ENTREGA_V2_INVALIDA');
+ if(a.bundleHtml!==undefined)demand(typeof a.bundleHtml==='string'&&a.bundleHtml.length>0&&a.bundleHtml.length<=180_000,'ENTREGA_V2_INVALIDA');
+ demand(Array.isArray(d.changes)&&d.changes.length<=40,'ENTREGA_V2_INVALIDA');
+ const changes=d.changes.map(c=>{demand(c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.componentId==='string'&&COMP_ID.test(c.componentId)&&validText(c.route,160)&&validText(c.selector,160)&&V2_A.has(c.action),'ENTREGA_V2_INVALIDA');return {componentId:c.componentId,route:c.route.trim(),selector:c.selector.trim(),action:c.action,...validText(c.summary,240)?{summary:c.summary.trim()}:{}};});
+ const ev=d.evidence||{testsPassed:0,testsFailed:0};
+ demand(ev&&typeof ev==='object'&&integer(ev.testsPassed)&&integer(ev.testsFailed),'ENTREGA_V2_INVALIDA');
+ return {schemaVersion:2,artifact:{type:a.type,version:a.version,baseVersion:a.baseVersion,sha256:a.sha256.toLowerCase(),previewId:a.previewId,...a.commit?{commit:a.commit}:{},...a.bundleHtml?{bundleHtml:a.bundleHtml}:{}},changes,evidence:{testsPassed:ev.testsPassed,testsFailed:ev.testsFailed}};
+}
+const expectedKeys=(p,rc)=>rc&&p.op==='asignar'?'baseRev,'+control[p.op]:(p.op==='entregar'&&Object.hasOwn(p,'delivery')?'delivery,'+control.entregar:control[p.op]);
 const ticketView=t=>{
  demand(validText(t.title,300)&&validText(t.goal,24_000)&&Array.isArray(t.criteria)&&
    t.criteria.length>0&&t.criteria.length<=30&&t.criteria.every(x=>validText(x,4000))&&
@@ -35,21 +50,21 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
  }
  async function operation(p,uid){
   demand(p&&typeof p==='object'&&!Array.isArray(p)&&typeof p.op==='string'&&Object.hasOwn(control,p.op)&&
-    Object.keys(p).sort().join(',')===(recibosCanonicos&&p.op==='asignar'?'baseRev,'+control[p.op]:control[p.op])&&id(p.spaceId)&&id(p.ticketId)&&
+    Object.keys(p).sort().join(',')===expectedKeys(p,recibosCanonicos)&&id(p.spaceId)&&id(p.ticketId)&&
     typeof p.requestId==='string'&&uuid.test(p.requestId),'SOLICITUD_INVALIDA');
   const {op,spaceId,ticketId,execRev}=p, release=op==='liberar', consulta=op==='consultarEntrega', approval=op==='aprobar',assignment=op==='asignar',revision=op==='pedirAjustes',ownerAction=approval||assignment||revision;
   if(release||consulta)demand(recibosCanonicos&&manualOnly,'SOLICITUD_INVALIDA');
   if(recibosCanonicos&&assignment)demand(integer(p.baseRev),'REVISION_INVALIDA');
   if(!ownerAction||assignment)demand(validGeneration(p.generation),'SOLICITUD_INVALIDA');
   if(op!=='reclamar'&&!assignment&&!consulta)demand(integer(execRev)&&execRev>0,'SOLICITUD_INVALIDA');
-  if(op==='entregar')demand(typeof p.notes==='string'&&p.notes.length<=8000&&validText(p.proof,8000),'ENTREGA_INVALIDA');
+  let delivery=null;if(op==='entregar'){demand(typeof p.notes==='string'&&p.notes.length<=8000&&validText(p.proof,8000),'ENTREGA_INVALIDA');if(Object.hasOwn(p,'delivery'))delivery=parseDeliveryV2(p.delivery);}
   if(revision)demand(validText(p.notes,8000),'AJUSTE_INVALIDO');
   if(approval)demand(Array.isArray(p.checks)&&p.checks.length>0&&p.checks.length<=30&&p.checks.every(x=>x===true),'APROBACION_INCOMPLETA');
   const generation=(approval||revision)?'titular':p.generation;
   const projectRef=projects.doc(spaceId), ref=projectRef.collection('tickets').doc(ticketId);
   const rId=hash(['edt-ejecucion-v1',spaceId,ticketId,uid,generation,p.requestId]);
   const receiptRef=ref.collection('ejecuciones').doc(rId);
-  const fingerprint=hash(recibosCanonicos?[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks,p.baseRev]:[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks]);
+  const fpB=recibosCanonicos?[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks,p.baseRev]:[op,spaceId,ticketId,generation,execRev,p.notes,p.proof,p.checks];const fingerprint=hash(delivery?[...fpB,delivery]:fpB);
   return db.runTransaction(async tx=>{
    const project=read(await tx.get(projectRef));
    demand(project?.schema===1&&validText(project.ownerUid,128)&&project.migration?.status!=='preparando','NO_DISPONIBLE',404);
@@ -138,8 +153,7 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
    }else if(approval){
     demand(t.state==='revision'&&oldEpoch===execRev&&validText(t.proof,8000)&&
      ticketView(t).criteria.length===p.checks.length,'APROBACION_OBSOLETA_O_INCOMPLETA',409);
-    patch={state:'aprobado',checks:p.checks,rev:t.rev+1};
-    result={op,execRev,rev:patch.rev};
+    patch={state:'aprobado',checks:p.checks,rev:t.rev+1};if(t.lastDelivery?.artifact?.previewId){const pw=resourceWrite;resourceWrite=()=>{pw();tx.update(projectRef,{'versions.aprobada':t.lastDelivery.artifact.previewId});};}result={op,execRev,rev:patch.rev,...t.lastDelivery?.artifact?.previewId?{approvedPreviewId:t.lastDelivery.artifact.previewId}:{}};
    }else if(release){
     demand(currentLease()&&oldEpoch===execRev,'RESERVA_NO_VIGENTE',409);
     const rr=await currentResources({releasing:true});resourceWrite=()=>rr.forEach(k=>tx.delete(k));
@@ -157,9 +171,7 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
      patch={'lease.until':toTimestamp(hasta)};
      result={op,execRev,rev:t.rev,hasta};
     }else{
-     resourceWrite=()=>rr.forEach(k=>tx.delete(k));
-     patch={state:'revision',notes:p.notes,proof:p.proof,lease:null,rev:t.rev+1,...recibosCanonicos?{lastDeliveryReceiptId:rId}:{}};
-     result={op,execRev,rev:patch.rev};
+     const sd=delivery?{schemaVersion:2,artifact:{type:delivery.artifact.type,version:delivery.artifact.version,baseVersion:delivery.artifact.baseVersion,sha256:delivery.artifact.sha256,previewId:delivery.artifact.previewId,...delivery.artifact.commit?{commit:delivery.artifact.commit}:{}},changes:delivery.changes,evidence:delivery.evidence}:null;resourceWrite=()=>{rr.forEach(k=>tx.delete(k));if(delivery){tx.set(projectRef.collection('versiones').doc(delivery.artifact.previewId),{...delivery,ticketId,actorUid:uid,execRev,at:new Date(clock()).toISOString()});tx.update(projectRef,{'versions.enRevision':delivery.artifact.previewId});}};patch={state:'revision',notes:p.notes,proof:p.proof,lease:null,rev:t.rev+1,...recibosCanonicos?{lastDeliveryReceiptId:rId}:{},...sd?{lastDelivery:sd}:{}};result={op,execRev,rev:patch.rev,...delivery?{previewId:delivery.artifact.previewId,version:delivery.artifact.version}:{}};
     }
    }
    if(recibosCanonicos){
@@ -173,7 +185,7 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
    tx.create(receiptRef,{fingerprint,result,...ticketGate&&!ownerAction&&!release?{planHash:plan?.hash??null}:{}});
    if(op!=='renovar')tx.create(projectRef.collection('eventos').doc(rId),
      {actorUid:uid,ticket:ticketId,event:op,at:new Date(clock()).toISOString(),
-      ...manualOnly&&op==='entregar'?{detail:{notes:p.notes,proof:p.proof,execRev,planHash:plan?.hash??null,...recibosCanonicos?{receiptId:rId}:{}}}:
+      ...manualOnly&&op==='entregar'?{detail:{notes:p.notes,proof:p.proof,execRev,planHash:plan?.hash??null,...recibosCanonicos?{receiptId:rId}:{},...delivery?{delivery:{version:delivery.artifact.version,previewId:delivery.artifact.previewId,changes:delivery.changes}}:{}}}:
          manualOnly&&revision?{detail:{notes:p.notes,execRev}}:
          manualOnly&&op==='reclamar'?{detail:{execRev:result.execRev,planHash:plan?.hash??null}}:{}});
 
@@ -189,7 +201,7 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
    let uid;try{uid=(await verifyToken(header.slice(7),true))?.uid}catch{}
    demand(validText(uid,128),'NO_AUTENTICADO',401);
    demand(req.headers['content-type']==='application/json','TIPO_NO_PERMITIDO',415);
-   const raw=bytesFrom(req.rawBody,65_536);let p;
+   const raw=bytesFrom(req.rawBody,262_144);let p;
    try{p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}
    catch{throw new EdtError('SOLICITUD_INVALIDA');}
    return res.status(200).json(await operation(p,uid));

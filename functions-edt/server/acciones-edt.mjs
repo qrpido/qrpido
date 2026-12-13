@@ -154,5 +154,52 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     });
     return { ok: true, dispatched: true, ref, alcance: 'edt-vivo', soloValidar };
   }
+  if (input.action === 'leerVersionEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const previewId = TXT(input.previewId, 64, 1);
+    demand(TID.test(previewId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId), vRef = root.collection('versiones').doc(previewId);
+    return db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      const v = REC(await tx.get(vRef));
+      demand(!!v, 'VERSION_NO_EXISTE', 404);
+      return { ok: true, previewId, version: v };
+    });
+  }
+  if (input.action === 'publicarVersionEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const previewId = TXT(input.previewId, 64, 1);
+    demand(TID.test(previewId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId), vRef = root.collection('versiones').doc(previewId);
+    return db.runTransaction(async tx => {
+      const proj = REC(await tx.get(root));
+      demand(OWN(proj, uid), 'ACCESO_DENEGADO', 403);
+      const v = REC(await tx.get(vRef));
+      demand(!!v, 'VERSION_NO_EXISTE', 404);
+      const prevPub = proj.versions?.publicada || null;
+      const upd = { 'versions.publicada': previewId };
+      if (prevPub && prevPub !== previewId) upd['versions.anteriorPublicada'] = prevPub;
+      tx.update(root, upd);
+      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: v.ticketId || 'proyecto', event: 'Versión publicada: ' + previewId, at: now() });
+      return { ok: true, publicada: previewId, anteriorPublicada: prevPub };
+    });
+  }
+  if (input.action === 'recuperarVersionEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const targetId = input.previewId ? TXT(input.previewId, 64, 1) : '';
+    const root = roots.doc(input.projectId);
+    return db.runTransaction(async tx => {
+      const proj = REC(await tx.get(root));
+      demand(OWN(proj, uid), 'ACCESO_DENEGADO', 403);
+      const dest = targetId || proj.versions?.anteriorPublicada;
+      demand(typeof dest === 'string' && TID.test(dest), 'SIN_VERSION_ANTERIOR', 409);
+      const v = REC(await tx.get(root.collection('versiones').doc(dest)));
+      demand(!!v, 'VERSION_NO_EXISTE', 404);
+      const curPub = proj.versions?.publicada || null;
+      tx.update(root, { 'versions.publicada': dest, ...(curPub && curPub !== dest ? { 'versions.anteriorPublicada': curPub } : {}) });
+      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: v.ticketId || 'proyecto', event: 'Versión recuperada: ' + dest, at: now() });
+      return { ok: true, publicada: dest, anteriorPublicada: curPub };
+    });
+  }
   demand(false, 'SOLICITUD_INVALIDA');
 }
