@@ -1,7 +1,17 @@
 import {randomBytes} from 'node:crypto';
 import {bytesFrom,demand,digest,EdtError,validText} from './validate.mjs';
 
-const version='EDT-LINK/1', ttl=10*60*1000, codePattern=/^[A-Za-z0-9_-]{43}$/;
+const version='EDT-LINK/1', ttl=7*24*60*60*1000, codePattern=/^[A-Za-z0-9_-]{43}$/;
+const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ERR_MSG={
+ VINCULO_NO_ENCONTRADO:'Código de invitación no encontrado. Verifica que esté completo.',
+ VINCULO_EXPIRADO:'Este código de invitación expiró. Pide al propietario que genere uno nuevo.',
+ VINCULO_YA_USADO:'Este código de invitación ya fue utilizado.',
+ VINCULO_REVOCADO:'Esta invitación fue revocada por el propietario.',
+ VINCULO_RECHAZADO:'Esta solicitud de invitación fue rechazada.',
+ CORREO_NO_COINCIDE:'Este código está vinculado a otro correo electrónico.',
+ PROPIETARIO_NO_PUEDE_SOLICITAR:'No puedes usar tu propio código de invitación como ejecutor.'
+};
 const projectPattern=/^[A-Za-z0-9_-]{4,128}$/;
 const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const shape=(p,k)=>p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).sort().join(',')===k;
@@ -9,7 +19,7 @@ const read=s=>s?.exists?s.data():null;
 const readScope=d=>!d?null:!Object.hasOwn(d,'scope')?'lector':['lector','ejecutor'].includes(d.scope)?d.scope:null;
 const owner=(d,uid)=>d?.schema===1&&d.ownerUid===uid&&d.migration?.status!=='preparando';
 const denial=()=>new EdtError('VINCULO_NO_DISPONIBLE',404);
-const publicView=(d,now)=>({id:d.id,scope:readScope(d),state:['pendiente','solicitada'].includes(d.state)&&d.expiresAt<=now?'expirada':d.state,expiresAt:d.expiresAt,...(d.requesterAlias?{requesterAlias:d.requesterAlias}:{}),...(d.provider!=='manual'?{provider:d.provider}:{})});
+const publicView=(d,now)=>({id:d.id,scope:readScope(d),state:['pendiente','solicitada'].includes(d.state)&&d.expiresAt!==null&&d.expiresAt<=now?'expirada':d.state,expiresAt:d.expiresAt,...(d.targetEmail?{targetEmail:d.targetEmail}:{}),...(d.requesterAlias?{requesterAlias:d.requesterAlias}:{}),...(d.provider!=='manual'?{provider:d.provider}:{})});
 
 export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=false,referenciaCanonica=false,clock=Date.now,entropy=()=>randomBytes(32).toString('base64url')}){
  const links=db.collection('edt_vinculos_privados'), projects=db.collection('edt_espacios');
@@ -22,13 +32,30 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
  const activeRefs=projectId=>pRef(projectId).collection('vinculos_activos');
  const maxActive=30;
  const redeemed=(d,uid)=>d?.state==='aprobada'&&d.requesterUid===uid;
- const active=(d,now)=>d.expiresAt>now;
+ const active=(d,now)=>d.expiresAt===null||d.expiresAt>now;
+ const checkRedeemable=(d,uid,now,claims)=>{
+  if(!d||!readScope(d))throw new EdtError('VINCULO_NO_ENCONTRADO',404);
+  if(d.ownerUid===uid)throw new EdtError('PROPIETARIO_NO_PUEDE_SOLICITAR',409);
+  if(d.state==='revocada')throw new EdtError('VINCULO_REVOCADO',410);
+  if(d.state==='rechazada')throw new EdtError('VINCULO_RECHAZADO',410);
+  if(d.state==='aprobada'||d.state==='solicitada')throw new EdtError('VINCULO_YA_USADO',409);
+  if(d.state!=='pendiente')throw denial();
+  if(!active(d,now))throw new EdtError('VINCULO_EXPIRADO',410);
+  if(d.targetEmail){
+   const em=typeof claims?.email==='string'&&claims.email_verified===true?claims.email.trim().toLowerCase():'';
+   if(em!==d.targetEmail)throw new EdtError('CORREO_NO_COINCIDE',403);
+  }
+ };
  const writableId=(x,re)=>typeof x==='string'&&re.test(x);
  async function run(uid,p,claims){
   const now=clock();
   if(p?.op==='crear'){
    const scope=readScope(p);
-   demand(scope&&(shape(p,'draftId,op,projectId,provider')||shape(p,'draftId,op,projectId,provider,scope'))&&writableId(p.projectId,projectPattern)&&writableId(p.draftId,uuidPattern)&&['manual','chatgpt','otro'].includes(p.provider),'SOLICITUD_INVALIDA');
+   const cKeys=Object.keys(p).sort().join(',');
+    const okCrear=['draftId,op,projectId,provider','draftId,op,projectId,provider,scope','draftId,op,projectId,provider,targetEmail','draftId,op,projectId,provider,scope,targetEmail'].includes(cKeys);
+    const targetEmail=typeof p.targetEmail==='string'?p.targetEmail.trim().toLowerCase():null;
+    if(Object.hasOwn(p,'targetEmail'))demand(typeof p.targetEmail==='string'&&targetEmail.length<=254&&emailPattern.test(targetEmail),'CORREO_INVALIDO');
+    demand(scope&&okCrear&&writableId(p.projectId,projectPattern)&&writableId(p.draftId,uuidPattern)&&['manual','chatgpt','otro'].includes(p.provider),'SOLICITUD_INVALIDA');
    // El borrador idempotente almacena la huella, no el código. Si se pierde la
    // primera respuesta, se revoca la invitación desde la lista y se crea otra.
    const receipt=pRef(p.projectId).collection('vinculos_privados').doc(p.draftId);
@@ -43,8 +70,8 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
      if(!scoped(old,uid,p.projectId))throw denial();
      return {...publicView(old,now),status:'reabierta'};
     }
-    const d={id,projectId:p.projectId,ownerUid:uid,state:'pendiente',provider:p.provider,scope,createdAt:now,expiresAt:now+ttl};
-    tx.create(ref,d);tx.create(receipt,{id,provider:p.provider,scope,createdAt:now});
+    const d={id,projectId:p.projectId,ownerUid:uid,state:'pendiente',provider:p.provider,scope,createdAt:now,expiresAt:targetEmail?null:now+ttl,...(targetEmail?{targetEmail}:{})};
+     tx.create(ref,d);tx.create(receipt,{id,provider:p.provider,scope,createdAt:now,...(targetEmail?{targetEmail}:{})});
     return {...publicView(d,now),code,status:'creada'};
    });
   }
@@ -53,14 +80,14 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
    const ref=iRef(keyOf(p.code));
    if(p.op==='previsualizar'){
     const d=read(await ref.get());
-    if(!d||!readScope(d)||!active(d,clock())||d.state!=='pendiente'||d.ownerUid===uid)throw denial();
+    checkRedeemable(d,uid,clock(),claims);
     // No persiste, no reserva, no devuelve nombre, identificador ni objetivo.
     return {protocol:version,status:'disponible',expiresAt:d.expiresAt,role:readScope(d)==='ejecutor'?'ejecutor':'lectura'};
    }
    const alias=typeof claims.email==='string'&&claims.email_verified===true&&validText(claims.email,254)?claims.email:'Cuenta EDT';
    return db.runTransaction(async tx=>{
     const d=read(await tx.get(ref));
-    if(!d||!active(d,now)||d.ownerUid===uid||d.state!=='pendiente')throw denial();
+    checkRedeemable(d,uid,now,claims);
     demand(readScope(d)&&readScope(d)===readScope(p),'ALCANCE_NO_CONFIRMADO',409);
     const project=read(await tx.get(pRef(d.projectId)));
     if(!owner(project,d.ownerUid)||!active(d,clock()))throw denial();
@@ -100,7 +127,8 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
     const resolved=p.op==='aprobar'?'aprobada':'rechazada',scope=readScope(d);
     if(p.op==='aprobar')demand(scope&&scope===readScope(p),'ALCANCE_NO_CONFIRMADO',409);
     if(d.state===resolved)return {...publicView(d,now),status:resolved};
-    if(d.state!=='solicitada'||!active(d,clock())||!validText(d.requesterUid,128))throw denial();
+    if(d.state!=='solicitada'||!validText(d.requesterUid,128))throw denial();
+     if(!active(d,clock()))throw new EdtError('VINCULO_EXPIRADO',410);
     if(p.op==='aprobar'){
      const g=grantRef(d.requesterUid,d.projectId), prior=read(await tx.get(g));
      demand(prior?.state!=='aprobada','ACCESO_YA_APROBADO',409);
@@ -152,6 +180,6 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
    const raw=bytesFrom(req.rawBody,4096);let p;
    try{p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{throw new EdtError('SOLICITUD_INVALIDA');}
    return res.status(200).json(await run(claims.uid,p,claims));
-  }catch(e){return res.status(e instanceof EdtError?e.status:503).json({error:e instanceof EdtError?e.code:'RESULTADO_NO_CONFIRMADO'});}
+  }catch(e){const code=e instanceof EdtError?e.code:'RESULTADO_NO_CONFIRMADO';return res.status(e instanceof EdtError?e.status:503).json({error:code,...(ERR_MSG[code]?{message:ERR_MSG[code]}:{})});}
  };
 }

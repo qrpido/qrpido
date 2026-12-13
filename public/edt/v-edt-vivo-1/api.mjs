@@ -39,6 +39,8 @@ export const registerEmail = async (e, p) => {
   await authSdk.sendEmailVerification(r.user).catch(() => {});
   return r.user;
 };
+export const resetPassword = e => authSdk.sendPasswordResetEmail(auth, e.trim());
+export const resendVerification = () => currentUser ? authSdk.sendEmailVerification(currentUser) : Promise.resolve();
 export const logout = () => authSdk.signOut(auth);
 
 async function post(path, body) {
@@ -53,7 +55,7 @@ async function post(path, body) {
     body: JSON.stringify(body)
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(Error(data.error || ('HTTP_' + r.status)), { status: r.status, code: data.error });
+  if (!r.ok) throw Object.assign(Error(data.message || data.error || ('HTTP_' + r.status)), { status: r.status, code: data.error });
   return data;
 }
 

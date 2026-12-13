@@ -1,4 +1,4 @@
-import { bootFirebase, loginGoogle, loginEmail, registerEmail, logout, syncApi, agentLink, agentRun } from './api.mjs';
+import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun } from './api.mjs';
 
 const $ = id => document.getElementById(id);
 const EST = { pendiente: 'Pendiente', activo: 'En curso', revision: 'Por revisar', bloqueado: 'Bloqueado', aprobado: 'Aprobado' };
@@ -283,9 +283,11 @@ function renderAgentes(vp) {
       const sid = spaceId();
       const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(e.message); } };
         if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
-      const genInv = async () => { try { const r = await agentLink({ op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID() }); S.lastCode = r.code || ''; toast('Código generado'); await refreshInv(); } catch (e) { toast(e.message); } };
+      const mailIn = el('input', { type: 'email', placeholder: 'Correo del invitado (opcional: sin vencimiento)' });
+      const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? 'Código vinculado a ' + em + ' (sin vencimiento)' : 'Código clásico generado (7 días)'); await refreshInv(); } catch (e) { toast(e.message); } };
       const invCard = el('div', { cls: 'card stack' },
         el('h2', {}, 'Invitaciones · ' + S.proj.project.name),
+        mailIn,
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: genInv } }, 'Generar código'),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, 'Ver solicitudes')
@@ -363,6 +365,7 @@ function modalCuenta() {
       el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, 'Oscuro'),
       el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, 'Claro')
     ),
+    (!S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast('Correo de verificación reenviado'); } catch (e) { toast(e.message); } } } }, 'Reenviar correo de verificación') : false),
     el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, 'Cerrar sesión')
   ));
 }
@@ -622,3 +625,9 @@ bootFirebase(u => {
   if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; $('auth-msg').textContent = 'Confirma tu correo electrónico para entrar.'; return; }
   cargarEntrada();
 }).catch(e => { $('auth-msg').textContent = 'Error arranque: ' + e.message; });
+
+$('btn-reset-pass')?.addEventListener('click', async () => {
+  const em = $('in-email')?.value?.trim();
+  if (!em) return toast('Escribe primero tu correo electrónico');
+  try { await resetPassword(em); toast('Te enviamos un enlace para restablecer tu contraseña'); } catch (e) { toast(e.message); }
+});
