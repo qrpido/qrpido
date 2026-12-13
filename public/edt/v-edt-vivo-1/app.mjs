@@ -92,6 +92,45 @@ function modalNuevoTicket() {
   const close = openModal('Nuevo ticket', el('div', { cls: 'stack' }, idIn, tit, goal, crit, btn));
 }
 
+function modalPublicarRama(cur) {
+  if (!S.proj || !cur) return;
+  const slug = String(cur.id || 'ticket').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  const fileIn = el('input', { type: 'text', placeholder: 'ID del archivo .json en Drive' });
+  const shaIn = el('input', { type: 'text', placeholder: 'SHA-256 esperado (64 hex)' });
+  const baseIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: 'Rama base' });
+  const branchIn = el('input', { type: 'text', value: 'feat/' + slug, placeholder: 'Rama destino (feat/...)' });
+  const msgIn = el('input', { type: 'text', value: cur.id + ': ' + (cur.title || 'Entrega'), placeholder: 'Mensaje commit' });
+  const pathsIn = el('textarea', { value: (cur.files || []).join('\n'), placeholder: 'Rutas permitidas (una por línea)' });
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    const allowedPaths = pathsIn.value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!fileIn.value.trim() || !shaIn.value.trim() || !branchIn.value.trim() || !allowedPaths.length) return toast('Completa ID Drive, SHA-256, rama y rutas');
+    btn.disabled = true;
+    try {
+      const r = await syncApi({ action: 'publicarRamaEdt', projectId: spaceId(), ticketId: cur.id, fileId: fileIn.value.trim(), expectedSha256: shaIn.value.trim(), baseBranch: baseIn.value.trim() || 'edt-vivo', targetBranch: branchIn.value.trim(), commitMessage: msgIn.value.trim() || (cur.id + ': entrega'), allowedPaths });
+      close(); toast('Rama publicada: ' + r.branch + ' @ ' + r.sha.slice(0, 7)); await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast('Error puente: ' + e.message); btn.disabled = false; }
+  } } }, 'Confirmar publicación en GitHub');
+  const close = openModal('Publicar rama · ' + cur.id, el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Solo propietario. Bloquea rescate-mapas, main y rutas protegidas.'), fileIn, shaIn, baseIn, branchIn, msgIn, pathsIn, btn));
+}
+function modalDesplegarVivo(cur) {
+  if (!S.proj || !cur) return;
+  let soloValidar = true;
+  const refIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: 'Rama GitHub Actions' });
+  const chips = el('div', { cls: 'chips' });
+  const paint = () => chips.replaceChildren(
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': soloValidar, on: { click: () => { soloValidar = true; paint(); } } }, 'Solo validar (Preflight)'),
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': !soloValidar, on: { click: () => { soloValidar = false; paint(); } } }, 'Desplegar a vivo (/edt)')
+  );
+  paint();
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    btn.disabled = true;
+    try {
+      const r = await syncApi({ action: 'desplegarVivoEdt', projectId: spaceId(), ticketId: cur.id, ref: refIn.value.trim() || 'edt-vivo', soloValidar });
+      close(); toast((r.soloValidar ? 'Preflight disparado en ' : 'Deploy disparado en ') + r.ref); await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast('Error deploy: ' + e.message); btn.disabled = false; }
+  } } }, 'Confirmar ejecución');
+  const close = openModal('Desplegar a vivo · ' + cur.id, el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, 'Dispara el workflow aislado de /edt sin tocar POS, PIRO ni WhatsApp.'), chips, refIn, btn));
+}
 async function guardarTicket(tid, patch, msg = 'Actualizado') {
   try {
     await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });

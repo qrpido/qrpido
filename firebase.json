@@ -171,6 +171,27 @@
         }
       },
       {
+        "source": "/edt-api/cuenta/sync",
+        "function": {
+          "functionId": "edtCuentaSync",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/agente/vinculos",
+        "function": {
+          "functionId": "edtAgenteVinculos",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/agente/ejecucion",
+        "function": {
+          "functionId": "edtAgenteEjecucion",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/wa/credenciales",
         "function": {
           "functionId": "waCredencialesApi",

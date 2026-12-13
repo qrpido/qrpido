@@ -11,8 +11,18 @@ const TXT = (v, max, min = 0) => {
 const ARR = (v, max, itemMax) => !Array.isArray(v) ? [] :
   v.slice(0, max).map(x => TXT(typeof x === 'string' ? x : (x?.title || x?.name || ''), itemMax, 1));
 const evId = () => 'ev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+const PROTECTED_BRANCHES = new Set(['rescate-mapas', 'main', 'master', 'prod', 'production']);
+const PROTECTED_PATHS = ['rescate-mapas', 'public/pos.html', 'public/pos.js', 'public/posven', 'public/core-db.js', 'public/estilos-pos.css', 'public/estilos-onboarding.css', 'functions-whatsapp', 'public/piro'];
+const BRANCH_RE = /^[A-Za-z0-9._\/-]{2,80}$/;
+const FILE_ID_RE = /^[A-Za-z0-9_-]{10,128}$/;
+const SHA256_RE = /^[a-f0-9]{64}$/i;
+const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9_.\/-]{1,240}$/;
+const isProtectedPath = p => {
+  const c = String(p || '').trim().replace(/^\/+/, '');
+  return !SAFE_PATH.test(c) || PROTECTED_PATHS.some(x => c === x || c.startsWith(x + '/') || c.startsWith(x));
+};
 
-export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, digest, stable }) {
+export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, digest, stable, env = process.env, fetchImpl = globalThis.fetch }) {
   if (input.action === 'crearTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket, 'SOLICITUD_INVALIDA');
     const t = input.ticket;
@@ -75,6 +85,74 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       tx.create(root.collection('eventos').doc('importacion-inicial'), { actorUid: uid, ticket: list[0].id, event: 'Plan EDT/1 importado (' + list.length + ' tickets)', at: now() });
       return { ok: true, projectId: id, status: 'creado', count: list.length };
     });
+  }
+  if (input.action === 'publicarRamaEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    demand(typeof input.ticketId === 'string' && TID.test(input.ticketId), 'SOLICITUD_INVALIDA');
+    const fileId = TXT(input.fileId, 128, 10);
+    const expectedSha256 = TXT(input.expectedSha256, 64, 64).toLowerCase();
+    const baseBranch = input.baseBranch ? TXT(input.baseBranch, 80, 2) : 'edt-vivo';
+    const targetBranch = TXT(input.targetBranch, 80, 2);
+    const commitMessage = TXT(input.commitMessage, 240, 3);
+    const allowedPaths = ARR(input.allowedPaths, 30, 240);
+    demand(FILE_ID_RE.test(fileId) && SHA256_RE.test(expectedSha256), 'SOLICITUD_INVALIDA');
+    demand(BRANCH_RE.test(baseBranch) && !baseBranch.includes('..') && BRANCH_RE.test(targetBranch) && !targetBranch.includes('..'), 'SOLICITUD_INVALIDA');
+    demand(!PROTECTED_BRANCHES.has(targetBranch.toLowerCase()), 'RAMA_PROTEGIDA', 403);
+    demand(allowedPaths.length > 0 && !allowedPaths.some(isProtectedPath), 'RUTA_PROTEGIDA', 403);
+    const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(input.ticketId);
+    await db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      demand(!!REC(await tx.get(tRef)), 'TAREA_NO_EXISTE', 404);
+    });
+    const url = String(env.EDT_APPSCRIPT_BRIDGE_URL || '').trim();
+    const secret = String(env.EDT_APPSCRIPT_BRIDGE_SECRET || '').trim();
+    demand(url.startsWith('https://') && secret.length >= 16, 'PUENTE_NO_CONFIGURADO', 503);
+    const r = await fetchImpl(url, {
+      method: 'POST', redirect: 'follow',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret, fileId, expectedSha256, baseBranch, targetBranch, commitMessage, allowedPaths }),
+      signal: AbortSignal.timeout(25000)
+    });
+    const data = await r.json().catch(() => null);
+    demand(r.ok && data?.ok === true && /^[a-f0-9]{40}$/i.test(data.sha || ''), data?.code || 'PUENTE_ERROR', 502);
+    await db.runTransaction(async tx => {
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid, ticket: input.ticketId,
+        event: 'Rama publicada: ' + targetBranch + ' @ ' + data.sha.slice(0, 7),
+        at: now()
+      });
+    });
+    return { ok: true, branch: targetBranch, sha: data.sha, filesCount: data.filesCount || allowedPaths.length };
+  }
+  if (input.action === 'desplegarVivoEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    demand(typeof input.ticketId === 'string' && TID.test(input.ticketId), 'SOLICITUD_INVALIDA');
+    const ref = input.ref ? TXT(input.ref, 80, 2) : 'edt-vivo';
+    const soloValidar = input.soloValidar !== false;
+    demand(BRANCH_RE.test(ref) && !ref.includes('..') && !PROTECTED_BRANCHES.has(ref.toLowerCase()), 'RAMA_PROTEGIDA', 403);
+    const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(input.ticketId);
+    await db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      demand(!!REC(await tx.get(tRef)), 'TAREA_NO_EXISTE', 404);
+    });
+    const pat = String(env.EDT_GITHUB_PAT || '').trim();
+    const workflow = String(env.EDT_GITHUB_WORKFLOW || 'deploy-hosting.yml').trim();
+    demand(pat.length >= 20, 'GITHUB_PAT_NO_CONFIGURADO', 503);
+    const r = await fetchImpl('https://api.github.com/repos/qrpido/qrpido/actions/workflows/' + encodeURIComponent(workflow) + '/dispatches', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'GEOKATU-EDT-Vivo/1.0' },
+      body: JSON.stringify({ ref, inputs: { alcance: 'edt-vivo', solo_validar: String(soloValidar) } }),
+      signal: AbortSignal.timeout(20000)
+    });
+    demand(r.status === 204 || r.ok, 'GITHUB_DISPATCH_ERROR', 502);
+    await db.runTransaction(async tx => {
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid, ticket: input.ticketId,
+        event: (soloValidar ? 'Preflight Hosting disparado: ' : 'Deploy Hosting disparado: ') + ref,
+        at: now()
+      });
+    });
+    return { ok: true, dispatched: true, ref, alcance: 'edt-vivo', soloValidar };
   }
   demand(false, 'SOLICITUD_INVALIDA');
 }
