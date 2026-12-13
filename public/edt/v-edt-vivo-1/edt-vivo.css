@@ -83,3 +83,14 @@ textarea{min-height:84px;resize:vertical}
 .modal-bg{position:fixed;inset:0;z-index:50;background:rgba(4,6,11,.74);backdrop-filter:blur(8px);display:grid;align-items:end;padding:12px}
 .modal-sheet{width:100%;max-width:42rem;max-height:86dvh;overflow-y:auto;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:18px}
 .toast{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;max-width:92vw;padding:10px 16px;border-radius:99px;background:var(--surface2);border:1px solid var(--accent);color:var(--txt);font-size:.84rem;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+
+/* fix-mobile-grid */
+html,body{width:100%;max-width:100%}
+.shell-auth,.app-shell,.stack{grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
+.app-shell,.shell-auth{overflow-x:hidden}
+.brand,.topbar,.auth-main,.viewport,.card,.row-between,.rail,.dock,.ev-item{min-width:0;max-width:100%}
+.topbar #hdr-actions,.icon-btn,.pill{flex:none;flex-wrap:nowrap;white-space:nowrap}
+.row-between h2,.prose,.ev-item{overflow-wrap:anywhere}
+.rail{width:100%;margin:0 0 8px;padding:4px 0 10px}
+.seg{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dock{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.seg button,.dock button{min-width:0}
