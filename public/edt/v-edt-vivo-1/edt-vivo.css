@@ -144,3 +144,44 @@ html,body{width:100%;max-width:100%}
 .mod-task .row-between{flex-wrap:wrap;gap:6px}
 .mod-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .mod-controls .seg{margin:0;flex:1 1 11rem}
+
+/* gk27r-ux */
+:root[data-theme="light"] .pill[data-s="pendiente"]{color:#475569;background:rgba(71,85,105,.14)}
+:root[data-theme="light"] .pill[data-s="activo"]{color:#0369a1;background:rgba(2,132,199,.14)}
+:root[data-theme="light"] .pill[data-s="revision"],:root[data-theme="light"] .pill-depblock{color:#b45309;background:rgba(217,119,6,.16)}
+:root[data-theme="light"] .pill[data-s="bloqueado"]{color:#b91c1c;background:rgba(220,38,38,.14)}
+:root[data-theme="light"] .pill[data-s="aprobado"],:root[data-theme="light"] .pill-ready{color:#15803d;background:rgba(22,163,74,.16)}
+.seg.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.seg.four button{font-size:.78rem;padding:4px 2px}
+.compact-details{border-top:1px solid var(--line);padding-top:8px}
+.compact-details summary{cursor:pointer;color:var(--muted);font-size:.82rem;font-weight:700}
+.live-bar{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.live-bar input{flex:1 1 auto;min-width:0}
+.live-bar .btn{flex:none;white-space:nowrap}
+.live-wrap{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;height:calc(100dvh - 148px);min-height:360px}
+.device-stage{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;padding:8px;border:1px solid var(--line);border-radius:16px;background:radial-gradient(circle at 50% 0%,rgba(255,107,0,.09),transparent 65%),var(--surface)}
+.device-shell{display:grid;justify-items:center;background:#0d111a;border:2px solid rgba(255,255,255,.16);box-shadow:0 16px 40px rgba(0,0,0,.45)}
+.device-shell.is-mobile{border-radius:30px;padding:12px 9px 14px;gap:8px}
+.device-notch{width:64px;height:6px;border-radius:99px;background:rgba(255,255,255,.18)}
+.device-homebar{width:76px;height:4px;border-radius:99px;background:rgba(255,255,255,.22)}
+.device-shell.is-desktop{border-radius:14px;padding:0 6px 6px;gap:0}
+.device-chrome{width:100%;display:flex;align-items:center;gap:6px;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.08)}
+.device-dots{display:flex;gap:4px}
+.device-dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.25);display:block}
+.device-dots i:first-child{background:#ef4444}.device-dots i:nth-child(2){background:#f59e0b}.device-dots i:nth-child(3){background:#22c55e}
+.device-url{flex:1;min-width:0;font-size:.7rem;color:#94a3b8;background:rgba(255,255,255,.06);padding:2px 8px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device-screen{position:relative;overflow:hidden;background:#fff;border-radius:14px}
+.device-shell.is-desktop .device-screen{border-radius:0 0 8px 8px}
+.device-screen iframe{position:absolute;top:0;left:0;border:0;transform-origin:top left;background:#fff}
+.device-screen.edit-on{box-shadow:0 0 0 2px var(--accent)}
+.device-stand{width:72px;height:8px;margin-top:4px;border-radius:0 0 8px 8px;background:rgba(148,163,184,.35)}
+.live-full{position:fixed;inset:0;z-index:70;background:var(--bg);display:grid;grid-template-rows:auto minmax(0,1fr)}
+.live-full-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--line);background:var(--surface)}
+.live-full-body{min-height:0;display:grid;place-items:center;overflow:hidden;background:var(--bg)}
+.live-full-frame{width:100%;height:100%;border:0;background:#fff}
+.faq-item{padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.faq-item summary{cursor:pointer;font-weight:700;font-size:.9rem}
+.faq-item p{margin:8px 0 0;font-size:.86rem;color:var(--muted)}
+.mic-btn{display:inline-flex;align-items:center;gap:6px}
+.mic-btn.is-rec{border-color:var(--err);color:var(--err);background:rgba(239,68,68,.12)}
+.mic-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

@@ -345,7 +345,36 @@ let dictionary = {
     "dep.cycleError": "Dependencia circular detectada. Quita el ciclo antes de guardar.",
     "dep.missingTag": "no encontrada",
     "mod.collapseAll": "Plegar todo",
-    "mod.expandAll": "Expandir todo"
+    "mod.expandAll": "Expandir todo",
+    "team.tabInvite": "Invitar",
+    "team.tabAssign": "Asignar",
+    "team.tabTasks": "Tareas",
+    "team.tabDrive": "Drive",
+    "team.historyInv": "Historial ({count})",
+    "drive.revokedList": "Claves revocadas ({count})",
+    "preview.mobile": "Móvil",
+    "preview.desktop": "PC",
+    "preview.fullscreen": "Pantalla completa",
+    "preview.exitFull": "Salir",
+    "account.katu": "Asistente KATU",
+    "account.on": "Activado",
+    "account.off": "Desactivado",
+    "account.katuOn": "Asistente KATU activado",
+    "account.katuOff": "Asistente KATU desactivado",
+    "account.faq": "Preguntas frecuentes",
+    "faq.title": "Preguntas frecuentes",
+    "faq.q1": "¿Cómo organizo proyectos grandes por módulos?",
+    "faq.a1": "Usa rutas con \"/\" en el campo Módulo (ej. Ingeniería / Locomoción). EDT Studio crea el árbol plegable y calcula el porcentaje de avance de cada bloque.",
+    "faq.q2": "¿Cómo funcionan las tareas Disponibles y Bloqueadas?",
+    "faq.a2": "Si una tarea depende de otra, queda bloqueada automáticamente hasta que el requisito se marque como Aprobada.",
+    "faq.q3": "¿Cómo conecto agentes externos por Google Drive?",
+    "faq.a3": "Entra a Equipo → Drive, crea una clave personal y copia el código de Apps Script prearmado para sincronizar carpetas con firma segura.",
+    "faq.q4": "¿Qué hace el asistente KATU?",
+    "faq.a4": "KATU analiza el estado de tu proyecto en local para avisarte cuando hay entregas por revisar, tareas bloqueadas o pasos pendientes.",
+    "voice.start": "Dictar por voz",
+    "voice.stop": "Detener dictado",
+    "voice.listening": "Escuchando… habla ahora",
+    "voice.unsupported": "Tu navegador no soporta dictado por voz en vivo."
   },
   "en": {
     "state.pending": "To do",
@@ -690,11 +719,40 @@ let dictionary = {
     "dep.cycleError": "Circular dependency detected. Remove the cycle before saving.",
     "dep.missingTag": "missing",
     "mod.collapseAll": "Collapse all",
-    "mod.expandAll": "Expand all"
+    "mod.expandAll": "Expand all",
+    "team.tabInvite": "Invite",
+    "team.tabAssign": "Assign",
+    "team.tabTasks": "Tasks",
+    "team.tabDrive": "Drive",
+    "team.historyInv": "History ({count})",
+    "drive.revokedList": "Revoked keys ({count})",
+    "preview.mobile": "Mobile",
+    "preview.desktop": "PC",
+    "preview.fullscreen": "Fullscreen",
+    "preview.exitFull": "Exit",
+    "account.katu": "KATU assistant",
+    "account.on": "On",
+    "account.off": "Off",
+    "account.katuOn": "KATU assistant enabled",
+    "account.katuOff": "KATU assistant disabled",
+    "account.faq": "FAQ",
+    "faq.title": "Frequently asked questions",
+    "faq.q1": "How do I organize large projects by modules?",
+    "faq.a1": "Use \"/\" paths in the Module field (e.g. Engineering / Locomotion). EDT Studio builds a collapsible tree and calculates progress per block.",
+    "faq.q2": "How do Available and Blocked tasks work?",
+    "faq.a2": "If a task depends on another, it stays blocked automatically until its prerequisite is marked Approved.",
+    "faq.q3": "How do I connect external agents via Google Drive?",
+    "faq.a3": "Go to Team → Drive, create a personal key, and copy the ready-to-use Apps Script code to sync folders with signed requests.",
+    "faq.q4": "What does the KATU assistant do?",
+    "faq.a4": "KATU checks your project state locally to nudge you about pending reviews, blocked tasks, or next steps.",
+    "voice.start": "Voice dictation",
+    "voice.stop": "Stop dictation",
+    "voice.listening": "Listening… speak now",
+    "voice.unsupported": "Your browser does not support live voice dictation."
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk27p',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk27r',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -766,7 +824,7 @@ const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
   user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {},
-  agentMode: 'owner', invites: [], lastCode: '', selExec: '', selTask: '',
+  agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
 };
@@ -790,11 +848,59 @@ function el(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : localizedText(c));
   return n;
 }
+
+let activeRec = null;
+function micButton(targetEl) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const labelNode = el('span', {}, L('voice.start'));
+  const btn = el('button', { cls: 'btn ghost sm mic-btn', type: 'button' },
+    svgIcon(['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3', 'M8 22h8']),
+    labelNode
+  );
+  let rec = null;
+  const stopRec = () => {
+    if (rec) { try { rec.stop(); } catch {} rec = null; }
+    activeRec = null;
+    btn.classList.remove('is-rec');
+    labelNode.replaceChildren(localizedText(L('voice.start')));
+  };
+  btn.addEventListener('click', () => {
+    if (!SR) return toast(L('voice.unsupported'));
+    if (rec) return stopRec();
+    if (activeRec) { try { activeRec.stop(); } catch {} activeRec = null; }
+    rec = new SR();
+    activeRec = rec;
+    rec.lang = lang === 'en' ? 'en-US' : 'es-CO';
+    rec.continuous = true;
+    rec.interimResults = true;
+    const baseText = targetEl.value.trim();
+    let finalChunk = '';
+    btn.classList.add('is-rec');
+    labelNode.replaceChildren(localizedText(L('voice.stop')));
+    toast(L('voice.listening'));
+    rec.onresult = ev => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const piece = ev.results[i][0]?.transcript || '';
+        if (ev.results[i].isFinal) finalChunk += (finalChunk ? ' ' : '') + piece.trim();
+        else interim += piece;
+      }
+      const spoken = [finalChunk, interim.trim()].filter(Boolean).join(' ');
+      targetEl.value = [baseText, spoken].filter(Boolean).join(baseText ? ' ' : '');
+      targetEl.dispatchEvent(new Event('input'));
+    };
+    rec.onerror = () => stopRec();
+    rec.onend = () => stopRec();
+    try { rec.start(); } catch { stopRec(); }
+  });
+  return btn;
+}
+
 function openModal(title, bodyNode) {
   const root = $('modal-root');
   const close = () => { root.hidden = true; root.replaceChildren(); };
   const sheet = el('div', { cls: 'modal-sheet stack' },
-    el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), languageButton(), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close'))),
+    el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close'))),
     bodyNode
   );
   root.onclick = e => { if (e.target === root) close(); };
@@ -989,7 +1095,7 @@ function modalNuevoTicket(preset = null) {
       close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
     } catch (e) { toast(issue(e, 'error.generic')); btn.disabled = false; }
   } } }, L('task.save'));
-  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, modIn, modChips, depsIn, goal, crit, btn));
+  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, modIn, modChips, depsIn, goal, el('div', { cls: 'row-gap' }, micButton(goal)), crit, btn));
 }
 
 function modalEditarEstructura(cur) {
@@ -1310,7 +1416,8 @@ function renderProyecto(vp) {
         txt,
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
-          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof'))
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof')),
+          micButton(txt)
         ),
         ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))
       );
@@ -1408,9 +1515,11 @@ function renderPuenteDriveCard() {
   };
   const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast(L('clipboard.error')));
   const nb = S.lastBridge;
+  const activeKeys = (S.bridgeKeys || []).filter(k => k.active);
+  const revokedKeys = (S.bridgeKeys || []).filter(k => !k.active);
   return el('div', { cls: 'card stack' },
     el('h2', {}, L('drive.title')),
-    el('p', { cls: 'muted' }, L('drive.help')),
+    el('p', { cls: 'muted', style: 'margin:0' }, L('drive.help')),
     lblIn,
     el('div', { cls: 'row-gap' },
       el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, L('drive.generate')),
@@ -1418,74 +1527,106 @@ function renderPuenteDriveCard() {
     ),
     nb ? el('div', { cls: 'stack' },
       el('small', { cls: 'muted' }, L('drive.warning')),
-      el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, L('drive.credentials',{id:nb.bridgeId,secret:nb.secret})),
+      el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, L('drive.credentials', { id: nb.bridgeId, secret: nb.secret })),
       el('div', { cls: 'row-gap' },
         el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.bridgeId, L('drive.copied')) } }, L('drive.copy')),
         el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.secret, L('drive.secretCopied')) } }, L('drive.secret')),
         el('button', { cls: 'btn sm primary', type: 'button', on: { click: () => copyTxt(appsScriptTemplate(nb.bridgeId), L('drive.scriptCopied')) } }, L('drive.script'))
       )
     ) : false,
-    ...(S.bridgeKeys || []).map(k => el('div', { cls: 'ev-item row-between' },
+    ...activeKeys.map(k => el('div', { cls: 'ev-item row-between' },
       el('div', {},
         el('strong', {}, k.label || L('drive.connection'), ' · ' + k.bridgeId),
-        el('small', {}, k.active ? L('drive.active') : L('drive.revoked'))
+        el('small', {}, L('drive.active'))
       ),
-      k.active ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
         try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast(L('drive.revokedToast')); await refreshKeys(); } catch (e) { toast(issue(e)); }
-      } } }, L('drive.revoke')) : false
-    ))
+      } } }, L('drive.revoke'))
+    )),
+    revokedKeys.length ? el('details', { cls: 'compact-details' },
+      el('summary', {}, L('drive.revokedList', { count: revokedKeys.length })),
+      el('div', { cls: 'stack', style: 'margin-top:8px' }, ...revokedKeys.map(k => el('div', { cls: 'ev-item' },
+        el('strong', {}, k.label || L('drive.connection'), ' · ' + k.bridgeId),
+        el('small', {}, L('drive.revoked'))
+      )))
+    ) : false
   );
 }
 
 function renderAgentes(vp) {
-  const sw = el('div', { cls: 'seg two' },
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, L('team.owner')),
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, L('team.member'))
+  if (S.agentMode === 'owner') S.agentMode = 'invite';
+  const sw = el('div', { cls: 'seg four' },
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'invite', on: { click: () => { S.agentMode = 'invite'; render(); } } }, L('team.tabInvite')),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'assign', on: { click: () => { S.agentMode = 'assign'; render(); } } }, L('team.tabAssign')),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, L('team.tabTasks')),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'drive', on: { click: () => { S.agentMode = 'drive'; render(); } } }, L('team.tabDrive'))
   );
   const box = el('div', { cls: 'stack' });
-  if (S.agentMode === 'owner') {
+  const needProjCard = () => el('div', { cls: 'card stack' },
+    el('p', { cls: 'muted', style: 'margin:0' }, L('team.open')),
+    el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))
+  );
+
+  if (S.agentMode === 'invite') {
     if (!S.proj) {
-      box.append(el('div', { cls: 'card stack' }, el('p', { cls: 'muted' }, L('team.open')),
-        el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))
-      ));
+      box.append(needProjCard());
     } else {
       const sid = spaceId();
       const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(issue(e)); } };
-        if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
+      if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
       const mailIn = el('input', { type: 'email', placeholder: L('invite.email') });
-      const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? L('invite.bound',{email:em}) : L('invite.temp')); await refreshInv(); } catch (e) { toast(issue(e)); } };
-      const invCard = el('div', { cls: 'card stack' },
-        el('h2', {}, L('invite.title',{name:S.proj.project.name})),
-        mailIn, el('p',{cls:'edt-hint'},L('invite.help')),
+      const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? L('invite.bound', { email: em }) : L('invite.temp')); await refreshInv(); } catch (e) { toast(issue(e)); } };
+      const allInv = S.invites.filter(i => i.scope === 'ejecutor');
+      const liveInv = allInv.filter(i => ['pendiente', 'solicitada', 'aprobada'].includes(i.state));
+      const pastInv = allInv.filter(i => !['pendiente', 'solicitada', 'aprobada'].includes(i.state));
+      const invItem = i => el('div', { cls: 'ev-item row-between' },
+        el('div', {}, el('strong', {}, i.requesterAlias || L('team.person')), el('small', {}, L(Object.hasOwn(dictionary.es, 'invite.' + i.state) ? 'invite.' + i.state : i.state === 'expirada' ? 'invite.vencida' : 'invite.unknown'))),
+        el('div', { cls: 'row-gap' },
+          i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast(L('invite.granted')); refreshInv(); }).catch(e => toast(issue(e))) } }, L('invite.approve')) : false,
+          ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast(L(i.state === 'aprobada' ? 'invite.revoked' : 'invite.cancelled')); refreshInv(); }).catch(e => toast(issue(e))) } }, L(i.state === 'aprobada' ? 'invite.revoke' : 'invite.cancel')) : false
+        )
+      );
+      box.append(el('div', { cls: 'card stack' },
+        el('h2', {}, L('invite.title', { name: S.proj.project.name })),
+        mailIn,
+        el('p', { cls: 'edt-hint' }, L('invite.help')),
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: genInv } }, L('invite.create')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, L('invite.requests'))
         ),
-        S.lastCode ? el('div', { cls: 'stack' }, el('div', { cls: 'code-box' }, S.lastCode), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => Promise.resolve().then(()=>navigator.clipboard.writeText(S.lastCode)).then(()=>toast(L('invite.copied'))).catch(()=>toast(L('error.copyCode'))) } }, L('invite.copy'))) : false,
-        ...S.invites.filter(i => i.scope === 'ejecutor').map(i => el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, i.requesterAlias || L('team.person')), el('small', {}, L(Object.hasOwn(dictionary.es,'invite.'+i.state)?'invite.'+i.state:i.state==='expirada'?'invite.vencida':'invite.unknown'))),
-          el('div', { cls: 'row-gap' },
-            i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast(L('invite.granted')); refreshInv(); }).catch(e=>toast(issue(e))) } }, L('invite.approve')) : false,
-            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast(L(i.state==='aprobada'?'invite.revoked':'invite.cancelled')); refreshInv(); }).catch(e=>toast(issue(e))) } }, L(i.state==='aprobada'?'invite.revoke':'invite.cancel')) : false
-          )
-        ))
-      );
+        S.lastCode ? el('div', { cls: 'stack' }, el('div', { cls: 'code-box' }, S.lastCode), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => Promise.resolve().then(() => navigator.clipboard.writeText(S.lastCode)).then(() => toast(L('invite.copied'))).catch(() => toast(L('error.copyCode'))) } }, L('invite.copy'))) : false,
+        ...liveInv.map(invItem),
+        pastInv.length ? el('details', { cls: 'compact-details' },
+          el('summary', {}, L('team.historyInv', { count: pastInv.length })),
+          el('div', { cls: 'stack', style: 'margin-top:8px' }, ...pastInv.map(invItem))
+        ) : false
+      ));
+    }
+  } else if (S.agentMode === 'assign') {
+    if (!S.proj) {
+      box.append(needProjCard());
+    } else {
+      const sid = spaceId();
+      const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(issue(e)); } };
+      if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
       const execs = S.invites.filter(i => i.scope === 'ejecutor' && i.state === 'aprobada');
-      const freeT = S.proj.tickets.filter(t => t.state === 'pendiente' && !t.asignado);
-      const assignCard = el('div', { cls: 'card stack' },
-        el('h2', {}, L('assign.title')),
+      const freeT = S.proj.tickets.filter(t => normSt(t.state) === 'pendiente' && !t.asignado);
+      box.append(el('div', { cls: 'card stack' },
+        el('div', { cls: 'row-between' },
+          el('h2', { style: 'margin:0' }, L('assign.title')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshInv } }, L('common.refresh'))
+        ),
         el('h3', {}, L('assign.who')),
-        execs.length ? el('div', { cls: 'chips' }, ...execs.map(x => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selExec === x.id, on: { click: () => { S.selExec = x.id; render(); } } }, x.requesterAlias || L('team.person')))) : el('p', { cls: 'muted' }, L('assign.empty')),
+        execs.length ? el('div', { cls: 'chips' }, ...execs.map(x => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selExec === x.id, on: { click: () => { S.selExec = x.id; render(); } } }, x.requesterAlias || L('team.person')))) : el('p', { cls: 'muted', style: 'margin:0' }, L('assign.empty')),
         el('h3', {}, L('assign.what')),
-        freeT.length ? el('div', { cls: 'chips' }, ...freeT.map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selTask === t.id, on: { click: () => { S.selTask = t.id; render(); } } }, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,22)))) : el('p', { cls: 'muted' }, L('assign.none')),
+        freeT.length ? el('div', { cls: 'chips' }, ...freeT.map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.selTask === t.id, on: { click: () => { S.selTask = t.id; render(); } } }, () => t.id + ' · ' + readLabel(taskTitle(t)).slice(0, 22)))) : el('p', { cls: 'muted', style: 'margin:0' }, L('assign.none')),
         el('button', { cls: 'btn primary full', type: 'button', disabled: !(S.selExec && S.selTask), on: { click: async () => {
           const tk = freeT.find(t => t.id === S.selTask); if (!tk) return;
           try { await agentRun({ op: 'asignar', spaceId: sid, ticketId: tk.id, generation: S.selExec, baseRev: tk.revision, requestId: crypto.randomUUID() }); toast(L('assign.done')); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
         } } }, L('assign.title'))
-      );
-      box.append(invCard, assignCard);
+      ));
     }
-  } else {
+  } else if (S.agentMode === 'exec') {
     const codeIn = el('input', { type: 'text', placeholder: L('access.code') });
     const reqCard = el('div', { cls: 'card stack' },
       el('h2', {}, L('access.join')),
@@ -1494,24 +1635,30 @@ function renderAgentes(vp) {
         el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { if (!codeIn.value.trim()) return; try { await agentLink({ op: 'solicitar', code: codeIn.value.trim(), scope: 'ejecutor' }); codeIn.value = ''; toast(L('access.sent')); } catch (e) { toast(issue(e)); } } } }, L('access.request')),
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { S.grants = (await agentLink({ op: 'recibir' })).grants || []; render(); } catch (e) { toast(issue(e)); } } } }, L('access.mine'))
       ),
-      ...S.grants.filter(g => g.scope === 'ejecutor').map((g, i) => el('button', { cls: 'chip', type: 'button', on: { click: async () => { try { S.execCtx = await agentLink({ op: 'acceso', id: g.id }); S.execTask = S.execCtx.assigned?.[0]?.id || ''; S.lease = null; render(); } catch (e) { toast(issue(e)); } } } }, L('access.open',{number:i+1})))
+      ...S.grants.filter(g => g.scope === 'ejecutor').map((g, i) => el('button', { cls: 'chip', type: 'button', on: { click: async () => { try { S.execCtx = await agentLink({ op: 'acceso', id: g.id }); S.execTask = S.execCtx.assigned?.[0]?.id || ''; S.lease = null; render(); } catch (e) { toast(issue(e)); } } } }, L('access.open', { number: i + 1 })))
     );
-    box.append(reqCard);
     if (S.execCtx) {
-      const ctx = S.execCtx, notes = el('textarea', { placeholder: L('submit.notes') }), proof = el('textarea', { placeholder: L('submit.proof') }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: L('submit.version') }), htmlIn = el('textarea', { placeholder: L('submit.html'), style: 'min-height:96px;font-family:monospace;font-size:12px' });
+      const ctx = S.execCtx, notes = el('textarea', { placeholder: L('submit.notes') }), proof = el('textarea', { placeholder: L('submit.proof') });
+      const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: L('submit.version') }), htmlIn = el('textarea', { placeholder: L('submit.html'), style: 'min-height:80px;font-family:monospace;font-size:12px' });
       box.append(el('div', { cls: 'card stack' },
-        el('h2', {}, ctx.project?.name || L('submit.project')),
+        el('div', { cls: 'row-between' },
+          el('h2', { style: 'margin:0' }, ctx.project?.name || L('submit.project')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { S.execCtx = null; render(); } } }, L('nav.back'))
+        ),
         el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ', EST[normSt(t.state)] || t.state))),
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast(L('submit.started')); } catch (e) { toast(issue(e)); } } } }, L('submit.start')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? L('submit.received') : L('submit.waiting')); } catch (e) { toast(issue(e)); } } } }, L('submit.check'))
         ),
         notes, proof, verIn, htmlIn,
-        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast(L('submit.first')); try { const body = { op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }; if (htmlIn.value.trim()) body.delivery = await buildDeliveryV2(htmlIn.value, verIn.value); const r = await agentRun(body); S.lease = null; notes.value = proof.value = htmlIn.value = ''; toast(r.previewId ? L('submit.preview',{id:r.previewId}) : L('submit.done')); } catch (e) { toast(issue(e)); } } } }, L('submit.send'))
+        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast(L('submit.first')); try { const body = { op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }; if (htmlIn.value.trim()) body.delivery = await buildDeliveryV2(htmlIn.value, verIn.value); const r = await agentRun(body); S.lease = null; notes.value = proof.value = htmlIn.value = ''; toast(r.previewId ? L('submit.preview', { id: r.previewId }) : L('submit.done')); } catch (e) { toast(issue(e)); } } } }, L('submit.send'))
       ));
+    } else {
+      box.append(reqCard);
     }
+  } else {
+    box.append(renderPuenteDriveCard());
   }
-  box.append(renderPuenteDriveCard());
   vp.replaceChildren(sw, box);
 }
 
@@ -1525,8 +1672,24 @@ function svgIcon(paths) {
   return s;
 }
 
+function modalFaq() {
+  const qs = [
+    ['faq.q1', 'faq.a1'],
+    ['faq.q2', 'faq.a2'],
+    ['faq.q3', 'faq.a3'],
+    ['faq.q4', 'faq.a4']
+  ];
+  openModal(L('faq.title'), el('div', { cls: 'stack' }, ...qs.map(([q, a], idx) =>
+    el('details', { cls: 'faq-item', ...(idx === 0 ? { open: true } : {}) },
+      el('summary', {}, L(q)),
+      el('p', {}, L(a))
+    )
+  )));
+}
+
 function modalCuenta() {
-  const setTheme = th => { S.theme = th; try{localStorage.setItem('edt_theme', th)}catch{} document.documentElement.dataset.theme = th; close(); modalCuenta(); };
+  const setTheme = th => { S.theme = th; try { localStorage.setItem('edt_theme', th); } catch {} document.documentElement.dataset.theme = th; close(); modalCuenta(); };
+  const setKatu = on => { S.katuOn = on; try { localStorage.setItem('edt_katu', on ? 'on' : 'off'); } catch {} toast(on ? L('account.katuOn') : L('account.katuOff')); close(); modalCuenta(); };
   const close = openModal(L('account.title'), el('div', { cls: 'stack' },
     el('p', { cls: 'eyebrow', style: 'margin:0' }, L('account.active')),
     el('strong', {}, S.user?.email || L('account.default')),
@@ -1535,6 +1698,12 @@ function modalCuenta() {
       el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, L('account.dark')),
       el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, L('account.light'))
     ),
+    el('h3', {}, L('account.katu')),
+    el('div', { cls: 'seg two' },
+      el('button', { type: 'button', 'aria-pressed': S.katuOn, on: { click: () => setKatu(true) } }, L('account.on')),
+      el('button', { type: 'button', 'aria-pressed': !S.katuOn, on: { click: () => setKatu(false) } }, L('account.off'))
+    ),
+    el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { close(); modalFaq(); } } }, L('account.faq')),
     (!S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast(L('account.resent')); } catch (e) { toast(issue(e)); } } } }, L('account.resend')) : false),
     el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, L('account.logout'))
   ));
@@ -1673,6 +1842,19 @@ async function cargarVersionEnVivo(slot, previewId) {
   } catch (e) { toast(issue(e,'error.version')); }
 }
 
+const PREVIEW_PRESETS = {
+  mobile: [
+    { id: 'android', label: '360×740', w: 360, h: 740 },
+    { id: 'iphone', label: '390×844', w: 390, h: 844 },
+    { id: 'max', label: '430×932', w: 430, h: 932 }
+  ],
+  desktop: [
+    { id: 'hd', label: '1280×720', w: 1280, h: 720 },
+    { id: 'laptop', label: '1440×900', w: 1440, h: 900 },
+    { id: 'fhd', label: '1920×1080', w: 1920, h: 1080 }
+  ]
+};
+
 function renderVivo(vp) {
   const vers = S.proj?.versions || {};
   const slots = [['enRevision', L('preview.review')], ['aprobada', L('preview.approved')], ['publicada', L('preview.published')]].filter(([k]) => !!vers[k]);
@@ -1680,21 +1862,66 @@ function renderVivo(vp) {
     S.liveSlot = slots[0][0];
     void cargarVersionEnVivo(slots[0][0], vers[slots[0][0]]);
   }
+  const presets = PREVIEW_PRESETS[S.liveDevice] || PREVIEW_PRESETS.mobile;
+  const preset = presets.find(p => p.id === S.livePreset) || presets[0];
+  S.livePreset = preset.id;
+
   const useSandbox = !!S.liveHtml && S.liveSlot !== 'local';
   const frame = useSandbox
-    ? el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), sandbox: 'allow-scripts', srcdoc: buildSandboxedDoc(S.liveHtml, S.liveSession, spaceId(), S.editMode), title: L('preview.sandbox') })
-    : el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), src: S.liveUrl, title: L('preview.title') });
+    ? el('iframe', { sandbox: 'allow-scripts', srcdoc: buildSandboxedDoc(S.liveHtml, S.liveSession, spaceId(), S.editMode), title: L('preview.sandbox') })
+    : el('iframe', { src: S.liveUrl, title: L('preview.title') });
   S.liveFrame = frame;
   if (!useSandbox) frame.addEventListener('load', () => attachLiveInspector(frame));
 
   const toggleEdit = () => {
     S.editMode = !S.editMode;
-    frame.classList.toggle('edit-on', S.editMode);
     if (useSandbox) frame.contentWindow?.postMessage({ type: 'edt:mode', sessionId: S.liveSession, editMode: S.editMode }, '*');
     else attachLiveInspector(frame);
     toast(S.editMode ? L('preview.picking') : L('preview.browsing'));
     render();
   };
+
+  const setDevice = dev => {
+    S.liveDevice = dev;
+    S.livePreset = PREVIEW_PRESETS[dev][0].id;
+    render();
+  };
+
+  // Remover overlay fullscreen previo si existía
+  document.getElementById('edt-live-full')?.remove();
+
+  if (S.liveFull) {
+    frame.className = 'live-full-frame';
+    const fullBody = el('div', { cls: 'live-full-body' });
+    if (S.liveDevice === 'desktop') {
+      const screen = el('div', { cls: 'device-screen' + (S.editMode ? ' edit-on' : '') }, frame);
+      frame.style.width = preset.w + 'px';
+      frame.style.height = preset.h + 'px';
+      fullBody.append(screen);
+      const fitFull = () => {
+        const aw = Math.max(240, fullBody.clientWidth - 16);
+        const ah = Math.max(200, fullBody.clientHeight - 16);
+        const sc = Math.min(aw / preset.w, ah / preset.h, 1);
+        screen.style.width = Math.round(preset.w * sc) + 'px';
+        screen.style.height = Math.round(preset.h * sc) + 'px';
+        frame.style.transform = 'scale(' + sc + ')';
+      };
+      requestAnimationFrame(fitFull);
+      if (typeof ResizeObserver === 'function') new ResizeObserver(fitFull).observe(fullBody);
+    } else {
+      fullBody.append(frame);
+    }
+    const overlay = el('div', { id: 'edt-live-full', cls: 'live-full' },
+      el('div', { cls: 'live-full-bar' },
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { S.liveFull = false; overlay.remove(); render(); } } }, L('preview.exitFull')),
+        el('button', { cls: S.liveDevice === 'mobile' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('mobile') } }, L('preview.mobile')),
+        el('button', { cls: S.liveDevice === 'desktop' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('desktop') } }, L('preview.desktop')),
+        el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', style: 'margin-left:auto', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))
+      ),
+      fullBody
+    );
+    document.body.append(overlay);
+  }
 
   const controls = [];
   if (slots.length) {
@@ -1706,24 +1933,71 @@ function renderVivo(vp) {
     controls.push(el('div', { cls: 'row-gap' },
       el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect')),
       curPreviewId && S.liveSlot !== 'publicada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
-        try { await syncApi({ action: 'publicarVersionEdt', projectId: spaceId(), previewId: curPreviewId }); toast(L('preview.publishedToast',{id:curPreviewId})); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
+        try { await syncApi({ action: 'publicarVersionEdt', projectId: spaceId(), previewId: curPreviewId }); toast(L('preview.publishedToast', { id: curPreviewId })); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
       } } }, L('preview.publish')) : false,
       vers.anteriorPublicada ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
-        try { const r = await syncApi({ action: 'recuperarVersionEdt', projectId: spaceId() }); toast(L('preview.restored',{id:r.publicada})); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
+        try { const r = await syncApi({ action: 'recuperarVersionEdt', projectId: spaceId() }); toast(L('preview.restored', { id: r.publicada })); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
       } } }, L('preview.restore')) : false
     ));
   } else {
     const urlIn = el('input', { type: 'text', value: S.liveUrl, placeholder: L('preview.path') });
     const loadPath = p => { const c = p.startsWith('/') ? p : '/' + p; S.liveUrl = c; urlIn.value = c; frame.src = c; };
     controls.push(
-      el('div', { cls: 'live-bar' }, urlIn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, L('preview.go')), el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))),
-      el('div', { cls: 'chips' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
+      el('div', { cls: 'live-bar' },
+        urlIn,
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, L('preview.go')),
+        el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))
+      ),
+      el('div', { cls: 'chips', style: 'margin:0' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
     );
   }
-  vp.replaceChildren(el('div', { cls: 'live-wrap' }, el('div', { cls: 'stack' }, ...controls), frame));
+
+  // Selector Móvil / PC + tamaños + Pantalla completa
+  controls.push(el('div', { cls: 'row-between', style: 'flex-wrap:wrap;gap:6px' },
+    el('div', { cls: 'row-gap' },
+      el('button', { cls: S.liveDevice === 'mobile' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('mobile') } }, L('preview.mobile')),
+      el('button', { cls: S.liveDevice === 'desktop' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('desktop') } }, L('preview.desktop')),
+      ...presets.map(p => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.livePreset === p.id, on: { click: () => { S.livePreset = p.id; render(); } } }, p.label))
+    ),
+    el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { S.liveFull = true; render(); } } }, L('preview.fullscreen'))
+  ));
+
+  const stage = el('div', { cls: 'device-stage' });
+  if (!S.liveFull) {
+    frame.style.width = preset.w + 'px';
+    frame.style.height = preset.h + 'px';
+    const screen = el('div', { cls: 'device-screen' + (S.editMode ? ' edit-on' : '') }, frame);
+    const shell = S.liveDevice === 'mobile'
+      ? el('div', { cls: 'device-shell is-mobile' }, el('div', { cls: 'device-notch' }), screen, el('div', { cls: 'device-homebar' }))
+      : el('div', { cls: 'stack', style: 'justify-items:center;gap:0' },
+          el('div', { cls: 'device-shell is-desktop' },
+            el('div', { cls: 'device-chrome' },
+              el('span', { cls: 'device-dots' }, el('i'), el('i'), el('i')),
+              el('span', { cls: 'device-url' }, useSandbox ? (S.liveMeta?.previewId || 'sandbox') : S.liveUrl)
+            ),
+            screen
+          ),
+          el('div', { cls: 'device-stand' })
+        );
+    stage.append(shell);
+    const fitDevice = () => {
+      const padX = S.liveDevice === 'mobile' ? 38 : 30;
+      const padY = S.liveDevice === 'mobile' ? 60 : 62;
+      const aw = Math.max(160, stage.clientWidth - padX);
+      const ah = Math.max(180, stage.clientHeight - padY);
+      const sc = Math.min(aw / preset.w, ah / preset.h, 1);
+      screen.style.width = Math.round(preset.w * sc) + 'px';
+      screen.style.height = Math.round(preset.h * sc) + 'px';
+      frame.style.transform = 'scale(' + sc + ')';
+    };
+    requestAnimationFrame(fitDevice);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fitDevice).observe(stage);
+  }
+
+  vp.replaceChildren(el('div', { cls: 'live-wrap' }, el('div', { cls: 'stack', style: 'gap:6px' }, ...controls), stage));
 }
 
-function go(v) { S.view = v; render({ resetScroll: true }); }
+function go(v) { S.liveFull = false; document.getElementById('edt-live-full')?.remove(); S.view = v; render({ resetScroll: true }); }
 function render(opts = {}) {
   const vp = $('viewport'), act = $('hdr-actions'); act.replaceChildren();
   $('btn-back').hidden = S.view === 'inicio';
