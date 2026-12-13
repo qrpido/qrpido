@@ -1,4 +1,4 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
 import {openSecret} from './puente-llaves.mjs';
 
@@ -9,8 +9,18 @@ const projectRe=/^[A-Za-z0-9_-]{4,128}$/;
 const ticketRe=/^[A-Za-z0-9_-]{2,48}$/;
 const bridgeRe=/^br_[a-f0-9]{16}$/;
 const hex64Re=/^[a-f0-9]{64}$/;
-const STATES=new Set(['pendiente','en_curso','en_revision','bloqueado']);
-const OPS=new Set(['leer_tablero','crear_ticket','mover_estado','registrar_entrega']);
+const STATES=new Set(['pendiente','en_curso','en_revision','bloqueado','hecho']);
+const REOPEN_STATES=new Set(['pendiente','en_curso']);
+const OPS=new Set([
+ 'leer_tablero',
+ 'crear_proyecto',
+ 'crear_ticket',
+ 'mover_estado',
+ 'registrar_entrega',
+ 'aprobar_entrega',
+ 'reabrir_ticket',
+ 'comentar_ticket'
+]);
 const read=s=>s?.exists?s.data():null;
 
 function verifyHmac(secret,ts,nonce,rawText,sigHex){
@@ -37,61 +47,123 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(50).get()]);
   const p=read(pSnap);
   demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
-  const tickets=tSnap.docs.map(d=>{const x=d.data()||{};return {id:d.id,title:x.title||'',state:x.state||'pendiente',goal:x.goal||''};});
+  const tickets=tSnap.docs.map(d=>{
+   const x=d.data()||{};
+   return {id:d.id,title:x.title||'',state:x.state||'pendiente',goal:x.goal||''};
+  });
   return {project:{id:projectId,name:p.name||'',goal:p.goal||''},tickets};
  }
 
  async function execute(p,now,callerUid){
   const keys=Object.keys(p||{}).sort().join(',');
-  demand(keys==='op,orderId,payload,projectId'||keys==='op,orderId,projectId','SOLICITUD_INVALIDA');
+  demand(keys==='op,orderId,payload,projectId'||keys==='op,orderId,projectId'||keys==='op,orderId,payload','SOLICITUD_INVALIDA');
   demand(typeof p.orderId==='string'&&uuidRe.test(p.orderId),'ORDER_ID_INVALIDO');
-  demand(typeof p.projectId==='string'&&projectRe.test(p.projectId),'PROJECT_ID_INVALIDO');
   demand(typeof p.op==='string'&&OPS.has(p.op),'OPERACION_NO_PERMITIDA');
 
-  const pRef=projects.doc(p.projectId);
-  const pDoc=read(await pRef.get());
-  demand(pDoc&&pDoc.schema===1,'PROYECTO_NO_ENCONTRADO',404);
-  demand(canAccessProject(pDoc,callerUid),'SIN_PERMISO',403);
-
-  let result={};
   const pay=p.payload&&typeof p.payload==='object'&&!Array.isArray(p.payload)?p.payload:{};
+  let targetProjectId=p.projectId;
+  let result={};
 
-  if(p.op==='leer_tablero'){
-   result={ok:true};
-  }else if(p.op==='crear_ticket'){
-   demand(validText(pay.title,140),'TITULO_INVALIDO');
-   const state=pay.state??'pendiente';
-   demand(typeof state==='string'&&STATES.has(state),'ESTADO_INVALIDO');
-   const goal=typeof pay.goal==='string'?pay.goal.trim().slice(0,1000):'';
-   const id=typeof pay.id==='string'&&ticketRe.test(pay.id)?pay.id:`TK-${String(now).slice(-6)}`;
-   const tRef=pRef.collection('tickets').doc(id);
+  if(p.op==='crear_proyecto'){
+   const ownerUid=callerUid||(typeof pay.ownerUid==='string'&&pay.ownerUid.trim()?pay.ownerUid.trim():'');
+   demand(ownerUid,'OWNER_UID_REQUERIDO',400);
+   demand(validText(pay.name,120),'NOMBRE_PROYECTO_INVALIDO');
+   const goal=typeof pay.goal==='string'?pay.goal.trim().slice(0,2000):'';
+   const customId=typeof targetProjectId==='string'&&projectRe.test(targetProjectId)?targetProjectId
+    :(typeof pay.projectId==='string'&&projectRe.test(pay.projectId)?pay.projectId:'alta-'+randomBytes(12).toString('hex'));
+   const pRef=projects.doc(customId);
    await db.runTransaction(async tx=>{
-    demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
-    tx.create(tRef,{id,title:pay.title.trim(),goal,state,createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+    demand(!read(await tx.get(pRef)),'PROYECTO_YA_EXISTE',409);
+    tx.create(pRef,{
+     schema:1,
+     ownerUid,
+     name:pay.name.trim(),
+     goal,
+     createdAt:now,
+     updatedAt:now,
+     source:'puente-drive'
+    });
    });
-   result={ticketId:id,state};
-  }else if(p.op==='mover_estado'){
-   demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
-   demand(typeof pay.state==='string'&&STATES.has(pay.state),'ESTADO_INVALIDO');
-   const tRef=pRef.collection('tickets').doc(pay.ticketId);
-   await db.runTransaction(async tx=>{
-    demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
-    tx.update(tRef,{state:pay.state,updatedAt:now});
-   });
-   result={ticketId:pay.ticketId,state:pay.state};
-  }else if(p.op==='registrar_entrega'){
-   demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
-   demand(validText(pay.notes,4000),'NOTAS_INVALIDAS');
-   const proof=typeof pay.proof==='string'?pay.proof.trim().slice(0,1000):'';
-   const tRef=pRef.collection('tickets').doc(pay.ticketId);
-   await db.runTransaction(async tx=>{
-    demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
-    tx.update(tRef,{state:'en_revision',updatedAt:now,lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive',byUid:callerUid||'master'}});
-   });
-   result={ticketId:pay.ticketId,state:'en_revision'};
+   targetProjectId=customId;
+   result={projectId:customId,name:pay.name.trim()};
+  }else{
+   demand(typeof targetProjectId==='string'&&projectRe.test(targetProjectId),'PROJECT_ID_INVALIDO');
+   const pRef=projects.doc(targetProjectId);
+   const pDoc=read(await pRef.get());
+   demand(pDoc&&pDoc.schema===1,'PROYECTO_NO_ENCONTRADO',404);
+   demand(canAccessProject(pDoc,callerUid),'SIN_PERMISO',403);
+
+   if(p.op==='leer_tablero'){
+    result={ok:true};
+   }else if(p.op==='crear_ticket'){
+    demand(validText(pay.title,140),'TITULO_INVALIDO');
+    const state=pay.state??'pendiente';
+    demand(typeof state==='string'&&STATES.has(state),'ESTADO_INVALIDO');
+    const goal=typeof pay.goal==='string'?pay.goal.trim().slice(0,1000):'';
+    const id=typeof pay.id==='string'&&ticketRe.test(pay.id)?pay.id:`TK-${String(now).slice(-6)}`;
+    const tRef=pRef.collection('tickets').doc(id);
+    await db.runTransaction(async tx=>{
+     demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
+     tx.create(tRef,{id,title:pay.title.trim(),goal,state,createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+    });
+    result={ticketId:id,state};
+   }else if(p.op==='mover_estado'){
+    demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
+    demand(typeof pay.state==='string'&&STATES.has(pay.state),'ESTADO_INVALIDO');
+    const tRef=pRef.collection('tickets').doc(pay.ticketId);
+    await db.runTransaction(async tx=>{
+     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
+     tx.update(tRef,{state:pay.state,updatedAt:now});
+    });
+    result={ticketId:pay.ticketId,state:pay.state};
+   }else if(p.op==='registrar_entrega'){
+    demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
+    demand(validText(pay.notes,4000),'NOTAS_INVALIDAS');
+    const proof=typeof pay.proof==='string'?pay.proof.trim().slice(0,1000):'';
+    const tRef=pRef.collection('tickets').doc(pay.ticketId);
+    await db.runTransaction(async tx=>{
+     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
+     tx.update(tRef,{state:'en_revision',updatedAt:now,lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive',byUid:callerUid||'master'}});
+    });
+    result={ticketId:pay.ticketId,state:'en_revision'};
+   }else if(p.op==='aprobar_entrega'){
+    demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
+    const notes=typeof pay.notes==='string'?pay.notes.trim().slice(0,1000):'';
+    const tRef=pRef.collection('tickets').doc(pay.ticketId);
+    await db.runTransaction(async tx=>{
+     const tDoc=read(await tx.get(tRef));
+     demand(tDoc,'TICKET_NO_ENCONTRADO',404);
+     demand(tDoc.state==='en_revision','TICKET_NO_EN_REVISION',409);
+     tx.update(tRef,{state:'hecho',updatedAt:now,approvedAt:now,approvedBy:callerUid||'master',approvalNotes:notes});
+    });
+    result={ticketId:pay.ticketId,state:'hecho'};
+   }else if(p.op==='reabrir_ticket'){
+    demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
+    demand(validText(pay.reason,1000),'MOTIVO_REAPERTURA_INVALIDO');
+    const nextState=pay.state??'pendiente';
+    demand(typeof nextState==='string'&&REOPEN_STATES.has(nextState),'ESTADO_INVALIDO');
+    const tRef=pRef.collection('tickets').doc(pay.ticketId);
+    await db.runTransaction(async tx=>{
+     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
+     tx.update(tRef,{state:nextState,updatedAt:now,reopenedAt:now,reopenReason:pay.reason.trim(),reopenedBy:callerUid||'master'});
+    });
+    result={ticketId:pay.ticketId,state:nextState};
+   }else if(p.op==='comentar_ticket'){
+    demand(typeof pay.ticketId==='string'&&ticketRe.test(pay.ticketId),'TICKET_ID_INVALIDO');
+    demand(validText(pay.body,2000),'COMENTARIO_INVALIDO');
+    const tRef=pRef.collection('tickets').doc(pay.ticketId);
+    const commentId='cm_'+randomBytes(6).toString('hex');
+    const cRef=tRef.collection('comentarios').doc(commentId);
+    await db.runTransaction(async tx=>{
+     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
+     tx.create(cRef,{id:commentId,body:pay.body.trim(),at:now,byUid:callerUid||'master',via:'puente-drive'});
+     tx.update(tRef,{updatedAt:now,lastComment:{id:commentId,body:pay.body.trim(),at:now,byUid:callerUid||'master'}});
+    });
+    result={ticketId:pay.ticketId,commentId};
+   }
   }
 
-  const board=await readBoard(p.projectId);
+  const board=await readBoard(targetProjectId);
   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,board};
  }
 
