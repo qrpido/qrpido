@@ -1,4 +1,5 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
+import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk26';
 
 let dictionary = {
   "es": {
@@ -316,7 +317,33 @@ let dictionary = {
     "batch.confirm": "Aplicar lote ({count})",
     "batch.done": "Lote aplicado · {created} nuevas, {updated} actualizadas, {skipped} omitidas",
     "batch.exported": "Proyecto exportado ({count} tareas)",
-    "batch.invalid": "Formato inválido. Incluye una lista de tareas con id y título."
+    "batch.invalid": "Formato inválido. Incluye una lista de tareas con id y título.",
+    "mod.viewTree": "Módulos",
+    "mod.viewRail": "Riel",
+    "mod.filterAll": "Todas ({count})",
+    "mod.filterAvail": "Disponibles ({count})",
+    "mod.filterBlocked": "Bloqueadas ({count})",
+    "mod.filterDone": "Aprobadas ({count})",
+    "mod.emptyFilter": "No hay tareas en este filtro.",
+    "mod.label": "Módulo o ruta (ej. Ingeniería / Locomoción)",
+    "mod.current": "Módulo",
+    "mod.section": "Módulo y dependencias",
+    "mod.edit": "Editar módulo y dependencias",
+    "mod.editTitle": "Organización · {id}",
+    "mod.save": "Guardar organización",
+    "mod.saved": "Módulo y dependencias guardados",
+    "mod.existing": "Módulos existentes",
+    "dep.available": "Disponible",
+    "dep.blocked": "Bloqueada",
+    "dep.blockedCount": "Bloqueada ({count})",
+    "dep.readyMsg": "Disponible para ejecutar. No tiene requisitos pendientes.",
+    "dep.blockedMsg": "Bloqueada hasta aprobar: {ids}",
+    "dep.label": "Depende de (códigos separados por coma, opcional)",
+    "dep.none": "Sin dependencias.",
+    "dep.pick": "Seleccionar requisitos previos",
+    "dep.unblocks": "Desbloquea",
+    "dep.cycleError": "Dependencia circular detectada. Quita el ciclo antes de guardar.",
+    "dep.missingTag": "no encontrada"
   },
   "en": {
     "state.pending": "To do",
@@ -633,11 +660,37 @@ let dictionary = {
     "batch.confirm": "Apply batch ({count})",
     "batch.done": "Batch applied · {created} created, {updated} updated, {skipped} skipped",
     "batch.exported": "Project exported ({count} tasks)",
-    "batch.invalid": "Invalid format. Include a list of tasks with id and title."
+    "batch.invalid": "Invalid format. Include a list of tasks with id and title.",
+    "mod.viewTree": "Modules",
+    "mod.viewRail": "Rail",
+    "mod.filterAll": "All ({count})",
+    "mod.filterAvail": "Available ({count})",
+    "mod.filterBlocked": "Blocked ({count})",
+    "mod.filterDone": "Approved ({count})",
+    "mod.emptyFilter": "No tasks match this filter.",
+    "mod.label": "Module or path (e.g. Engineering / Locomotion)",
+    "mod.current": "Module",
+    "mod.section": "Module & dependencies",
+    "mod.edit": "Edit module & dependencies",
+    "mod.editTitle": "Organization · {id}",
+    "mod.save": "Save organization",
+    "mod.saved": "Module and dependencies saved",
+    "mod.existing": "Existing modules",
+    "dep.available": "Available",
+    "dep.blocked": "Blocked",
+    "dep.blockedCount": "Blocked ({count})",
+    "dep.readyMsg": "Available to start. No pending prerequisites.",
+    "dep.blockedMsg": "Blocked until approved: {ids}",
+    "dep.label": "Depends on (comma-separated IDs, optional)",
+    "dep.none": "No dependencies.",
+    "dep.pick": "Select prerequisites",
+    "dep.unblocks": "Unblocks",
+    "dep.cycleError": "Circular dependency detected. Remove the cycle before saving.",
+    "dep.missingTag": "missing"
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk25',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk26',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -705,10 +758,10 @@ for(const input of document.querySelectorAll('#form-email input')){
 
 const $ = id => document.getElementById(id);
 const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision: L('state.review'), bloqueado: L('state.blocked'), aprobado: L('state.approved') };
-const normSt = s => ({ en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' }[s] || s || 'pendiente');
+const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj',
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {},
   agentMode: 'owner', invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
@@ -908,20 +961,66 @@ function modalImportarPlan() {
 }
 function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
+  const mods = listModules(S.proj.tickets || []);
   const idIn = el('input', { type: 'text', placeholder: L('task.code') });
   const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: L('task.title') });
+  const modIn = el('input', { type: 'text', value: preset?.mission || '', placeholder: L('mod.label') });
+  const depsIn = el('input', { type: 'text', placeholder: L('dep.label') });
   const goal = el('textarea', { value: preset?.goal || '', placeholder: L('task.goal') });
   const crit = el('textarea', { placeholder: L('task.criteria') });
+  const modChips = mods.length
+    ? el('div', { cls: 'chips' }, ...mods.slice(0, 10).map(m => el('button', { cls: 'chip', type: 'button', on: { click: () => { modIn.value = m; } } }, m)))
+    : false;
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     if (!tit.value.trim()) return toast(L('task.required'));
     btn.disabled = true;
     try {
       const criteria = crit.value.split('\n').map(x => x.trim()).filter(Boolean);
-      const r = await syncApi({ action: 'crearTicketEdt', projectId: spaceId(), ticket: { id: idIn.value.trim() || undefined, title: tit.value.trim(), goal: goal.value.trim(), mission: 'Misión', criteria } });
-      close(); S.tid = r.ticketId; toast(L('task.created',{id:r.ticketId})); await abrirProyecto(S.proj.project.id);
-    } catch (e) { toast(issue(e,'error.generic')); btn.disabled = false; }
+      const deps = depsIn.value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+      const r = await syncApi({
+        action: 'crearTicketEdt',
+        projectId: spaceId(),
+        ticket: { id: idIn.value.trim() || undefined, title: tit.value.trim(), goal: goal.value.trim(), mission: modIn.value.trim() || 'General', criteria, deps }
+      });
+      close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
+    } catch (e) { toast(issue(e, 'error.generic')); btn.disabled = false; }
   } } }, L('task.save'));
-  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, goal, crit, btn));
+  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, modIn, modChips, depsIn, goal, crit, btn));
+}
+
+function modalEditarEstructura(cur) {
+  if (!S.proj || !cur) return;
+  const tickets = S.proj.tickets || [];
+  const mods = listModules(tickets);
+  const modIn = el('input', { type: 'text', value: parseModulePath(cur.mission).join(' / '), placeholder: L('mod.label') });
+  let selectedDeps = new Set((cur.deps || []).map(d => String(d || '').trim()).filter(d => d && d !== cur.id));
+  const depBox = el('div', { cls: 'chips' });
+  const paintDeps = () => {
+    const others = tickets.filter(t => t.id !== cur.id);
+    depBox.replaceChildren(...(others.length ? others.map(t => {
+      const on = selectedDeps.has(t.id);
+      return el('button', { cls: 'chip', type: 'button', 'aria-pressed': on, on: { click: () => {
+        if (on) selectedDeps.delete(t.id); else selectedDeps.add(t.id);
+        paintDeps();
+      } } }, t.id + ' · ' + readLabel(taskTitle(t)).slice(0, 18));
+    }) : [el('p', { cls: 'muted', style: 'margin:0' }, L('dep.none'))]));
+  };
+  paintDeps();
+  const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    const deps = [...selectedDeps];
+    if (detectCycle(tickets, cur.id, deps)) return toast(L('dep.cycleError'));
+    btn.disabled = true;
+    await guardarTicket(cur.id, { mission: modIn.value.trim() || 'General', deps }, L('mod.saved'));
+    close();
+  } } }, L('mod.save'));
+  const close = openModal(L('mod.editTitle', { id: cur.id }), el('div', { cls: 'stack' },
+    el('h3', {}, L('mod.current')),
+    modIn,
+    mods.length ? el('div', { cls: 'chips' }, ...mods.slice(0, 10).map(m => el('button', { cls: 'chip', type: 'button', on: { click: () => { modIn.value = m; } } }, m))) : false,
+    el('h3', {}, L('dep.pick')),
+    depBox,
+    btn
+  ));
 }
 
 function modalPublicarRama(cur) {
@@ -997,18 +1096,97 @@ function renderProyecto(vp) {
     return;
   }
   const { project, tickets, events } = S.proj;
+  const depMap = computeDependencyStatus(tickets);
   const done = tickets.filter(t => normSt(t.state) === 'aprobado').length;
+  const availCount = tickets.filter(t => depMap.get(t.id)?.isAvailable).length;
+  const blockedCount = tickets.filter(t => {
+    const info = depMap.get(t.id);
+    return info?.isDepBlocked || normSt(t.state) === 'bloqueado';
+  }).length;
   const pct = tickets.length ? Math.round((done / tickets.length) * 100) : 0;
-  if (!tickets.some(t => t.id === S.tid)) S.tid = tickets[0]?.id || null;
-  const cur = tickets.find(t => t.id === S.tid);
 
-  const rail = el('div', { cls: 'rail' }, ...(tickets.length ? tickets.map(t =>
-    el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
-      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
-      el('span', { cls: 't-title' }, taskTitle(t)),
-      t.asignado ? el('small', { cls: 'muted' }, t.responsable || L('task.assigned')) : false
-    )
-  ) : [el('p', { cls: 'muted' }, L('task.empty'))]));
+  const filtered = tickets.filter(t => {
+    const info = depMap.get(t.id);
+    if (S.projFilter === 'available') return !!info?.isAvailable;
+    if (S.projFilter === 'blocked') return !!(info?.isDepBlocked || normSt(t.state) === 'bloqueado');
+    if (S.projFilter === 'approved') return normSt(t.state) === 'aprobado';
+    return true;
+  });
+
+  if (!tickets.some(t => t.id === S.tid)) S.tid = filtered[0]?.id || tickets[0]?.id || null;
+  const cur = tickets.find(t => t.id === S.tid);
+  const curDep = cur ? depMap.get(cur.id) : null;
+
+  const jumpToTicket = id => {
+    if (!tickets.some(t => t.id === id)) return;
+    S.tid = id;
+    if (!filtered.some(t => t.id === id)) S.projFilter = 'all';
+    render();
+  };
+
+  const readinessPill = info => {
+    if (!info) return false;
+    if (info.isAvailable) return el('span', { cls: 'pill pill-ready' }, L('dep.available'));
+    if (info.isDepBlocked) return el('span', { cls: 'pill pill-depblock' }, L('dep.blockedCount', { count: info.unmetDeps.length }));
+    return false;
+  };
+
+  const viewSwitch = el('div', { cls: 'seg two' },
+    el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
+    el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail'))
+  );
+
+  const filterBar = el('div', { cls: 'chips' },
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'all', on: { click: () => { S.projFilter = 'all'; render(); } } }, L('mod.filterAll', { count: tickets.length })),
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'available', on: { click: () => { S.projFilter = 'available'; render(); } } }, L('mod.filterAvail', { count: availCount })),
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'blocked', on: { click: () => { S.projFilter = 'blocked'; render(); } } }, L('mod.filterBlocked', { count: blockedCount })),
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'approved', on: { click: () => { S.projFilter = 'approved'; render(); } } }, L('mod.filterDone', { count: done }))
+  );
+
+  let navWidget;
+  if (S.projView === 'tree') {
+    const tree = buildModuleTree(filtered, depMap);
+    const renderNode = node => {
+      const collapsed = !!S.collapsedMods[node.path];
+      const hdr = el('button', {
+        cls: 'mod-hdr', type: 'button', 'aria-expanded': !collapsed,
+        on: { click: () => { S.collapsedMods[node.path] = !collapsed; render(); } }
+      },
+        el('div', { cls: 'mod-hdr-top' },
+          el('span', { cls: 'mod-name' }, el('span', { cls: 'mod-chev' }, collapsed ? '▸' : '▾'), node.name),
+          el('div', { cls: 'row-gap' },
+            el('small', { cls: 'muted' }, node.stats.approved + '/' + node.stats.total),
+            el('span', { cls: 'pill', 'data-s': node.stats.pct === 100 ? 'aprobado' : 'activo' }, node.stats.pct + '%')
+          )
+        ),
+        el('div', { cls: 'prog-bar', style: 'margin:2px 0 0' }, el('i', { style: 'width:' + node.stats.pct + '%' }))
+      );
+      const bodyNodes = collapsed ? [] : [
+        ...node.children.map(renderNode),
+        ...node.directTickets.map(t => {
+          const info = depMap.get(t.id);
+          return el('button', { cls: 'mod-task', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+            el('div', { cls: 'row-between' },
+              el('span', { cls: 't-id' }, t.id),
+              el('div', { cls: 'row-gap' }, readinessPill(info), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state))
+            ),
+            el('span', { cls: 't-title' }, taskTitle(t))
+          );
+        })
+      ];
+      return el('div', { cls: 'mod-node', 'data-depth': Math.min(2, node.depth) }, hdr, bodyNodes.length ? el('div', { cls: 'mod-body' }, ...bodyNodes) : false);
+    };
+    navWidget = el('div', { cls: 'mod-tree' }, ...(tree.length ? tree.map(renderNode) : [el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')))]));
+  } else {
+    navWidget = el('div', { cls: 'rail' }, ...(filtered.length ? filtered.map(t => {
+      const info = depMap.get(t.id);
+      return el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+        el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
+        el('span', { cls: 't-title' }, taskTitle(t)),
+        el('div', { cls: 'row-gap' }, readinessPill(info), el('small', { cls: 'muted' }, parseModulePath(t.mission).at(-1)))
+      );
+    }) : [el('p', { cls: 'muted' }, tickets.length ? L('mod.emptyFilter') : L('task.empty'))]));
+  }
 
   const body = [];
   if (cur) {
@@ -1018,18 +1196,18 @@ function renderProyecto(vp) {
     const faceBox = el('div', { cls: 'stack' });
     if (S.face === 'obj') {
       const stChips = el('div', { cls: 'chips' }, ...Object.entries(EST).map(([k, l]) =>
-        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, L('task.statusChanged',{state:l})) } }, l)
+        el('button', { cls: 'chip', type: 'button', 'aria-pressed': normSt(cur.state) === k, on: { click: () => k !== normSt(cur.state) && guardarTicket(cur.id, { state: k }, L('task.statusChanged', { state: l })) } }, l)
       ));
       const cks = (cur.criteria || []).map((txt, i) => {
         const cb = el('input', { type: 'checkbox', checked: !!(cur.checks || [])[i], on: { change: () => {
           const next = (cur.criteria || []).map((_, idx) => idx === i ? cb.checked : !!(cur.checks || [])[idx]);
           guardarTicket(cur.id, { checks: next }, L('task.checked'));
         } } });
-        return el('label', { cls: 'check-row' }, cb, el('span', {}, diagnostic(cur)&&txt==='Acordar con el propietario cómo verificar el resultado.'?L('auto.criteria'):txt));
+        return el('label', { cls: 'check-row' }, cb, el('span', {}, diagnostic(cur) && txt === 'Acordar con el propietario cómo verificar el resultado.' ? L('auto.criteria') : txt));
       });
       const reviewBar = cur.deliveryState === 'recibida' && Number.isSafeInteger(cur.execRev)
         ? el('div', { cls: 'ev-item stack' },
-            el('strong', {}, L('review.ready',{suffix:cur.lastDelivery?.artifact?.previewId?' · '+cur.lastDelivery.artifact.previewId:''})), el('p',{cls:'edt-hint'},L('review.warning')),
+            el('strong', {}, L('review.ready', { suffix: cur.lastDelivery?.artifact?.previewId ? ' · ' + cur.lastDelivery.artifact.previewId : '' })), el('p', { cls: 'edt-hint' }, L('review.warning')),
             el('div', { cls: 'row-gap' },
               el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
                 try {
@@ -1048,12 +1226,57 @@ function renderProyecto(vp) {
                     close(); toast(L('review.requested')); await abrirProyecto(S.proj.project.id, true);
                   } catch (e) { toast(issue(e)); okBtn.disabled = false; }
                 } } }, L('review.submit'));
-                const close = openModal(L('review.title',{id:cur.id}), el('div', { cls: 'stack' }, inp, okBtn));
+                const close = openModal(L('review.title', { id: cur.id }), el('div', { cls: 'stack' }, inp, okBtn));
               } } }, L('review.edit'))
             )
           )
         : false;
-      faceBox.append(...(reviewBar?[reviewBar]:[]), el('h3', {}, L('task.state')), stChips, el('h3', {}, L('task.target')), el('p', { cls: 'prose' }, goalView(cur.goal) || L('task.noGoal')), el('h3', {}, L('task.requirements')), ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))]));
+
+      const depBanner = curDep?.isDepBlocked
+        ? el('div', { cls: 'dep-banner is-blocked' },
+            el('strong', {}, L('dep.blockedMsg', { ids: curDep.unmetDeps.join(', ') })),
+            el('div', { cls: 'chips' }, ...curDep.unmetDeps.map(d =>
+              el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } },
+                curDep.missingDeps.includes(d) ? () => d + ' (' + L('dep.missingTag')() + ')' : d
+              )
+            ))
+          )
+        : curDep?.isAvailable
+          ? el('div', { cls: 'dep-banner is-ready' }, el('strong', {}, L('dep.readyMsg')))
+          : false;
+
+      const orgBox = el('div', { cls: 'ev-item stack' },
+        el('div', { cls: 'row-between' },
+          el('strong', {}, L('mod.current'), ': ' + parseModulePath(cur.mission).join(' / ')),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalEditarEstructura(cur) } }, L('mod.edit'))
+        ),
+        curDep?.deps?.length
+          ? el('div', { cls: 'chips' }, ...curDep.deps.map(d => {
+              const met = curDep.metDeps.includes(d);
+              const miss = curDep.missingDeps.includes(d);
+              return el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } }, (met ? '✓ ' : miss ? '⚠ ' : '⏳ ') + d);
+            }))
+          : el('small', { cls: 'muted' }, L('dep.none')),
+        curDep?.unblocks?.length
+          ? el('div', { cls: 'row-gap' },
+              el('small', { cls: 'muted' }, L('dep.unblocks'), ':'),
+              ...curDep.unblocks.map(u => el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(u) } }, '→ ' + u))
+            )
+          : false
+      );
+
+      faceBox.append(
+        ...(reviewBar ? [reviewBar] : []),
+        ...(depBanner ? [depBanner] : []),
+        el('h3', {}, L('mod.section')),
+        orgBox,
+        el('h3', {}, L('task.state')),
+        stChips,
+        el('h3', {}, L('task.target')),
+        el('p', { cls: 'prose' }, goalView(cur.goal) || L('task.noGoal')),
+        el('h3', {}, L('task.requirements')),
+        ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))])
+      );
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
       const addIn = el('input', { type: 'text', placeholder: L('asset.placeholder') });
@@ -1072,23 +1295,32 @@ function renderProyecto(vp) {
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof'))
         ),
-        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, ()=>`${e.actorLabel || L('common.system')()} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
+        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))
       );
     }
-    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, taskTitle(cur)), el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state)), seg, faceBox));
+    body.push(el('article', { cls: 'card' },
+      el('div', { cls: 'row-between' },
+        el('h2', { style: 'margin:0' }, cur.id + ' · ', taskTitle(cur)),
+        el('div', { cls: 'row-gap' }, readinessPill(curDep), el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state))
+      ),
+      seg, faceBox
+    ));
   }
 
   vp.replaceChildren(
     el('div', { cls: 'card' },
-      el('div', { cls: 'row-between' }, el('strong', {}, L(tickets.length===1?'task.one':'task.progress',{done,count:tickets.length,pct})), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
-      el('div', { cls: 'prog-bar' }, el('i', { style: `width:${pct}%` })),
-      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, ()=>readLabel(goalView(project.goal)).slice(0,220)) : false,
+      el('div', { cls: 'row-between' }, el('strong', {}, L(tickets.length === 1 ? 'task.one' : 'task.progress', { done, count: tickets.length, pct })), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
+      el('div', { cls: 'prog-bar' }, el('i', { style: 'width:' + pct + '%' })),
+      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, () => readLabel(goalView(project.goal)).slice(0, 220)) : false,
       el('div', { cls: 'row-gap', style: 'margin-top:10px' },
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalImportarLote } }, L('batch.open')),
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: exportarProyectoActual } }, L('batch.export'))
       )
     ),
-    rail, ...body
+    viewSwitch,
+    filterBar,
+    navWidget,
+    ...body
   );
 }
 function appsScriptTemplate(bridgeId) {

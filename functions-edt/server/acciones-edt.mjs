@@ -158,9 +158,11 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const t = REC(await tx.get(tRef));
       demand(!!t, 'TAREA_NO_EXISTE', 404);
       const upd = { rev: (Number.isInteger(t.rev) ? t.rev : 0) + 1 }, log = [];
-      if (p.state !== undefined) { demand(STS.has(p.state), 'SOLICITUD_INVALIDA'); upd.state = p.state; log.push('Estado: ' + p.state); }
+      if (p.state !== undefined) { const st = normState(p.state); demand(STS.has(st), 'SOLICITUD_INVALIDA'); upd.state = st; log.push('Estado: ' + st); }
       if (p.title !== undefined) upd.title = TXT(p.title, 160, 1);
       if (p.goal !== undefined) upd.goal = TXT(p.goal, 24000, 0);
+        if (p.mission !== undefined) { upd.mission = TXT(p.mission || 'General', 160, 1); log.push('Módulo: ' + upd.mission); }
+        if (p.deps !== undefined) { upd.deps = [...new Set(ARR(p.deps, 12, 64).filter(d => TID.test(d) && d !== input.ticketId))]; log.push('Dependencias actualizadas'); }
       if (p.notes !== undefined) { upd.notes = TXT(p.notes, 24000, 0); log.push('Notas actualizadas'); }
       if (p.proof !== undefined) { upd.proof = TXT(p.proof, 24000, 0); log.push('Evidencia registrada'); }
       if (p.files !== undefined) { upd.files = ARR(p.files, 12, 160); log.push('Elementos actualizados'); }
