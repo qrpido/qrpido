@@ -343,7 +343,9 @@ let dictionary = {
     "dep.pick": "Seleccionar requisitos previos",
     "dep.unblocks": "Desbloquea",
     "dep.cycleError": "Dependencia circular detectada. Quita el ciclo antes de guardar.",
-    "dep.missingTag": "no encontrada"
+    "dep.missingTag": "no encontrada",
+    "mod.collapseAll": "Plegar todo",
+    "mod.expandAll": "Expandir todo"
   },
   "en": {
     "state.pending": "To do",
@@ -686,11 +688,13 @@ let dictionary = {
     "dep.pick": "Select prerequisites",
     "dep.unblocks": "Unblocks",
     "dep.cycleError": "Circular dependency detected. Remove the cycle before saving.",
-    "dep.missingTag": "missing"
+    "dep.missingTag": "missing",
+    "mod.collapseAll": "Collapse all",
+    "mod.expandAll": "Expand all"
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk26',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk27p',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -1131,9 +1135,22 @@ function renderProyecto(vp) {
     return false;
   };
 
-  const viewSwitch = el('div', { cls: 'seg two' },
-    el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
-    el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail'))
+  const allModPaths = [...new Set(tickets.flatMap(t => {
+    const segs = parseModulePath(t.mission);
+    return segs.map((_, i) => segs.slice(0, i + 1).join(' / '));
+  }))];
+  const anyOpen = allModPaths.some(p => !S.collapsedMods[p]);
+  const viewSwitch = el('div', { cls: 'mod-controls' },
+    el('div', { cls: 'seg two' },
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail'))
+    ),
+    S.projView === 'tree' && allModPaths.length > 1
+      ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
+          for (const p of allModPaths) S.collapsedMods[p] = anyOpen;
+          render();
+        } } }, anyOpen ? L('mod.collapseAll') : L('mod.expandAll'))
+      : false
   );
 
   const filterBar = el('div', { cls: 'chips' },
@@ -1165,7 +1182,7 @@ function renderProyecto(vp) {
         ...node.children.map(renderNode),
         ...node.directTickets.map(t => {
           const info = depMap.get(t.id);
-          return el('button', { cls: 'mod-task', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+          return el('button', { cls: 'mod-task', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render({ focusTicket: true }); } } },
             el('div', { cls: 'row-between' },
               el('span', { cls: 't-id' }, t.id),
               el('div', { cls: 'row-gap' }, readinessPill(info), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state))
@@ -1246,7 +1263,7 @@ function renderProyecto(vp) {
           : false;
 
       const orgBox = el('div', { cls: 'ev-item stack' },
-        el('div', { cls: 'row-between' },
+        el('div', { cls: 'org-hdr' },
           el('strong', {}, L('mod.current'), ': ' + parseModulePath(cur.mission).join(' / ')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalEditarEstructura(cur) } }, L('mod.edit'))
         ),
@@ -1298,8 +1315,8 @@ function renderProyecto(vp) {
         ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))
       );
     }
-    body.push(el('article', { cls: 'card' },
-      el('div', { cls: 'row-between' },
+    body.push(el('article', { cls: 'card', id: 'edt-active-ticket' },
+      el('div', { cls: 'ticket-hdr' },
         el('h2', { style: 'margin:0' }, cur.id + ' · ', taskTitle(cur)),
         el('div', { cls: 'row-gap' }, readinessPill(curDep), el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state))
       ),
@@ -1706,8 +1723,8 @@ function renderVivo(vp) {
   vp.replaceChildren(el('div', { cls: 'live-wrap' }, el('div', { cls: 'stack' }, ...controls), frame));
 }
 
-function go(v) { S.view = v; render(); }
-function render() {
+function go(v) { S.view = v; render({ resetScroll: true }); }
+function render(opts = {}) {
   const vp = $('viewport'), act = $('hdr-actions'); act.replaceChildren();
   $('btn-back').hidden = S.view === 'inicio';
   if (S.view === 'proyecto' && S.proj) {
@@ -1737,7 +1754,8 @@ function render() {
   else if (S.view === 'proyecto') renderProyecto(vp);
   else if (S.view === 'agentes') renderAgentes(vp);
   else renderVivo(vp);
-  vp.scrollTop = 0;
+  if (opts.resetScroll) vp.scrollTop = 0;
+  else if (opts.focusTicket) document.getElementById("edt-active-ticket")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function abrirProyecto(id, silent = false) {
@@ -1745,8 +1763,23 @@ async function abrirProyecto(id, silent = false) {
   try {
     S.proj = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
     S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
-    if (!silent) S.view = 'proyecto';
-    render();
+    if (!silent) {
+      S.view = 'proyecto';
+      S.collapsedMods = {};
+      const tks = S.proj?.tickets || [];
+      if (tks.length > 10) {
+        const firstPath = parseModulePath(tks[0]?.mission);
+        const keep = new Set(firstPath.map((_, i) => firstPath.slice(0, i + 1).join(' / ')));
+        for (const t of tks) {
+          const segs = parseModulePath(t.mission);
+          for (let i = 0; i < segs.length; i++) {
+            const p = segs.slice(0, i + 1).join(' / ');
+            if (!keep.has(p)) S.collapsedMods[p] = true;
+          }
+        }
+      }
+    }
+    render({ resetScroll: !silent });
   } catch (e) { toast(issue(e,'error.project')); }
 }
 

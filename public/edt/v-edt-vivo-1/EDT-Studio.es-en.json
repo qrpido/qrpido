@@ -340,7 +340,9 @@
     "dep.pick": "Seleccionar requisitos previos",
     "dep.unblocks": "Desbloquea",
     "dep.cycleError": "Dependencia circular detectada. Quita el ciclo antes de guardar.",
-    "dep.missingTag": "no encontrada"
+    "dep.missingTag": "no encontrada",
+    "mod.collapseAll": "Plegar todo",
+    "mod.expandAll": "Expandir todo"
   },
   "en": {
     "state.pending": "To do",
@@ -683,6 +685,8 @@
     "dep.pick": "Select prerequisites",
     "dep.unblocks": "Unblocks",
     "dep.cycleError": "Circular dependency detected. Remove the cycle before saving.",
-    "dep.missingTag": "missing"
+    "dep.missingTag": "missing",
+    "mod.collapseAll": "Collapse all",
+    "mod.expandAll": "Expand all"
   }
 }

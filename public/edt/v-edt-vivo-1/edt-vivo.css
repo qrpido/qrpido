@@ -136,3 +136,11 @@ html,body{width:100%;max-width:100%}
 .dep-banner{padding:9px 11px;border-radius:12px;border:1px solid var(--line);font-size:.84rem;display:grid;gap:6px}
 .dep-banner.is-ready{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.10)}
 .dep-banner.is-blocked{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.10)}
+
+/* ui-polish-mobile */
+.ticket-hdr,.org-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ticket-hdr h2{flex:1 1 11rem;min-width:0;margin:0}
+.org-hdr strong{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.mod-task .row-between{flex-wrap:wrap;gap:6px}
+.mod-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.mod-controls .seg{margin:0;flex:1 1 11rem}
