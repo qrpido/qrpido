@@ -6,7 +6,7 @@ const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
   user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj',
   agentMode: 'owner', invites: [], lastCode: '', selExec: '', selTask: '',
-  grants: [], execCtx: null, execTask: '', lease: null, regMode: false,
+  grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [],
   theme: localStorage.getItem('edt_theme') || 'dark'
 };
 
@@ -74,11 +74,11 @@ function modalImportarPlan() {
   } } }, 'Importar plan EDT/1');
   const close = openModal('Importar plan JSON', el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, 'Selecciona un archivo .json o pega el plan directamente.'), fileIn, area, btn));
 }
-function modalNuevoTicket() {
+function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
   const idIn = el('input', { type: 'text', placeholder: 'Código opcional (ej. GK-01)' });
-  const tit = el('input', { type: 'text', placeholder: 'Título breve de la misión' });
-  const goal = el('textarea', { placeholder: 'Objetivo y detalles técnicos…' });
+  const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: 'Título breve de la misión' });
+  const goal = el('textarea', { value: preset?.goal || '', placeholder: 'Objetivo y detalles técnicos…' });
   const crit = el('textarea', { placeholder: 'Criterios de cierre (uno por línea)' });
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     if (!tit.value.trim()) return toast('Escribe un título');
@@ -242,7 +242,8 @@ function renderAgentes(vp) {
       ));
     } else {
       const sid = spaceId();
-      const refreshInv = async () => { try { S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(e.message); } };
+      const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(e.message); } };
+        if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
       const genInv = async () => { try { const r = await agentLink({ op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID() }); S.lastCode = r.code || ''; toast('Código generado'); await refreshInv(); } catch (e) { toast(e.message); } };
       const invCard = el('div', { cls: 'card stack' },
         el('h2', {}, 'Invitaciones · ' + S.proj.project.name),
@@ -303,19 +304,153 @@ function renderAgentes(vp) {
   vp.replaceChildren(sw, box);
 }
 
-function renderCuenta(vp) {
-  const setTheme = th => { S.theme = th; localStorage.setItem('edt_theme', th); document.documentElement.dataset.theme = th; render(); };
-  vp.replaceChildren(el('div', { cls: 'card stack' },
-    el('p', { cls: 'eyebrow' }, 'SESIÓN ACTIVA'),
-    el('h2', { style: 'margin:0' }, S.user?.email || 'Cuenta GEOKATU'),
-    el('p', { cls: 'muted' }, 'Espacio independiente de proyectos EDT.'),
+function svgIcon(paths) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  for (const d of paths) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d); s.append(p);
+  }
+  return s;
+}
+
+function modalCuenta() {
+  const setTheme = th => { S.theme = th; localStorage.setItem('edt_theme', th); document.documentElement.dataset.theme = th; close(); modalCuenta(); };
+  const close = openModal('Mi cuenta', el('div', { cls: 'stack' },
+    el('p', { cls: 'eyebrow', style: 'margin:0' }, 'SESIÓN ACTIVA'),
+    el('strong', {}, S.user?.email || 'Cuenta GEOKATU'),
     el('h3', {}, 'Apariencia'),
     el('div', { cls: 'seg two' },
       el('button', { type: 'button', 'aria-pressed': S.theme === 'dark', on: { click: () => setTheme('dark') } }, 'Oscuro'),
       el('button', { type: 'button', 'aria-pressed': S.theme === 'light', on: { click: () => setTheme('light') } }, 'Claro')
     ),
-    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => logout() } }, 'Cerrar sesión')
+    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, 'Cerrar sesión')
   ));
+}
+
+function modalHistorial() {
+  if (!S.proj) return toast('Abre un proyecto para ver su historial');
+  let tab = 'evs';
+  const box = el('div', { cls: 'stack' });
+  const paint = () => {
+    const sw = el('div', { cls: 'seg two' },
+      el('button', { type: 'button', 'aria-pressed': tab === 'evs', on: { click: () => { tab = 'evs'; paint(); } } }, 'Actividad (' + (S.proj.events || []).length + ')'),
+      el('button', { type: 'button', 'aria-pressed': tab === 'done', on: { click: () => { tab = 'done'; paint(); } } }, 'Concluidos (' + S.proj.tickets.filter(t => t.state === 'aprobado').length + ')')
+    );
+    const list = tab === 'evs'
+      ? (S.proj.events || []).slice(0, 60).map(e => el('div', { cls: 'ev-item' },
+          el('small', {}, (e.ticketId || e.ticket || 'Proyecto') + ' · ' + (e.actorLabel || 'Sistema') + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')),
+          e.event))
+      : S.proj.tickets.filter(t => t.state === 'aprobado').map(t => el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => { S.tid = t.id; S.view = 'proyecto'; close(); render(); } } },
+          el('strong', {}, t.id + ' · ' + (t.title || '')), el('span', { cls: 'pill', 'data-s': 'aprobado' }, 'Aprobado')));
+    box.replaceChildren(sw, ...(list.length ? list : [el('p', { cls: 'muted' }, 'Sin registros todavía.')]));
+  };
+  paint();
+  const close = openModal('Historial · ' + S.proj.project.name, box);
+}
+
+function modalInspectorElemento(info) {
+  const tickets = S.proj?.tickets || [];
+  const routeKey = info.path.replace(/^\/+/, '').toLowerCase();
+  const tokens = [routeKey, info.id, info.cls].filter(Boolean).map(x => x.toLowerCase());
+  const related = tickets.filter(t => {
+    const hay = [t.id, t.title, t.goal, ...(t.files || [])].join(' ').toLowerCase();
+    return tokens.some(k => k.length > 2 && hay.includes(k));
+  });
+  const list = related.length ? related : tickets.slice(0, 6);
+  const box = el('div', { cls: 'stack' });
+  const paint = () => {
+    const refText = S.refs.length ? 'Referencias activas: ' + S.refs.join(', ') : 'Sin tickets referenciados aún.';
+    box.replaceChildren(
+      el('div', { cls: 'ev-item' }, el('small', {}, 'Elemento seleccionado en ' + info.path), el('strong', {}, info.selector), info.label ? el('div', { cls: 'muted' }, info.label) : false),
+      el('p', { cls: 'muted', style: 'margin:0' }, refText),
+      el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
+        close();
+        if (!S.proj) return toast('Abre un proyecto primero');
+        const refsLine = S.refs.length ? '\nReferencias: ' + S.refs.join(', ') : '';
+        modalNuevoTicket({
+          title: 'Ajuste en ' + info.path + ' (' + (info.label || info.selector).slice(0, 32) + ')',
+          goal: 'Ruta: ' + info.path + '\nElemento: ' + info.selector + (info.label ? '\nTexto: ' + info.label : '') + refsLine + '\n\nCambio solicitado:'
+        });
+      } } }, 'Crear ticket sobre este elemento'),
+      el('h3', {}, related.length ? 'Historial de tickets en esta zona' : 'Tickets del proyecto (referenciar)'),
+      ...list.map(t => {
+        const isRef = S.refs.includes(t.id);
+        return el('div', { cls: 'ev-item row-between' },
+          el('div', {}, el('strong', {}, t.id + ' · ' + (t.title || '').slice(0, 36)), el('small', {}, EST[t.state] || t.state)),
+          el('button', { cls: isRef ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
+            S.refs = isRef ? S.refs.filter(x => x !== t.id) : [...S.refs, t.id];
+            paint();
+          } } }, isRef ? 'Referenciado' : 'Referenciar')
+        );
+      })
+    );
+  };
+  paint();
+  const close = openModal('Inspector visual', box);
+}
+
+function attachLiveInspector(frame) {
+  let doc;
+  try { doc = frame.contentDocument; } catch { return toast('Solo se puede inspeccionar páginas del mismo dominio'); }
+  if (!doc || !doc.body) return;
+  if (doc.__gkInspectorAttached) { doc.__gkEditMode = S.editMode; return; }
+  doc.__gkInspectorAttached = true;
+  doc.__gkEditMode = S.editMode;
+  let lastEl = null;
+  const desc = n => {
+    const tag = (n.tagName || 'div').toLowerCase();
+    const id = n.id ? '#' + n.id : '';
+    const cls = typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    return {
+      path: frame.contentWindow?.location?.pathname || S.liveUrl,
+      selector: tag + id + cls,
+      id: n.id || '',
+      cls: typeof n.className === 'string' ? n.className.split(/\s+/)[0] || '' : '',
+      label: (n.innerText || n.getAttribute?.('aria-label') || n.getAttribute?.('placeholder') || '').trim().slice(0, 60)
+    };
+  };
+  const stop = e => {
+    if (!doc.__gkEditMode) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if (e.type === 'click') {
+      if (lastEl) lastEl.style.outline = '';
+      lastEl = e.target;
+      if (lastEl && lastEl.style) lastEl.style.outline = '2px solid #ff6b00';
+      modalInspectorElemento(desc(e.target));
+    }
+  };
+  doc.addEventListener('click', stop, true);
+  doc.addEventListener('submit', stop, true);
+}
+
+function renderVivo(vp) {
+  const urlIn = el('input', { type: 'text', value: S.liveUrl, placeholder: '/pos, /mapatienda, /piro-shell…' });
+  const frame = el('iframe', { cls: 'live-frame' + (S.editMode ? ' edit-on' : ''), src: S.liveUrl, title: 'Vista en vivo' });
+  frame.addEventListener('load', () => attachLiveInspector(frame));
+  const loadPath = p => {
+    const clean = p.startsWith('/') ? p : '/' + p;
+    S.liveUrl = clean; urlIn.value = clean; frame.src = clean;
+  };
+  const quick = el('div', { cls: 'chips' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r =>
+    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)
+  ));
+  const editBtn = el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
+    S.editMode = !S.editMode;
+    frame.classList.toggle('edit-on', S.editMode);
+    attachLiveInspector(frame);
+    toast(S.editMode ? 'Modo edición activo: toca cualquier elemento' : 'Modo navegación normal');
+    render();
+  } } }, S.editMode ? 'Edición: ON' : 'Modo edición');
+  vp.replaceChildren(
+    el('div', { cls: 'live-wrap' },
+      el('div', { cls: 'stack' },
+        el('div', { cls: 'live-bar' }, urlIn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, 'Ir'), editBtn),
+        quick
+      ),
+      frame
+    )
+  );
 }
 
 function go(v) { S.view = v; render(); }
@@ -330,16 +465,25 @@ function render() {
       el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, 'Sync')
     );
   } else {
-    $('hdr-title').textContent = S.view === 'agentes' ? 'Agentes' : S.view === 'cuenta' ? 'Mi cuenta' : 'EDT Studio';
+    $('hdr-title').textContent = S.view === 'agentes' ? 'Agentes' : S.view === 'vivo' ? 'Vista en vivo' : 'EDT Studio';
     $('hdr-sub').textContent = 'GEOKATU · ESPACIO VIVO';
   }
+  act.append(
+    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': 'Historial y notificaciones', on: { click: modalHistorial } },
+      svgIcon(['M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0']),
+      (S.proj?.events?.length ? el('i', { cls: 'hdr-dot' }) : false)
+    ),
+    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': 'Mi cuenta', on: { click: modalCuenta } },
+      svgIcon(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21v-2a8 8 0 0 1 16 0v2'])
+    )
+  );
   for (const b of $('dock').querySelectorAll('button')) {
     if (b.dataset.nav === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   if (S.view === 'inicio') renderInicio(vp);
   else if (S.view === 'proyecto') renderProyecto(vp);
   else if (S.view === 'agentes') renderAgentes(vp);
-  else renderCuenta(vp);
+  else renderVivo(vp);
   vp.scrollTop = 0;
 }
 
@@ -347,7 +491,7 @@ async function abrirProyecto(id, silent = false) {
   if (!silent) toast('Abriendo proyecto…');
   try {
     S.proj = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
-    S.invites = []; S.selExec = ''; S.selTask = '';
+    S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = '';
     if (!silent) S.view = 'proyecto';
     render();
   } catch (e) { toast('Error abriendo proyecto: ' + e.message); }
