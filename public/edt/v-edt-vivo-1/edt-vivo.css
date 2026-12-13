@@ -104,3 +104,18 @@ html,body{width:100%;max-width:100%}
 .live-bar input{min-height:38px;padding:6px 10px;font-size:14px}
 .live-frame{width:100%;height:100%;border:1px solid var(--line);border-radius:14px;background:#fff}
 .live-frame.edit-on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,107,0,.28)}
+
+.lang-toggle{flex:none;min-height:44px;min-width:44px;padding:0 7px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--txt);font:700 .85rem Arial,system-ui;cursor:pointer;touch-action:manipulation}
+.lang-toggle:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.brand .lang-toggle{margin-inline-start:auto}
+.modal-sheet>.row-between:first-child h2{flex:1;min-width:80px;overflow-wrap:anywhere}
+#hdr-actions{gap:5px}
+.topbar{gap:6px}
+.topbar:has(#hdr-actions>.btn.sm){flex-wrap:wrap}
+.topbar:has(#hdr-actions>.btn.sm) #hdr-actions{order:3;flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap}
+#hdr-actions .btn.sm:first-child{margin-inline-end:auto}
+.seg button,.chip,.btn{overflow-wrap:anywhere}
+#viewport input,#viewport textarea,.modal-sheet input,.modal-sheet textarea{min-width:0}
+.edt-hint{font-size:.86rem;line-height:1.45;margin:0;color:var(--muted)}
+@media(max-width:460px){.brand .tag-pill{display:none}.topbar{padding-inline:9px}.brand{padding-inline:12px}.modal-sheet{padding:13px}.seg button{font-size:.77rem}.dock button{font-size:.69rem}}
+@media(min-width:560px){.topbar:has(#hdr-actions>.btn.sm) #hdr-actions{order:0;flex:0 0 auto}}

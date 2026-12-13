@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#07090e">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.gstatic.com https://lh3.googleusercontent.com; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseappcheck.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.googleapis.com https://www.gstatic.com https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; frame-src 'self' https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://geo-katu.firebaseapp.com https://apis.google.com https://accounts.google.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <title>GEOKATU · EDT Studio</title>
-<link rel="stylesheet" href="/edt/v-edt-vivo-1/edt-vivo.css?v=3">
+<link rel="stylesheet" href="/edt/v-edt-vivo-1/edt-vivo.css?v=lang1">
 </head>
 <body>
 <div id="auth-view" class="shell-auth">
   <header class="brand">
     <img src="/edt/v-edt-vivo-1/marca-geokatu.svg" width="36" height="36" alt="">
-    <div><strong>EDT Studio</strong><span>por <b class="geo">GEO</b><b>KATU</b></span></div>
+    <div><strong>EDT Studio</strong><span><span style="display:inline" data-msg="brand.by">por </span><b class="geo">GEO</b><b>KATU</b></span></div>
     <span class="tag-pill" data-i18n="tag_live">Espacio vivo</span>
     <button id="btn-lang-auth" class="btn ghost sm" type="button" style="margin-left:auto" aria-label="Cambiar idioma">EN</button>
   </header>
@@ -28,8 +28,8 @@
         </button>
         <details class="alt-login"><summary data-i18n="alt_email">Usar correo y contraseña</summary>
           <form id="form-email" class="stack">
-            <input id="in-email" type="email" placeholder="Correo electrónico" data-i18n-ph="ph_email" required autocomplete="username">
-            <input id="in-pass" type="password" placeholder="Contraseña" data-i18n-ph="ph_pass" required autocomplete="current-password">
+            <input id="in-email" type="email" data-ph="auth.email" aria-label="Correo electrónico" placeholder="Correo electrónico" data-i18n-ph="ph_email" required autocomplete="username">
+            <input id="in-pass" type="password" data-ph="auth.password" aria-label="Contraseña" placeholder="Contraseña" data-i18n-ph="ph_pass" required autocomplete="current-password">
             <button class="btn ghost full" type="submit" id="btn-email-go" data-i18n="btn_email_go">Entrar con correo</button>
             <button class="btn link full" type="button" id="btn-toggle-reg" data-i18n="btn_toggle_reg">Crear cuenta con correo</button>
               <button class="btn link full" type="button" id="btn-reset-pass" data-i18n="btn_reset_pass">Olvidé mi contraseña</button>
@@ -40,21 +40,21 @@
         <button class="btn primary full" type="button" id="btn-retry" data-i18n="btn_retry">Reintentar</button>
         <button class="btn ghost full" type="button" id="btn-auth-out" data-i18n="btn_logout">Cerrar sesión</button>
       </div>
-      <p id="auth-msg" class="status-msg" role="status" aria-live="polite" data-i18n="auth_checking">Comprobando sesión…</p>
+      <p id="auth-msg" class="status-msg" role="status" aria-live="polite" data-i18n="auth_checking" data-msg="auth.session">Comprobando tu sesión…</p>
     </section>
   </main>
 </div>
 
 <div id="app-shell" class="app-shell" hidden>
   <header class="topbar">
-    <button id="btn-back" class="icon-btn" type="button" aria-label="Volver" hidden>
+    <button id="btn-back" class="icon-btn" type="button" data-label="nav.back" aria-label="Volver" hidden>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
     <div class="hdr-txt"><strong id="hdr-title">EDT Studio</strong><small id="hdr-sub">GEOKATU</small></div>
     <div id="hdr-actions" class="row-gap"></div>
   </header>
   <main id="viewport" class="viewport" tabindex="-1"></main>
-  <nav id="dock" class="dock" aria-label="Navegación">
+  <nav id="dock" class="dock" data-label="nav.label" aria-label="Navegación principal">
     <button type="button" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg><span data-i18n="nav_inicio">Inicio</span></button>
     <button type="button" data-nav="proyecto"><svg viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg><span data-i18n="nav_proyecto">Misiones</span></button>
     <button type="button" data-nav="agentes"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 11h.01M15 11h.01M9 15h6M12 2v4"/></svg><span data-i18n="nav_agentes">Agentes</span></button>
@@ -63,6 +63,6 @@
 </div>
 <div id="modal-root" class="modal-bg" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="/edt/v-edt-vivo-1/app.mjs"></script>
+<script type="module" src="/edt/v-edt-vivo-1/app.mjs?v=lang1"></script>
 </body>
 </html>
