@@ -1,4 +1,4 @@
-import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun } from './api.mjs';
+import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 
 const $ = id => document.getElementById(id);
 const EST = { pendiente: 'Pendiente', activo: 'En curso', revision: 'Por revisar', bloqueado: 'Bloqueado', aprobado: 'Aprobado' };
@@ -268,6 +268,103 @@ function renderProyecto(vp) {
     rail, ...body
   );
 }
+function appsScriptTemplate(bridgeId) {
+  return [
+    "const PUENTE_URL = 'https://www.geokatu.com/edt-api/puente/orden';",
+    "const BRIDGE_ID = '" + (bridgeId || 'PEGA_TU_BRIDGE_ID') + "';",
+    "const CARPETA_RAIZ = 'GEOKATU_Buzon_Gemini';",
+    "",
+    "function procesarBuzonEdt() {",
+    "  const secret = (PropertiesService.getScriptProperties().getProperty('EDT_PUENTE_SECRET') || '').trim();",
+    "  if (!secret) throw new Error('Falta EDT_PUENTE_SECRET en Propiedades del Script');",
+    "  const raiz = getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ);",
+    "  const entrada = getOrCreateFolder_(raiz, 'entrada');",
+    "  const salida = getOrCreateFolder_(raiz, 'salida');",
+    "  const recibos = getOrCreateFolder_(salida, 'recibos');",
+    "  const procesados = getOrCreateFolder_(raiz, 'procesados');",
+    "  const files = entrada.getFiles();",
+    "  while (files.hasNext()) {",
+    "    const f = files.next();",
+    "    if (!f.getName().endsWith('.json')) continue;",
+    "    const rawBody = f.getBlob().getDataAsString('UTF-8');",
+    "    const ts = String(Date.now());",
+    "    const nonce = Utilities.getUuid();",
+    "    const sig = hmacHex_(ts + '.' + nonce + '.' + rawBody, secret);",
+    "    const res = UrlFetchApp.fetch(PUENTE_URL, {",
+    "      method: 'post', contentType: 'application/json', muteHttpExceptions: true,",
+    "      headers: { 'X-Edt-Ts': ts, 'X-Edt-Nonce': nonce, 'X-Edt-Sig': sig, 'X-Edt-Bridge-Id': BRIDGE_ID },",
+    "      payload: rawBody",
+    "    });",
+    "    const text = res.getContentText();",
+    "    upsertJson_(recibos, f.getName(), text);",
+    "    try {",
+    "      const parsed = JSON.parse(text);",
+    "      if (parsed.ok && parsed.board && parsed.board.project) {",
+    "        upsertJson_(salida, 'tablero_' + parsed.board.project.id + '.json', JSON.stringify(parsed.board, null, 2));",
+    "      }",
+    "    } catch (_) {}",
+    "    f.moveTo(procesados);",
+    "  }",
+    "}",
+    "function hmacHex_(msg, secret) {",
+    "  return Utilities.computeHmacSha256Signature(msg, secret, Utilities.Charset.UTF_8)",
+    "    .map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');",
+    "}",
+    "function getOrCreateFolder_(p, n) { const it = p.getFoldersByName(n); return it.hasNext() ? it.next() : p.createFolder(n); }",
+    "function upsertJson_(f, n, c) { const it = f.getFilesByName(n); if (it.hasNext()) it.next().setContent(c); else f.createFile(n, c, MimeType.PLAIN_TEXT); }"
+  ].join('\n');
+}
+
+function renderPuenteDriveCard() {
+  const refreshKeys = async () => {
+    try {
+      S.bridgeLoaded = true;
+      S.bridgeKeys = (await bridgeKeys({ op: 'listar' })).llaves || [];
+      render();
+    } catch (e) { toast(e.message); }
+  };
+  if (!S.bridgeLoaded) { S.bridgeLoaded = true; void refreshKeys(); }
+  const lblIn = el('input', { type: 'text', placeholder: 'Nombre del puente (ej. Drive Principal)' });
+  const crearLlave = async () => {
+    try {
+      const r = await bridgeKeys({ op: 'crear', label: lblIn.value.trim() || 'Mi puente Drive' });
+      S.lastBridge = { bridgeId: r.bridgeId, secret: r.secret, label: r.label };
+      lblIn.value = '';
+      toast('Llave de puente creada');
+      await refreshKeys();
+    } catch (e) { toast(e.message); }
+  };
+  const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast('No se pudo copiar'));
+  const nb = S.lastBridge;
+  return el('div', { cls: 'card stack' },
+    el('h2', {}, 'Puente Drive · EDT-BRIDGE/1'),
+    el('p', { cls: 'muted' }, 'Conecta agentes externos mediante carpetas en Google Drive con aislamiento por cuenta.'),
+    lblIn,
+    el('div', { cls: 'row-gap' },
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, 'Generar llave'),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, 'Actualizar')
+    ),
+    nb ? el('div', { cls: 'stack' },
+      el('small', { cls: 'muted' }, 'Guarda el secreto ahora (no volverá a mostrarse):'),
+      el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, 'Bridge ID: ' + nb.bridgeId + '\nSecret: ' + nb.secret),
+      el('div', { cls: 'row-gap' },
+        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.bridgeId, 'Bridge ID copiado') } }, 'Copiar ID'),
+        el('button', { cls: 'btn sm ghost', type: 'button', on: { click: () => copyTxt(nb.secret, 'Secreto copiado') } }, 'Copiar secreto'),
+        el('button', { cls: 'btn sm primary', type: 'button', on: { click: () => copyTxt(appsScriptTemplate(nb.bridgeId), 'Script listo copiado') } }, 'Copiar script listo')
+      )
+    ) : false,
+    ...(S.bridgeKeys || []).map(k => el('div', { cls: 'ev-item row-between' },
+      el('div', {},
+        el('strong', {}, (k.label || 'Puente') + ' · ' + k.bridgeId),
+        el('small', {}, k.active ? 'Activa' : 'Revocada')
+      ),
+      k.active ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+        try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast('Llave revocada'); await refreshKeys(); } catch (e) { toast(e.message); }
+      } } }, 'Revocar') : false
+    ))
+  );
+}
+
 function renderAgentes(vp) {
   const sw = el('div', { cls: 'seg two' },
     el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, 'Invitar y asignar'),
@@ -342,6 +439,7 @@ function renderAgentes(vp) {
       ));
     }
   }
+  box.append(renderPuenteDriveCard());
   vp.replaceChildren(sw, box);
 }
 

@@ -62,3 +62,4 @@ async function post(path, body) {
 export const syncApi = p => post('/edt-api/cuenta/sync', p);
 export const agentLink = p => post('/edt-api/agente/vinculos', p);
 export const agentRun = p => post('/edt-api/agente/ejecucion', p);
+export const bridgeKeys = p => post('/edt-api/puente/llaves', p);
