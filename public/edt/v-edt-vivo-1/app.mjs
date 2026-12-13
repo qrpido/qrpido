@@ -1,5 +1,7 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk26';
+import { createKatuController } from './katu.mjs?v=gk30';
+import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk30';
 
 let dictionary = {
   "es": {
@@ -374,7 +376,84 @@ let dictionary = {
     "voice.start": "Dictar por voz",
     "voice.stop": "Detener dictado",
     "voice.listening": "Escuchando… habla ahora",
-    "voice.unsupported": "Tu navegador no soporta dictado por voz en vivo."
+    "voice.unsupported": "Tu navegador no soporta dictado por voz en vivo.",
+    "map.viewMap": "Mapa",
+    "map.modeGame": "Gamificado",
+    "map.modeSimple": "Simple",
+    "map.modeTech": "Técnico",
+    "map.platformBtn": "Mapa general",
+    "map.platformTitle": "Mapa de plataforma",
+    "map.platformSub": "Arquitectura y estado de tu estudio",
+    "map.level": "Nivel {lvl}",
+    "map.almostThere": "¡Faltan solo {left} tareas para el hito del {target}%!",
+    "map.almostOne": "¡Falta solo 1 tarea para el hito del {target}%!",
+    "map.completedAll": "¡Misión cumplida! 100% del proyecto aprobado.",
+    "map.alertBlocked": "Atención: {count} tarea(s) detenida(s)",
+    "map.alertReview": "Tu agente espera revisión en {count} entrega(s)",
+    "map.alertReady": "{count} tarea(s) lista(s) para avanzar ahora",
+    "map.empty": "Crea o importa tareas para generar el mapa interactivo.",
+    "map.tapHint": "Toca cualquier nodo para abrir la tarea",
+    "map.techLayers": "Capas",
+    "map.techEdges": "Vínculos",
+    "map.techReady": "Listas",
+    "map.techBlocked": "Bloqueadas",
+    "map.noDeps": "Sin dependencias registradas; tareas en paralelo.",
+    "map.stationReady": "Activa",
+    "map.stationPending": "Pendiente",
+    "map.readiness": "{done} de {total} estaciones activas ({pct}%)",
+    "map.stAccount": "Cuenta e idioma",
+    "map.stProjects": "Espacio de proyectos",
+    "map.stTeam": "Equipo y colaboradores",
+    "map.stBridge": "Puente Google Drive",
+    "map.stPreview": "Vista previa en vivo",
+    "map.stKatu": "Asistente KATU y voz",
+    "map.stOffline": "Motor offline-first",
+    "map.openStation": "Abrir",
+    "map.archTitle": "Topología del sistema GEOKATU · EDT Studio",
+    "map.archOffline": "Red: {net} · Almacenamiento local activo",
+    "map.netOnline": "En línea",
+    "map.netOffline": "Sin conexión",
+    "katu.name": "KATU",
+    "katu.askPh": "Pregúntale a KATU (ej. ¿qué sigue?, bloqueadas, mapa)…",
+    "katu.send": "Ir",
+    "katu.hide": "Minimizar",
+    "katu.open": "Abrir asistente KATU",
+    "katu.quickNext": "¿Qué sigue?",
+    "katu.quickBlocked": "Bloqueadas",
+    "katu.quickMap": "Ver mapa",
+    "katu.quickHelp": "Ayuda",
+    "katu.signStop": "DETENIDO",
+    "katu.signReview": "REVISAR",
+    "katu.signGo": "¡FALTA POCO!",
+    "katu.signWin": "100%",
+    "katu.msgReview": "Tu agente dejó {count} entrega(s) esperando tu aprobación.",
+    "katu.ctaReview": "Revisar ahora",
+    "katu.msgBlocked": "¡Ojo! Hay {count} tarea(s) detenida(s). Revisemos qué las frena.",
+    "katu.ctaBlocked": "Ver bloqueadas",
+    "katu.msgAlmost": "¡Estás a solo {left} tarea(s) de llegar al {target}%! Empieza por {id}.",
+    "katu.ctaNext": "Ir a {id}",
+    "katu.msgReady": "Tienes {count} tarea(s) lista(s) para avanzar. Sugerencia: {id}.",
+    "katu.msgWin": "¡Increíble! Completaste el 100% de este proyecto.",
+    "katu.ctaMap": "Ver mapa",
+    "katu.msgNoProj": "¡Hola! Crea tu primer proyecto o importa un plan JSON para empezar.",
+    "katu.ctaNewProj": "Crear proyecto",
+    "katu.msgPickProj": "Tienes {count} proyecto(s). Elige uno o abre el mapa general.",
+    "katu.ctaPlatMap": "Mapa general",
+    "katu.msgNoTasks": "Este proyecto aún no tiene tareas. Crea una o importa un lote.",
+    "katu.ctaNewTask": "Crear tarea",
+    "katu.msgTeam": "Aquí gestionas invitaciones, asignaciones y tu puente de Google Drive.",
+    "katu.ctaDrive": "Conectar Drive",
+    "katu.msgPreview": "Prueba tu app en marcos de Móvil o PC, o activa Inspeccionar para crear tareas al toque.",
+    "katu.ctaInspect": "Cambiar marco",
+    "katu.msgOffline": "Estás sin conexión. Tus mapas y vistas locales siguen funcionando.",
+    "katu.ansNext": "La siguiente tarea libre es {id}. Te llevo directo a ella.",
+    "katu.ansNoneAvail": "No hay tareas pendientes libres ahora mismo. Revisa las bloqueadas o en revisión.",
+    "katu.ansBlocked": "Encontré {count} tarea(s) bloqueada(s). Aplicando filtro.",
+    "katu.ansNoBlocked": "¡Todo despejado! No tienes tareas bloqueadas.",
+    "katu.ansFallback": "Puedo llevarte a: \"¿qué sigue?\", \"bloqueadas\", \"mapa\", \"nueva tarea\", \"drive\", \"vista previa\" o \"ayuda\".",
+    "katu.signStalled": "PAUSADO",
+    "katu.msgStalled": "Tu agente lleva horas detenido en {id} ({count} sin avance). ¿Revisamos?",
+    "map.offlineCache": "Sin conexión · mostrando copia local guardada"
   },
   "en": {
     "state.pending": "To do",
@@ -748,11 +827,88 @@ let dictionary = {
     "voice.start": "Voice dictation",
     "voice.stop": "Stop dictation",
     "voice.listening": "Listening… speak now",
-    "voice.unsupported": "Your browser does not support live voice dictation."
+    "voice.unsupported": "Your browser does not support live voice dictation.",
+    "map.viewMap": "Map",
+    "map.modeGame": "Gamified",
+    "map.modeSimple": "Simple",
+    "map.modeTech": "Technical",
+    "map.platformBtn": "Platform map",
+    "map.platformTitle": "Platform map",
+    "map.platformSub": "Workspace architecture & status",
+    "map.level": "Level {lvl}",
+    "map.almostThere": "Only {left} tasks left to reach the {target}% milestone!",
+    "map.almostOne": "Only 1 task left to reach the {target}% milestone!",
+    "map.completedAll": "Mission complete! 100% of the project approved.",
+    "map.alertBlocked": "Heads up: {count} blocked task(s)",
+    "map.alertReview": "Your agent is waiting on {count} review(s)",
+    "map.alertReady": "{count} task(s) ready to start right now",
+    "map.empty": "Create or import tasks to generate the interactive map.",
+    "map.tapHint": "Tap any node to open the task",
+    "map.techLayers": "Layers",
+    "map.techEdges": "Links",
+    "map.techReady": "Ready",
+    "map.techBlocked": "Blocked",
+    "map.noDeps": "No dependencies set; tasks run in parallel.",
+    "map.stationReady": "Active",
+    "map.stationPending": "Setup",
+    "map.readiness": "{done} of {total} stations active ({pct}%)",
+    "map.stAccount": "Account & language",
+    "map.stProjects": "Project workspace",
+    "map.stTeam": "Team & contributors",
+    "map.stBridge": "Google Drive bridge",
+    "map.stPreview": "Live preview",
+    "map.stKatu": "KATU assistant & voice",
+    "map.stOffline": "Offline-first engine",
+    "map.openStation": "Open",
+    "map.archTitle": "GEOKATU · EDT Studio system topology",
+    "map.archOffline": "Network: {net} · Local storage active",
+    "map.netOnline": "Online",
+    "map.netOffline": "Offline",
+    "katu.name": "KATU",
+    "katu.askPh": "Ask KATU (e.g. what’s next?, blocked, map)…",
+    "katu.send": "Go",
+    "katu.hide": "Minimize",
+    "katu.open": "Open KATU assistant",
+    "katu.quickNext": "What’s next?",
+    "katu.quickBlocked": "Blocked",
+    "katu.quickMap": "Open map",
+    "katu.quickHelp": "Help",
+    "katu.signStop": "STOPPED",
+    "katu.signReview": "REVIEW",
+    "katu.signGo": "ALMOST!",
+    "katu.signWin": "100%",
+    "katu.msgReview": "Your agent left {count} submission(s) waiting for your approval.",
+    "katu.ctaReview": "Review now",
+    "katu.msgBlocked": "Heads up! {count} task(s) are blocked. Let’s check what’s holding them up.",
+    "katu.ctaBlocked": "View blocked",
+    "katu.msgAlmost": "Only {left} task(s) away from {target}%! Start with {id}.",
+    "katu.ctaNext": "Go to {id}",
+    "katu.msgReady": "You have {count} task(s) ready to go. Suggested: {id}.",
+    "katu.msgWin": "Awesome! You completed 100% of this project.",
+    "katu.ctaMap": "View map",
+    "katu.msgNoProj": "Hi! Create your first project or import a JSON plan to get started.",
+    "katu.ctaNewProj": "Create project",
+    "katu.msgPickProj": "You have {count} project(s). Pick one or open the platform map.",
+    "katu.ctaPlatMap": "Platform map",
+    "katu.msgNoTasks": "This project has no tasks yet. Create one or import a batch.",
+    "katu.ctaNewTask": "Create task",
+    "katu.msgTeam": "Manage invites, task assignments, and your Google Drive bridge here.",
+    "katu.ctaDrive": "Connect Drive",
+    "katu.msgPreview": "Test your app in Mobile or PC frames, or enable Inspect to create tasks on tap.",
+    "katu.ctaInspect": "Switch view",
+    "katu.msgOffline": "You’re offline. Your local maps and views still work.",
+    "katu.ansNext": "The next available task is {id}. Taking you right there.",
+    "katu.ansNoneAvail": "No available tasks right now. Check blocked or in-review items.",
+    "katu.ansBlocked": "Found {count} blocked task(s). Applying filter.",
+    "katu.ansNoBlocked": "All clear! You have no blocked tasks.",
+    "katu.ansFallback": "I can jump to: \"what’s next\", \"blocked\", \"map\", \"new task\", \"drive\", \"preview\", or \"help\".",
+    "katu.signStalled": "STALLED",
+    "katu.msgStalled": "Your agent has been stalled on {id} ({count} inactive). Check in?",
+    "map.offlineCache": "Offline · showing saved local copy"
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk27r',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk30',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -790,6 +946,7 @@ function switchLang(){
  document.documentElement.lang=lang;
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
  let n;while((n=walker.nextNode()))redraw.get(n)?.forEach(fn=>fn());
+ if(typeof syncKatu==='function')syncKatu();
 }
 function languageButton(){
  const b=document.createElement('button');b.className='lang-toggle';b.type='button';
@@ -823,7 +980,7 @@ const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision
 const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {},
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(),
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
@@ -1192,7 +1349,8 @@ function renderInicio(vp) {
       el('h1', {}, L('home.ask')),
       el('div', { cls: 'row-gap' },
         el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, L('home.new')),
-        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import'))
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import')),
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: () => go('mapa') } }, L('map.platformBtn'))
       )
     ),
     el('h3', { style: 'margin:10px 4px' }, L('home.projects',{count:S.projects.length})),
@@ -1247,8 +1405,9 @@ function renderProyecto(vp) {
   }))];
   const anyOpen = allModPaths.some(p => !S.collapsedMods[p]);
   const viewSwitch = el('div', { cls: 'mod-controls' },
-    el('div', { cls: 'seg two' },
+    el('div', { cls: 'seg' },
       el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'map', on: { click: () => { S.projView = 'map'; render(); } } }, L('map.viewMap')),
       el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail'))
     ),
     S.projView === 'tree' && allModPaths.length > 1
@@ -1300,6 +1459,13 @@ function renderProyecto(vp) {
       return el('div', { cls: 'mod-node', 'data-depth': Math.min(2, node.depth) }, hdr, bodyNodes.length ? el('div', { cls: 'mod-body' }, ...bodyNodes) : false);
     };
     navWidget = el('div', { cls: 'mod-tree' }, ...(tree.length ? tree.map(renderNode) : [el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')))]));
+  } else if (S.projView === 'map') {
+    navWidget = renderProjectMap({
+      el, L, project, tickets: filtered, depMap,
+      mode: S.mapMode, selectedId: S.tid,
+      onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
+      onSelect: id => { S.tid = id; render({ focusTicket: true }); }
+    });
   } else {
     navWidget = el('div', { cls: 'rail' }, ...(filtered.length ? filtered.map(t => {
       const info = depMap.get(t.id);
@@ -1349,7 +1515,7 @@ function renderProyecto(vp) {
                     close(); toast(L('review.requested')); await abrirProyecto(S.proj.project.id, true);
                   } catch (e) { toast(issue(e)); okBtn.disabled = false; }
                 } } }, L('review.submit'));
-                const close = openModal(L('review.title', { id: cur.id }), el('div', { cls: 'stack' }, inp, okBtn));
+                const close = openModal(L('review.title', { id: cur.id }), el('div', { cls: 'stack' }, inp, el('div', { cls: 'row-gap' }, micButton(inp)), okBtn));
               } } }, L('review.edit'))
             )
           )
@@ -1377,7 +1543,7 @@ function renderProyecto(vp) {
           ? el('div', { cls: 'chips' }, ...curDep.deps.map(d => {
               const met = curDep.metDeps.includes(d);
               const miss = curDep.missingDeps.includes(d);
-              return el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } }, (met ? '✓ ' : miss ? '⚠ ' : '⏳ ') + d);
+              return el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } }, (met ? '✓ ' : miss ? '! ' : '• ') + d);
             }))
           : el('small', { cls: 'muted' }, L('dep.none')),
         curDep?.unblocks?.length
@@ -1689,7 +1855,7 @@ function modalFaq() {
 
 function modalCuenta() {
   const setTheme = th => { S.theme = th; try { localStorage.setItem('edt_theme', th); } catch {} document.documentElement.dataset.theme = th; close(); modalCuenta(); };
-  const setKatu = on => { S.katuOn = on; try { localStorage.setItem('edt_katu', on ? 'on' : 'off'); } catch {} toast(on ? L('account.katuOn') : L('account.katuOff')); close(); modalCuenta(); };
+  const setKatu = on => { S.katuOn = on; try { localStorage.setItem('edt_katu', on ? 'on' : 'off'); } catch {} toast(on ? L('account.katuOn') : L('account.katuOff')); syncKatu(); close(); modalCuenta(); };
   const close = openModal(L('account.title'), el('div', { cls: 'stack' },
     el('p', { cls: 'eyebrow', style: 'margin:0' }, L('account.active')),
     el('strong', {}, S.user?.email || L('account.default')),
@@ -1997,6 +2163,53 @@ function renderVivo(vp) {
   vp.replaceChildren(el('div', { cls: 'live-wrap' }, el('div', { cls: 'stack', style: 'gap:6px' }, ...controls), stage));
 }
 
+
+const katuCtl = createKatuController({
+  el, L,
+  micButton: typeof micButton === 'function' ? micButton : null,
+  onAction: (action, targetId) => {
+    if (action === 'openTicket' && targetId && S.proj) {
+      S.view = 'proyecto'; S.tid = targetId; S.face = 'obj'; S.projFilter = 'all';
+      render({ focusTicket: true });
+    } else if (action === 'filterBlocked' && S.proj) {
+      S.view = 'proyecto'; S.projFilter = 'blocked';
+      if (targetId) S.tid = targetId;
+      render({ focusTicket: true });
+    } else if (action === 'projectMap' && S.proj) {
+      S.view = 'proyecto'; S.projView = 'map';
+      render({ resetScroll: true });
+    } else if (action === 'platformMap') {
+      go('mapa');
+    } else if (action === 'newTask' && S.proj) {
+      modalNuevoTicket();
+    } else if (action === 'newProject') {
+      modalNuevoProyecto();
+    } else if (action === 'openDrive') {
+      S.agentMode = 'drive'; go('agentes');
+    } else if (action === 'openPreview') {
+      go('vivo');
+    } else if (action === 'toggleDevice') {
+      S.liveDevice = S.liveDevice === 'desktop' ? 'mobile' : 'desktop';
+      go('vivo');
+    } else if (action === 'faq' && typeof modalFaq === 'function') {
+      modalFaq();
+    }
+  }
+});
+function syncKatu() {
+  katuCtl.update({
+    enabled: S.katuOn !== false,
+    loggedIn: !!(S.user && S.user.emailVerified),
+    view: S.view,
+    proj: S.proj,
+    projects: S.projects,
+    online: navigator.onLine !== false,
+    liveFull: !!S.liveFull
+  });
+}
+window.addEventListener('online', syncKatu);
+window.addEventListener('offline', syncKatu);
+
 function go(v) { S.liveFull = false; document.getElementById('edt-live-full')?.remove(); S.view = v; render({ resetScroll: true }); }
 function render(opts = {}) {
   const vp = $('viewport'), act = $('hdr-actions'); act.replaceChildren();
@@ -2009,7 +2222,7 @@ function render(opts = {}) {
       el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, L('nav.sync'))
     );
   } else {
-    bind($('hdr-title'),'text',S.view === 'agentes' ? L('nav.team') : S.view === 'vivo' ? L('preview.title') : 'EDT Studio');
+    bind($('hdr-title'),'text',S.view === 'agentes' ? L('nav.team') : S.view === 'vivo' ? L('preview.title') : S.view === 'mapa' ? L('map.platformTitle') : 'EDT Studio');
     bind($('hdr-sub'),'text',L('nav.workspace'));
   }
   act.append(
@@ -2027,47 +2240,93 @@ function render(opts = {}) {
   if (S.view === 'inicio') renderInicio(vp);
   else if (S.view === 'proyecto') renderProyecto(vp);
   else if (S.view === 'agentes') renderAgentes(vp);
+  else if (S.view === 'mapa') {
+    vp.replaceChildren(renderPlatformMap({
+      el, L,
+      ctx: { projects: S.projects, user: S.user, katuOn: S.katuOn !== false, bridgeKeys: S.bridgeKeys || [], theme: S.theme, lang, online: navigator.onLine !== false },
+      mode: S.mapMode,
+      onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
+      onAction: act => {
+        if (act === 'account') modalCuenta();
+        else if (act === 'projects') go('inicio');
+        else if (act === 'team') go('agentes');
+        else if (act === 'drive') { S.agentMode = 'drive'; go('agentes'); }
+        else if (act === 'preview') go('vivo');
+      }
+    }));
+  }
   else renderVivo(vp);
   if (opts.resetScroll) vp.scrollTop = 0;
   else if (opts.focusTicket) document.getElementById("edt-active-ticket")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  syncKatu();
+}
+
+function saveLocalCache(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+}
+function readLocalCache(key) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+function applyOpenedProject(data, silent) {
+  S.proj = data;
+  S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
+  if (!silent) {
+    S.view = 'proyecto';
+    S.collapsedMods = {};
+    const tks = S.proj?.tickets || [];
+    if (tks.length > 10) {
+      const firstPath = parseModulePath(tks[0]?.mission);
+      const keep = new Set(firstPath.map((_, i) => firstPath.slice(0, i + 1).join(' / ')));
+      for (const t of tks) {
+        const segs = parseModulePath(t.mission);
+        for (let i = 0; i < segs.length; i++) {
+          const p = segs.slice(0, i + 1).join(' / ');
+          if (!keep.has(p)) S.collapsedMods[p] = true;
+        }
+      }
+    }
+  }
+  render({ resetScroll: !silent });
 }
 
 async function abrirProyecto(id, silent = false) {
   if (!silent) toast(L('project.opening'));
   try {
-    S.proj = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
-    S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
-    if (!silent) {
-      S.view = 'proyecto';
-      S.collapsedMods = {};
-      const tks = S.proj?.tickets || [];
-      if (tks.length > 10) {
-        const firstPath = parseModulePath(tks[0]?.mission);
-        const keep = new Set(firstPath.map((_, i) => firstPath.slice(0, i + 1).join(' / ')));
-        for (const t of tks) {
-          const segs = parseModulePath(t.mission);
-          for (let i = 0; i < segs.length; i++) {
-            const p = segs.slice(0, i + 1).join(' / ');
-            if (!keep.has(p)) S.collapsedMods[p] = true;
-          }
-        }
-      }
+    const data = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
+    saveLocalCache('edt_cache_proj_' + id, data);
+    applyOpenedProject(data, silent);
+  } catch (e) {
+    const cached = readLocalCache('edt_cache_proj_' + id);
+    if (cached) {
+      applyOpenedProject(cached, silent);
+      toast(L('map.offlineCache'));
+      return;
     }
-    render({ resetScroll: !silent });
-  } catch (e) { toast(issue(e,'error.project')); }
+    toast(issue(e, 'error.project'));
+  }
 }
 
 async function cargarEntrada(openId = null) {
-  bind($('auth-msg'),'text',L('auth.loading'));
+  bind($('auth-msg'), 'text', L('auth.loading'));
   try {
     const d = await syncApi({ action: 'abrirEntradaEdt' });
     S.projects = d.proyectos || [];
+    saveLocalCache('edt_cache_projects', S.projects);
     $('auth-view').hidden = true; $('app-shell').hidden = false;
     if (openId) await abrirProyecto(openId); else render();
   } catch (e) {
+    const cached = readLocalCache('edt_cache_projects');
+    if (Array.isArray(cached) && cached.length) {
+      S.projects = cached;
+      $('auth-view').hidden = true; $('app-shell').hidden = false;
+      toast(L('map.offlineCache'));
+      if (openId) await abrirProyecto(openId); else render();
+      return;
+    }
     $('auth-view').hidden = false; $('app-shell').hidden = true;
     $('auth-actions').hidden = true; $('auth-err-box').hidden = false;
-    bind($('auth-msg'),'text',issue(e,'error.workspace'));
+    bind($('auth-msg'), 'text', issue(e, 'error.workspace'));
   }
 }
 
@@ -2081,7 +2340,7 @@ $('btn-auth-out').onclick = () => logout();
 
 bootFirebase(u => {
   S.user = u;
-  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); return; }
+  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); syncKatu(); return; }
   if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; bind($('auth-msg'),'text',L('auth.verify')); return; }
   cargarEntrada();
 }).catch(e => { bind($('auth-msg'),'text',issue(e,'error.boot')); });
