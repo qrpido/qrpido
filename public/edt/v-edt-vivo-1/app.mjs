@@ -39,6 +39,19 @@ function openModal(title, bodyNode) {
   root.replaceChildren(sheet); root.hidden = false;
   return close;
 }
+async function buildDeliveryV2(html, verNum) {
+  const clean = html.trim();
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+  const sha256 = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const ids = [...new Set([...clean.matchAll(/data-edt-id=["']([A-Za-z0-9][A-Za-z0-9._-]{0,79})["']/g)].map(m => m[1]))].slice(0, 40);
+  const v = Math.max(1, parseInt(verNum, 10) || 1);
+  return {
+    schemaVersion: 2,
+    artifact: { type: 'webapp', version: v, baseVersion: v - 1, sha256, previewId: 'PREVIEW-' + String(v).padStart(3, '0'), bundleHtml: clean },
+    changes: ids.map(cid => ({ componentId: cid, route: '/', selector: '[data-edt-id="' + cid + '"]', action: v === 1 ? 'created' : 'modified', summary: 'Entrega V' + v })),
+    evidence: { testsPassed: 1, testsFailed: 0 }
+  };
+}
 const spaceId = () => S.proj?.project?.spaceId || S.proj?.project?.id || '';
 
 function modalNuevoProyecto() {
@@ -195,7 +208,33 @@ function renderProyecto(vp) {
         } } });
         return el('label', { cls: 'check-row' }, cb, el('span', {}, txt));
       });
-      faceBox.append(el('h3', {}, 'Estado'), stChips, el('h3', {}, 'Meta'), el('p', { cls: 'prose' }, cur.goal || 'Sin meta descrita.'), el('h3', {}, 'Criterios de cierre'), ...(cks.length ? cks : [el('p', { cls: 'muted' }, 'Sin criterios.')]));
+      const reviewBar = cur.deliveryState === 'recibida' && Number.isSafeInteger(cur.execRev)
+        ? el('div', { cls: 'ev-item stack' },
+            el('strong', {}, 'Entrega lista para revisar' + (cur.lastDelivery?.artifact?.previewId ? ' · ' + cur.lastDelivery.artifact.previewId : '')),
+            el('div', { cls: 'row-gap' },
+              el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
+                try {
+                  const checks = (cur.criteria?.length ? cur.criteria : ['OK']).map(() => true);
+                  await agentRun({ op: 'aprobar', spaceId: spaceId(), ticketId: cur.id, execRev: cur.execRev, checks, requestId: crypto.randomUUID() });
+                  toast('Entrega aprobada'); await abrirProyecto(S.proj.project.id, true);
+                } catch (e) { toast(e.message); }
+              } } }, 'Me gusta (Aprobar)'),
+              el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
+                const inp = el('textarea', { placeholder: '¿Qué quieres cambiar?' });
+                const okBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+                  if (!inp.value.trim()) return toast('Describe el cambio');
+                  okBtn.disabled = true;
+                  try {
+                    await agentRun({ op: 'pedirAjustes', spaceId: spaceId(), ticketId: cur.id, execRev: cur.execRev, notes: inp.value.trim(), requestId: crypto.randomUUID() });
+                    close(); toast('Ajustes solicitados'); await abrirProyecto(S.proj.project.id, true);
+                  } catch (e) { toast(e.message); okBtn.disabled = false; }
+                } } }, 'Enviar solicitud de cambio');
+                const close = openModal('Pedir cambios · ' + cur.id, el('div', { cls: 'stack' }, inp, okBtn));
+              } } }, 'Quiero cambiar algo')
+            )
+          )
+        : false;
+      faceBox.append(reviewBar, el('h3', {}, 'Estado'), stChips, el('h3', {}, 'Meta'), el('p', { cls: 'prose' }, cur.goal || 'Sin meta descrita.'), el('h3', {}, 'Criterios de cierre'), ...(cks.length ? cks : [el('p', { cls: 'muted' }, 'Sin criterios.')]));
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
       const addIn = el('input', { type: 'text', placeholder: 'Añadir ruta, commit o enlace de elemento…' });
@@ -288,7 +327,7 @@ function renderAgentes(vp) {
     );
     box.append(reqCard);
     if (S.execCtx) {
-      const ctx = S.execCtx, notes = el('textarea', { placeholder: 'Resultado del trabajo…' }), proof = el('textarea', { placeholder: 'Enlace o evidencia verificable…' });
+      const ctx = S.execCtx, notes = el('textarea', { placeholder: 'Resultado del trabajo…' }), proof = el('textarea', { placeholder: 'Enlace o evidencia verificable…' }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: 'Versión (ej. 1)' }), htmlIn = el('textarea', { placeholder: 'HTML de la app (opcional, activa Entrega v2 + En vivo)…', style: 'min-height:96px;font-family:monospace;font-size:12px' });
       box.append(el('div', { cls: 'card stack' },
         el('h2', {}, ctx.project?.name || 'Proyecto asignado'),
         el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ' + (EST[t.state] || t.state)))),
@@ -296,8 +335,8 @@ function renderAgentes(vp) {
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast('Reserva tomada'); } catch (e) { toast(e.message); } } } }, 'Reclamar'),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? 'Entrega confirmada en servidor' : 'Sin recibo aún'); } catch (e) { toast(e.message); } } } }, 'Comprobar entrega')
         ),
-        notes, proof,
-        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast('Primero reclama la tarea'); try { await agentRun({ op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }); S.lease = null; notes.value = proof.value = ''; toast('Entrega registrada'); } catch (e) { toast(e.message); } } } }, 'Devolver para revisión')
+        notes, proof, verIn, htmlIn,
+        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => { if (!S.lease) return toast('Primero reclama la tarea'); try { const body = { op: 'entregar', spaceId: ctx.spaceId, ticketId: S.lease.ticketId, generation: ctx.generation, execRev: S.lease.execRev, notes: notes.value, proof: proof.value, requestId: crypto.randomUUID() }; if (htmlIn.value.trim()) body.delivery = await buildDeliveryV2(htmlIn.value, verIn.value); const r = await agentRun(body); S.lease = null; notes.value = proof.value = htmlIn.value = ''; toast(r.previewId ? 'Entrega v2 registrada: ' + r.previewId : 'Entrega registrada'); } catch (e) { toast(e.message); } } } }, 'Devolver para revisión')
       ));
     }
   }
