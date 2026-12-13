@@ -199,6 +199,13 @@
         }
       },
       {
+        "source": "/edt-api/puente/llaves",
+        "function": {
+          "functionId": "edtPuenteLlaves",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/wa/credenciales",
         "function": {
           "functionId": "waCredencialesApi",

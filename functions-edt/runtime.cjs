@@ -26,7 +26,7 @@ const wire={
  edtInspeccionarBuzonR7:'inspeccionar',edtConfirmarBuzonR7:'confirmar',
  edtInicioList:'list',edtInicioCreate:'create',edtCuentaSync:'cuentaSync',
  edtAgenteVinculos:'vincular',edtAgenteEjecucion:'ejecutar',
- edtPuenteOrden:'puenteOrden'
+ edtPuenteOrden:'puenteOrden',edtPuenteLlaves:'puenteLlaves'
 };
 function response(res,code,error){
  res.setHeader('Cache-Control','no-store');
@@ -41,7 +41,7 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
   const portal=method==='list'||method==='create';
   const sync=method==='cuentaSync';
   const agent=method==='vincular'||method==='ejecutar';
-  const puente=method==='puenteOrden';
+  const puente=method==='puenteOrden'||method==='puenteLlaves';
   const nuevo=sync||agent||puente;
   // Explicit instead of Firebase CLI's public-invoker default. Do not grant IAM by implication.
   const opciones=nuevo?{...opts,invoker:'public'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
@@ -69,9 +69,13 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
      if(!auth.ok)return response(res,auth.status,auth.error);
      d={...d,...auth,db:piloto.aislarDbPiloto(d.db)};
     }
-    if(puente){
+    if(method==='puenteOrden'){
      const {makePuenteOrden}=await import('./server/puente-orden.mjs');
      return await makePuenteOrden({db:d.db,secret:env.EDT_PUENTE_SECRET||'',enabled:true})(req,res);
+    }
+    if(method==='puenteLlaves'){
+     const {makePuenteLlaves}=await import('./server/puente-llaves.mjs');
+     return await makePuenteLlaves({...d,masterSecret:env.EDT_PUENTE_SECRET||'',enabled:true})(req,res);
     }
     if(agent){
      const {makeAgenteEdt}=await import('./server/agente-edt-http.mjs');

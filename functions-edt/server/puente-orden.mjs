@@ -1,11 +1,13 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
+import {openSecret} from './puente-llaves.mjs';
 
 const PROTOCOL='EDT-BRIDGE/1';
 const WINDOW_MS=5*60*1000;
 const uuidRe=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const projectRe=/^[A-Za-z0-9_-]{4,128}$/;
 const ticketRe=/^[A-Za-z0-9_-]{2,48}$/;
+const bridgeRe=/^br_[a-f0-9]{16}$/;
 const hex64Re=/^[a-f0-9]{64}$/;
 const STATES=new Set(['pendiente','en_curso','en_revision','bloqueado']);
 const OPS=new Set(['leer_tablero','crear_ticket','mover_estado','registrar_entrega']);
@@ -17,9 +19,18 @@ function verifyHmac(secret,ts,nonce,rawText,sigHex){
  return got.length===expected.length&&timingSafeEqual(got,expected);
 }
 
+function canAccessProject(pDoc,uid){
+ if(!uid)return true;
+ if(pDoc.ownerUid===uid)return true;
+ if(Array.isArray(pDoc.memberUids)&&pDoc.memberUids.includes(uid))return true;
+ if(pDoc.members&&typeof pDoc.members==='object'&&pDoc.members[uid])return true;
+ return false;
+}
+
 export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
  const projects=db.collection('edt_espacios');
  const nonces=db.collection('edt_puente_nonces');
+ const keysCol=db.collection('edt_puente_llaves');
 
  async function readBoard(projectId){
   const pRef=projects.doc(projectId);
@@ -30,7 +41,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   return {project:{id:projectId,name:p.name||'',goal:p.goal||''},tickets};
  }
 
- async function execute(p,now){
+ async function execute(p,now,callerUid){
   const keys=Object.keys(p||{}).sort().join(',');
   demand(keys==='op,orderId,payload,projectId'||keys==='op,orderId,projectId','SOLICITUD_INVALIDA');
   demand(typeof p.orderId==='string'&&uuidRe.test(p.orderId),'ORDER_ID_INVALIDO');
@@ -40,6 +51,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   const pRef=projects.doc(p.projectId);
   const pDoc=read(await pRef.get());
   demand(pDoc&&pDoc.schema===1,'PROYECTO_NO_ENCONTRADO',404);
+  demand(canAccessProject(pDoc,callerUid),'SIN_PERMISO',403);
 
   let result={};
   const pay=p.payload&&typeof p.payload==='object'&&!Array.isArray(p.payload)?p.payload:{};
@@ -55,7 +67,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    const tRef=pRef.collection('tickets').doc(id);
    await db.runTransaction(async tx=>{
     demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
-    tx.create(tRef,{id,title:pay.title.trim(),goal,state,createdAt:now,updatedAt:now,source:'puente-drive'});
+    tx.create(tRef,{id,title:pay.title.trim(),goal,state,createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
    });
    result={ticketId:id,state};
   }else if(p.op==='mover_estado'){
@@ -74,7 +86,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    const tRef=pRef.collection('tickets').doc(pay.ticketId);
    await db.runTransaction(async tx=>{
     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
-    tx.update(tRef,{state:'en_revision',updatedAt:now,lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive'}});
+    tx.update(tRef,{state:'en_revision',updatedAt:now,lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive',byUid:callerUid||'master'}});
    });
    result={ticketId:pay.ticketId,state:'en_revision'};
   }
@@ -94,6 +106,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    const tsRaw=String(req.headers['x-edt-ts']||'');
    const nonce=String(req.headers['x-edt-nonce']||'');
    const sig=String(req.headers['x-edt-sig']||'').toLowerCase();
+   const bridgeId=String(req.headers['x-edt-bridge-id']||'').trim();
    const ts=Number(tsRaw);
    const now=clock();
 
@@ -101,23 +114,33 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    demand(uuidRe.test(nonce),'NONCE_INVALIDO',401);
    demand(hex64Re.test(sig),'FIRMA_INVALIDA',401);
 
+   let signingSecret=secret;
+   let callerUid=null;
+   if(bridgeId){
+    demand(bridgeRe.test(bridgeId),'BRIDGE_ID_INVALIDO',401);
+    const kDoc=read(await keysCol.doc(bridgeId).get());
+    demand(kDoc,'LLAVE_NO_ENCONTRADA',401);
+    demand(kDoc.active===true,'LLAVE_REVOCADA',401);
+    signingSecret=openSecret(kDoc.enc,secret);
+    callerUid=kDoc.uid;
+   }
+
    const raw=bytesFrom(req.rawBody,32768);
    const rawText=new TextDecoder('utf-8',{fatal:true}).decode(raw);
-   demand(verifyHmac(secret,tsRaw,nonce,rawText,sig),'FIRMA_INVALIDA',401);
+   demand(verifyHmac(signingSecret,tsRaw,nonce,rawText,sig),'FIRMA_INVALIDA',401);
 
    let p;
    try{p=JSON.parse(rawText);}catch{throw new EdtError('SOLICITUD_INVALIDA');}
    demand(p?.protocol===PROTOCOL,'PROTOCOLO_INVALIDO');
    const {protocol,...rest}=p;
 
-   // Anti-replay atómico
    const nRef=nonces.doc(nonce);
    await db.runTransaction(async tx=>{
     demand(!read(await tx.get(nRef)),'NONCE_REUTILIZADO',409);
-    tx.create(nRef,{usedAt:now,orderId:rest.orderId||''});
+    tx.create(nRef,{usedAt:now,orderId:rest.orderId||'',bridgeId:bridgeId||'master'});
    });
 
-   return res.status(200).json(await execute(rest,now));
+   return res.status(200).json(await execute(rest,now,callerUid));
   }catch(e){
    if(!(e instanceof EdtError))console.error('EDT_PUENTE_503',e);
    const status=e instanceof EdtError?e.status:503;
