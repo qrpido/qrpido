@@ -13,33 +13,34 @@
   <header class="brand">
     <img src="/edt/v-edt-vivo-1/marca-geokatu.svg" width="36" height="36" alt="">
     <div><strong>EDT Studio</strong><span>por <b class="geo">GEO</b><b>KATU</b></span></div>
-    <span class="tag-pill">Espacio vivo</span>
+    <span class="tag-pill" data-i18n="tag_live">Espacio vivo</span>
+    <button id="btn-lang-auth" class="btn ghost sm" type="button" style="margin-left:auto" aria-label="Cambiar idioma">EN</button>
   </header>
   <main class="auth-main">
     <section class="card auth-card">
-      <p class="eyebrow">LABORATORIO DE PROYECTOS</p>
-      <h1>De una idea a una entrega.</h1>
-      <p class="muted">Organiza misiones, coordina agentes y valida resultados desde tu teléfono.</p>
+      <p class="eyebrow" data-i18n="eyebrow">LABORATORIO DE PROYECTOS</p>
+      <h1 data-i18n="hero_title">De una idea a una entrega.</h1>
+      <p class="muted" data-i18n="hero_sub">Organiza misiones, coordina agentes y valida resultados desde tu teléfono.</p>
       <div id="auth-actions" hidden>
         <button class="btn primary full" type="button" id="btn-google">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.5c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.7 3.1-4.3 3.1-7.4zM12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.9v2.6C4.6 19.8 8 22 12 22zM6.2 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H2.9C2.3 8.9 2 10.4 2 12s.3 3.1.9 4.4l3.3-2.6zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8 2 4.6 4.2 2.9 7.6l3.3 2.6C7 7.7 9.3 5.9 12 5.9z"/></svg>
-          <span>Continuar con Google</span>
+          <span data-i18n="btn_google">Continuar con Google</span>
         </button>
-        <details class="alt-login"><summary>Usar correo y contraseña</summary>
+        <details class="alt-login"><summary data-i18n="alt_email">Usar correo y contraseña</summary>
           <form id="form-email" class="stack">
-            <input id="in-email" type="email" placeholder="Correo electrónico" required autocomplete="username">
-            <input id="in-pass" type="password" placeholder="Contraseña" required autocomplete="current-password">
-            <button class="btn ghost full" type="submit" id="btn-email-go">Entrar con correo</button>
-            <button class="btn link full" type="button" id="btn-toggle-reg">Crear cuenta con correo</button>
-              <button class="btn link full" type="button" id="btn-reset-pass">Olvidé mi contraseña</button>
+            <input id="in-email" type="email" placeholder="Correo electrónico" data-i18n-ph="ph_email" required autocomplete="username">
+            <input id="in-pass" type="password" placeholder="Contraseña" data-i18n-ph="ph_pass" required autocomplete="current-password">
+            <button class="btn ghost full" type="submit" id="btn-email-go" data-i18n="btn_email_go">Entrar con correo</button>
+            <button class="btn link full" type="button" id="btn-toggle-reg" data-i18n="btn_toggle_reg">Crear cuenta con correo</button>
+              <button class="btn link full" type="button" id="btn-reset-pass" data-i18n="btn_reset_pass">Olvidé mi contraseña</button>
           </form>
         </details>
       </div>
       <div id="auth-err-box" class="stack" hidden>
-        <button class="btn primary full" type="button" id="btn-retry">Reintentar</button>
-        <button class="btn ghost full" type="button" id="btn-auth-out">Cerrar sesión</button>
+        <button class="btn primary full" type="button" id="btn-retry" data-i18n="btn_retry">Reintentar</button>
+        <button class="btn ghost full" type="button" id="btn-auth-out" data-i18n="btn_logout">Cerrar sesión</button>
       </div>
-      <p id="auth-msg" class="status-msg" role="status" aria-live="polite">Comprobando sesión…</p>
+      <p id="auth-msg" class="status-msg" role="status" aria-live="polite" data-i18n="auth_checking">Comprobando sesión…</p>
     </section>
   </main>
 </div>
@@ -54,10 +55,10 @@
   </header>
   <main id="viewport" class="viewport" tabindex="-1"></main>
   <nav id="dock" class="dock" aria-label="Navegación">
-    <button type="button" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg><span>Inicio</span></button>
-    <button type="button" data-nav="proyecto"><svg viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg><span>Misiones</span></button>
-    <button type="button" data-nav="agentes"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 11h.01M15 11h.01M9 15h6M12 2v4"/></svg><span>Agentes</span></button>
-    <button type="button" data-nav="vivo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>En vivo</span></button>
+    <button type="button" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg><span data-i18n="nav_inicio">Inicio</span></button>
+    <button type="button" data-nav="proyecto"><svg viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg><span data-i18n="nav_proyecto">Misiones</span></button>
+    <button type="button" data-nav="agentes"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 11h.01M15 11h.01M9 15h6M12 2v4"/></svg><span data-i18n="nav_agentes">Agentes</span></button>
+    <button type="button" data-nav="vivo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span data-i18n="nav_vivo">En vivo</span></button>
   </nav>
 </div>
 <div id="modal-root" class="modal-bg" hidden></div>

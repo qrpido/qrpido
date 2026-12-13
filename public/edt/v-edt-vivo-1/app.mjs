@@ -1,3 +1,4 @@
+import { getLang, setLang, t, tCount, stateLabel, applyStaticI18n } from './i18n.mjs';
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 
 const $ = id => document.getElementById(id);
@@ -27,6 +28,14 @@ function el(tag, attrs = {}, ...kids) {
   }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
   return n;
+}
+function appendNodes(parent, ...nodes) {
+  for (const n of nodes.flat()) if (n != null && n !== false) parent.append(n.nodeType ? n : document.createTextNode(String(n)));
+}
+function toggleLang() {
+  setLang(getLang() === "es" ? "en" : "es");
+  applyStaticI18n();
+  if (S.user) render();
 }
 function openModal(title, bodyNode) {
   const root = $('modal-root');
@@ -163,11 +172,11 @@ function renderInicio(vp) {
       el('p', { cls: 'eyebrow' }, 'BIENVENIDO A GEOKATU'),
       el('h1', {}, '¿Qué quieres construir hoy?'),
       el('div', { cls: 'row-gap' },
-        el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, '+ Nuevo proyecto'),
-        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, 'Importar JSON')
+        el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, t('btn_new_proj')),
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, t('btn_import_json'))
       )
     ),
-    el('h3', { style: 'margin:10px 4px' }, `Mis proyectos (${S.projects.length})`),
+    el('h3', { style: 'margin:10px 4px' }, t('my_projects', { n: S.projects.length })),
     list
   );
 }
@@ -185,7 +194,7 @@ function renderProyecto(vp) {
 
   const rail = el('div', { cls: 'rail' }, ...(tickets.length ? tickets.map(t =>
     el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
-      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, EST[t.state] || t.state)),
+      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': t.state }, stateLabel(t.state))),
       el('span', { cls: 't-title' }, t.title || t.id),
       t.asignado ? el('small', { cls: 'muted' }, t.responsable || 'Asignado') : false
     )
@@ -193,14 +202,13 @@ function renderProyecto(vp) {
 
   const body = [];
   if (cur) {
-    const seg = el('div', { cls: 'seg' }, ...[['obj', 'Objetivo'], ['elem', 'Elementos'], ['bit', 'Bitácora']].map(([k, l]) =>
+    const seg = el('div', { cls: 'seg' }, ...[['obj', t('tab_obj')], ['elem', t('tab_elem')], ['bit', t('tab_bit')]].map(([k, l]) =>
       el('button', { type: 'button', 'aria-pressed': S.face === k, on: { click: () => { S.face = k; render(); } } }, l)
     ));
     const faceBox = el('div', { cls: 'stack' });
     if (S.face === 'obj') {
-      const stChips = el('div', { cls: 'chips' }, ...Object.entries(EST).map(([k, l]) =>
-        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, 'Estado: ' + l) } }, l)
-      ));
+      const stChips = el('div', { cls: 'chips' }, ...Object.keys(EST).map(k => { const l = stateLabel(k); return
+        el('button', { cls: 'chip', type: 'button', 'aria-pressed': cur.state === k, on: { click: () => k !== cur.state && guardarTicket(cur.id, { state: k }, t('lbl_state') + ': ' + l) } }, l); }) );
       const cks = (cur.criteria || []).map((txt, i) => {
         const cb = el('input', { type: 'checkbox', checked: !!(cur.checks || [])[i], on: { change: () => {
           const next = (cur.criteria || []).map((_, idx) => idx === i ? cb.checked : !!(cur.checks || [])[idx]);
@@ -234,7 +242,7 @@ function renderProyecto(vp) {
             )
           )
         : false;
-      faceBox.append(reviewBar, el('h3', {}, 'Estado'), stChips, el('h3', {}, 'Meta'), el('p', { cls: 'prose' }, cur.goal || 'Sin meta descrita.'), el('h3', {}, 'Criterios de cierre'), ...(cks.length ? cks : [el('p', { cls: 'muted' }, 'Sin criterios.')]));
+      appendNodes(faceBox, reviewBar, el('h3', {}, t('lbl_state')), stChips, el('h3', {}, t('lbl_goal')), el('p', { cls: 'prose' }, cur.goal || t('no_goal')), el('h3', {}, t('lbl_criteria')), ...(cks.length ? cks : [el('p', { cls: 'muted' }, t('no_criteria'))]));
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
       const addIn = el('input', { type: 'text', placeholder: 'Añadir ruta, commit o enlace de elemento…' });
@@ -245,9 +253,9 @@ function renderProyecto(vp) {
     } else {
       const txt = el('textarea', { placeholder: 'Escribe un comentario, avance o referencia de evidencia…' });
       const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
-      faceBox.append(
-        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, 'Evidencia vigente'), el('div', { cls: 'prose' }, cur.proof)) : false,
-        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, 'Notas'), el('div', { cls: 'prose' }, cur.notes)) : false,
+      appendNodes(faceBox,
+        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, t('lbl_proof')), el('div', { cls: 'prose' }, cur.proof)) : false,
+        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, t('lbl_notes')), el('div', { cls: 'prose' }, cur.notes)) : false,
         txt,
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, 'Comentario guardado') } }, 'Comentar'),
@@ -256,12 +264,12 @@ function renderProyecto(vp) {
         ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, `${e.actorLabel || 'Sistema'} · ${(e.at || '').slice(0, 16).replace('T', ' ')}`), e.event))
       );
     }
-    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, cur.title || cur.id), el('span', { cls: 'pill', 'data-s': cur.state }, EST[cur.state] || cur.state)), seg, faceBox));
+    body.push(el('article', { cls: 'card' }, el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, cur.title || cur.id), el('span', { cls: 'pill', 'data-s': cur.state }, stateLabel(cur.state))), seg, faceBox));
   }
 
   vp.replaceChildren(
     el('div', { cls: 'card' },
-      el('div', { cls: 'row-between' }, el('strong', {}, `${done} de ${tickets.length} aprobadas (${pct}%)`), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
+      el('div', { cls: 'row-between' }, el('strong', {}, t('approved_prog', { done, total: tickets.length, pct })), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
       el('div', { cls: 'prog-bar' }, el('i', { style: `width:${pct}%` })),
       project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, project.goal.slice(0, 220)) : false
     ),
@@ -337,12 +345,12 @@ function renderPuenteDriveCard() {
   const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast('No se pudo copiar'));
   const nb = S.lastBridge;
   return el('div', { cls: 'card stack' },
-    el('h2', {}, 'Puente Drive · EDT-BRIDGE/1'),
-    el('p', { cls: 'muted' }, 'Conecta agentes externos mediante carpetas en Google Drive con aislamiento por cuenta.'),
+    el('h2', {}, t('bridge_title')),
+    el('p', { cls: 'muted' }, t('bridge_sub')),
     lblIn,
     el('div', { cls: 'row-gap' },
-      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, 'Generar llave'),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, 'Actualizar')
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, t('bridge_gen')),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, t('bridge_refresh'))
     ),
     nb ? el('div', { cls: 'stack' },
       el('small', { cls: 'muted' }, 'Guarda el secreto ahora (no volverá a mostrarse):'),
@@ -356,19 +364,19 @@ function renderPuenteDriveCard() {
     ...(S.bridgeKeys || []).map(k => el('div', { cls: 'ev-item row-between' },
       el('div', {},
         el('strong', {}, (k.label || 'Puente') + ' · ' + k.bridgeId),
-        el('small', {}, k.active ? 'Activa' : 'Revocada')
+        el('small', {}, k.active ? t('bridge_active') : t('bridge_revoked'))
       ),
       k.active ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
         try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast('Llave revocada'); await refreshKeys(); } catch (e) { toast(e.message); }
-      } } }, 'Revocar') : false
+      } } }, t('bridge_revoke')) : false
     ))
   );
 }
 
 function renderAgentes(vp) {
   const sw = el('div', { cls: 'seg two' },
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, 'Invitar y asignar'),
-    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, 'Modo ejecutor')
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'owner', on: { click: () => { S.agentMode = 'owner'; render(); } } }, t('seg_owner')),
+    el('button', { type: 'button', 'aria-pressed': S.agentMode === 'exec', on: { click: () => { S.agentMode = 'exec'; render(); } } }, t('seg_exec'))
   );
   const box = el('div', { cls: 'stack' });
   if (S.agentMode === 'owner') {
@@ -394,7 +402,7 @@ function renderAgentes(vp) {
           el('div', {}, el('strong', {}, i.requesterAlias || 'Ejecutor'), el('small', {}, i.state)),
           el('div', { cls: 'row-gap' },
             i.state === 'solicitada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => agentLink({ op: 'aprobar', scope: 'ejecutor', projectId: sid, id: i.id }).then(() => { toast('Aprobado'); refreshInv(); }) } }, 'Aprobar') : false,
-            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast('Revocado'); refreshInv(); }) } }, 'Revocar') : false
+            ['pendiente', 'solicitada', 'aprobada'].includes(i.state) ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => agentLink({ op: 'revocar', projectId: sid, id: i.id }).then(() => { toast('Revocado'); refreshInv(); }) } }, t('bridge_revoke')) : false
           )
         ))
       );
@@ -429,7 +437,7 @@ function renderAgentes(vp) {
       const ctx = S.execCtx, notes = el('textarea', { placeholder: 'Resultado del trabajo…' }), proof = el('textarea', { placeholder: 'Enlace o evidencia verificable…' }); const verIn = el('input', { type: 'number', value: '1', min: '1', placeholder: 'Versión (ej. 1)' }), htmlIn = el('textarea', { placeholder: 'HTML de la app (opcional, activa Entrega v2 + En vivo)…', style: 'min-height:96px;font-family:monospace;font-size:12px' });
       box.append(el('div', { cls: 'card stack' },
         el('h2', {}, ctx.project?.name || 'Proyecto asignado'),
-        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ' + (EST[t.state] || t.state)))),
+        el('div', { cls: 'chips' }, ...(ctx.assigned || []).map(t => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.execTask === t.id, on: { click: () => { S.execTask = t.id; render(); } } }, t.id + ' · ' + (stateLabel(t.state))))),
         el('div', { cls: 'row-gap' },
           el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'reclamar', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); S.lease = { ticketId: S.execTask, execRev: r.execRev }; toast('Reserva tomada'); } catch (e) { toast(e.message); } } } }, 'Reclamar'),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { const r = await agentRun({ op: 'consultarEntrega', spaceId: ctx.spaceId, ticketId: S.execTask, generation: ctx.generation, requestId: crypto.randomUUID() }); toast(r.status === 'confirmada' ? 'Entrega confirmada en servidor' : 'Sin recibo aún'); } catch (e) { toast(e.message); } } } }, 'Comprobar entrega')
@@ -530,7 +538,7 @@ function modalInspectorElemento(info) {
       ...list.map(t => {
         const isRef = S.refs.includes(t.id);
         return el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, t.id + ' · ' + (t.title || '').slice(0, 36)), el('small', {}, EST[t.state] || t.state)),
+          el('div', {}, el('strong', {}, t.id + ' · ' + (t.title || '').slice(0, 36)), el('small', {}, stateLabel(t.state))),
           el('button', { cls: isRef ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
             S.refs = isRef ? S.refs.filter(x => x !== t.id) : [...S.refs, t.id];
             paint();
@@ -657,16 +665,17 @@ function render() {
   $('btn-back').hidden = S.view === 'inicio';
   if (S.view === 'proyecto' && S.proj) {
     $('hdr-title').textContent = S.proj.project.name;
-    $('hdr-sub').textContent = `${S.proj.tickets.length} misiones`;
+    $('hdr-sub').textContent = tCount(S.proj.tickets.length, 'mission_one', 'mission_many');
     act.append(
       el('button', { cls: 'btn primary sm', type: 'button', on: { click: modalNuevoTicket } }, '+ Ticket'),
       el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => abrirProyecto(S.proj.project.id, true) } }, 'Sync')
     );
   } else {
-    $('hdr-title').textContent = S.view === 'agentes' ? 'Agentes' : S.view === 'vivo' ? 'Vista en vivo' : 'EDT Studio';
-    $('hdr-sub').textContent = 'GEOKATU · ESPACIO VIVO';
+    $('hdr-title').textContent = S.view === 'agentes' ? t('hdr_agentes') : S.view === 'vivo' ? t('hdr_vivo') : 'EDT Studio';
+    $('hdr-sub').textContent = t('hdr_sub_live');
   }
   act.append(
+    el('button', { cls: 'btn ghost sm', type: 'button', 'aria-label': 'Idioma / Language', on: { click: toggleLang } }, getLang() === 'es' ? 'EN' : 'ES'),
     el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': 'Historial y notificaciones', on: { click: modalHistorial } },
       svgIcon(['M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0']),
       (S.proj?.events?.length ? el('i', { cls: 'hdr-dot' }) : false)
@@ -729,3 +738,7 @@ $('btn-reset-pass')?.addEventListener('click', async () => {
   if (!em) return toast('Escribe primero tu correo electrónico');
   try { await resetPassword(em); toast('Te enviamos un enlace para restablecer tu contraseña'); } catch (e) { toast(e.message); }
 });
+
+
+applyStaticI18n();
+if ($('btn-lang-auth')) $('btn-lang-auth').addEventListener('click', toggleLang);
