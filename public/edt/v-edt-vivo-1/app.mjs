@@ -1,6 +1,7 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk26';
 import { createKatuController } from './katu.mjs?v=gk30';
+import { createVisualAnnotator } from './annotator.mjs?v=gk31';
 import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk30';
 
 let dictionary = {
@@ -453,7 +454,33 @@ let dictionary = {
     "katu.ansFallback": "Puedo llevarte a: \"¿qué sigue?\", \"bloqueadas\", \"mapa\", \"nueva tarea\", \"drive\", \"vista previa\" o \"ayuda\".",
     "katu.signStalled": "PAUSADO",
     "katu.msgStalled": "Tu agente lleva horas detenido en {id} ({count} sin avance). ¿Revisamos?",
-    "map.offlineCache": "Sin conexión · mostrando copia local guardada"
+    "map.offlineCache": "Sin conexión · mostrando copia local guardada",
+    "ann.helpBtn": "Señalar y comentar pantalla (?)",
+    "ann.title": "Notas en pantalla ({count})",
+    "ann.pickHint": "Toca cualquier parte de la pantalla para resaltarla y comentar.",
+    "ann.tapNext": "Ahora toca otro elemento de la pantalla.",
+    "ann.notePh": "Escribe qué quieres cambiar o preguntar sobre este elemento…",
+    "ann.addMore": "Otro punto",
+    "ann.savePoint": "Guardar punto",
+    "ann.needNote": "Escribe una nota antes de añadir el punto.",
+    "ann.empty": "Añade al menos una nota en pantalla.",
+    "ann.shareAi": "Compartir a la IA",
+    "ann.copiedAi": "Prompt copiado listo para pegar en tu IA",
+    "ann.createTicket": "Crear tarea",
+    "ann.ticketTitle": "Ajustes visuales ({count} puntos)",
+    "task.lblCode": "Código (opcional)",
+    "task.lblTitle": "Título de la tarea",
+    "task.lblMod": "Módulo o ruta (usa \"/\" para subniveles)",
+    "task.lblDeps": "Depende de (códigos separados por coma, opcional)",
+    "task.lblGoal": "Objetivo y detalles",
+    "task.lblCriteria": "Requisitos de verificación (uno por línea)",
+    "task.phCode": "Ej. GK-01",
+    "task.phMod": "Ej. Ingeniería / Locomoción",
+    "task.phDeps": "Ej. R15, F01",
+    "voice.errPerm": "Permiso de micrófono denegado. Actívalo en el navegador.",
+    "voice.errNet": "El dictado requiere conexión a internet en Chrome.",
+    "voice.errNoSpeech": "No se escuchó voz. Intenta hablar más cerca del micrófono.",
+    "voice.errGeneric": "No se pudo iniciar el dictado por voz."
   },
   "en": {
     "state.pending": "To do",
@@ -904,11 +931,37 @@ let dictionary = {
     "katu.ansFallback": "I can jump to: \"what’s next\", \"blocked\", \"map\", \"new task\", \"drive\", \"preview\", or \"help\".",
     "katu.signStalled": "STALLED",
     "katu.msgStalled": "Your agent has been stalled on {id} ({count} inactive). Check in?",
-    "map.offlineCache": "Offline · showing saved local copy"
+    "map.offlineCache": "Offline · showing saved local copy",
+    "ann.helpBtn": "Annotate screen (?)",
+    "ann.title": "Screen notes ({count})",
+    "ann.pickHint": "Tap any part of the screen to spotlight and annotate it.",
+    "ann.tapNext": "Now tap another element on the screen.",
+    "ann.notePh": "Describe what to change or ask about this element…",
+    "ann.addMore": "Add point",
+    "ann.savePoint": "Save point",
+    "ann.needNote": "Write a note before adding the point.",
+    "ann.empty": "Add at least one screen note first.",
+    "ann.shareAi": "Share to AI",
+    "ann.copiedAi": "Prompt copied and ready for your AI",
+    "ann.createTicket": "Create task",
+    "ann.ticketTitle": "Visual adjustments ({count} points)",
+    "task.lblCode": "Task ID (optional)",
+    "task.lblTitle": "Task title",
+    "task.lblMod": "Module or path (use \"/\" for sub-levels)",
+    "task.lblDeps": "Depends on (comma-separated IDs, optional)",
+    "task.lblGoal": "Goal & details",
+    "task.lblCriteria": "Verification checklist (one per line)",
+    "task.phCode": "e.g. GK-01",
+    "task.phMod": "e.g. Engineering / Locomotion",
+    "task.phDeps": "e.g. R15, F01",
+    "voice.errPerm": "Microphone permission denied. Enable it in your browser.",
+    "voice.errNet": "Live dictation requires an internet connection in Chrome.",
+    "voice.errNoSpeech": "No speech detected. Try speaking closer to the mic.",
+    "voice.errGeneric": "Could not start voice dictation."
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk30',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk31',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -1006,7 +1059,7 @@ function el(tag, attrs = {}, ...kids) {
   return n;
 }
 
-let activeRec = null;
+let activeRecStop = null;
 function micButton(targetEl) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const labelNode = el('span', {}, L('voice.start'));
@@ -1015,40 +1068,65 @@ function micButton(targetEl) {
     labelNode
   );
   let rec = null;
+  let wantRec = false;
+  let baseText = '';
+
   const stopRec = () => {
-    if (rec) { try { rec.stop(); } catch {} rec = null; }
-    activeRec = null;
+    wantRec = false;
+    if (rec) { try { rec.onend = null; rec.stop(); } catch {} rec = null; }
+    if (activeRecStop === stopRec) activeRecStop = null;
     btn.classList.remove('is-rec');
     labelNode.replaceChildren(localizedText(L('voice.start')));
   };
+
+  const startCycle = () => {
+    if (!wantRec) return;
+    rec = new SR();
+    rec.lang = lang === 'en' ? 'en-US' : 'es-CO';
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let finalText = '';
+    rec.onresult = ev => {
+      let interim = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        const chunk = (ev.results[i][0]?.transcript || '').trim();
+        if (!chunk) continue;
+        if (ev.results[i].isFinal) finalText += (finalText ? ' ' : '') + chunk;
+        else interim += (interim ? ' ' : '') + chunk;
+      }
+      const combined = [baseText, finalText, interim].filter(Boolean).join(' ').trim();
+      targetEl.value = combined;
+      targetEl.dispatchEvent(new Event('input'));
+    };
+    rec.onerror = ev => {
+      const err = ev?.error || '';
+      if (err === 'aborted') return;
+      if (err === 'not-allowed' || err === 'service-not-allowed') toast(L('voice.errPerm'));
+      else if (err === 'network') toast(L('voice.errNet'));
+      else if (err === 'no-speech') toast(L('voice.errNoSpeech'));
+      else toast(L('voice.errGeneric'));
+      stopRec();
+    };
+    rec.onend = () => {
+      baseText = targetEl.value.trim();
+      if (wantRec) setTimeout(startCycle, 160);
+      else stopRec();
+    };
+    try { rec.start(); } catch { toast(L('voice.errGeneric')); stopRec(); }
+  };
+
   btn.addEventListener('click', () => {
     if (!SR) return toast(L('voice.unsupported'));
-    if (rec) return stopRec();
-    if (activeRec) { try { activeRec.stop(); } catch {} activeRec = null; }
-    rec = new SR();
-    activeRec = rec;
-    rec.lang = lang === 'en' ? 'en-US' : 'es-CO';
-    rec.continuous = true;
-    rec.interimResults = true;
-    const baseText = targetEl.value.trim();
-    let finalChunk = '';
+    if (wantRec) return stopRec();
+    if (activeRecStop) activeRecStop();
+    activeRecStop = stopRec;
+    wantRec = true;
+    baseText = targetEl.value.trim();
     btn.classList.add('is-rec');
     labelNode.replaceChildren(localizedText(L('voice.stop')));
     toast(L('voice.listening'));
-    rec.onresult = ev => {
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const piece = ev.results[i][0]?.transcript || '';
-        if (ev.results[i].isFinal) finalChunk += (finalChunk ? ' ' : '') + piece.trim();
-        else interim += piece;
-      }
-      const spoken = [finalChunk, interim.trim()].filter(Boolean).join(' ');
-      targetEl.value = [baseText, spoken].filter(Boolean).join(baseText ? ' ' : '');
-      targetEl.dispatchEvent(new Event('input'));
-    };
-    rec.onerror = () => stopRec();
-    rec.onend = () => stopRec();
-    try { rec.start(); } catch { stopRec(); }
+    startCycle();
   });
   return btn;
 }
@@ -1229,14 +1307,15 @@ function modalImportarPlan() {
 function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
   const mods = listModules(S.proj.tickets || []);
-  const idIn = el('input', { type: 'text', placeholder: L('task.code') });
+  const field = (lblKey, ctrl, extra = false) => el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, L(lblKey)), ctrl, extra);
+  const idIn = el('input', { type: 'text', placeholder: L('task.phCode') });
   const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: L('task.title') });
-  const modIn = el('input', { type: 'text', value: preset?.mission || '', placeholder: L('mod.label') });
-  const depsIn = el('input', { type: 'text', placeholder: L('dep.label') });
+  const modIn = el('input', { type: 'text', value: preset?.mission || '', placeholder: L('task.phMod') });
+  const depsIn = el('input', { type: 'text', placeholder: L('task.phDeps') });
   const goal = el('textarea', { value: preset?.goal || '', placeholder: L('task.goal') });
   const crit = el('textarea', { placeholder: L('task.criteria') });
   const modChips = mods.length
-    ? el('div', { cls: 'chips' }, ...mods.slice(0, 10).map(m => el('button', { cls: 'chip', type: 'button', on: { click: () => { modIn.value = m; } } }, m)))
+    ? el('div', { cls: 'chips', style: 'margin:2px 0 0' }, ...mods.slice(0, 10).map(m => el('button', { cls: 'chip', type: 'button', on: { click: () => { modIn.value = m; } } }, m)))
     : false;
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     if (!tit.value.trim()) return toast(L('task.required'));
@@ -1252,7 +1331,15 @@ function modalNuevoTicket(preset = null) {
       close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
     } catch (e) { toast(issue(e, 'error.generic')); btn.disabled = false; }
   } } }, L('task.save'));
-  const close = openModal(L('task.new'), el('div', { cls: 'stack' }, idIn, tit, modIn, modChips, depsIn, goal, el('div', { cls: 'row-gap' }, micButton(goal)), crit, btn));
+  const close = openModal(L('task.new'), el('div', { cls: 'stack' },
+    field('task.lblCode', idIn),
+    field('task.lblTitle', tit),
+    field('task.lblMod', modIn, modChips),
+    field('task.lblDeps', depsIn),
+    field('task.lblGoal', goal, el('div', { cls: 'row-gap' }, micButton(goal))),
+    field('task.lblCriteria', crit),
+    btn
+  ));
 }
 
 function modalEditarEstructura(cur) {
@@ -2164,6 +2251,15 @@ function renderVivo(vp) {
 }
 
 
+
+const visualAnnotator = createVisualAnnotator({
+  el, L, toast, micButton,
+  getContext: () => ({ projectName: S.proj?.project?.name || '', view: S.view, lang }),
+  onCreateTicket: preset => {
+    if (!S.proj) return toast(L('inspect.open'));
+    modalNuevoTicket(preset);
+  }
+});
 const katuCtl = createKatuController({
   el, L,
   micButton: typeof micButton === 'function' ? micButton : null,
@@ -2226,6 +2322,7 @@ function render(opts = {}) {
     bind($('hdr-sub'),'text',L('nav.workspace'));
   }
   act.append(
+    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('ann.helpBtn'), title: L('ann.helpBtn'), on: { click: () => visualAnnotator.isActive() ? visualAnnotator.stop() : visualAnnotator.start() } }, '?'),
     el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('nav.history'), on: { click: modalHistorial } },
       svgIcon(['M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0']),
       (S.proj?.events?.length ? el('i', { cls: 'hdr-dot' }) : false)
