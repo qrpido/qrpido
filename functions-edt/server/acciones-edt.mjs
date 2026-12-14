@@ -1,5 +1,6 @@
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
+import { buildBoundedTicketContext } from './contexto-ticket.mjs';
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
 const REC = s => (s?.exists ? s.data() : null);
 const PID = /^[A-Za-z0-9_-]{4,128}$/, TID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -159,6 +160,31 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         projectId: input.projectId, name: pDoc.name || input.projectId, goal: pDoc.goal || '', tickets
       }
     };
+  }
+  if (input.action === 'contextoTicketEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const tid = TXT(input.ticketId, 64, 2);
+    demand(TID.test(tid), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId);
+    const pDoc = REC(await root.get());
+    demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
+    const ctx = await buildBoundedTicketContext(root, tid);
+    demand(ctx, 'TAREA_NO_EXISTE', 404);
+    return { ok: true, projectId: input.projectId, ...ctx };
+  }
+  if (input.action === 'historialComponenteEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const ticketFilter = input.ticketId ? TXT(input.ticketId, 80, 1) : '';
+    const compFilter = input.component ? TXT(input.component, 80, 1) : '';
+    const root = roots.doc(input.projectId);
+    const pDoc = REC(await root.get());
+    demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
+    const evSnap = await root.collection('eventos').limit(500).get();
+    const all = evSnap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+    const entries = all
+      .filter(e => (!ticketFilter || e.ticket === ticketFilter) && (!compFilter || e.component === compFilter))
+      .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+    return { ok: true, projectId: input.projectId, ticketId: ticketFilter || null, component: compFilter || null, count: entries.length, entries };
   }
   if (input.action === 'leerCambio12hEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
@@ -508,7 +534,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const upd = { 'versions.publicada': previewId };
       if (prevPub && prevPub !== previewId) upd['versions.anteriorPublicada'] = prevPub;
       tx.update(root, upd);
-      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: v.ticketId || 'proyecto', event: 'Versión publicada: ' + previewId, at: now() });
+      appendAuditEvent(tx, root, { uid, ticket: v.ticketId || 'proyecto', component: 'version', revision: proj.revision || 1, event: 'Versión publicada: ' + previewId });
       return { ok: true, publicada: previewId, anteriorPublicada: prevPub };
     });
   }
@@ -525,7 +551,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       demand(!!v, 'VERSION_NO_EXISTE', 404);
       const curPub = proj.versions?.publicada || null;
       tx.update(root, { 'versions.publicada': dest, ...(curPub && curPub !== dest ? { 'versions.anteriorPublicada': curPub } : {}) });
-      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: v.ticketId || 'proyecto', event: 'Versión recuperada: ' + dest, at: now() });
+      appendAuditEvent(tx, root, { uid, ticket: v.ticketId || 'proyecto', component: 'version', revision: proj.revision || 1, event: 'Versión recuperada: ' + dest, extra: { restoredFrom: dest } });
       return { ok: true, publicada: dest, anteriorPublicada: curPub };
     });
   }

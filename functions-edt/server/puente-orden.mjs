@@ -2,6 +2,7 @@ import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
 import {openSecret} from './puente-llaves.mjs';
 import {checkDepsInTx,getAssignedIdentity,isAssignedToOther} from './reglas-asignacion.mjs';
+import {buildBoundedTicketContext,readAllCollectionDocs} from './contexto-ticket.mjs';
 
 const PROTOCOL='EDT-BRIDGE/1';
 const WINDOW_MS=5*60*1000;
@@ -27,7 +28,8 @@ const OPS=new Set([
  'importar_lote',
  'exportar_proyecto',
  'siguiente_ticket',
- 'reportar_bloqueo'
+ 'reportar_bloqueo',
+ 'contexto_ticket'
 ]);
 const read=s=>s?.exists?s.data():null;
 const validTid=id=>typeof id==='string'&&ticketRe.test(id)&&id!=='..'&&id!=='__proto__';
@@ -118,14 +120,18 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
  const keysCol=db.collection('edt_puente_llaves');
  const orders=db.collection('edt_puente_ordenes');
 
- function logEvent(tx,pRef,{now,callerUid,author,ticketId,event}){
+ function logEvent(tx,pRef,{now,callerUid,author,ticketId,event,component='general',revision=1,supersedes=null,extra={}}){
   tx.create(pRef.collection('eventos').doc(evId(now)),{
    actorUid:callerUid||'master',
-   actorLabel:author||'Puente Drive',
+   actorLabel:author||callerUid||'Puente Drive',
    ticket:ticketId,
+   component:String(component||'general').slice(0,80),
+   revision:Number.isFinite(Number(revision))?Number(revision):1,
    event:String(event||'').slice(0,1200),
    at:new Date(now).toISOString(),
-   via:'puente-drive'
+   via:'puente-drive',
+   ...(supersedes?{supersedes}:{}),
+   ...extra
   });
  }
 
@@ -231,7 +237,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      if(prev)return {replay:prev};
      demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
      tx.create(tRef,{id,title:pay.title.trim(),goal,mission,state,rev:1,criteria:criteria.length?criteria:['Verificar entrega.'],deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master',...(author?{createdByAuthor:author}:{})});
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:id,event:'Ticket creado: '+pay.title.trim()});
+     logEvent(tx,pRef,{now,callerUid,author,ticketId:id,component:'ticket',revision:1,event:'Ticket creado: '+pay.title.trim()});
      const resObj={ticketId:id,state,...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -247,7 +253,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      if(prev)return {replay:prev};
      demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
      tx.update(tRef,{state:pay.state,updatedAt:now,...(author?{lastAuthor:author}:{})});
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Estado: '+pay.state});
+     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,component:'estado',revision:1,event:'Estado: '+pay.state});
      const resObj={ticketId:pay.ticketId,state:pay.state,...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -270,7 +276,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       updatedAt:now,
       lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive',byUid:callerUid||'master',...(author?{author}:{})}
      });
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Entrega registrada: '+pay.notes.trim().slice(0,400)});
+     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,component:'entrega',revision:1,event:'Entrega registrada: '+pay.notes.trim().slice(0,400)});
      const resObj={ticketId:pay.ticketId,state:'en_revision',...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -288,7 +294,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      demand(tDoc,'TICKET_NO_ENCONTRADO',404);
      demand(tDoc.state==='en_revision'||tDoc.state==='revision','TICKET_NO_EN_REVISION',409);
      tx.update(tRef,{state:'hecho',updatedAt:now,approvedAt:now,approvedBy:author||callerUid||'master',approvalNotes:notes});
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Entrega aprobada'+(notes?' · '+notes:'')});
+     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,component:'aprobacion',revision:1,event:'Entrega aprobada'+(notes?' · '+notes:'')});
      const resObj={ticketId:pay.ticketId,state:'hecho',...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -304,9 +310,13 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const out=await db.runTransaction(async tx=>{
      const prev=await checkTxOrder(tx);
      if(prev)return {replay:prev};
-     demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
-     tx.update(tRef,{state:nextState,updatedAt:now,reopenedAt:now,reopenReason:pay.reason.trim(),reopenedBy:author||callerUid||'master'});
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Ticket reabierto: '+pay.reason.trim()});
+     const curT=read(await tx.get(tRef));
+     demand(curT,'TICKET_NO_ENCONTRADO',404);
+     const nextRev=(Number.isInteger(curT.rev)?curT.rev:0)+1;
+     const prevDecId=curT.lastDecisionEventId||null;
+     const newEvId=evId(now);
+     tx.update(tRef,{state:nextState,rev:nextRev,updatedAt:now,reopenedAt:now,reopenReason:pay.reason.trim(),reopenedBy:author||callerUid||'master',lastDecisionEventId:newEvId});
+     tx.create(pRef.collection('eventos').doc(newEvId),{actorUid:callerUid||'master',actorLabel:author||callerUid||'Puente Drive',ticket:pay.ticketId,component:'reapertura',revision:nextRev,event:'Ticket reabierto: '+pay.reason.trim()+(prevDecId?' (reemplaza decisión '+prevDecId+')':''),at:new Date(now).toISOString(),via:'puente-drive',...(prevDecId?{supersedes:prevDecId}:{})});
      const resObj={ticketId:pay.ticketId,state:nextState,...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -326,7 +336,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      const entry={id:commentId,body:pay.body.trim(),at:now,byUid:callerUid||'master',via:'puente-drive',...(author?{author}:{})};
      tx.create(cRef,entry);
      tx.update(tRef,{updatedAt:now,lastComment:entry});
-     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:pay.body.trim()});
+     logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,component:'comentario',revision:1,event:pay.body.trim()});
      const resObj={ticketId:pay.ticketId,commentId,...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
@@ -334,8 +344,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     if(out.replay)return replyReplay(out.replay);
     result=out.resObj;
    }else if(p.op==='siguiente_ticket'){
-    const tSnap=await pRef.collection('tickets').limit(500).get();
-    const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id}));
+    const tDocs=await readAllCollectionDocs(pRef.collection('tickets'),250,20);
+    const raw=tDocs.map(d=>({...(d.data()||{}),id:d.id}));
     const {avail,blockedCount,infoMap}=pickAvailableTickets(raw,{missionFilter:pay.mission,exclude:pay.exclude,callerUid:scopeUid});
     const chosen=avail[0]||null;
     const chosenInfo=chosen?infoMap.get(chosen.id):null;
@@ -362,7 +372,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       if(Number.isSafeInteger(pay.baseRev))demand((Number.isInteger(cur.rev)?cur.rev:0)===pay.baseRev,'REVISION_CAMBIO',409);
       await checkDepsInTx(tx,pRef,chosen.id,cur.deps,read);
       tx.update(tRef,{state:'activo',asignado:true,assignedUid:scopeUid,assignedLabel:label,responsable:label,assignedTo:label,claimedAt:now,updatedAt:now,rev:(Number.isInteger(cur.rev)?cur.rev:0)+1});
-      logEvent(tx,pRef,{now,callerUid,author:label,ticketId:chosen.id,event:'Tarea iniciada por '+label+(callerUid?' ['+callerUid+']':'')});
+      logEvent(tx,pRef,{now,callerUid,author:label,ticketId:chosen.id,component:'asignacion',revision:(Number.isInteger(cur.rev)?cur.rev:0)+1,event:'Tarea iniciada por '+label+(callerUid?' ['+callerUid+']':'')});
       saveTxOrder(tx,targetProjectId,resObj);
       return {resObj};
      });
@@ -408,7 +418,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       rev:(Number.isInteger(cur.rev)?cur.rev:0)+1,
       blocker:{reason,blockedBy,author:who,byUid:callerUid||'master',at:now}
      });
-     logEvent(tx,pRef,{now,callerUid,author:who,ticketId:pay.ticketId,event:'[BLOQUEO] '+reason+(blockedBy.length?' (por: '+blockedBy.join(', ')+')':'')});
+     logEvent(tx,pRef,{now,callerUid,author:who,ticketId:pay.ticketId,component:'bloqueo',revision:(Number.isInteger(cur.rev)?cur.rev:0)+1,event:'[BLOQUEO] '+reason+(blockedBy.length?' (por: '+blockedBy.join(', ')+')':'')});
      saveTxOrder(tx,targetProjectId,resObj);
      return {resObj};
     });
@@ -485,12 +495,12 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
         id:changeId,ticketId:it.id,author:who,editedAt,at:now,
         expiresAt:new Date(expiresAtMs),expiresAtMs,fields:diffFields,prev:prevF
        });
-       logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' ')});
+       logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,component:diffFields.includes('mission')?'estructura':'ticket',revision:upd.rev,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' '),supersedes:cur.lastDecisionEventId||null,extra:{fields:diffFields}});
        updated++;
       }
      }
      if(created||updated){
-      logEvent(tx,pRef,{now,callerUid,author,ticketId:items[0].id,event:`Lote importado: ${created} creadas, ${updated} actualizadas, ${skipped} omitidas`});
+      logEvent(tx,pRef,{now,callerUid,author,ticketId:items[0].id,component:'lote',revision:1,event:`Lote importado: ${created} creadas, ${updated} actualizadas, ${skipped} omitidas`,extra:{batchCount:items.length,created,updated,skipped}});
      }
      const resObj={created,updated,skipped,missingDeps,total:items.length};
      saveTxOrder(tx,targetProjectId,resObj);
@@ -499,6 +509,11 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     if(out.replay)return replyReplay(out.replay);
     result=out.resObj;
     try{const cSnap=await pRef.collection('cambios_12h').limit(100).get();await Promise.all(cSnap.docs.filter(d=>Number(d.data()?.expiresAtMs||0)<=now).map(d=>pRef.collection('cambios_12h').doc(d.id).delete?.()));}catch{}
+   }else if(p.op==='contexto_ticket'){
+    demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
+    const ctx=await buildBoundedTicketContext(pRef,pay.ticketId,{maxEvents:Number.isSafeInteger(pay.maxEvents)?Math.min(30,Math.max(1,pay.maxEvents)):12});
+    demand(ctx,'TICKET_NO_ENCONTRADO',404);
+    result=ctx;
    }else if(p.op==='exportar_proyecto'){
     const tSnap=await pRef.collection('tickets').limit(500).get();
     const tickets=tSnap.docs.map(d=>{
@@ -509,8 +524,12 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    }
   }
 
-  const board=await readBoard(targetProjectId);
-  return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,board};
+  if(p.op==='siguiente_ticket'&&result?.ticket?.id&&pay.includeContext===true){
+   result.context=await buildBoundedTicketContext(projects.doc(targetProjectId),result.ticket.id);
+  }
+  const skipBoard=p.op==='contexto_ticket'||pay.compact===true;
+  const board=skipBoard?null:await readBoard(targetProjectId);
+  return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,...(board?{board}:{})};
  }
  return async (req,res)=>{
   res.setHeader('Cache-Control','no-store');
