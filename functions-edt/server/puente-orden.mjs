@@ -451,7 +451,11 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      const state=canonState(stateRaw);
      const itemAuthor=cleanAuthor(x.editedBy||x.author);
      const itemEditedAt=typeof x.editedAt==='string'?x.editedAt.trim().slice(0,40):'';
-     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,itemAuthor,itemEditedAt};
+      const hasProof=x.proof!==undefined;
+      const proof=hasProof?String(x.proof||'').trim().slice(0,4000):'';
+      const hasNotes=x.notes!==undefined;
+      const notes=hasNotes?String(x.notes||'').trim().slice(0,4000):'';
+     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,itemAuthor,itemEditedAt};
     });
     const exSnap=await pRef.collection('tickets').limit(500).get();
     const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
@@ -468,7 +472,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       const it=items[i],cur=read(snaps[i]),tRef=refs[i];
       if(!cur){
        demand(it.title.length>=1,'TITULO_INVALIDO');
-       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
        created++;
       }else if(mode==='skip'){skipped++;}
       else{
@@ -481,6 +485,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
        if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[])){diffFields.push('criteria');prevF.criteria=Array.isArray(cur.criteria)?cur.criteria:[];upd.criteria=it.criteria;}
        if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[])){diffFields.push('deps');prevF.deps=Array.isArray(cur.deps)?cur.deps:[];upd.deps=it.deps;}
        if(it.hasState&&it.state!==canonState(cur.state)){diffFields.push('state');prevF.state=canonState(cur.state);upd.state=it.state;}
+        if(it.hasProof&&it.proof!==(cur.proof||'')){diffFields.push('proof');prevF.proof=cur.proof||'';upd.proof=it.proof;}
+        if(it.hasNotes&&it.notes!==(cur.notes||'')){diffFields.push('notes');prevF.notes=cur.notes||'';upd.notes=it.notes;}
        if(!diffFields.length){skipped++;continue;}
        const who=it.itemAuthor||author||callerUid||'DriveSync';
        const editedAt=it.itemEditedAt||(typeof pay.editedAt==='string'&&pay.editedAt.trim()?pay.editedAt.trim().slice(0,40):new Date(now).toISOString());
