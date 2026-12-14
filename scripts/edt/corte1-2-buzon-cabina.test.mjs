@@ -89,8 +89,8 @@ test('Corte 1+2: buzón adaptativo, bóveda AES-256-GCM write-only y compuerta d
   assert.equal(sync.ok, true);
   assert.equal(sync.remoteDispatched, true);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://script.google.com/macros/s/demo-exec/exec');
-  assert.ok(calls[0].opts.headers['X-Edt-Sig']);
+  assert.match(calls[0].url, /^https:\/\/script\.google\.com\/macros\/s\/demo-exec\/exec\?sig=[a-f0-9]{64}$/);
+  assert.ok(new URL(calls[0].url).searchParams.get('sig'));
 
   // 4. Deploy en vivo SIN preflight previo debe fallar con 409 PREFLIGHT_REQUERIDO
   await assert.rejects(

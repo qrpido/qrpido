@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
 import { buildBoundedTicketContext } from './contexto-ticket.mjs';
@@ -335,21 +336,31 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       lastSyncAt: stampedAt
     };
     let remoteDispatched = false;
+    let remoteError = '';
     const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
     const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_MAILBOX_URL || env.EDT_APPSCRIPT_BRIDGE_URL);
     const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
-    if (hookUrl.startsWith('https://') && hookSecret.length >= 16 && typeof digest === 'function') {
+    if (hookUrl.startsWith('https://') && hookSecret.length >= 16) {
       const payloadStr = JSON.stringify({ action: 'sync_mailbox', uid, projectId: input.projectId, mailbox, plan });
-      const sig = digest(payloadStr + ':' + hookSecret);
+      const sig = createHmac('sha256', hookSecret).update(payloadStr).digest('hex');
+      const sep = hookUrl.includes('?') ? '&' : '?';
       try {
-        const resp = await fetchImpl(hookUrl, {
+        const resp = await fetchImpl(hookUrl + sep + 'sig=' + encodeURIComponent(sig), {
           method: 'POST', redirect: 'follow',
-          headers: { 'Content-Type': 'application/json', 'X-Edt-Sig': sig },
+          headers: { 'Content-Type': 'application/json' },
           body: payloadStr,
           signal: AbortSignal.timeout(15000)
         });
-        remoteDispatched = !!resp?.ok;
-      } catch { remoteDispatched = false; }
+        let body = null;
+        try { body = await resp.json(); } catch {}
+        remoteDispatched = Boolean(resp?.ok && (body === null || body?.ok === true));
+        if (!remoteDispatched) remoteError = String(body?.error || ('HTTP_' + (resp?.status || 0)));
+      } catch (err) {
+        remoteDispatched = false;
+        remoteError = String(err?.message || 'FETCH_ERROR').slice(0, 120);
+      }
+    } else {
+      remoteError = 'BOVEDA_SIN_WEBHOOK';
     }
     await db.runTransaction(async tx => {
       tx.update(root, { mailbox, lastActivityAt: stampedAt });
@@ -359,7 +370,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         at: stampedAt
       });
     });
-    return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, plan };
+    return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, ...(remoteError ? { remoteError } : {}), plan };
   }
   if (input.action === 'crearTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket, 'SOLICITUD_INVALIDA');
