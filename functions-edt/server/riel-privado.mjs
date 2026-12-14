@@ -24,6 +24,7 @@ export function proyectarRiel(tickets,events,ownerUid,projectVersions=null){
  });
  return {tickets:tickets.map(t=>({
   id:t.id,title:t.title,goal:t.goal??'',criteria:t.criteria??[],deps:t.deps??[],state:t.state,
+  mission:text(t.mission,160)??'General',
   proof:t.proof??'',notes:t.notes??'',revision:t.rev,asignado:!!t.assigned,
   ...t.assigned?{responsable:typeof t.assigned.uid==='string'?'Ejecutor asignado':'Responsable no informado'}:{},
   ...Number.isSafeInteger(t.execRev)?{execRev:t.execRev}:{},

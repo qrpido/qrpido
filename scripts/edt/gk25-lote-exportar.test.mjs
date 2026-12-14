@@ -1,3 +1,5 @@
+import { proyectarRiel } from '../../functions-edt/server/riel-privado.mjs';
+import { buildModuleTree, computeDependencyStatus } from '../../public/edt/v-edt-vivo-1/hierarchy.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -128,4 +130,52 @@ test('GK-25: puente Drive importar_lote y exportar_proyecto con aislamiento por 
   const exp = await send({ protocol: 'EDT-BRIDGE/1', orderId: crypto.randomUUID(), projectId: 'proj-1', op: 'exportar_proyecto' });
   assert.equal(exp.status, 200);
   assert.equal(exp.json.result.plan.tickets.length, 2);
+});
+
+test('GK-55: conserva módulos al reabrir y al reimportar', async () => {
+  const db = makeDb();
+  const roots = db.collection('edt_espacios');
+  const uid = 'uid-owner';
+  const projectId = 'proyecto-gk55';
+  const copyId = 'copia-gk55';
+  const base = 'edt_espacios/' + projectId;
+  const context = { db, roots, uid, now: () => '2026-12-13T16:00:00Z' };
+  const act = input => ejecutarAccionOwnerEdt({ ...context, input });
+  const project = { schema: 1, ownerUid: uid, name: 'Prueba GK-55', goal: 'Verificar módulos' };
+  db.set(base, project);
+  db.set('edt_espacios/' + copyId, project);
+  db.set(base + '/tickets/ANT', {
+    id: 'ANT', title: 'Tarea antigua', criteria: ['Conservar'], deps: [], state: 'pendiente', rev: 1
+  });
+
+  const batch = await act({ action: 'importarLoteEdt', projectId, onDuplicate: 'skip', tickets: [
+    { id: 'T1', title: '01 · Primera', mission: 'Inicio / Diagnóstico', criteria: ['Leer'], deps: [] },
+    { id: 'T2', title: '02 · Segunda', mission: 'Inicio', criteria: ['Editar'], deps: ['T1'] }
+  ] });
+  assert.equal(batch.created, 2);
+  await act({ action: 'actualizarTicketEdt', projectId, ticketId: 'T2', patch: { mission: 'Evidencia' } });
+
+  async function reopen(id) {
+    const snapshot = await roots.doc(id).collection('tickets').limit(251).get();
+    const stored = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+    return proyectarRiel(stored, [], uid).tickets;
+  }
+
+  const reopened = await reopen(projectId);
+  const byId = rows => Object.fromEntries(rows.map(row => [row.id, row.mission]));
+  assert.deepEqual(byId(reopened), { T1: 'Inicio / Diagnóstico', T2: 'Evidencia', ANT: 'General' });
+  const tree = buildModuleTree(reopened, computeDependencyStatus(reopened));
+  assert.deepEqual(tree.map(node => node.name).sort(), ['Evidencia', 'General', 'Inicio']);
+  const nested = tree.find(node => node.name === 'Inicio').children.find(node => node.name === 'Diagnóstico');
+  assert.equal(nested.stats.total, 1);
+  assert.equal(nested.stats.pct, 0);
+
+  const exported = await act({ action: 'exportarProyectoEdt', projectId });
+  const imported = await act({
+    action: 'importarLoteEdt', projectId: copyId, onDuplicate: 'skip', tickets: exported.plan.tickets
+  });
+  assert.equal(imported.created, 3);
+  const shape = rows => rows.map(({ id, title, mission, criteria, deps }) =>
+    ({ id, title, mission, criteria, deps })).sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(shape(await reopen(copyId)), shape(reopened));
 });

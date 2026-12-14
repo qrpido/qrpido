@@ -1,4 +1,5 @@
 import { demand } from './validate.mjs';
+import { sealSecret, openSecret } from './puente-llaves.mjs';
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
 const REC = s => (s?.exists ? s.data() : null);
 const PID = /^[A-Za-z0-9_-]{4,128}$/, TID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -20,6 +21,35 @@ const BRANCH_RE = /^[A-Za-z0-9._\/-]{2,80}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{10,128}$/;
 const SHA256_RE = /^[a-f0-9]{64}$/i;
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9_.\/-]{1,240}$/;
+const REPO_RE = /^[A-Za-z0-9_.-]{1,80}\/[A-Za-z0-9_.-]{1,80}$/;
+const WF_RE = /^[A-Za-z0-9_.-]{3,80}\.ya?ml$/i;
+const VAULT_FIELDS = ['appsScriptUrl', 'appsScriptSecret', 'githubPat'];
+const getVaultMaster = env => String(env.EDT_VAULT_MASTER_SECRET || env.EDT_PUENTE_SECRET || '').trim();
+const vaultSummary = (vDoc, env) => {
+  const mk = (field, envVal) => {
+    const entry = vDoc?.[field];
+    if (entry?.enc) return { configured: true, source: 'vault', hint: entry.hint || '****', updatedAt: entry.updatedAt || null };
+    const ev = String(envVal || '').trim();
+    if (ev) return { configured: true, source: 'env', hint: ev.slice(-4), updatedAt: null };
+    return { configured: false, source: 'none', hint: '', updatedAt: null };
+  };
+  return {
+    appsScriptUrl: mk('appsScriptUrl', env.EDT_APPSCRIPT_MAILBOX_URL || env.EDT_APPSCRIPT_BRIDGE_URL),
+    appsScriptSecret: mk('appsScriptSecret', env.EDT_APPSCRIPT_BRIDGE_SECRET),
+    githubPat: mk('githubPat', env.EDT_GITHUB_PAT),
+    githubRepo: vDoc?.githubRepo || String(env.EDT_GITHUB_REPO || 'qrpido/qrpido').trim(),
+    githubWorkflow: vDoc?.githubWorkflow || String(env.EDT_GITHUB_WORKFLOW || 'deploy-hosting.yml').trim()
+  };
+};
+const readOwnerSecret = (vDoc, field, env, envFallback) => {
+  const entry = vDoc?.[field];
+  if (entry?.enc) {
+    const master = getVaultMaster(env);
+    demand(master.length >= 32, 'BOVEDA_NO_HABILITADA', 503);
+    return openSecret(entry.enc, master);
+  }
+  return String(envFallback || '').trim();
+};
 const isProtectedPath = p => {
   const c = String(p || '').trim().replace(/^\/+/, '');
   return !SAFE_PATH.test(c) || PROTECTED_PATHS.some(x => c === x || c.startsWith(x + '/') || c.startsWith(x));
@@ -130,6 +160,129 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       }
     };
   }
+  if (input.action === 'estadoBovedaEdt') {
+    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    return { ok: true, vault: vaultSummary(vDoc, env) };
+  }
+  if (input.action === 'configurarBovedaEdt') {
+    const master = getVaultMaster(env);
+    demand(master.length >= 32, 'BOVEDA_NO_HABILITADA', 503);
+    const vRef = db.collection('edt_boveda_owner').doc(uid);
+    const clearList = Array.isArray(input.clear) ? input.clear.filter(k => VAULT_FIELDS.includes(k)) : [];
+    const stamped = now();
+    return db.runTransaction(async tx => {
+      const cur = REC(await tx.get(vRef)) || { ownerUid: uid, schema: 1 };
+      const next = { ...cur, ownerUid: uid, schema: 1, updatedAt: stamped };
+      for (const k of clearList) delete next[k];
+      if (input.appsScriptUrl !== undefined && String(input.appsScriptUrl).trim()) {
+        const u = TXT(input.appsScriptUrl, 500, 12);
+        demand(u.startsWith('https://'), 'URL_HTTPS_REQUERIDA');
+        next.appsScriptUrl = { enc: sealSecret(u, master), hint: u.slice(-6), updatedAt: stamped };
+      }
+      if (input.appsScriptSecret !== undefined && String(input.appsScriptSecret).trim()) {
+        const s = TXT(input.appsScriptSecret, 256, 16);
+        next.appsScriptSecret = { enc: sealSecret(s, master), hint: s.slice(-4), updatedAt: stamped };
+      }
+      if (input.githubPat !== undefined && String(input.githubPat).trim()) {
+        const pat = TXT(input.githubPat, 256, 20);
+        next.githubPat = { enc: sealSecret(pat, master), hint: pat.slice(-4), updatedAt: stamped };
+      }
+      if (input.githubRepo !== undefined && String(input.githubRepo).trim()) {
+        const repo = TXT(input.githubRepo, 165, 3);
+        demand(REPO_RE.test(repo), 'REPO_INVALIDO');
+        next.githubRepo = repo;
+      }
+      if (input.githubWorkflow !== undefined && String(input.githubWorkflow).trim()) {
+        const wf = TXT(input.githubWorkflow, 90, 5);
+        demand(WF_RE.test(wf), 'WORKFLOW_INVALIDO');
+        next.githubWorkflow = wf;
+      }
+      if (cur.updatedAt) tx.set ? tx.set(vRef, next) : tx.update(vRef, next);
+      else tx.create(vRef, next);
+      return { ok: true, vault: vaultSummary(next, env) };
+    });
+  }
+  if (input.action === 'configurarBuzonEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const cfg = input.cadence || {};
+    const activeSec = Math.min(3600, Math.max(15, Number.isFinite(Number(cfg.activeSec)) ? Math.round(Number(cfg.activeSec)) : 90));
+    const idleMin = Math.min(240, Math.max(1, Number.isFinite(Number(cfg.idleMin)) ? Math.round(Number(cfg.idleMin)) : 15));
+    const sleepHours = Math.min(72, Math.max(1, Number.isFinite(Number(cfg.sleepHours)) ? Math.round(Number(cfg.sleepHours)) : 2));
+    const folderName = input.folderName ? TXT(input.folderName, 120, 1) : 'GEOKATU_Buzon_Gemini';
+    const root = roots.doc(input.projectId);
+    return db.runTransaction(async tx => {
+      const pDoc = REC(await tx.get(root));
+      demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
+      const mailbox = {
+        ...(pDoc.mailbox && typeof pDoc.mailbox === 'object' ? pDoc.mailbox : {}),
+        provider: 'drive',
+        folderName,
+        cadence: { activeSec, idleMin, sleepHours }
+      };
+      tx.update(root, { mailbox, revision: (Number.isInteger(pDoc.revision) ? pDoc.revision : 1) + 1 });
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid, ticket: 'buzon',
+        event: 'Buzón configurado (' + activeSec + 's activo / ' + idleMin + 'm reposo / ' + sleepHours + 'h pausa)',
+        at: now()
+      });
+      return { ok: true, projectId: input.projectId, mailbox };
+    });
+  }
+  if (input.action === 'sincronizarBuzonEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId);
+    const [pSnap, tSnap] = await Promise.all([root.get(), root.collection('tickets').limit(500).get()]);
+    const pDoc = REC(pSnap);
+    demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
+    const tickets = tSnap.docs.map(d => {
+      const x = d.data() || {};
+      return {
+        id: d.id, title: x.title || d.id, goal: x.goal || '', mission: x.mission || 'General',
+        state: normState(x.state || 'pendiente'), criteria: Array.isArray(x.criteria) ? x.criteria : [],
+        deps: Array.isArray(x.deps) ? x.deps : [], checks: Array.isArray(x.checks) ? x.checks : [],
+        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : []
+      };
+    }).sort((a, b) => a.id.localeCompare(b.id));
+    const stampedAt = now();
+    const plan = {
+      protocol: 'EDT/1', type: 'plan', exportedAt: stampedAt,
+      projectId: input.projectId, name: pDoc.name || input.projectId, goal: pDoc.goal || '', tickets
+    };
+    const mailbox = {
+      ...(pDoc.mailbox && typeof pDoc.mailbox === 'object' ? pDoc.mailbox : {}),
+      provider: 'drive',
+      folderName: pDoc.mailbox?.folderName || 'GEOKATU_Buzon_Gemini',
+      cadence: pDoc.mailbox?.cadence || { activeSec: 90, idleMin: 15, sleepHours: 2 },
+      dirty: false,
+      lastSyncAt: stampedAt
+    };
+    let remoteDispatched = false;
+    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_MAILBOX_URL || env.EDT_APPSCRIPT_BRIDGE_URL);
+    const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
+    if (hookUrl.startsWith('https://') && hookSecret.length >= 16 && typeof digest === 'function') {
+      const payloadStr = JSON.stringify({ action: 'sync_mailbox', uid, projectId: input.projectId, mailbox, plan });
+      const sig = digest(payloadStr + ':' + hookSecret);
+      try {
+        const resp = await fetchImpl(hookUrl, {
+          method: 'POST', redirect: 'follow',
+          headers: { 'Content-Type': 'application/json', 'X-Edt-Sig': sig },
+          body: payloadStr,
+          signal: AbortSignal.timeout(15000)
+        });
+        remoteDispatched = !!resp?.ok;
+      } catch { remoteDispatched = false; }
+    }
+    await db.runTransaction(async tx => {
+      tx.update(root, { mailbox, lastActivityAt: stampedAt });
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid, ticket: 'buzon',
+        event: 'Buzón sincronizado (' + tickets.length + ' tareas' + (remoteDispatched ? ' · macro OK' : '') + ')',
+        at: stampedAt
+      });
+    });
+    return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, plan };
+  }
   if (input.action === 'crearTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket, 'SOLICITUD_INVALIDA');
     const t = input.ticket;
@@ -189,7 +342,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     return db.runTransaction(async tx => {
       const cur = REC(await tx.get(root));
       if (cur) { demand(OWN(cur, uid), 'ACCESO_DENEGADO', 403); return { ok: true, projectId: id, status: 'reabierto', count: list.length }; }
-      tx.create(root, { ownerUid: uid, memberUids: [], name, goal, schema: 1, revision: 1 });
+      tx.create(root, { ownerUid: uid, memberUids: [], name, goal, schema: 1, revision: 1, mailbox: { provider: 'drive', folderName: 'GEOKATU_Buzon_Gemini', autoSync: true, cadence: { activeSec: 90, idleMin: 15, sleepHours: 2 }, dirty: false, lastSyncAt: null } });
       for (const tk of list) tx.create(root.collection('tickets').doc(tk.id), tk);
       tx.create(root.collection('eventos').doc('importacion-inicial'), { actorUid: uid, ticket: list[0].id, event: 'Plan EDT/1 importado (' + list.length + ' tickets)', at: now() });
       return { ok: true, projectId: id, status: 'creado', count: list.length };
@@ -213,8 +366,9 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
       demand(!!REC(await tx.get(tRef)), 'TAREA_NO_EXISTE', 404);
     });
-    const url = String(env.EDT_APPSCRIPT_BRIDGE_URL || '').trim();
-    const secret = String(env.EDT_APPSCRIPT_BRIDGE_SECRET || '').trim();
+    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const url = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_BRIDGE_URL);
+    const secret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
     demand(url.startsWith('https://') && secret.length >= 16, 'PUENTE_NO_CONFIGURADO', 503);
     const r = await fetchImpl(url, {
       method: 'POST', redirect: 'follow',
@@ -240,28 +394,41 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const soloValidar = input.soloValidar !== false;
     demand(BRANCH_RE.test(ref) && !ref.includes('..') && !PROTECTED_BRANCHES.has(ref.toLowerCase()), 'RAMA_PROTEGIDA', 403);
     const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(input.ticketId);
-    await db.runTransaction(async tx => {
-      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+    const pCheck = await db.runTransaction(async tx => {
+      const pDoc = REC(await tx.get(root));
+      demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
       demand(!!REC(await tx.get(tRef)), 'TAREA_NO_EXISTE', 404);
+      return pDoc;
     });
-    const pat = String(env.EDT_GITHUB_PAT || '').trim();
-    const workflow = String(env.EDT_GITHUB_WORKFLOW || 'deploy-hosting.yml').trim();
+    if (!soloValidar) {
+      demand(input.confirmarProduccion === true, 'CONFIRMACION_REQUERIDA', 400);
+      const pf = pCheck.lastPreflight;
+      const pfTs = Date.parse(pf?.at || '');
+      const nowTs = Date.parse(now()) || Date.now();
+      demand(pf?.ref === ref && Number.isFinite(pfTs) && (nowTs - pfTs) <= 2 * 60 * 60 * 1000, 'PREFLIGHT_REQUERIDO', 409);
+    }
+    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const pat = readOwnerSecret(vDoc, 'githubPat', env, env.EDT_GITHUB_PAT);
+    const repo = vDoc?.githubRepo || String(env.EDT_GITHUB_REPO || 'qrpido/qrpido').trim();
+    const workflow = vDoc?.githubWorkflow || String(env.EDT_GITHUB_WORKFLOW || 'deploy-hosting.yml').trim();
     demand(pat.length >= 20, 'GITHUB_PAT_NO_CONFIGURADO', 503);
-    const r = await fetchImpl('https://api.github.com/repos/qrpido/qrpido/actions/workflows/' + encodeURIComponent(workflow) + '/dispatches', {
+    const r = await fetchImpl('https://api.github.com/repos/' + repo + '/actions/workflows/' + encodeURIComponent(workflow) + '/dispatches', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'GEOKATU-EDT-Vivo/1.0' },
       body: JSON.stringify({ ref, inputs: { alcance: 'edt-vivo', solo_validar: String(soloValidar) } }),
       signal: AbortSignal.timeout(20000)
     });
     demand(r.status === 204 || r.ok, 'GITHUB_DISPATCH_ERROR', 502);
+    const stamped = now();
     await db.runTransaction(async tx => {
+      if (soloValidar) tx.update(root, { lastPreflight: { ref, at: stamped, uid } });
       tx.create(root.collection('eventos').doc(evId()), {
         actorUid: uid, ticket: input.ticketId,
-        event: (soloValidar ? 'Preflight Hosting disparado: ' : 'Deploy Hosting disparado: ') + ref,
-        at: now()
+        event: (soloValidar ? 'Preflight Hosting disparado: ' : 'Deploy Hosting disparado: ') + ref + ' (' + repo + ')',
+        at: stamped
       });
     });
-    return { ok: true, dispatched: true, ref, alcance: 'edt-vivo', soloValidar };
+    return { ok: true, dispatched: true, ref, repo, alcance: 'edt-vivo', soloValidar };
   }
   if (input.action === 'leerVersionEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');

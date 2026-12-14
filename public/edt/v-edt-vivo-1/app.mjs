@@ -1,7 +1,7 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk26';
 import { createKatuController } from './katu.mjs?v=gk30';
-import { createVisualAnnotator } from './annotator.mjs?v=gk31';
+import { captureFrameTargets, createVisualAnnotator, describeFrameTarget } from './annotator.mjs?v=gk33';
 import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk30';
 
 let dictionary = {
@@ -480,7 +480,42 @@ let dictionary = {
     "voice.errPerm": "Permiso de micrófono denegado. Actívalo en el navegador.",
     "voice.errNet": "El dictado requiere conexión a internet en Chrome.",
     "voice.errNoSpeech": "No se escuchó voz. Intenta hablar más cerca del micrófono.",
-    "voice.errGeneric": "No se pudo iniciar el dictado por voz."
+    "voice.errGeneric": "No se pudo iniciar el dictado por voz.",
+    "mb.title": "Buzón compartido del proyecto",
+    "mb.folder": "Carpeta / almacén: {folder} · Última sync: {sync}",
+    "mb.never": "Aún no sincronizado",
+    "mb.syncNow": "Actualizar buzón",
+    "mb.synced": "Buzón actualizado ({count} tareas)",
+    "mb.guideKatu": "Guía con KATU (?)",
+    "mb.copyAgent": "Instrucciones para agente",
+    "mb.copiedAgent": "Instrucciones para agente copiadas",
+    "mb.cadenceTitle": "Cadencia adaptativa por actividad",
+    "mb.activeSec": "Actividad (seg)",
+    "mb.idleMin": "Reposo (min)",
+    "mb.sleepHours": "Pausa larga (h)",
+    "mb.saveCadence": "Guardar cadencia",
+    "mb.savedCadence": "Cadencia del buzón guardada",
+    "mb.guideMsg": "1) Crea tu clave en Equipo → Drive. 2) Pega el Apps Script en tu proyecto de Google y activa un disparador cada 1–5 min. 3) Pulsa Actualizar buzón o copia las instrucciones para que tu agente lo configure.",
+    "vault.open": "Cabina segura",
+    "vault.title": "Cabina segura · GitHub / Firebase / Macros",
+    "vault.help": "Tus credenciales se cifran en servidor con AES-256-GCM y nunca vuelven al navegador.",
+    "vault.statusOn": "Configurado (···{hint})",
+    "vault.statusOff": "Sin configurar",
+    "vault.scriptUrl": "URL WebApp de Apps Script (https://...)",
+    "vault.scriptSecret": "Secreto compartido de Apps Script (mín. 16)",
+    "vault.githubPat": "Token GitHub PAT (workflow dispatch)",
+    "vault.githubRepo": "Repositorio GitHub (ej. qrpido/qrpido)",
+    "vault.githubWf": "Workflow de deploy (ej. deploy-hosting.yml)",
+    "vault.save": "Guardar en bóveda cifrada",
+    "vault.saved": "Bóveda cifrada actualizada",
+    "vault.revoke": "Revocar secretos",
+    "vault.revoked": "Secretos revocados de la bóveda",
+    "vault.actions": "Despliegue protegido (solo propietario)",
+    "vault.branchBtn": "Publicar rama GitHub",
+    "vault.preflightBtn": "1. Solo validar (Preflight)",
+    "vault.deployBtn": "2. Desplegar /edt en vivo",
+    "vault.preflightOk": "Preflight disparado en {ref}. Ya puedes confirmar el deploy.",
+    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo."
   },
   "en": {
     "state.pending": "To do",
@@ -957,11 +992,46 @@ let dictionary = {
     "voice.errPerm": "Microphone permission denied. Enable it in your browser.",
     "voice.errNet": "Live dictation requires an internet connection in Chrome.",
     "voice.errNoSpeech": "No speech detected. Try speaking closer to the mic.",
-    "voice.errGeneric": "Could not start voice dictation."
+    "voice.errGeneric": "Could not start voice dictation.",
+    "mb.title": "Project shared mailbox",
+    "mb.folder": "Storage / folder: {folder} · Last sync: {sync}",
+    "mb.never": "Not synced yet",
+    "mb.syncNow": "Update mailbox",
+    "mb.synced": "Mailbox updated ({count} tasks)",
+    "mb.guideKatu": "KATU guide (?)",
+    "mb.copyAgent": "Agent instructions",
+    "mb.copiedAgent": "Agent instructions copied",
+    "mb.cadenceTitle": "Activity-based adaptive cadence",
+    "mb.activeSec": "Active (sec)",
+    "mb.idleMin": "Idle (min)",
+    "mb.sleepHours": "Deep sleep (hr)",
+    "mb.saveCadence": "Save cadence",
+    "mb.savedCadence": "Mailbox cadence saved",
+    "mb.guideMsg": "1) Create a key in Team → Drive. 2) Paste the Apps Script into your Google project and set a 1–5 min trigger. 3) Tap Update mailbox or copy the agent setup prompt.",
+    "vault.open": "Secure console",
+    "vault.title": "Secure console · GitHub / Firebase / Macros",
+    "vault.help": "Your credentials are encrypted server-side with AES-256-GCM and never sent back to the browser.",
+    "vault.statusOn": "Configured (···{hint})",
+    "vault.statusOff": "Not configured",
+    "vault.scriptUrl": "Apps Script WebApp URL (https://...)",
+    "vault.scriptSecret": "Apps Script shared secret (min 16)",
+    "vault.githubPat": "GitHub PAT token (workflow dispatch)",
+    "vault.githubRepo": "GitHub repository (e.g. qrpido/qrpido)",
+    "vault.githubWf": "Deploy workflow (e.g. deploy-hosting.yml)",
+    "vault.save": "Save to encrypted vault",
+    "vault.saved": "Encrypted vault updated",
+    "vault.revoke": "Revoke secrets",
+    "vault.revoked": "Vault secrets revoked",
+    "vault.actions": "Protected deployment (owner only)",
+    "vault.branchBtn": "Publish GitHub branch",
+    "vault.preflightBtn": "1. Dry-run check (Preflight)",
+    "vault.deployBtn": "2. Deploy /edt live",
+    "vault.preflightOk": "Preflight dispatched on {ref}. You can now confirm live deploy.",
+    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live."
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk31',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=corte2',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -1156,6 +1226,187 @@ async function buildDeliveryV2(html, verNum) {
   };
 }
 const spaceId = () => S.proj?.project?.spaceId || S.proj?.project?.id || '';
+
+
+function buildAgentMailboxPrompt(proj) {
+  const pid = proj?.project?.spaceId || proj?.project?.id || '';
+  const pname = proj?.project?.name || pid;
+  const mb = proj?.project?.mailbox || {};
+  const cad = mb.cadence || { activeSec: 90, idleMin: 15, sleepHours: 2 };
+  return [
+    'EDT-BRIDGE/1 · Configuración y operación de buzón compartido',
+    'Proyecto: ' + pname + ' (ID: ' + pid + ')',
+    'Almacén / carpeta: ' + (mb.folderName || 'GEOKATU_Buzon_Gemini'),
+    'Cadencia adaptativa: activo ' + cad.activeSec + 's · reposo ' + cad.idleMin + 'm · pausa ' + cad.sleepHours + 'h',
+    'Reglas: usar firma HMAC-SHA256 + timestamp + nonce en cabecera, nunca incrustar secretos en el frontend, y registrar avances/bloqueos en la bitácora del proyecto.'
+  ].join('\n');
+}
+
+
+function modalCabinaSegura() {
+  const statusBox = el('div', { cls: 'stack' }, el('small', { cls: 'muted' }, L('auth.loading')));
+  const urlIn = el('input', { type: 'password', autocomplete: 'off', placeholder: L('vault.scriptUrl') });
+  const secIn = el('input', { type: 'password', autocomplete: 'off', placeholder: L('vault.scriptSecret') });
+  const patIn = el('input', { type: 'password', autocomplete: 'off', placeholder: L('vault.githubPat') });
+  const repoIn = el('input', { type: 'text', placeholder: L('vault.githubRepo') });
+  const wfIn = el('input', { type: 'text', placeholder: L('vault.githubWf') });
+  const refIn = el('input', { type: 'text', value: 'edt-vivo', placeholder: L('deploy.ref') });
+  let preflightDoneRef = '';
+
+  const paintStatus = v => {
+    repoIn.value = v.githubRepo || 'qrpido/qrpido';
+    wfIn.value = v.githubWorkflow || 'deploy-hosting.yml';
+    const row = (lblKey, info) => el('div', { cls: 'ev-item row-between' },
+      el('strong', {}, L(lblKey)),
+      el('span', { cls: 'pill', 'data-s': info?.configured ? 'aprobado' : 'pendiente' },
+        info?.configured ? L('vault.statusOn', { hint: info.hint || '****' }) : L('vault.statusOff'))
+    );
+    statusBox.replaceChildren(
+      row('vault.scriptUrl', v.appsScriptUrl),
+      row('vault.scriptSecret', v.appsScriptSecret),
+      row('vault.githubPat', v.githubPat)
+    );
+  };
+
+  const loadVault = async () => {
+    try {
+      const r = await syncApi({ action: 'estadoBovedaEdt' });
+      paintStatus(r.vault || {});
+    } catch (e) { statusBox.replaceChildren(el('p', { cls: 'status-msg' }, issue(e))); }
+  };
+  void loadVault();
+
+  const saveBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    saveBtn.disabled = true;
+    try {
+      const r = await syncApi({
+        action: 'configurarBovedaEdt',
+        appsScriptUrl: urlIn.value.trim() || undefined,
+        appsScriptSecret: secIn.value.trim() || undefined,
+        githubPat: patIn.value.trim() || undefined,
+        githubRepo: repoIn.value.trim() || undefined,
+        githubWorkflow: wfIn.value.trim() || undefined
+      });
+      urlIn.value = secIn.value = patIn.value = '';
+      paintStatus(r.vault || {});
+      toast(L('vault.saved'));
+    } catch (e) { toast(issue(e)); }
+    saveBtn.disabled = false;
+  } } }, L('vault.save'));
+
+  const revokeBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+    try {
+      const r = await syncApi({ action: 'configurarBovedaEdt', clear: ['appsScriptUrl', 'appsScriptSecret', 'githubPat'] });
+      paintStatus(r.vault || {});
+      toast(L('vault.revoked'));
+    } catch (e) { toast(issue(e)); }
+  } } }, L('vault.revoke'));
+
+  const curTicket = S.proj?.tickets?.find(t => t.id === S.tid) || S.proj?.tickets?.[0] || null;
+  const deployBtn = el('button', { cls: 'btn primary sm', type: 'button', disabled: true, on: { click: async () => {
+    if (!curTicket) return toast(L('task.noProject'));
+    const ref = refIn.value.trim() || 'edt-vivo';
+    if (preflightDoneRef !== ref) return toast(L('vault.needPreflight'));
+    deployBtn.disabled = true;
+    try {
+      await syncApi({ action: 'desplegarVivoEdt', projectId: spaceId(), ticketId: curTicket.id, ref, soloValidar: false, confirmarProduccion: true });
+      toast(L('deploy.started', { ref }));
+      await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e, 'error.deploy')); deployBtn.disabled = false; }
+  } } }, L('vault.deployBtn'));
+
+  const preflightBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+    if (!curTicket) return toast(L('task.noProject'));
+    const ref = refIn.value.trim() || 'edt-vivo';
+    preflightBtn.disabled = true;
+    try {
+      await syncApi({ action: 'desplegarVivoEdt', projectId: spaceId(), ticketId: curTicket.id, ref, soloValidar: true });
+      preflightDoneRef = ref;
+      deployBtn.disabled = false;
+      toast(L('vault.preflightOk', { ref }));
+    } catch (e) { toast(issue(e, 'error.deploy')); }
+    preflightBtn.disabled = false;
+  } } }, L('vault.preflightBtn'));
+
+  const deployCard = curTicket ? el('div', { cls: 'ev-item stack' },
+    el('strong', {}, L('vault.actions')),
+    el('p', { cls: 'edt-hint' }, L('deploy.scope')),
+    refIn,
+    el('div', { cls: 'row-gap' },
+      preflightBtn,
+      deployBtn,
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { close(); modalPublicarRama(curTicket); } } }, L('vault.branchBtn'))
+    )
+  ) : false;
+
+  const close = openModal(L('vault.title'), el('div', { cls: 'stack' },
+    el('p', { cls: 'muted', style: 'margin:0' }, L('vault.help')),
+    statusBox,
+    el('details', { cls: 'compact-details' },
+      el('summary', {}, L('vault.save')),
+      el('div', { cls: 'stack', style: 'margin-top:8px' }, urlIn, secIn, patIn, repoIn, wfIn, saveBtn, revokeBtn)
+    ),
+    deployCard
+  ));
+}
+
+function renderMailboxCard(proj) {
+  const mb = proj?.project?.mailbox || { provider: 'drive', folderName: 'GEOKATU_Buzon_Gemini', cadence: { activeSec: 90, idleMin: 15, sleepHours: 2 } };
+  const cad = mb.cadence || { activeSec: 90, idleMin: 15, sleepHours: 2 };
+  const actIn = el('input', { type: 'number', min: '15', max: '3600', value: String(cad.activeSec), placeholder: L('mb.activeSec') });
+  const idleIn = el('input', { type: 'number', min: '1', max: '240', value: String(cad.idleMin), placeholder: L('mb.idleMin') });
+  const sleepIn = el('input', { type: 'number', min: '1', max: '72', value: String(cad.sleepHours), placeholder: L('mb.sleepHours') });
+
+  const syncText = mb.lastSyncAt
+    ? (typeof mb.lastSyncAt === 'string' ? mb.lastSyncAt.slice(0, 16).replace('T', ' ') : new Date(mb.lastSyncAt).toISOString().slice(0, 16).replace('T', ' '))
+    : L('mb.never')();
+
+  const syncBtn = el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
+    syncBtn.disabled = true;
+    try {
+      const r = await syncApi({ action: 'sincronizarBuzonEdt', projectId: spaceId() });
+      toast(L('mb.synced', { count: (r.plan?.tickets || []).length }));
+      await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e)); syncBtn.disabled = false; }
+  } } }, L('mb.syncNow'));
+
+  const saveCadBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+    saveCadBtn.disabled = true;
+    const nextCad = {
+      activeSec: Math.min(3600, Math.max(15, parseInt(actIn.value, 10) || 90)),
+      idleMin: Math.min(240, Math.max(1, parseInt(idleIn.value, 10) || 15)),
+      sleepHours: Math.min(72, Math.max(1, parseInt(sleepIn.value, 10) || 2))
+    };
+    try {
+      await syncApi({ action: 'configurarBuzonEdt', projectId: spaceId(), folderName: mb.folderName || 'GEOKATU_Buzon_Gemini', cadence: nextCad });
+      toast(L('mb.savedCadence'));
+      await abrirProyecto(S.proj.project.id, true);
+    } catch (e) { toast(issue(e)); saveCadBtn.disabled = false; }
+  } } }, L('mb.saveCadence'));
+
+  const copyAgentBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
+    const txt = buildAgentMailboxPrompt(proj);
+    navigator.clipboard.writeText(txt).then(() => toast(L('mb.copiedAgent'))).catch(() => toast(L('clipboard.error')));
+  } } }, L('mb.copyAgent'));
+
+  const guideBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
+    toast(L('mb.guideMsg'));
+    if (typeof katuCtl?.highlight === 'function') katuCtl.highlight('#katu-root');
+  } } }, L('mb.guideKatu'));
+
+  return el('div', { cls: 'card stack', style: 'margin-top:10px;margin-bottom:0' },
+    el('strong', {}, L('mb.title')),
+    el('small', { cls: 'muted' }, () => L('mb.folder', { folder: mb.folderName || 'GEOKATU_Buzon_Gemini', sync: mb.lastSyncAt ? syncText : L('mb.never')() })()),
+    el('div', { cls: 'row-gap' }, syncBtn, guideBtn, copyAgentBtn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))),
+    el('small', { cls: 'muted' }, L('mb.cadenceTitle')),
+    el('div', { cls: 'mb-cadence-grid' },
+      el('div', { cls: 'field-wrap' }, el('span', { cls: 'field-lbl' }, L('mb.activeSec')), actIn),
+      el('div', { cls: 'field-wrap' }, el('span', { cls: 'field-lbl' }, L('mb.idleMin')), idleIn),
+      el('div', { cls: 'field-wrap' }, el('span', { cls: 'field-lbl' }, L('mb.sleepHours')), sleepIn)
+    ),
+    el('div', { cls: 'row-gap' }, saveCadBtn)
+  );
+}
 
 function modalNuevoProyecto() {
   let cat = 'Negocio';
@@ -1692,7 +1943,8 @@ function renderProyecto(vp) {
       el('div', { cls: 'row-gap', style: 'margin-top:10px' },
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalImportarLote } }, L('batch.open')),
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: exportarProyectoActual } }, L('batch.export'))
-      )
+      ),
+      renderMailboxCard(S.proj)
     ),
     viewSwitch,
     filterBar,
@@ -1706,42 +1958,83 @@ function appsScriptTemplate(bridgeId) {
     "const BRIDGE_ID = '" + (bridgeId || 'PEGA_TU_BRIDGE_ID') + "';",
     "const CARPETA_RAIZ = 'GEOKATU_Buzon_Gemini';",
     "",
-    "function procesarBuzonEdt() {",
+    "function doPost(e) {",
+    "  const raw = e?.postData?.contents || '';",
+    "  const sig = String(e?.parameter?.sig || '');",
     "  const secret = (PropertiesService.getScriptProperties().getProperty('EDT_PUENTE_SECRET') || '').trim();",
+    "  if (!secret || !sig || hmacHex_(raw, secret) !== sig) return jsonOut_({ ok: false, error: 'FIRMA_INVALIDA' });",
+    "  try {",
+    "    const data = JSON.parse(raw);",
+    "    if (data?.plan?.projectId) {",
+    "      const salida = getOrCreateFolder_(getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ), 'salida');",
+    "      const txt = JSON.stringify(data.plan, null, 2);",
+    "      const fname = 'tablero_' + data.plan.projectId + '.json';",
+    "      upsertJson_(salida, fname, txt);",
+    "      PropertiesService.getScriptProperties().setProperty('HASH_' + fname, sha256Hex_(txt));",
+    "    }",
+    "    return jsonOut_({ ok: true });",
+    "  } catch (err) { return jsonOut_({ ok: false, error: String(err) }); }",
+    "}",
+    "",
+    "function procesarBuzonEdt() {",
+    "  const props = PropertiesService.getScriptProperties();",
+    "  const secret = (props.getProperty('EDT_PUENTE_SECRET') || '').trim();",
     "  if (!secret) throw new Error('Falta EDT_PUENTE_SECRET en Propiedades del Script');",
     "  const raiz = getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ);",
     "  const entrada = getOrCreateFolder_(raiz, 'entrada');",
     "  const salida = getOrCreateFolder_(raiz, 'salida');",
     "  const recibos = getOrCreateFolder_(salida, 'recibos');",
     "  const procesados = getOrCreateFolder_(raiz, 'procesados');",
-    "  const files = entrada.getFiles();",
-    "  while (files.hasNext()) {",
-    "    const f = files.next();",
+    "  // A) Órdenes explícitas en entrada/",
+    "  const inFiles = entrada.getFiles();",
+    "  while (inFiles.hasNext()) {",
+    "    const f = inFiles.next();",
     "    if (!f.getName().endsWith('.json')) continue;",
-    "    const rawBody = f.getBlob().getDataAsString('UTF-8');",
-    "    const ts = String(Date.now());",
-    "    const nonce = Utilities.getUuid();",
-    "    const sig = hmacHex_(ts + '.' + nonce + '.' + rawBody, secret);",
-    "    const res = UrlFetchApp.fetch(PUENTE_URL, {",
-    "      method: 'post', contentType: 'application/json', muteHttpExceptions: true,",
-    "      headers: { 'X-Edt-Ts': ts, 'X-Edt-Nonce': nonce, 'X-Edt-Sig': sig, 'X-Edt-Bridge-Id': BRIDGE_ID },",
-    "      payload: rawBody",
-    "    });",
-    "    const text = res.getContentText();",
+    "    const text = sendSigned_(f.getBlob().getDataAsString('UTF-8'), secret);",
     "    upsertJson_(recibos, f.getName(), text);",
     "    try {",
     "      const parsed = JSON.parse(text);",
-    "      if (parsed.ok && parsed.board && parsed.board.project) {",
-    "        upsertJson_(salida, 'tablero_' + parsed.board.project.id + '.json', JSON.stringify(parsed.board, null, 2));",
+    "      if (parsed.ok && parsed.board?.project?.id) {",
+    "        const fname = 'tablero_' + parsed.board.project.id + '.json';",
+    "        const outTxt = JSON.stringify(parsed.board, null, 2);",
+    "        upsertJson_(salida, fname, outTxt);",
+    "        props.setProperty('HASH_' + fname, sha256Hex_(outTxt));",
     "      }",
     "    } catch (_) {}",
     "    f.moveTo(procesados);",
     "  }",
+    "  // B) Ediciones directas de un modelo sobre salida/tablero_<id>.json -> importar_lote",
+    "  const outFiles = salida.getFiles();",
+    "  while (outFiles.hasNext()) {",
+    "    const f = outFiles.next();",
+    "    const name = f.getName();",
+    "    if (!/^tablero_[A-Za-z0-9_-]+\.json$/.test(name)) continue;",
+    "    const txt = f.getBlob().getDataAsString('UTF-8');",
+    "    const hash = sha256Hex_(txt);",
+    "    if (props.getProperty('HASH_' + name) === hash) continue;",
+    "    try {",
+    "      const doc = JSON.parse(txt);",
+    "      const pid = doc.projectId || doc.project?.id || name.slice(8, -5);",
+    "      const tickets = Array.isArray(doc.tickets) ? doc.tickets : (Array.isArray(doc.plan?.tickets) ? doc.plan.tickets : null);",
+    "      if (!pid || !tickets || !tickets.length) continue;",
+    "      const order = JSON.stringify({ protocol: 'EDT-BRIDGE/1', orderId: Utilities.getUuid(), projectId: pid, op: 'importar_lote', payload: { tickets, onDuplicate: 'update', author: 'DriveSync' } });",
+    "      const resTxt = sendSigned_(order, secret);",
+    "      upsertJson_(recibos, 'sync_' + name, resTxt);",
+    "      const parsed = JSON.parse(resTxt);",
+    "      if (parsed.ok) props.setProperty('HASH_' + name, hash);",
+    "    } catch (_) {}",
+    "  }",
     "}",
-    "function hmacHex_(msg, secret) {",
-    "  return Utilities.computeHmacSha256Signature(msg, secret, Utilities.Charset.UTF_8)",
-    "    .map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');",
+    "",
+    "function sendSigned_(rawBody, secret) {",
+    "  const ts = String(Date.now());",
+    "  const nonce = Utilities.getUuid();",
+    "  const sig = hmacHex_(ts + '.' + nonce + '.' + rawBody, secret);",
+    "  return UrlFetchApp.fetch(PUENTE_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'X-Edt-Ts': ts, 'X-Edt-Nonce': nonce, 'X-Edt-Sig': sig, 'X-Edt-Bridge-Id': BRIDGE_ID }, payload: rawBody }).getContentText();",
     "}",
+    "function jsonOut_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }",
+    "function hmacHex_(msg, secret) { return Utilities.computeHmacSha256Signature(msg, secret, Utilities.Charset.UTF_8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join(''); }",
+    "function sha256Hex_(msg) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, msg, Utilities.Charset.UTF_8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join(''); }",
     "function getOrCreateFolder_(p, n) { const it = p.getFoldersByName(n); return it.hasNext() ? it.next() : p.createFolder(n); }",
     "function upsertJson_(f, n, c) { const it = f.getFilesByName(n); if (it.hasNext()) it.next().setContent(c); else f.createFile(n, c, MimeType.PLAIN_TEXT); }"
   ].join('\n');
@@ -1776,7 +2069,8 @@ function renderPuenteDriveCard() {
     lblIn,
     el('div', { cls: 'row-gap' },
       el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, L('drive.generate')),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, L('common.refresh'))
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, L('common.refresh')),
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))
     ),
     nb ? el('div', { cls: 'stack' },
       el('small', { cls: 'muted' }, L('drive.warning')),
@@ -2037,35 +2331,46 @@ function modalInspectorElemento(info) {
   const close = openModal(L('inspect.title'), box);
 }
 
+let liveInspectorCapture = null;
+let inspectedFrame = null;
+let outlinedElement = null;
+
+function detachLiveInspector() {
+  liveInspectorCapture?.stop();
+  liveInspectorCapture = null;
+  inspectedFrame = null;
+  if (outlinedElement) {
+    outlinedElement.node.style.outline = outlinedElement.outline;
+    outlinedElement = null;
+  }
+}
+
 function attachLiveInspector(frame) {
-  let doc;
-  try { doc = frame.contentDocument; } catch { return; }
-  if (!doc || !doc.body) return;
-  if (doc.__gkInspectorAttached) { doc.__gkEditMode = S.editMode; return; }
-  doc.__gkInspectorAttached = true;
-  doc.__gkEditMode = S.editMode;
-  let lastEl = null;
-  const stop = e => {
-    if (!doc.__gkEditMode) return;
-    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-    if (e.type !== 'click') return;
-    if (lastEl?.style) lastEl.style.outline = '';
-    const n = e.target?.closest?.('[data-edt-id]') || e.target;
-    lastEl = n;
-    if (n?.style) n.style.outline = '2px solid #ff6b00';
-    const tag = (n?.tagName || 'div').toLowerCase();
-    const id = n?.id ? '#' + n.id : '';
-    const clsRaw = typeof n?.className === 'string' ? n.className.trim() : '';
-    const cls = clsRaw ? '.' + clsRaw.split(/\s+/).slice(0, 2).join('.') : '';
-    modalInspectorElemento({
-      componentId: n?.getAttribute?.('data-edt-id') || '',
-      path: frame.contentWindow?.location?.pathname || S.liveUrl,
-      selector: tag + id + cls, id: n?.id || '', cls: clsRaw.split(/\s+/)[0] || '',
-      label: (n?.innerText || n?.getAttribute?.('aria-label') || n?.getAttribute?.('placeholder') || '').trim().slice(0, 60)
-    });
-  };
-  doc.addEventListener('click', stop, true);
-  doc.addEventListener('submit', stop, true);
+  if (!S.editMode || !frame?.isConnected || visualAnnotator.isActive()) {
+    detachLiveInspector();
+    return;
+  }
+  if (inspectedFrame === frame) return;
+  detachLiveInspector();
+  inspectedFrame = frame;
+  liveInspectorCapture = captureFrameTargets({
+    rootFrame: frame,
+    enabled: () => S.editMode,
+    onPick(target, frames, region) {
+      const node = region ? target : target.closest?.('[data-edt-id]') || target;
+      if (outlinedElement) outlinedElement.node.style.outline = outlinedElement.outline;
+      outlinedElement = node.style ? { node, outline: node.style.outline } : null;
+      if (outlinedElement) node.style.outline = '2px solid #ff6b00';
+      const info = describeFrameTarget(target, frames, region);
+      let currentPath = S.liveUrl;
+      try { currentPath = node.ownerDocument.location?.pathname || currentPath; } catch {}
+      modalInspectorElemento({
+        ...info, path: currentPath,
+        selector: [...info.frameChain, info.selector].join(' → '),
+        id: node.id || '', cls: typeof node.className === 'string' ? node.className.trim().split(/\s+/)[0] : ''
+      });
+    }
+  });
 }
 
 if (!window.__EDT_MSG_BOUND__) {
@@ -2126,55 +2431,40 @@ function renderVivo(vp) {
   S.liveFrame = frame;
   if (!useSandbox) frame.addEventListener('load', () => attachLiveInspector(frame));
 
+  const inspectButtons = [];
+  const keepFrameFocus = event => {
+    if (document.activeElement === frame) event.preventDefault();
+  };
+  const refreshInspector = () => {
+    screen.classList.toggle('edit-on', S.editMode);
+    for (const button of inspectButtons) {
+      button.classList.toggle('primary', S.editMode);
+      button.classList.toggle('ghost', !S.editMode);
+      button.textContent = S.editMode ? L('preview.exit') : L('preview.inspect');
+      button.setAttribute('aria-pressed', String(S.editMode));
+    }
+  };
   const toggleEdit = () => {
     S.editMode = !S.editMode;
     if (useSandbox) frame.contentWindow?.postMessage({ type: 'edt:mode', sessionId: S.liveSession, editMode: S.editMode }, '*');
     else attachLiveInspector(frame);
+    refreshInspector();
     toast(S.editMode ? L('preview.picking') : L('preview.browsing'));
-    render();
   };
 
+  const inspectButton = style => {
+    const button = el('button', {
+      cls: 'btn ghost sm', type: 'button', ...(style ? { style } : {}),
+      on: { pointerdown: keepFrameFocus, click: toggleEdit }
+    });
+    inspectButtons.push(button);
+    return button;
+  };
   const setDevice = dev => {
     S.liveDevice = dev;
     S.livePreset = PREVIEW_PRESETS[dev][0].id;
     render();
   };
-
-  // Remover overlay fullscreen previo si existía
-  document.getElementById('edt-live-full')?.remove();
-
-  if (S.liveFull) {
-    frame.className = 'live-full-frame';
-    const fullBody = el('div', { cls: 'live-full-body' });
-    if (S.liveDevice === 'desktop') {
-      const screen = el('div', { cls: 'device-screen' + (S.editMode ? ' edit-on' : '') }, frame);
-      frame.style.width = preset.w + 'px';
-      frame.style.height = preset.h + 'px';
-      fullBody.append(screen);
-      const fitFull = () => {
-        const aw = Math.max(240, fullBody.clientWidth - 16);
-        const ah = Math.max(200, fullBody.clientHeight - 16);
-        const sc = Math.min(aw / preset.w, ah / preset.h, 1);
-        screen.style.width = Math.round(preset.w * sc) + 'px';
-        screen.style.height = Math.round(preset.h * sc) + 'px';
-        frame.style.transform = 'scale(' + sc + ')';
-      };
-      requestAnimationFrame(fitFull);
-      if (typeof ResizeObserver === 'function') new ResizeObserver(fitFull).observe(fullBody);
-    } else {
-      fullBody.append(frame);
-    }
-    const overlay = el('div', { id: 'edt-live-full', cls: 'live-full' },
-      el('div', { cls: 'live-full-bar' },
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { S.liveFull = false; overlay.remove(); render(); } } }, L('preview.exitFull')),
-        el('button', { cls: S.liveDevice === 'mobile' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('mobile') } }, L('preview.mobile')),
-        el('button', { cls: S.liveDevice === 'desktop' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('desktop') } }, L('preview.desktop')),
-        el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', style: 'margin-left:auto', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))
-      ),
-      fullBody
-    );
-    document.body.append(overlay);
-  }
 
   const controls = [];
   if (slots.length) {
@@ -2184,7 +2474,7 @@ function renderVivo(vp) {
       el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveSlot === 'local', on: { click: () => { S.liveSlot = 'local'; render(); } } }, L('preview.local'))
     ));
     controls.push(el('div', { cls: 'row-gap' },
-      el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect')),
+      inspectButton(),
       curPreviewId && S.liveSlot !== 'publicada' ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
         try { await syncApi({ action: 'publicarVersionEdt', projectId: spaceId(), previewId: curPreviewId }); toast(L('preview.publishedToast', { id: curPreviewId })); await abrirProyecto(S.proj.project.id, true); } catch (e) { toast(issue(e)); }
       } } }, L('preview.publish')) : false,
@@ -2199,11 +2489,16 @@ function renderVivo(vp) {
       el('div', { cls: 'live-bar' },
         urlIn,
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, L('preview.go')),
-        el('button', { cls: S.editMode ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: toggleEdit } }, S.editMode ? L('preview.exit') : L('preview.inspect'))
+        inspectButton()
       ),
       el('div', { cls: 'chips', style: 'margin:0' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
     );
   }
+
+  const enterFull = el('button', {
+    cls: 'btn ghost sm', type: 'button',
+    on: { pointerdown: keepFrameFocus, click: () => setFull(true, enterFull, exitFull) }
+  }, L('preview.fullscreen'));
 
   // Selector Móvil / PC + tamaños + Pantalla completa
   controls.push(el('div', { cls: 'row-between', style: 'flex-wrap:wrap;gap:6px' },
@@ -2212,47 +2507,77 @@ function renderVivo(vp) {
       el('button', { cls: S.liveDevice === 'desktop' ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => setDevice('desktop') } }, L('preview.desktop')),
       ...presets.map(p => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.livePreset === p.id, on: { click: () => { S.livePreset = p.id; render(); } } }, p.label))
     ),
-    el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { S.liveFull = true; render(); } } }, L('preview.fullscreen'))
+    enterFull
   ));
 
   const stage = el('div', { cls: 'device-stage' });
-  if (!S.liveFull) {
-    frame.style.width = preset.w + 'px';
-    frame.style.height = preset.h + 'px';
-    const screen = el('div', { cls: 'device-screen' + (S.editMode ? ' edit-on' : '') }, frame);
-    const shell = S.liveDevice === 'mobile'
-      ? el('div', { cls: 'device-shell is-mobile' }, el('div', { cls: 'device-notch' }), screen, el('div', { cls: 'device-homebar' }))
-      : el('div', { cls: 'stack', style: 'justify-items:center;gap:0' },
-          el('div', { cls: 'device-shell is-desktop' },
-            el('div', { cls: 'device-chrome' },
-              el('span', { cls: 'device-dots' }, el('i'), el('i'), el('i')),
-              el('span', { cls: 'device-url' }, useSandbox ? (S.liveMeta?.previewId || 'sandbox') : S.liveUrl)
-            ),
-            screen
+  frame.style.width = preset.w + 'px';
+  frame.style.height = preset.h + 'px';
+  const screen = el('div', { cls: 'device-screen' }, frame);
+  const shell = S.liveDevice === 'mobile'
+    ? el('div', { cls: 'device-shell is-mobile' }, el('div', { cls: 'device-notch' }), screen, el('div', { cls: 'device-homebar' }))
+    : el('div', { cls: 'stack', style: 'justify-items:center;gap:0' },
+        el('div', { cls: 'device-shell is-desktop' },
+          el('div', { cls: 'device-chrome' },
+            el('span', { cls: 'device-dots' }, el('i'), el('i'), el('i')),
+            el('span', { cls: 'device-url' }, useSandbox ? (S.liveMeta?.previewId || 'sandbox') : S.liveUrl)
           ),
-          el('div', { cls: 'device-stand' })
-        );
-    stage.append(shell);
-    const fitDevice = () => {
-      const padX = S.liveDevice === 'mobile' ? 38 : 30;
-      const padY = S.liveDevice === 'mobile' ? 60 : 62;
-      const aw = Math.max(160, stage.clientWidth - padX);
-      const ah = Math.max(180, stage.clientHeight - padY);
-      const sc = Math.min(aw / preset.w, ah / preset.h, 1);
-      screen.style.width = Math.round(preset.w * sc) + 'px';
-      screen.style.height = Math.round(preset.h * sc) + 'px';
-      frame.style.transform = 'scale(' + sc + ')';
-    };
-    requestAnimationFrame(fitDevice);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(fitDevice).observe(stage);
+          screen
+        ),
+        el('div', { cls: 'device-stand' })
+      );
+  stage.append(shell);
+  const fitDevice = () => {
+    const padX = S.liveFull ? 16 : S.liveDevice === 'mobile' ? 38 : 30;
+    const padY = S.liveFull ? 16 : S.liveDevice === 'mobile' ? 60 : 62;
+    const aw = Math.max(160, stage.clientWidth - padX);
+    const ah = Math.max(180, stage.clientHeight - padY);
+    const sc = Math.min(aw / preset.w, ah / preset.h, 1);
+    screen.style.width = Math.round(preset.w * sc) + 'px';
+    screen.style.height = Math.round(preset.h * sc) + 'px';
+    frame.style.transform = 'scale(' + sc + ')';
+  };
+  const normalBar = el('div', { cls: 'stack', style: 'gap:6px' }, ...controls);
+  const exitFull = el('button', {
+    cls: 'btn ghost sm', type: 'button',
+    on: { pointerdown: keepFrameFocus, click: () => setFull(false, exitFull, enterFull) }
+  }, L('preview.exitFull'));
+  const fullBar = el('div', { cls: 'live-full-bar' }, exitFull,
+    ...['mobile', 'desktop'].map(device => el('button', {
+      cls: S.liveDevice === device ? 'btn primary sm' : 'btn ghost sm',
+      type: 'button', on: { click: () => setDevice(device) }
+    }, L('preview.' + device))),
+    inspectButton('margin-left:auto')
+  );
+  const wrap = el('div', { cls: 'live-wrap' }, normalBar, fullBar, stage);
+  function setFull(full, trigger, focusTarget) {
+    const moveFocus = trigger && document.activeElement === trigger;
+    S.liveFull = full;
+    normalBar.style.display = full ? 'none' : '';
+    fullBar.style.display = full ? '' : 'none';
+    wrap.classList.toggle('live-full', full);
+    stage.classList.toggle('live-full-body', full);
+    fitDevice();
+    if (moveFocus) focusTarget.focus({ preventScroll: true });
   }
 
-  vp.replaceChildren(el('div', { cls: 'live-wrap' }, el('div', { cls: 'stack', style: 'gap:6px' }, ...controls), stage));
+  vp.replaceChildren(wrap);
+  refreshInspector();
+  setFull(S.liveFull);
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
+      if (wrap.isConnected) fitDevice();
+      else observer.disconnect();
+    });
+    observer.observe(stage);
+  }
 }
 
 
 
 const visualAnnotator = createVisualAnnotator({
+  onStart: detachLiveInspector,
+  onStop: () => attachLiveInspector(S.liveFrame),
   el, L, toast, micButton,
   getContext: () => ({ projectName: S.proj?.project?.name || '', view: S.view, lang }),
   onCreateTicket: preset => {
@@ -2303,6 +2628,48 @@ function syncKatu() {
     liveFull: !!S.liveFull
   });
 }
+
+let lastUserTouchAt = Date.now();
+let hydrateTimer = null;
+const touchActivity = () => { lastUserTouchAt = Date.now(); };
+window.addEventListener('pointerdown', touchActivity, { passive: true });
+window.addEventListener('keydown', touchActivity, { passive: true });
+
+function computeHydrateDelayMs(proj) {
+  const cad = proj?.project?.mailbox?.cadence || { activeSec: 90, idleMin: 15, sleepHours: 2 };
+  const idleAge = Date.now() - lastUserTouchAt;
+  const activeMs = Math.max(15, Number(cad.activeSec) || 90) * 1000;
+  const idleMs = Math.max(1, Number(cad.idleMin) || 15) * 60000;
+  const sleepMs = Math.max(1, Number(cad.sleepHours) || 2) * 3600000;
+  if (idleAge <= idleMs) return activeMs;
+  if (idleAge <= sleepMs) return idleMs;
+  return sleepMs;
+}
+
+function scheduleAutoHydrate() {
+  clearTimeout(hydrateTimer);
+  if (!S.proj || !S.user?.emailVerified) return;
+  hydrateTimer = setTimeout(async () => {
+    const busy = document.hidden || !navigator.onLine || S.view !== 'proyecto' || !S.proj
+      || document.getElementById('modal-root')?.children.length > 0
+      || visualAnnotator?.isActive?.()
+      || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+    if (!busy) {
+      try {
+        const pid = S.proj.project.id;
+        const fresh = await syncApi({ action: 'abrirProyectoEdt', projectId: pid });
+        const prevSig = JSON.stringify([S.proj.tickets, S.proj.events?.length, S.proj.project?.mailbox?.lastSyncAt]);
+        const nextSig = JSON.stringify([fresh.tickets, fresh.events?.length, fresh.project?.mailbox?.lastSyncAt]);
+        if (prevSig !== nextSig) {
+          saveLocalCache('edt_cache_proj_' + pid, fresh);
+          applyOpenedProject(fresh, true);
+        }
+      } catch {}
+    }
+    scheduleAutoHydrate();
+  }, computeHydrateDelayMs(S.proj));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.proj) scheduleAutoHydrate(); });
 window.addEventListener('online', syncKatu);
 window.addEventListener('offline', syncKatu);
 
@@ -2385,6 +2752,7 @@ function applyOpenedProject(data, silent) {
     }
   }
   render({ resetScroll: !silent });
+  scheduleAutoHydrate();
 }
 
 async function abrirProyecto(id, silent = false) {

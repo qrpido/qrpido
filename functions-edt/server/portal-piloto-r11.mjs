@@ -53,7 +53,8 @@ export async function createFor({db,serverTimestamp},uid,p){
      }
      const criteria=p.success.trim()?[p.success]:['Acordar con el propietario cómo verificar el resultado.'];
      const goal='Actividad: '+p.activity+'\nObjetivo: '+p.goal+'\n'+(p.success.trim()?'Se considera logrado cuando: '+p.success:'Resultado verificable: por acordar con el propietario.');
-     tx.create(ref,{ownerUid:uid,memberUids:[],name,goal,schema:1,revision:1});
+     tx.create(ref, {
+   mailbox: { provider: 'drive', folderName: 'GEOKATU_Buzon_Gemini', autoSync: true, cadence: { activeSec: 90, idleMin: 15, sleepHours: 2 }, dirty: false, lastSyncAt: null },ownerUid:uid,memberUids:[],name,goal,schema:1,revision:1});
      tx.create(ref.collection('tickets').doc('diagnostico'),{id:'diagnostico',title:'Aclarar alcance y primer paso',goal,mission:'Diagnóstico inicial',state:'pendiente',rev:0,criteria,deps:[],checks:[],notes:'',proof:''});
      tx.create(ref.collection('eventos').doc('alta-inicial'),{actorUid:uid,ticket:'diagnostico',event:'Proyecto nuevo desde Inicio de EDT',at:new Date().toISOString()});
      tx.create(receipt,{version:1,uid,fingerprint,at:serverTimestamp()});
