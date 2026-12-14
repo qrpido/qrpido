@@ -517,12 +517,14 @@ let dictionary = {
     "vault.preflightOk": "Preflight disparado en {ref}. Ya puedes confirmar el deploy.",
     "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo.",
     "ch12.banner": "Editado por {author} ({fields}) · copia anterior expira en {left}",
-    "ch12.viewBtn": "Ver versión anterior",
-    "ch12.title": "Versión anterior · {id}",
+    "ch12.viewBtn": "Ver cambios (anterior / nueva)",
+    "ch12.title": "Cambios recientes · {id}",
     "ch12.meta": "Modificado por {author} el {date} · se borra automáticamente en {left}.",
     "ch12.restore": "Restaurar esta versión",
     "ch12.restored": "Versión anterior restaurada",
-    "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada."
+    "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada.",
+    "ch12.before": "Versión anterior",
+    "ch12.after": "Versión nueva (actual)"
   },
   "en": {
     "state.pending": "To do",
@@ -1036,16 +1038,18 @@ let dictionary = {
     "vault.preflightOk": "Preflight dispatched on {ref}. You can now confirm live deploy.",
     "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live.",
     "ch12.banner": "Edited by {author} ({fields}) · previous copy expires in {left}",
-    "ch12.viewBtn": "View previous version",
-    "ch12.title": "Previous version · {id}",
+    "ch12.viewBtn": "View changes (before / after)",
+    "ch12.title": "Recent changes · {id}",
     "ch12.meta": "Modified by {author} on {date} · auto-deletes in {left}.",
     "ch12.restore": "Restore this version",
     "ch12.restored": "Previous version restored",
-    "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted."
+    "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted.",
+    "ch12.before": "Previous version",
+    "ch12.after": "New version (current)"
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=ch12',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=ch12b',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -1274,9 +1278,14 @@ async function modalCambio12h(meta) {
       return;
     }
     const c = r.change;
+    const curT = (S.proj?.tickets || []).find(t => t.id === c.ticketId) || {};
+    const fmtVal = v => Array.isArray(v) ? v.join('\n') : String(v ?? '');
     const items = Object.entries(c.prev || {}).map(([k, v]) => el('div', { cls: 'ev-item stack' },
       el('strong', {}, k),
-      el('pre', { cls: 'prose', style: 'margin:0' }, Array.isArray(v) ? v.join('\n') : String(v ?? ''))
+      el('small', { cls: 'muted' }, L('ch12.before')),
+      el('pre', { cls: 'prose', style: 'margin:0;opacity:.75' }, fmtVal(v)),
+      el('small', { cls: 'muted' }, L('ch12.after')),
+      el('pre', { cls: 'prose', style: 'margin:0' }, fmtVal(curT[k]))
     ));
     const restoreBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
       restoreBtn.disabled = true;
