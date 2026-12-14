@@ -1,6 +1,7 @@
-import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
 import {openSecret} from './puente-llaves.mjs';
+import {checkDepsInTx,getAssignedIdentity,isAssignedToOther} from './reglas-asignacion.mjs';
 
 const PROTOCOL='EDT-BRIDGE/1';
 const WINDOW_MS=5*60*1000;
@@ -32,6 +33,12 @@ const read=s=>s?.exists?s.data():null;
 const validTid=id=>typeof id==='string'&&ticketRe.test(id)&&id!=='..'&&id!=='__proto__';
 const cleanAuthor=v=>typeof v==='string'&&v.trim()?v.trim().slice(0,64):'';
 const evId=now=>'ev-'+now.toString(36)+'-'+randomBytes(3).toString('hex');
+const sha256=s=>createHash('sha256').update(String(s)).digest('hex');
+function stable(v){
+ if(v===null||typeof v!=='object')return JSON.stringify(v);
+ if(Array.isArray(v))return '['+v.map(stable).join(',')+']';
+ return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';
+}
 
 function verifyHmac(secret,ts,nonce,rawText,sigHex){
  const expected=createHmac('sha256',secret).update(`${ts}.${nonce}.${rawText}`).digest();
@@ -65,7 +72,7 @@ function computeDepsInfo(rawTickets){
  return out;
 }
 
-function pickAvailableTickets(rawTickets,{missionFilter='',exclude=[]}={}){
+function pickAvailableTickets(rawTickets,{missionFilter='',exclude=[],callerUid=''}={}){
  const infoMap=computeDepsInfo(rawTickets);
  const skip=new Set(Array.isArray(exclude)?exclude.map(x=>String(x||'').trim()):[]);
  const mf=String(missionFilter||'').trim().toLowerCase();
@@ -75,6 +82,7 @@ function pickAvailableTickets(rawTickets,{missionFilter='',exclude=[]}={}){
   const info=infoMap.get(t.id);
   if(info.depBlocked||info.state==='bloqueado')blockedCount++;
   if(!info.available)continue;
+  if(isAssignedToOther(t,callerUid))continue;
   if(skip.has(t.id))continue;
   if(mf&&!String(t.mission||'').toLowerCase().includes(mf))continue;
   avail.push(t);
@@ -98,7 +106,9 @@ function serializeAgentTicket(t,info){
   files:Array.isArray(t.files)?t.files:[],
   notes:t.notes||'',
   proof:t.proof||'',
-  assignedTo:t.assignedTo||t.responsable||''
+  assignedTo:getAssignedIdentity(t).label||getAssignedIdentity(t).uid,
+  assignedUid:getAssignedIdentity(t).uid,
+  assignedLabel:getAssignedIdentity(t).label
  };
 }
 
@@ -106,6 +116,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
  const projects=db.collection('edt_espacios');
  const nonces=db.collection('edt_puente_nonces');
  const keysCol=db.collection('edt_puente_llaves');
+ const orders=db.collection('edt_puente_ordenes');
 
  function logEvent(tx,pRef,{now,callerUid,author,ticketId,event}){
   tx.create(pRef.collection('eventos').doc(evId(now)),{
@@ -150,6 +161,29 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
 
   const pay=p.payload&&typeof p.payload==='object'&&!Array.isArray(p.payload)?p.payload:{};
   const author=cleanAuthor(pay.author);
+  const scopeUid=callerUid||'master';
+  const fingerprint=sha256(stable({uid:scopeUid,projectId:p.projectId??'',op:p.op,payload:pay}));
+  const oRef=orders.doc(sha256(scopeUid+':'+p.orderId));
+
+  const replyReplay=async prevOrder=>{
+   demand(prevOrder.fingerprint===fingerprint,'ORDEN_CONFLICTO',409);
+   const board=await readBoard(prevOrder.projectId);
+   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:prevOrder.appliedAt,idempotentReplay:true,result:prevOrder.result,board};
+  };
+
+  const existingOrder=read(await oRef.get());
+  if(existingOrder)return replyReplay(existingOrder);
+
+  const checkTxOrder=async tx=>{
+   const prev=read(await tx.get(oRef));
+   if(!prev)return null;
+   demand(prev.fingerprint===fingerprint,'ORDEN_CONFLICTO',409);
+   return prev;
+  };
+  const saveTxOrder=(tx,projectId,resObj)=>{
+   tx.create(oRef,{orderId:p.orderId,uid:scopeUid,projectId,op:p.op,fingerprint,appliedAt:now,result:resObj});
+  };
+
   let targetProjectId=p.projectId;
   let result={};
 
@@ -161,20 +195,18 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    const customId=typeof targetProjectId==='string'&&projectRe.test(targetProjectId)?targetProjectId
     :(typeof pay.projectId==='string'&&projectRe.test(pay.projectId)?pay.projectId:'alta-'+randomBytes(12).toString('hex'));
    const pRef=projects.doc(customId);
-   await db.runTransaction(async tx=>{
+   const out=await db.runTransaction(async tx=>{
+    const prev=await checkTxOrder(tx);
+    if(prev)return {replay:prev};
     demand(!read(await tx.get(pRef)),'PROYECTO_YA_EXISTE',409);
-    tx.create(pRef,{
-     schema:1,
-     ownerUid,
-     name:pay.name.trim(),
-     goal,
-     createdAt:now,
-     updatedAt:now,
-     source:'puente-drive'
-    });
+    tx.create(pRef,{schema:1,ownerUid,name:pay.name.trim(),goal,createdAt:now,updatedAt:now,source:'puente-drive'});
+    const resObj={projectId:customId,name:pay.name.trim()};
+    saveTxOrder(tx,customId,resObj);
+    return {resObj};
    });
+   if(out.replay)return replyReplay(out.replay);
    targetProjectId=customId;
-   result={projectId:customId,name:pay.name.trim()};
+   result=out.resObj;
   }else{
    demand(typeof targetProjectId==='string'&&projectRe.test(targetProjectId),'PROJECT_ID_INVALIDO');
    const pRef=projects.doc(targetProjectId);
@@ -194,28 +226,42 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const id=validTid(pay.id)?pay.id:`TK-${String(now).slice(-6)}`;
     const deps=Array.isArray(pay.deps)?[...new Set(pay.deps.slice(0,12).map(d=>String(d||'').trim()).filter(d=>validTid(d)&&d!==id))]:[];
     const tRef=pRef.collection('tickets').doc(id);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
      tx.create(tRef,{id,title:pay.title.trim(),goal,mission,state,rev:1,criteria:criteria.length?criteria:['Verificar entrega.'],deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master',...(author?{createdByAuthor:author}:{})});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:id,event:'Ticket creado: '+pay.title.trim()});
+     const resObj={ticketId:id,state,...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:id,state,...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='mover_estado'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     demand(typeof pay.state==='string'&&STATES.has(pay.state),'ESTADO_INVALIDO');
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
      tx.update(tRef,{state:pay.state,updatedAt:now,...(author?{lastAuthor:author}:{})});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Estado: '+pay.state});
+     const resObj={ticketId:pay.ticketId,state:pay.state,...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:pay.ticketId,state:pay.state,...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='registrar_entrega'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     demand(validText(pay.notes,4000),'NOTAS_INVALIDAS');
     const proof=typeof pay.proof==='string'?pay.proof.trim().slice(0,1000):'';
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
      tx.update(tRef,{
       state:'en_revision',
@@ -225,75 +271,113 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       lastDelivery:{notes:pay.notes.trim(),proof,at:now,via:'puente-drive',byUid:callerUid||'master',...(author?{author}:{})}
      });
      logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Entrega registrada: '+pay.notes.trim().slice(0,400)});
+     const resObj={ticketId:pay.ticketId,state:'en_revision',...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:pay.ticketId,state:'en_revision',...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='aprobar_entrega'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     const notes=typeof pay.notes==='string'?pay.notes.trim().slice(0,1000):'';
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      const tDoc=read(await tx.get(tRef));
      demand(tDoc,'TICKET_NO_ENCONTRADO',404);
      demand(tDoc.state==='en_revision'||tDoc.state==='revision','TICKET_NO_EN_REVISION',409);
      tx.update(tRef,{state:'hecho',updatedAt:now,approvedAt:now,approvedBy:author||callerUid||'master',approvalNotes:notes});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Entrega aprobada'+(notes?' · '+notes:'')});
+     const resObj={ticketId:pay.ticketId,state:'hecho',...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:pay.ticketId,state:'hecho',...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='reabrir_ticket'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     demand(validText(pay.reason,1000),'MOTIVO_REAPERTURA_INVALIDO');
     const nextState=pay.state??'pendiente';
     demand(typeof nextState==='string'&&REOPEN_STATES.has(nextState),'ESTADO_INVALIDO');
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
      tx.update(tRef,{state:nextState,updatedAt:now,reopenedAt:now,reopenReason:pay.reason.trim(),reopenedBy:author||callerUid||'master'});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:'Ticket reabierto: '+pay.reason.trim()});
+     const resObj={ticketId:pay.ticketId,state:nextState,...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:pay.ticketId,state:nextState,...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='comentar_ticket'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     demand(validText(pay.body,2000),'COMENTARIO_INVALIDO');
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
     const commentId='cm_'+randomBytes(6).toString('hex');
     const cRef=tRef.collection('comentarios').doc(commentId);
-    await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      demand(read(await tx.get(tRef)),'TICKET_NO_ENCONTRADO',404);
      const entry={id:commentId,body:pay.body.trim(),at:now,byUid:callerUid||'master',via:'puente-drive',...(author?{author}:{})};
      tx.create(cRef,entry);
      tx.update(tRef,{updatedAt:now,lastComment:entry});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:pay.ticketId,event:pay.body.trim()});
+     const resObj={ticketId:pay.ticketId,commentId,...(author?{author}:{})};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    result={ticketId:pay.ticketId,commentId,...(author?{author}:{})};
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='siguiente_ticket'){
     const tSnap=await pRef.collection('tickets').limit(500).get();
     const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id}));
-    const {avail,blockedCount,infoMap}=pickAvailableTickets(raw,{missionFilter:pay.mission,exclude:pay.exclude});
+    const {avail,blockedCount,infoMap}=pickAvailableTickets(raw,{missionFilter:pay.mission,exclude:pay.exclude,callerUid:scopeUid});
     const chosen=avail[0]||null;
-    let claimed=false;
+    const chosenInfo=chosen?infoMap.get(chosen.id):null;
     if(chosen&&pay.claim===true){
      const tRef=pRef.collection('tickets').doc(chosen.id);
-     const who=author||callerUid||'agente';
-     await db.runTransaction(async tx=>{
+     const label=author||scopeUid;
+     const resObj={
+      ticket:serializeAgentTicket({...chosen,state:'activo',assignedUid:scopeUid,assignedLabel:label,assignedTo:label},{...chosenInfo,state:'activo',available:false}),
+      claimed:true,
+      availableCount:avail.length,
+      availableIds:avail.map(t=>t.id),
+      blockedCount,
+      ...(author?{author}:{})
+     };
+     const out=await db.runTransaction(async tx=>{
+      const prev=await checkTxOrder(tx);
+      if(prev)return {replay:prev};
+      const pTx=read(await tx.get(pRef));
+      demand(pTx&&pTx.schema===1&&canAccessProject(pTx,callerUid),'SIN_PERMISO',403);
       const cur=read(await tx.get(tRef));
       demand(cur,'TICKET_NO_ENCONTRADO',404);
       demand(canonState(cur.state)==='pendiente','TICKET_YA_TOMADO',409);
-      tx.update(tRef,{state:'activo',asignado:true,responsable:who,assignedTo:who,claimedAt:now,updatedAt:now,rev:(Number.isInteger(cur.rev)?cur.rev:0)+1});
-      logEvent(tx,pRef,{now,callerUid,author:who,ticketId:chosen.id,event:'Tarea iniciada por '+who});
+      demand(!isAssignedToOther(cur,scopeUid),'TICKET_YA_ASIGNADO',409);
+      if(Number.isSafeInteger(pay.baseRev))demand((Number.isInteger(cur.rev)?cur.rev:0)===pay.baseRev,'REVISION_CAMBIO',409);
+      await checkDepsInTx(tx,pRef,chosen.id,cur.deps,read);
+      tx.update(tRef,{state:'activo',asignado:true,assignedUid:scopeUid,assignedLabel:label,responsable:label,assignedTo:label,claimedAt:now,updatedAt:now,rev:(Number.isInteger(cur.rev)?cur.rev:0)+1});
+      logEvent(tx,pRef,{now,callerUid,author:label,ticketId:chosen.id,event:'Tarea iniciada por '+label+(callerUid?' ['+callerUid+']':'')});
+      saveTxOrder(tx,targetProjectId,resObj);
+      return {resObj};
      });
-     chosen.state='activo';
-     chosen.assignedTo=who;
-     claimed=true;
+     if(out.replay)return replyReplay(out.replay);
+     result=out.resObj;
+    }else{
+     result={
+      ticket:chosen?serializeAgentTicket(chosen,chosenInfo):null,
+      claimed:false,
+      availableCount:avail.length,
+      availableIds:avail.map(t=>t.id),
+      blockedCount,
+      ...(author?{author}:{})
+     };
     }
-    const chosenInfo=chosen?infoMap.get(chosen.id):null;
-    result={
-     ticket:chosen?serializeAgentTicket(chosen,claimed?{...chosenInfo,state:'activo',available:false}:chosenInfo):null,
-     claimed,
-     availableCount:avail.length,
-     availableIds:avail.map(t=>t.id),
-     blockedCount,
-     ...(author?{author}:{})
-    };
    }else if(p.op==='reportar_bloqueo'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
     demand(validText(pay.reason,2000),'MOTIVO_BLOQUEO_INVALIDO');
@@ -301,7 +385,21 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const reason=pay.reason.trim();
     const who=author||callerUid||'agente';
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    await db.runTransaction(async tx=>{
+    const tSnap=await pRef.collection('tickets').limit(500).get();
+    const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id,state:d.id===pay.ticketId?'bloqueado':(d.data()?.state||'pendiente')}));
+    const {avail,infoMap}=pickAvailableTickets(raw,{exclude:[pay.ticketId],callerUid:scopeUid});
+    const next=avail[0]||null;
+    const resObj={
+     ticketId:pay.ticketId,
+     state:'bloqueado',
+     reason,
+     blockedBy,
+     author:who,
+     nextAvailable:next?serializeAgentTicket(next,infoMap.get(next.id)):null
+    };
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      const cur=read(await tx.get(tRef));
      demand(cur,'TICKET_NO_ENCONTRADO',404);
      tx.update(tRef,{
@@ -311,19 +409,11 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       blocker:{reason,blockedBy,author:who,byUid:callerUid||'master',at:now}
      });
      logEvent(tx,pRef,{now,callerUid,author:who,ticketId:pay.ticketId,event:'[BLOQUEO] '+reason+(blockedBy.length?' (por: '+blockedBy.join(', ')+')':'')});
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
-    const tSnap=await pRef.collection('tickets').limit(500).get();
-    const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id}));
-    const {avail,infoMap}=pickAvailableTickets(raw,{exclude:[pay.ticketId]});
-    const next=avail[0]||null;
-    result={
-     ticketId:pay.ticketId,
-     state:'bloqueado',
-     reason,
-     blockedBy,
-     author:who,
-     nextAvailable:next?serializeAgentTicket(next,infoMap.get(next.id)):null
-    };
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
    }else if(p.op==='importar_lote'){
     const rawList=Array.isArray(pay.tickets)?pay.tickets:(Array.isArray(pay.plan?.tickets)?pay.plan.tickets:null);
     demand(Array.isArray(rawList)&&rawList.length>0&&rawList.length<=100,'LOTE_INVALIDO');
@@ -358,7 +448,9 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const missingDeps=[];
     for(const it of items)for(const d of it.deps)if(!known.has(d))missingDeps.push({ticketId:it.id,missing:d});
     if(strictDeps)demand(missingDeps.length===0,'DEPENDENCIA_INEXISTENTE');
-    result=await db.runTransaction(async tx=>{
+    const out=await db.runTransaction(async tx=>{
+     const prev=await checkTxOrder(tx);
+     if(prev)return {replay:prev};
      const refs=items.map(it=>pRef.collection('tickets').doc(it.id));
      const snaps=await Promise.all(refs.map(r=>tx.get(r)));
      let created=0,updated=0,skipped=0;
@@ -371,14 +463,14 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       }else if(mode==='skip'){skipped++;}
       else{
        const diffFields=[];
-       const prev={};
+       const prevF={};
        const upd={};
-       if(it.hasTitle&&it.title!==(cur.title||'')){diffFields.push('title');prev.title=cur.title||'';upd.title=it.title;}
-       if(it.hasGoal&&it.goal!==(cur.goal||'')){diffFields.push('goal');prev.goal=cur.goal||'';upd.goal=it.goal;}
-       if(it.hasMission&&it.mission!==(cur.mission||'General')){diffFields.push('mission');prev.mission=cur.mission||'General';upd.mission=it.mission;}
-       if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[])){diffFields.push('criteria');prev.criteria=Array.isArray(cur.criteria)?cur.criteria:[];upd.criteria=it.criteria;}
-       if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[])){diffFields.push('deps');prev.deps=Array.isArray(cur.deps)?cur.deps:[];upd.deps=it.deps;}
-       if(it.hasState&&it.state!==canonState(cur.state)){diffFields.push('state');prev.state=canonState(cur.state);upd.state=it.state;}
+       if(it.hasTitle&&it.title!==(cur.title||'')){diffFields.push('title');prevF.title=cur.title||'';upd.title=it.title;}
+       if(it.hasGoal&&it.goal!==(cur.goal||'')){diffFields.push('goal');prevF.goal=cur.goal||'';upd.goal=it.goal;}
+       if(it.hasMission&&it.mission!==(cur.mission||'General')){diffFields.push('mission');prevF.mission=cur.mission||'General';upd.mission=it.mission;}
+       if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[])){diffFields.push('criteria');prevF.criteria=Array.isArray(cur.criteria)?cur.criteria:[];upd.criteria=it.criteria;}
+       if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[])){diffFields.push('deps');prevF.deps=Array.isArray(cur.deps)?cur.deps:[];upd.deps=it.deps;}
+       if(it.hasState&&it.state!==canonState(cur.state)){diffFields.push('state');prevF.state=canonState(cur.state);upd.state=it.state;}
        if(!diffFields.length){skipped++;continue;}
        const who=it.itemAuthor||author||callerUid||'DriveSync';
        const editedAt=it.itemEditedAt||(typeof pay.editedAt==='string'&&pay.editedAt.trim()?pay.editedAt.trim().slice(0,40):new Date(now).toISOString());
@@ -391,7 +483,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
        tx.update(tRef,upd);
        tx.create(pRef.collection('cambios_12h').doc(changeId),{
         id:changeId,ticketId:it.id,author:who,editedAt,at:now,
-        expiresAt:new Date(expiresAtMs),expiresAtMs,fields:diffFields,prev
+        expiresAt:new Date(expiresAtMs),expiresAtMs,fields:diffFields,prev:prevF
        });
        logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' ')});
        updated++;
@@ -400,8 +492,12 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      if(created||updated){
       logEvent(tx,pRef,{now,callerUid,author,ticketId:items[0].id,event:`Lote importado: ${created} creadas, ${updated} actualizadas, ${skipped} omitidas`});
      }
-     return {created,updated,skipped,missingDeps,total:items.length};
+     const resObj={created,updated,skipped,missingDeps,total:items.length};
+     saveTxOrder(tx,targetProjectId,resObj);
+     return {resObj};
     });
+    if(out.replay)return replyReplay(out.replay);
+    result=out.resObj;
     try{const cSnap=await pRef.collection('cambios_12h').limit(100).get();await Promise.all(cSnap.docs.filter(d=>Number(d.data()?.expiresAtMs||0)<=now).map(d=>pRef.collection('cambios_12h').doc(d.id).delete?.()));}catch{}
    }else if(p.op==='exportar_proyecto'){
     const tSnap=await pRef.collection('tickets').limit(500).get();
@@ -416,7 +512,6 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   const board=await readBoard(targetProjectId);
   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,board};
  }
-
  return async (req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');

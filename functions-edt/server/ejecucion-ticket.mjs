@@ -1,4 +1,5 @@
 import {bytesFrom,demand,digest,EdtError,HEX,id,validText} from './validate.mjs';
+import {checkDepsInTx,isAssignedToOther} from './reglas-asignacion.mjs';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const ttl=5*60_000;
@@ -118,7 +119,8 @@ export function makeEjecucion({db,verifyToken,toTimestamp,clock=Date.now,ticketG
    };
    if(assignment){
     if(recibosCanonicos)demand(t.rev===p.baseRev,'REVISION_CAMBIO',409);
-    demand(manualOnly&&t.state==='pendiente'&&!t.assigned,'TICKET_NO_ASIGNABLE',409);
+    demand(manualOnly&&t.state==='pendiente'&&!t.assigned&&!isAssignedToOther(t,''),'TICKET_NO_ASIGNABLE',409);
+     await checkDepsInTx(tx,projectRef,ticketId,t.deps,read);
     const invitation=read(await tx.get(invitations.doc(generation)));
     const actor=invitation?.requesterUid;
     demand(typeof actor==='string'&&actor!==uid&&await grantIsCurrent(tx,actor,spaceId,generation,project),'NO_DISPONIBLE',404);
