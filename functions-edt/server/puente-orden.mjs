@@ -4,6 +4,7 @@ import {openSecret} from './puente-llaves.mjs';
 
 const PROTOCOL='EDT-BRIDGE/1';
 const WINDOW_MS=5*60*1000;
+const BACKUP_TTL_MS=12*60*60*1000;
 const uuidRe=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const projectRe=/^[A-Za-z0-9_-]{4,128}$/;
 const ticketRe=/^[A-Za-z0-9_.-]{2,64}$/;
@@ -348,7 +349,9 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      const stateRaw=hasState?String(x.state):'pendiente';
      demand(STATES.has(stateRaw),'ESTADO_INVALIDO');
      const state=canonState(stateRaw);
-     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state};
+     const itemAuthor=cleanAuthor(x.editedBy||x.author);
+     const itemEditedAt=typeof x.editedAt==='string'?x.editedAt.trim().slice(0,40):'';
+     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,itemAuthor,itemEditedAt};
     });
     const exSnap=await pRef.collection('tickets').limit(500).get();
     const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
@@ -367,14 +370,30 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
        created++;
       }else if(mode==='skip'){skipped++;}
       else{
-       const upd={updatedAt:now,rev:(Number.isInteger(cur.rev)?cur.rev:0)+1};
-       if(it.hasTitle)upd.title=it.title;
-       if(it.hasGoal)upd.goal=it.goal;
-       if(it.hasMission)upd.mission=it.mission;
-       if(it.hasCriteria&&it.criteria.length)upd.criteria=it.criteria;
-       if(it.hasDeps)upd.deps=it.deps;
-       if(it.hasState)upd.state=it.state;
+       const diffFields=[];
+       const prev={};
+       const upd={};
+       if(it.hasTitle&&it.title!==(cur.title||'')){diffFields.push('title');prev.title=cur.title||'';upd.title=it.title;}
+       if(it.hasGoal&&it.goal!==(cur.goal||'')){diffFields.push('goal');prev.goal=cur.goal||'';upd.goal=it.goal;}
+       if(it.hasMission&&it.mission!==(cur.mission||'General')){diffFields.push('mission');prev.mission=cur.mission||'General';upd.mission=it.mission;}
+       if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[])){diffFields.push('criteria');prev.criteria=Array.isArray(cur.criteria)?cur.criteria:[];upd.criteria=it.criteria;}
+       if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[])){diffFields.push('deps');prev.deps=Array.isArray(cur.deps)?cur.deps:[];upd.deps=it.deps;}
+       if(it.hasState&&it.state!==canonState(cur.state)){diffFields.push('state');prev.state=canonState(cur.state);upd.state=it.state;}
+       if(!diffFields.length){skipped++;continue;}
+       const who=it.itemAuthor||author||callerUid||'DriveSync';
+       const editedAt=it.itemEditedAt||(typeof pay.editedAt==='string'&&pay.editedAt.trim()?pay.editedAt.trim().slice(0,40):new Date(now).toISOString());
+       const changeId='ch_'+now.toString(36)+'_'+randomBytes(3).toString('hex');
+       const expiresAtMs=now+BACKUP_TTL_MS;
+       upd.updatedAt=now;
+       upd.rev=(Number.isInteger(cur.rev)?cur.rev:0)+1;
+       upd.lastEditedBy=who;
+       upd.lastEditedAt=editedAt;
        tx.update(tRef,upd);
+       tx.create(pRef.collection('cambios_12h').doc(changeId),{
+        id:changeId,ticketId:it.id,author:who,editedAt,at:now,
+        expiresAt:new Date(expiresAtMs),expiresAtMs,fields:diffFields,prev
+       });
+       logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' ')});
        updated++;
       }
      }
@@ -383,6 +402,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      }
      return {created,updated,skipped,missingDeps,total:items.length};
     });
+    try{const cSnap=await pRef.collection('cambios_12h').limit(100).get();await Promise.all(cSnap.docs.filter(d=>Number(d.data()?.expiresAtMs||0)<=now).map(d=>pRef.collection('cambios_12h').doc(d.id).delete?.()));}catch{}
    }else if(p.op==='exportar_proyecto'){
     const tSnap=await pRef.collection('tickets').limit(500).get();
     const tickets=tSnap.docs.map(d=>{

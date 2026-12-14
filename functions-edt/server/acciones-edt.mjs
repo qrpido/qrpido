@@ -160,6 +160,58 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       }
     };
   }
+  if (input.action === 'leerCambio12hEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const changeId = TXT(input.changeId, 64, 3);
+    demand(TID.test(changeId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId);
+    const cRef = root.collection('cambios_12h').doc(changeId);
+    const nowMs = Date.parse(now()) || Date.now();
+    return db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      const cDoc = REC(await tx.get(cRef));
+      if (!cDoc) return { ok: true, expired: true, change: null };
+      if (Number(cDoc.expiresAtMs || 0) <= nowMs) {
+        if (typeof tx.delete === 'function') tx.delete(cRef);
+        return { ok: true, expired: true, change: null };
+      }
+      return {
+        ok: true, expired: false,
+        remainingMs: Math.max(0, Number(cDoc.expiresAtMs) - nowMs),
+        change: { id: changeId, ticketId: cDoc.ticketId, author: cDoc.author || 'DriveSync', editedAt: cDoc.editedAt || '', fields: cDoc.fields || [], prev: cDoc.prev || {}, expiresAtMs: cDoc.expiresAtMs }
+      };
+    });
+  }
+  if (input.action === 'restaurarCambio12hEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const changeId = TXT(input.changeId, 64, 3);
+    demand(TID.test(changeId), 'SOLICITUD_INVALIDA');
+    const root = roots.doc(input.projectId);
+    const cRef = root.collection('cambios_12h').doc(changeId);
+    const nowMs = Date.parse(now()) || Date.now();
+    return db.runTransaction(async tx => {
+      demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
+      const cDoc = REC(await tx.get(cRef));
+      demand(!!cDoc && Number(cDoc.expiresAtMs || 0) > nowMs, 'COPIA_EXPIRADA', 410);
+      const tRef = root.collection('tickets').doc(cDoc.ticketId);
+      const cur = REC(await tx.get(tRef));
+      demand(!!cur, 'TAREA_NO_EXISTE', 404);
+      const allowed = ['title', 'goal', 'mission', 'state', 'criteria', 'deps'];
+      const upd = { updatedAt: nowMs, rev: (Number.isInteger(cur.rev) ? cur.rev : 0) + 1 };
+      const restored = [];
+      for (const k of allowed) {
+        if (cDoc.prev && Object.hasOwn(cDoc.prev, k)) { upd[k] = cDoc.prev[k]; restored.push(k); }
+      }
+      tx.update(tRef, upd);
+      if (typeof tx.delete === 'function') tx.delete(cRef);
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid, ticket: cDoc.ticketId,
+        event: 'Versión anterior restaurada (' + restored.join(', ') + ')',
+        at: now()
+      });
+      return { ok: true, ticketId: cDoc.ticketId, restored };
+    });
+  }
   if (input.action === 'estadoBovedaEdt') {
     const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
     return { ok: true, vault: vaultSummary(vDoc, env) };

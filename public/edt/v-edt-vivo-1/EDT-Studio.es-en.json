@@ -509,7 +509,14 @@
     "vault.preflightBtn": "1. Solo validar (Preflight)",
     "vault.deployBtn": "2. Desplegar /edt en vivo",
     "vault.preflightOk": "Preflight disparado en {ref}. Ya puedes confirmar el deploy.",
-    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo."
+    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo.",
+    "ch12.banner": "Editado por {author} ({fields}) · copia anterior expira en {left}",
+    "ch12.viewBtn": "Ver versión anterior",
+    "ch12.title": "Versión anterior · {id}",
+    "ch12.meta": "Modificado por {author} el {date} · se borra automáticamente en {left}.",
+    "ch12.restore": "Restaurar esta versión",
+    "ch12.restored": "Versión anterior restaurada",
+    "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada."
   },
   "en": {
     "state.pending": "To do",
@@ -1021,6 +1028,13 @@
     "vault.preflightBtn": "1. Dry-run check (Preflight)",
     "vault.deployBtn": "2. Deploy /edt live",
     "vault.preflightOk": "Preflight dispatched on {ref}. You can now confirm live deploy.",
-    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live."
+    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live.",
+    "ch12.banner": "Edited by {author} ({fields}) · previous copy expires in {left}",
+    "ch12.viewBtn": "View previous version",
+    "ch12.title": "Previous version · {id}",
+    "ch12.meta": "Modified by {author} on {date} · auto-deletes in {left}.",
+    "ch12.restore": "Restore this version",
+    "ch12.restored": "Previous version restored",
+    "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted."
   }
 }

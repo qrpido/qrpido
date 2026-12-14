@@ -515,7 +515,14 @@ let dictionary = {
     "vault.preflightBtn": "1. Solo validar (Preflight)",
     "vault.deployBtn": "2. Desplegar /edt en vivo",
     "vault.preflightOk": "Preflight disparado en {ref}. Ya puedes confirmar el deploy.",
-    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo."
+    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo.",
+    "ch12.banner": "Editado por {author} ({fields}) · copia anterior expira en {left}",
+    "ch12.viewBtn": "Ver versión anterior",
+    "ch12.title": "Versión anterior · {id}",
+    "ch12.meta": "Modificado por {author} el {date} · se borra automáticamente en {left}.",
+    "ch12.restore": "Restaurar esta versión",
+    "ch12.restored": "Versión anterior restaurada",
+    "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada."
   },
   "en": {
     "state.pending": "To do",
@@ -1027,11 +1034,18 @@ let dictionary = {
     "vault.preflightBtn": "1. Dry-run check (Preflight)",
     "vault.deployBtn": "2. Deploy /edt live",
     "vault.preflightOk": "Preflight dispatched on {ref}. You can now confirm live deploy.",
-    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live."
+    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live.",
+    "ch12.banner": "Edited by {author} ({fields}) · previous copy expires in {left}",
+    "ch12.viewBtn": "View previous version",
+    "ch12.title": "Previous version · {id}",
+    "ch12.meta": "Modified by {author} on {date} · auto-deletes in {left}.",
+    "ch12.restore": "Restore this version",
+    "ch12.restored": "Previous version restored",
+    "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted."
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=corte2',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=ch12',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);
@@ -1242,6 +1256,55 @@ function buildAgentMailboxPrompt(proj) {
   ].join('\n');
 }
 
+
+
+function fmtLeft12h(expiresAtMs) {
+  const ms = Math.max(0, Number(expiresAtMs || 0) - Date.now());
+  const mins = Math.ceil(ms / 60000);
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
+}
+
+async function modalCambio12h(meta) {
+  try {
+    const r = await syncApi({ action: 'leerCambio12hEdt', projectId: spaceId(), changeId: meta.id });
+    if (r.expired || !r.change) {
+      toast(L('ch12.expired'));
+      await abrirProyecto(S.proj.project.id, true);
+      return;
+    }
+    const c = r.change;
+    const items = Object.entries(c.prev || {}).map(([k, v]) => el('div', { cls: 'ev-item stack' },
+      el('strong', {}, k),
+      el('pre', { cls: 'prose', style: 'margin:0' }, Array.isArray(v) ? v.join('\n') : String(v ?? ''))
+    ));
+    const restoreBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+      restoreBtn.disabled = true;
+      try {
+        await syncApi({ action: 'restaurarCambio12hEdt', projectId: spaceId(), changeId: c.id });
+        close();
+        toast(L('ch12.restored'));
+        await abrirProyecto(S.proj.project.id, true);
+      } catch (e) { toast(issue(e)); restoreBtn.disabled = false; }
+    } } }, L('ch12.restore'));
+    const close = openModal(L('ch12.title', { id: c.ticketId }), el('div', { cls: 'stack' },
+      el('small', { cls: 'muted' }, L('ch12.meta', { author: c.author, date: (c.editedAt || '').slice(0, 16).replace('T', ' '), left: fmtLeft12h(c.expiresAtMs) })),
+      ...items,
+      restoreBtn
+    ));
+  } catch (e) { toast(issue(e)); }
+}
+
+function renderCambio12hBanner(cur) {
+  const meta = S.proj?.changes12h?.[cur.id];
+  if (!meta || Number(meta.expiresAtMs || 0) <= Date.now()) return false;
+  return el('div', { cls: 'ev-item stack' },
+    el('small', {}, L('ch12.banner', { author: meta.author, fields: (meta.fields || []).join(', '), left: fmtLeft12h(meta.expiresAtMs) })),
+    el('div', { cls: 'row-gap' },
+      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalCambio12h(meta) } }, L('ch12.viewBtn'))
+    )
+  );
+}
 
 function modalCabinaSegura() {
   const statusBox = el('div', { cls: 'stack' }, el('small', { cls: 'muted' }, L('auth.loading')));
@@ -1923,6 +1986,7 @@ function renderProyecto(vp) {
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof')),
           micButton(txt)
         ),
+        renderCambio12hBanner(cur),
         ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))
       );
     }
@@ -2017,7 +2081,7 @@ function appsScriptTemplate(bridgeId) {
     "      const pid = doc.projectId || doc.project?.id || name.slice(8, -5);",
     "      const tickets = Array.isArray(doc.tickets) ? doc.tickets : (Array.isArray(doc.plan?.tickets) ? doc.plan.tickets : null);",
     "      if (!pid || !tickets || !tickets.length) continue;",
-    "      const order = JSON.stringify({ protocol: 'EDT-BRIDGE/1', orderId: Utilities.getUuid(), projectId: pid, op: 'importar_lote', payload: { tickets, onDuplicate: 'update', author: 'DriveSync' } });",
+    "      const who = String(doc.editedBy || doc.author || '').trim() || 'DriveSync'; const editedAt = f.getLastUpdated().toISOString(); const order = JSON.stringify({ protocol: 'EDT-BRIDGE/1', orderId: Utilities.getUuid(), projectId: pid, op: 'importar_lote', payload: { tickets, onDuplicate: 'update', author: who, editedAt } });",
     "      const resTxt = sendSigned_(order, secret);",
     "      upsertJson_(recibos, 'sync_' + name, resTxt);",
     "      const parsed = JSON.parse(resTxt);",
