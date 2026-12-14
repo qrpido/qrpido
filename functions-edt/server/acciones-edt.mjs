@@ -223,7 +223,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const tRef = root.collection('tickets').doc(cDoc.ticketId);
       const cur = REC(await tx.get(tRef));
       demand(!!cur, 'TAREA_NO_EXISTE', 404);
-      const allowed = ['title', 'goal', 'mission', 'state', 'criteria', 'deps'];
+      const allowed = ['title', 'goal', 'mission', 'state', 'criteria', 'deps', 'proof', 'notes'];
       const upd = { updatedAt: nowMs, rev: (Number.isInteger(cur.rev) ? cur.rev : 0) + 1 };
       const restored = [];
       for (const k of allowed) {

@@ -135,6 +135,17 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   });
  }
 
+ async function readFullPlan(projectId,nowMs){
+  const pRef=projects.doc(projectId);
+  const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(500).get()]);
+  const p=read(pSnap);
+  demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
+  const tickets=tSnap.docs.map(d=>{
+   const x=d.data()||{};
+   return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],checks:Array.isArray(x.checks)?x.checks:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[]};
+  }).sort((a,b)=>a.id.localeCompare(b.id));
+  return {protocol:'EDT/1',type:'plan',exportedAt:new Date(nowMs).toISOString(),projectId,name:p.name||'',goal:p.goal||'',tickets};
+ }
  async function readBoard(projectId){
   const pRef=projects.doc(projectId);
   const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(200).get()]);
@@ -452,9 +463,9 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      const itemAuthor=cleanAuthor(x.editedBy||x.author);
      const itemEditedAt=typeof x.editedAt==='string'?x.editedAt.trim().slice(0,40):'';
       const hasProof=x.proof!==undefined;
-      const proof=hasProof?String(x.proof||'').trim().slice(0,4000):'';
+      const proof=hasProof?String(x.proof||'').trim().slice(0,12000):'';
       const hasNotes=x.notes!==undefined;
-      const notes=hasNotes?String(x.notes||'').trim().slice(0,4000):'';
+      const notes=hasNotes?String(x.notes||'').trim().slice(0,12000):'';
      return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,itemAuthor,itemEditedAt};
     });
     const exSnap=await pRef.collection('tickets').limit(500).get();
@@ -535,7 +546,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   }
   const skipBoard=p.op==='contexto_ticket'||pay.compact===true;
   const board=skipBoard?null:await readBoard(targetProjectId);
-  return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,...(board?{board}:{})};
+   const plan=(!skipBoard&&p.op==='importar_lote')?await readFullPlan(targetProjectId,now):null;
+   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:now,result,...(board?{board}:{}),...(plan?{plan}:{})};
  }
  return async (req,res)=>{
   res.setHeader('Cache-Control','no-store');
