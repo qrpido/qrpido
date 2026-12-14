@@ -2030,6 +2030,7 @@ function appsScriptTemplate(bridgeId) {
     "const PUENTE_URL = 'https://www.geokatu.com/edt-api/puente/orden';",
     "const BRIDGE_ID = '" + (bridgeId || 'PEGA_TU_BRIDGE_ID') + "';",
     "const CARPETA_RAIZ = 'GEOKATU_Buzon_Gemini';",
+      "const CARPETA_RAIZ_ID = ''; // Opcional: ID de carpeta compartida (o propiedad EDT_CARPETA_RAIZ_ID)",
     "",
     "function doPost(e) {",
     "  const raw = e?.postData?.contents || '';",
@@ -2039,7 +2040,7 @@ function appsScriptTemplate(bridgeId) {
     "  try {",
     "    const data = JSON.parse(raw);",
     "    if (data?.plan?.projectId) {",
-    "      const salida = getOrCreateFolder_(getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ), 'salida');",
+    "      const salida = getOrCreateFolder_(getRootMailboxFolder_(), 'salida');",
     "      const txt = JSON.stringify(data.plan, null, 2);",
     "      const fname = 'tablero_' + data.plan.projectId + '.json';",
     "      upsertJson_(salida, fname, txt);",
@@ -2053,7 +2054,7 @@ function appsScriptTemplate(bridgeId) {
     "  const props = PropertiesService.getScriptProperties();",
     "  const secret = (props.getProperty('EDT_PUENTE_SECRET') || '').trim();",
     "  if (!secret) throw new Error('Falta EDT_PUENTE_SECRET en Propiedades del Script');",
-    "  const raiz = getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ);",
+    "  const raiz = getRootMailboxFolder_();",
     "  const entrada = getOrCreateFolder_(raiz, 'entrada');",
     "  const salida = getOrCreateFolder_(raiz, 'salida');",
     "  const recibos = getOrCreateFolder_(salida, 'recibos');",
@@ -2108,7 +2109,8 @@ function appsScriptTemplate(bridgeId) {
     "function jsonOut_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }",
     "function hmacHex_(msg, secret) { return Utilities.computeHmacSha256Signature(msg, secret, Utilities.Charset.UTF_8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join(''); }",
     "function sha256Hex_(msg) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, msg, Utilities.Charset.UTF_8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join(''); }",
-    "function getOrCreateFolder_(p, n) { const it = p.getFoldersByName(n); return it.hasNext() ? it.next() : p.createFolder(n); }",
+    "function getRootMailboxFolder_() { const id = (PropertiesService.getScriptProperties().getProperty('EDT_CARPETA_RAIZ_ID') || CARPETA_RAIZ_ID || '').trim(); return id ? DriveApp.getFolderById(id) : getOrCreateFolder_(DriveApp.getRootFolder(), CARPETA_RAIZ); }",
+      "function getOrCreateFolder_(p, n) { const it = p.getFoldersByName(n); return it.hasNext() ? it.next() : p.createFolder(n); }",
     "function upsertJson_(f, n, c) { const it = f.getFilesByName(n); if (it.hasNext()) it.next().setContent(c); else f.createFile(n, c, MimeType.PLAIN_TEXT); }"
   ].join('\n');
 }
