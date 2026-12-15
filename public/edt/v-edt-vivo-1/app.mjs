@@ -4,7 +4,8 @@ import { createKatuController } from './katu.mjs?v=gk30';
 import { captureFrameTargets, createVisualAnnotator, describeFrameTarget, findLinkedTickets, normalizeVisualLink } from './annotator.mjs?v=gk39';
 import { auditEvidenceResources, createEvidenceForm } from './evidencia.mjs?v=gk37';
 import { sanitizeInternalRoute, resolveTargetWithIdentity } from './reabrir-punto.mjs?v=gk38';
-import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk45';
+import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=rd3';
+import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5';
 import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
 
 let dictionary = {
@@ -388,6 +389,16 @@ let dictionary = {
     "map.platformBtn": "Mapa general",
     "map.platformTitle": "Mapa de plataforma",
     "map.platformSub": "Arquitectura y estado de tu estudio",
+    "map.platformCardSub": "Explora herramientas y conexiones",
+    "map.stAccountShort": "Cuenta e idioma",
+    "map.stProjectsShort": "Proyectos",
+    "map.stTeamShort": "Equipo",
+    "map.stBridgeShort": "Google Drive",
+    "map.stPreviewShort": "Vista previa",
+    "map.stKatuShort": "KATU y voz",
+    "map.stOfflineShort": "Modo sin conexión",
+    "map.openConnections": "Abrir conexiones",
+    "map.stationsAria": "Estaciones de la plataforma",
     "map.level": "Nivel {lvl}",
     "map.almostThere": "¡Faltan solo {left} tareas para el hito del {target}%!",
     "map.almostOne": "¡Falta solo 1 tarea para el hito del {target}%!",
@@ -527,7 +538,23 @@ let dictionary = {
     "ch12.restored": "Versión anterior restaurada",
     "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada.",
     "ch12.before": "Versión anterior",
-    "ch12.after": "Versión nueva (actual)"
+    "ch12.after": "Versión nueva (actual)",
+    "drive.newConn": "Nueva conexión",
+    "drive.loading": "Cargando conexiones…",
+    "drive.empty": "Aún no tienes conexiones activas a Google Drive.",
+    "drive.errorLoad": "No se pudieron cargar las conexiones.",
+    "drive.menuAria": "Opciones de {name}",
+    "drive.confirmRevoke": "¿Revocar la conexión «{name}»? Dejará de aceptar órdenes de inmediato.",
+    "drive.confirmRevokeBtn": "Sí, revocar clave",
+    "drive.cancel": "Cancelar",
+    "ch12.stateChange": "Cambio de estado",
+    "ch12.confirmRestore": "¿Restaurar la versión anterior de {id}? Se revertirán los campos modificados.",
+    "ch12.confirmRestoreBtn": "Confirmar restauración",
+    "ch12.fieldGoal": "Objetivo",
+    "ch12.fieldState": "Estado",
+    "ch12.fieldProof": "Evidencia",
+    "ch12.fieldNotes": "Notas",
+    "ch12.fieldTitle": "Título"
   },
   "en": {
     "state.pending": "To do",
@@ -909,6 +936,16 @@ let dictionary = {
     "map.platformBtn": "Platform map",
     "map.platformTitle": "Platform map",
     "map.platformSub": "Workspace architecture & status",
+    "map.platformCardSub": "Explore tools and connections",
+    "map.stAccountShort": "Account & language",
+    "map.stProjectsShort": "Projects",
+    "map.stTeamShort": "Team",
+    "map.stBridgeShort": "Google Drive",
+    "map.stPreviewShort": "Live preview",
+    "map.stKatuShort": "KATU & voice",
+    "map.stOfflineShort": "Offline mode",
+    "map.openConnections": "Open connections",
+    "map.stationsAria": "Platform stations",
     "map.level": "Level {lvl}",
     "map.almostThere": "Only {left} tasks left to reach the {target}% milestone!",
     "map.almostOne": "Only 1 task left to reach the {target}% milestone!",
@@ -1048,7 +1085,23 @@ let dictionary = {
     "ch12.restored": "Previous version restored",
     "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted.",
     "ch12.before": "Previous version",
-    "ch12.after": "New version (current)"
+    "ch12.after": "New version (current)",
+    "drive.newConn": "New connection",
+    "drive.loading": "Loading connections…",
+    "drive.empty": "You have no active Google Drive connections yet.",
+    "drive.errorLoad": "Could not load connections.",
+    "drive.menuAria": "Options for {name}",
+    "drive.confirmRevoke": "Revoke connection “{name}”? It will stop accepting orders immediately.",
+    "drive.confirmRevokeBtn": "Yes, revoke key",
+    "drive.cancel": "Cancel",
+    "ch12.stateChange": "Status change",
+    "ch12.confirmRestore": "Restore the previous version of {id}? Modified fields will be reverted.",
+    "ch12.confirmRestoreBtn": "Confirm restore",
+    "ch12.fieldGoal": "Goal",
+    "ch12.fieldState": "Status",
+    "ch12.fieldProof": "Evidence",
+    "ch12.fieldNotes": "Notes",
+    "ch12.fieldTitle": "Title"
   }
 };
 try {
@@ -1124,7 +1177,7 @@ const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision
 const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(),
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false,
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null, pendingLocate: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
@@ -1222,15 +1275,31 @@ function micButton(targetEl) {
   return btn;
 }
 
-function openModal(title, bodyNode) {
+function openModal(title, bodyNode, opts = {}) {
   const root = $('modal-root');
-  const close = () => { root.hidden = true; root.replaceChildren(); };
-  const sheet = el('div', { cls: 'modal-sheet stack' },
-    el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close'))),
+  const opener = opts.opener || document.activeElement;
+  let closed = false;
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey);
+    root.hidden = true;
+    root.replaceChildren();
+    if (opener && typeof opener.focus === 'function' && opener.isConnected !== false) {
+      try { opener.focus(); } catch {}
+    }
+  };
+  const closeBtn = el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close'));
+  const sheet = el('div', { cls: 'modal-sheet stack', role: 'dialog', 'aria-modal': 'true' },
+    el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), closeBtn),
     bodyNode
   );
   root.onclick = e => { if (e.target === root) close(); };
-  root.replaceChildren(sheet); root.hidden = false;
+  document.addEventListener('keydown', onKey);
+  root.replaceChildren(sheet);
+  root.hidden = false;
+  try { closeBtn.focus(); } catch {}
   return close;
 }
 async function buildDeliveryV2(html, verNum) {
@@ -1272,7 +1341,7 @@ function fmtLeft12h(expiresAtMs) {
   return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
 }
 
-async function modalCambio12h(meta) {
+async function modalCambio12h(meta, opener = null) {
   try {
     const r = await syncApi({ action: 'leerCambio12hEdt', projectId: spaceId(), changeId: meta.id });
     if (r.expired || !r.change) {
@@ -1282,39 +1351,107 @@ async function modalCambio12h(meta) {
     }
     const c = r.change;
     const curT = (S.proj?.tickets || []).find(t => t.id === c.ticketId) || {};
-    const fmtVal = v => Array.isArray(v) ? v.join('\n') : String(v ?? '');
-    const items = Object.entries(c.prev || {}).map(([k, v]) => el('div', { cls: 'ev-item stack' },
-      el('strong', {}, k),
-      el('small', { cls: 'muted' }, L('ch12.before')),
-      el('pre', { cls: 'prose', style: 'margin:0;opacity:.75' }, fmtVal(v)),
-      el('small', { cls: 'muted' }, L('ch12.after')),
-      el('pre', { cls: 'prose', style: 'margin:0' }, fmtVal(curT[k]))
-    ));
-    const restoreBtn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
-      restoreBtn.disabled = true;
+    const fieldName = k => {
+      const map = { goal: 'ch12.fieldGoal', state: 'ch12.fieldState', proof: 'ch12.fieldProof', notes: 'ch12.fieldNotes', title: 'ch12.fieldTitle' };
+      return map[k] ? L(map[k]) : k;
+    };
+    const stateLabel = k => (EST[k] ? EST[k]() : k);
+    const prevStateRaw = c.prev?.state ?? c.prev?.estado;
+    const nextStateRaw = curT.state ?? curT.estado;
+    const tr = formatStateTransition(prevStateRaw, nextStateRaw, normSt, stateLabel);
+
+    const renderLinesBox = (lines, side) => el('div', { cls: 'ch12-code ' + side },
+      ...lines.map(ln => el('div', { cls: 'ch12-line is-' + ln.kind }, ln.text || ' '))
+    );
+
+    const items = Object.entries(c.prev || {})
+      .filter(([k]) => !(tr && (k === 'state' || k === 'estado')))
+      .map(([k, v]) => {
+        const beforeVal = (k === 'state' || k === 'estado') ? stateLabel(normSt(v)) : v;
+        const afterVal = (k === 'state' || k === 'estado') ? stateLabel(normSt(curT[k])) : curT[k];
+        const diff = computeLineDiff(beforeVal, afterVal);
+        return el('div', { cls: 'ev-item stack ch12-field' },
+          el('strong', {}, fieldName(k)),
+          el('div', { cls: 'ch12-cols' },
+            el('div', { cls: 'ch12-pane' },
+              el('small', { cls: 'ch12-pane-lbl' }, L('ch12.before')),
+              renderLinesBox(diff.beforeLines, 'is-before')
+            ),
+            el('div', { cls: 'ch12-pane' },
+              el('small', { cls: 'ch12-pane-lbl' }, L('ch12.after')),
+              renderLinesBox(diff.afterLines, 'is-after')
+            )
+          )
+        );
+      });
+
+    const confirmBox = el('div', { cls: 'ev-item stack', hidden: true });
+    let close = () => {};
+    const execRestore = async btn => {
+      btn.disabled = true;
       try {
-        await syncApi({ action: 'restaurarCambio12hEdt', projectId: spaceId(), changeId: c.id });
+        const rr = await syncApi({ action: 'restaurarCambio12hEdt', projectId: spaceId(), changeId: c.id });
+        if (rr?.expired) {
+          close();
+          toast(L('ch12.expired'));
+          await abrirProyecto(S.proj.project.id, true);
+          return;
+        }
         close();
         toast(L('ch12.restored'));
         await abrirProyecto(S.proj.project.id, true);
-      } catch (e) { toast(issue(e)); restoreBtn.disabled = false; }
+      } catch (e) {
+        toast(issue(e));
+        btn.disabled = false;
+      }
+    };
+    const confirmGo = el('button', { cls: 'btn primary full', type: 'button', on: { click: () => execRestore(confirmGo) } }, L('ch12.confirmRestoreBtn'));
+    const confirmCancel = el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { confirmBox.hidden = true; restoreBtn.hidden = false; restoreBtn.focus(); } } }, L('drive.cancel'));
+    confirmBox.append(
+      el('p', { style: 'margin:0' }, L('ch12.confirmRestore', { id: c.ticketId })),
+      el('div', { cls: 'row-gap' }, confirmGo, confirmCancel)
+    );
+
+    const restoreBtn = el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => {
+      restoreBtn.hidden = true;
+      confirmBox.hidden = false;
+      confirmGo.focus();
     } } }, L('ch12.restore'));
-    const close = openModal(L('ch12.title', { id: c.ticketId }), el('div', { cls: 'stack' },
-      el('small', { cls: 'muted' }, L('ch12.meta', { author: c.author, date: (c.editedAt || '').slice(0, 16).replace('T', ' '), left: fmtLeft12h(c.expiresAtMs) })),
+
+    const headerCard = el('div', { cls: 'ch12-meta-card stack' },
+      el('div', { cls: 'row-between' },
+        el('strong', {}, c.ticketId),
+        el('span', { cls: 'pill', 'data-s': 'revision' }, fmtLeft12h(c.expiresAtMs))
+      ),
+      el('small', { cls: 'muted' }, L('ch12.meta', { author: c.author, date: (c.editedAt || '').slice(0, 16).replace('T', ' '), left: fmtLeft12h(c.expiresAtMs) }))
+    );
+
+    const stateCard = tr ? el('div', { cls: 'ev-item ch12-state-row' },
+      el('small', { cls: 'muted' }, L('ch12.stateChange')),
+      el('div', { cls: 'row-gap' },
+        el('span', { cls: 'pill', 'data-s': tr.fromKey }, tr.fromLabel),
+        el('span', { cls: 'ch12-arrow', 'aria-hidden': 'true' }, '→'),
+        el('span', { cls: 'pill', 'data-s': tr.toKey }, tr.toLabel)
+      )
+    ) : false;
+
+    close = openModal(L('ch12.title', { id: c.ticketId }), el('div', { cls: 'stack' },
+      headerCard,
+      stateCard,
       ...items,
-      restoreBtn
-    ));
+      restoreBtn,
+      confirmBox
+    ), { opener });
   } catch (e) { toast(issue(e)); }
 }
 
 function renderCambio12hBanner(cur) {
   const meta = S.proj?.changes12h?.[cur.id];
   if (!meta || Number(meta.expiresAtMs || 0) <= Date.now()) return false;
+  const viewBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalCambio12h(meta, viewBtn) } }, L('ch12.viewBtn'));
   return el('div', { cls: 'ev-item stack' },
     el('small', {}, L('ch12.banner', { author: meta.author, fields: (meta.fields || []).join(', '), left: fmtLeft12h(meta.expiresAtMs) })),
-    el('div', { cls: 'row-gap' },
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalCambio12h(meta) } }, L('ch12.viewBtn'))
-    )
+    el('div', { cls: 'row-gap' }, viewBtn)
   );
 }
 
@@ -1787,24 +1924,42 @@ async function guardarTicket(tid, patch, msg = L('common.updated')) {
 }
 
 function renderInicio(vp) {
+  const arrowIco = () => el('span', { cls: 'proj-card-arrow', 'aria-hidden': 'true' }, svgIcon(['M9 6l6 6-6 6']));
   const list = S.projects.length
     ? el('div', { cls: 'stack' }, ...S.projects.map(p =>
         el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => abrirProyecto(p.id) } },
-          el('strong', {}, p.nombre || p.id), el('span', { cls: 'pill' }, L('common.open')))
+          el('span', { cls: 'proj-card-name' }, p.nombre || p.id),
+          arrowIco()
+        )
       ))
     : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, L('home.empty')));
+  const platformCard = el('button', { cls: 'plat-map-card', type: 'button', on: { click: () => go('mapa') } },
+    el('span', { cls: 'plat-map-ico', 'aria-hidden': 'true' }, svgIcon([
+      'M6 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+      'M6 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+      'M18 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+      'M6 9v6',
+      'M8 7l8 4',
+      'M8 17l8-4'
+    ])),
+    el('span', { cls: 'plat-map-txt' },
+      el('strong', {}, L('map.platformTitle')),
+      el('small', {}, L('map.platformCardSub'))
+    ),
+    el('span', { cls: 'plat-map-arrow', 'aria-hidden': 'true' }, svgIcon(['M9 6l6 6-6 6']))
+  );
   vp.replaceChildren(
     el('div', { cls: 'card stack' },
       el('p', { cls: 'eyebrow' }, L('home.welcome')),
       el('h1', {}, L('home.ask')),
-      el('div', { cls: 'row-gap' },
+      el('div', { cls: 'home-actions' },
         el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, L('home.new')),
-        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import')),
-        el('button', { cls: 'btn ghost', type: 'button', on: { click: () => go('mapa') } }, L('map.platformBtn'))
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import'))
       )
     ),
-    el('h3', { style: 'margin:10px 4px' }, L('home.projects',{count:S.projects.length})),
-    list
+    el('h3', { style: 'margin:12px 4px 8px' }, L('home.projects', { count: S.projects.length })),
+    list,
+    platformCard
   );
 }
 
@@ -2215,37 +2370,117 @@ function appsScriptTemplate(bridgeId) {
 
 function renderPuenteDriveCard() {
   const refreshKeys = async () => {
+    S.bridgeLoading = true;
+    S.bridgeError = '';
+    render();
     try {
       S.bridgeLoaded = true;
       S.bridgeKeys = (await bridgeKeys({ op: 'listar' })).llaves || [];
+      S.bridgeLoading = false;
       render();
-    } catch (e) { toast(issue(e)); }
+    } catch (e) {
+      S.bridgeLoading = false;
+      S.bridgeError = issue(e);
+      toast(S.bridgeError);
+      render();
+    }
   };
   if (!S.bridgeLoaded) { S.bridgeLoaded = true; void refreshKeys(); }
+
+  const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast(L('clipboard.error')));
   const lblIn = el('input', { type: 'text', placeholder: L('drive.name') });
   const crearLlave = async () => {
     try {
       const r = await bridgeKeys({ op: 'crear', label: lblIn.value.trim() || L('drive.default')() });
       S.lastBridge = { bridgeId: r.bridgeId, secret: r.secret, label: r.label };
+      S.bridgeFormOpen = false;
       lblIn.value = '';
       toast(L('drive.created'));
       await refreshKeys();
     } catch (e) { toast(issue(e)); }
   };
-  const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast(L('clipboard.error')));
+
+  const openConnMenu = (k, openerBtn) => {
+    const connName = k.label || L('drive.connection')();
+    let close = () => {};
+    const confirmBox = el('div', { cls: 'ev-item stack', hidden: true });
+    const doRevoke = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+      doRevoke.disabled = true;
+      try {
+        await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId });
+        close();
+        toast(L('drive.revokedToast'));
+        await refreshKeys();
+      } catch (e) { toast(issue(e)); doRevoke.disabled = false; }
+    } } }, L('drive.confirmRevokeBtn'));
+    const cancelRevoke = el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { confirmBox.hidden = true; revokeBtn.hidden = false; revokeBtn.focus(); } } }, L('drive.cancel'));
+    confirmBox.append(
+      el('p', { style: 'margin:0' }, L('drive.confirmRevoke', { name: connName })),
+      el('div', { cls: 'row-gap' }, doRevoke, cancelRevoke)
+    );
+    const revokeBtn = el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => {
+      revokeBtn.hidden = true;
+      confirmBox.hidden = false;
+      doRevoke.focus();
+    } } }, L('drive.revoke'));
+    const body = el('div', { cls: 'stack' },
+      el('div', { cls: 'row-between' },
+        el('strong', {}, connName),
+        el('span', { cls: 'pill', 'data-s': 'aprobado' }, L('drive.active'))
+      ),
+      el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { copyTxt(appsScriptTemplate(k.bridgeId), L('drive.scriptCopied')); close(); } } }, L('drive.script')),
+      revokeBtn,
+      confirmBox
+    );
+    close = openModal(connName, body, { opener: openerBtn });
+  };
+
   const nb = S.lastBridge;
   const activeKeys = (S.bridgeKeys || []).filter(k => k.active);
   const revokedKeys = (S.bridgeKeys || []).filter(k => !k.active);
+
+  const listState = S.bridgeLoading
+    ? el('div', { cls: 'ev-item' }, el('small', { cls: 'muted' }, L('drive.loading')))
+    : S.bridgeError
+      ? el('div', { cls: 'ev-item stack' },
+          el('small', { cls: 'status-msg' }, L('drive.errorLoad')),
+          el('small', { cls: 'muted' }, S.bridgeError)
+        )
+      : activeKeys.length
+        ? el('div', { cls: 'stack' }, ...activeKeys.map(k => {
+            const connName = k.label || L('drive.connection')();
+            const menuBtn = el('button', {
+              cls: 'icon-btn drive-menu-btn',
+              type: 'button',
+              'aria-haspopup': 'dialog',
+              'aria-label': L('drive.menuAria', { name: connName }),
+              on: { click: () => openConnMenu(k, menuBtn) }
+            }, svgIcon(['M12 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', 'M12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', 'M12 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z']));
+            return el('div', { cls: 'ev-item drive-conn-row' },
+              el('div', { cls: 'drive-conn-info' },
+                el('strong', { cls: 'drive-conn-name' }, connName),
+                el('span', { cls: 'pill', 'data-s': 'aprobado' }, L('drive.active'))
+              ),
+              menuBtn
+            );
+          }))
+        : el('div', { cls: 'ev-item' }, el('small', { cls: 'muted' }, L('drive.empty')));
+
+  const newForm = S.bridgeFormOpen
+    ? el('div', { cls: 'ev-item stack drive-new-form' },
+        lblIn,
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary', type: 'button', on: { click: crearLlave } }, L('drive.generate')),
+          el('button', { cls: 'btn ghost', type: 'button', on: { click: () => { S.bridgeFormOpen = false; render(); } } }, L('drive.cancel'))
+        )
+      )
+    : false;
+
   return el('div', { cls: 'card stack' },
     el('h2', {}, L('drive.title')),
     el('p', { cls: 'muted', style: 'margin:0' }, L('drive.help')),
-    lblIn,
-    el('div', { cls: 'row-gap' },
-      el('button', { cls: 'btn primary sm', type: 'button', on: { click: crearLlave } }, L('drive.generate')),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: refreshKeys } }, L('common.refresh')),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))
-    ),
-    nb ? el('div', { cls: 'stack' },
+    listState,
+    nb ? el('div', { cls: 'ev-item stack' },
       el('small', { cls: 'muted' }, L('drive.warning')),
       el('div', { cls: 'code-box', style: 'font-size:12px;word-break:break-all' }, L('drive.credentials', { id: nb.bridgeId, secret: nb.secret })),
       el('div', { cls: 'row-gap' },
@@ -2254,20 +2489,19 @@ function renderPuenteDriveCard() {
         el('button', { cls: 'btn sm primary', type: 'button', on: { click: () => copyTxt(appsScriptTemplate(nb.bridgeId), L('drive.scriptCopied')) } }, L('drive.script'))
       )
     ) : false,
-    ...activeKeys.map(k => el('div', { cls: 'ev-item row-between' },
-      el('div', {},
-        el('strong', {}, k.label || L('drive.connection'), ' · ' + k.bridgeId),
-        el('small', {}, L('drive.active'))
-      ),
-      el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
-        try { await bridgeKeys({ op: 'revocar', bridgeId: k.bridgeId }); toast(L('drive.revokedToast')); await refreshKeys(); } catch (e) { toast(issue(e)); }
-      } } }, L('drive.revoke'))
-    )),
+    newForm,
+    el('div', { cls: 'stack' },
+      !S.bridgeFormOpen ? el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { S.bridgeFormOpen = true; render(); } } }, L('drive.newConn')) : false,
+      el('div', { cls: 'row-gap' },
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: refreshKeys } }, L('common.refresh')),
+        el('button', { cls: 'btn ghost', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))
+      )
+    ),
     revokedKeys.length ? el('details', { cls: 'compact-details' },
       el('summary', {}, L('drive.revokedList', { count: revokedKeys.length })),
-      el('div', { cls: 'stack', style: 'margin-top:8px' }, ...revokedKeys.map(k => el('div', { cls: 'ev-item' },
-        el('strong', {}, k.label || L('drive.connection'), ' · ' + k.bridgeId),
-        el('small', {}, L('drive.revoked'))
+      el('div', { cls: 'stack', style: 'margin-top:8px' }, ...revokedKeys.map(k => el('div', { cls: 'ev-item row-between' },
+        el('strong', { cls: 'drive-conn-name' }, k.label || L('drive.connection')),
+        el('span', { cls: 'pill', 'data-s': 'pendiente' }, L('drive.revoked'))
       )))
     ) : false
   );
@@ -2931,7 +3165,7 @@ function render(opts = {}) {
     );
   } else {
     bind($('hdr-title'),'text',S.view === 'agentes' ? L('nav.team') : S.view === 'vivo' ? L('preview.title') : S.view === 'mapa' ? L('map.platformTitle') : 'EDT Studio');
-    bind($('hdr-sub'),'text',L('nav.workspace'));
+    bind($('hdr-sub'),'text',S.view === 'mapa' ? L('map.platformSub') : L('nav.workspace'));
   }
   act.append(
     el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('ann.helpBtn'), title: L('ann.helpBtn'), on: { click: () => visualAnnotator.isActive() ? visualAnnotator.stop() : visualAnnotator.start() } }, '?'),
@@ -2954,6 +3188,8 @@ function render(opts = {}) {
       el, L,
       ctx: { projects: S.projects, user: S.user, katuOn: S.katuOn !== false, bridgeKeys: S.bridgeKeys || [], theme: S.theme, lang, online: navigator.onLine !== false },
       mode: S.mapMode,
+      selectedStation: S.platStation,
+      onSelectStation: k => { S.platStation = k; },
       onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
       onAction: act => {
         if (act === 'account') modalCuenta();

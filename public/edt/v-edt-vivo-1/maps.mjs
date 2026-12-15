@@ -379,7 +379,7 @@ export function renderProjectMap({ el, L, project, tickets = [], allTickets = nu
   return wrap;
 }
 
-export function renderPlatformMap({ el, L, ctx, mode = 'gamified', onMode, onAction }) {
+export function renderPlatformMap({ el, L, ctx, mode = 'gamified', selectedStation = '', onSelectStation, onMode, onAction }) {
   const cfg = getPlatformConfigMap(ctx);
   const wrap = el('div', { cls: 'stack' });
 
@@ -394,28 +394,79 @@ export function renderPlatformMap({ el, L, ctx, mode = 'gamified', onMode, onAct
 
   const body = el('div', { cls: 'card stack' });
 
+  const SHORT_KEY = {
+    'map.stAccount': 'map.stAccountShort',
+    'map.stProjects': 'map.stProjectsShort',
+    'map.stTeam': 'map.stTeamShort',
+    'map.stBridge': 'map.stBridgeShort',
+    'map.stPreview': 'map.stPreviewShort',
+    'map.stKatu': 'map.stKatuShort',
+    'map.stOffline': 'map.stOfflineShort'
+  };
+  const stationId = s => s.id || s.labelKey;
+  const actionLabel = s => s.action === 'drive' ? L('map.openConnections') : L('map.openStation');
+
   if (mode === 'gamified') {
-    const svgW = 320, stepH = 62, svgH = cfg.stations.length * stepH + 24;
-    const svg = svgEl('svg', { viewBox: `0 0 ${svgW} ${svgH}`, class: 'map-svg-quest' });
-    const pts = cfg.stations.map((s, i) => ({ s, x: i % 2 === 0 ? 78 : 242, y: 36 + i * stepH }));
-    const d = pts.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(' ');
-    svg.append(svgEl('path', { d, fill: 'none', stroke: 'rgba(148,163,184,0.3)', 'stroke-width': 5, 'stroke-dasharray': '7 7' }));
-    for (const p of pts) {
-      const col = p.s.ready ? '#22c55e' : '#ff6b00';
-      const g = svgEl('g', { class: 'map-node-g', role: 'button', tabindex: '0' });
-      g.addEventListener('click', () => p.s.action !== 'none' && onAction(p.s.action));
-      g.append(svgEl('circle', { cx: p.x, cy: p.y, r: 16, fill: p.s.ready ? col : '#111827', stroke: col, 'stroke-width': 3 }));
-      if (p.s.ready) {
-        g.append(svgEl('path', { d: `M ${p.x - 5} ${p.y} l 4 4 l 7 -7`, fill: 'none', stroke: '#07130b', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
-      } else {
-        g.append(svgEl('circle', { cx: p.x, cy: p.y, r: 5, fill: col }));
+    let activeKey = cfg.stations.some(s => stationId(s) === selectedStation)
+      ? selectedStation
+      : (cfg.stations[0] ? stationId(cfg.stations[0]) : '');
+
+    const detailBox = el('div', { cls: 'plat-st-detail', 'aria-live': 'polite' });
+    const btns = [];
+
+    const paintDetail = () => {
+      const cur = cfg.stations.find(s => stationId(s) === activeKey) || cfg.stations[0];
+      if (!cur) return;
+      for (const { key, btn } of btns) {
+        const sel = key === activeKey;
+        btn.classList.toggle('is-sel', sel);
+        btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
       }
-      const tx = p.x < 160 ? p.x + 26 : p.x - 26;
-      const anchor = p.x < 160 ? 'start' : 'end';
-      g.append(svgEl('text', { x: tx, y: p.y + 4, 'text-anchor': anchor, class: 'map-svg-lbl' }, L(p.s.labelKey)()));
-      svg.append(g);
+      detailBox.replaceChildren(
+        el('div', { cls: 'row-between' },
+          el('strong', { cls: 'plat-st-detail-title' }, L(cur.labelKey)),
+          el('span', { cls: 'pill', 'data-s': cur.ready ? 'aprobado' : 'revision' }, cur.ready ? L('map.stationReady') : L('map.stationPending'))
+        ),
+        cur.detail ? el('p', { cls: 'muted', style: 'margin:0' }, cur.detail) : false,
+        cur.action !== 'none'
+          ? el('div', { cls: 'row-gap' },
+              el('button', { cls: 'btn primary full', type: 'button', on: { click: () => onAction(cur.action) } }, actionLabel(cur))
+            )
+          : false
+      );
+    };
+
+    const rail = el('div', { cls: 'plat-rail', role: 'group', 'aria-label': L('map.stationsAria') });
+    for (const s of cfg.stations) {
+      const key = stationId(s);
+      const isSel = key === activeKey;
+      const dot = el('span', { cls: 'plat-st-dot ' + (s.ready ? 'is-ready' : 'is-pending'), 'aria-hidden': 'true' },
+        s.ready ? '✓' : '•'
+      );
+      const btn = el('button', {
+        cls: 'plat-st-btn' + (isSel ? ' is-sel' : ''),
+        type: 'button',
+        'data-station': key,
+        'data-ready': s.ready ? '1' : '0',
+        'aria-pressed': isSel ? 'true' : 'false',
+        on: {
+          click: () => {
+            activeKey = key;
+            onSelectStation?.(key);
+            paintDetail();
+          }
+        }
+      },
+        dot,
+        el('span', { cls: 'plat-st-name' }, L(SHORT_KEY[s.labelKey] || s.labelKey)),
+        el('span', { cls: 'pill plat-st-pill', 'data-s': s.ready ? 'aprobado' : 'revision' }, s.ready ? L('map.stationReady') : L('map.stationPending'))
+      );
+      btns.push({ key, btn });
+      rail.append(btn);
     }
-    body.append(el('div', { cls: 'map-canvas-box' }, svg));
+
+    paintDetail();
+    body.append(rail, detailBox);
   } else if (mode === 'simple') {
     for (const s of cfg.stations) {
       body.append(el('div', { cls: 'ev-item row-between' },
@@ -425,7 +476,7 @@ export function renderPlatformMap({ el, L, ctx, mode = 'gamified', onMode, onAct
         ),
         el('div', { cls: 'row-gap' },
           el('span', { cls: 'pill', 'data-s': s.ready ? 'aprobado' : 'revision' }, s.ready ? L('map.stationReady') : L('map.stationPending')),
-          s.action !== 'none' ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => onAction(s.action) } }, L('map.openStation')) : false
+          s.action !== 'none' ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => onAction(s.action) } }, actionLabel(s)) : false
         )
       ));
     }
