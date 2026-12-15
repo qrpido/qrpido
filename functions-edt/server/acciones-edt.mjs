@@ -1,8 +1,83 @@
+import { sanitizeAnalysisEntry, sanitizeHandoff } from './relevo-analisis.mjs';
 import { createHmac } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
-import { buildBoundedTicketContext } from './contexto-ticket.mjs';
+import { buildBoundedTicketContext, readAllCollectionDocs } from './contexto-ticket.mjs';
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
+const CAN_READ = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (Array.isArray(x.memberUids) && x.memberUids.includes(u)) || (grant?.state === 'activa' && (!grant.memberUid || grant.memberUid === u)));
+const CAN_WRITE_HANDOFF = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (grant ? (grant.state === 'activa' && grant.scope === 'ejecutor' && (!grant.memberUid || grant.memberUid === u)) : (Array.isArray(x.memberUids) && x.memberUids.includes(u))));
+const EV_SECRET_RE = /(token|secret|pass|auth|cookie|session|apikey|api_key|key|pat)/i;
+const EV_DOM_RE = /<\s*(?:!doctype|html|head|body|script)\b/i;
+const EV_IMG_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+function sanitizeEvidences(raw) {
+  if (raw === undefined) return [];
+  demand(Array.isArray(raw) && raw.length <= 8, 'EVIDENCIA_INVALIDA');
+  const normBox = b => {
+    demand(b && typeof b === 'object' && !Array.isArray(b), 'EVIDENCIA_INVALIDA');
+    const [x, y, w, h] = ['x', 'y', 'w', 'h'].map(k => Number(b[k]));
+    demand([x, y, w, h].every(n => Number.isFinite(n) && n >= 0 && n <= 1) && w > 0 && h > 0, 'EVIDENCIA_INVALIDA');
+    return { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000, w: Math.round(w * 10000) / 10000, h: Math.round(h * 10000) / 10000 };
+  };
+  return raw.map((ev, idx) => {
+    demand(ev && typeof ev === 'object' && !Array.isArray(ev), 'EVIDENCIA_INVALIDA');
+    demand(!('outerHTML' in ev) && !('innerHTML' in ev) && !('dom' in ev) && !('html' in ev), 'DOM_COMPLETO_PROHIBIDO');
+    const observed = typeof ev.observed === 'string' ? ev.observed.trim().slice(0, 1500) : '';
+    const hypothesis = typeof ev.hypothesis === 'string' ? ev.hypothesis.trim().slice(0, 1500) : '';
+    demand(observed.length >= 1, 'OBSERVADO_REQUERIDO');
+    demand(!EV_DOM_RE.test(observed) && !EV_DOM_RE.test(hypothesis), 'DOM_COMPLETO_PROHIBIDO');
+    const idRaw = typeof ev.id === 'string' ? ev.id.trim().slice(0, 64) : '';
+    const id = idRaw && /^[a-zA-Z0-9._-]+$/.test(idRaw) ? idRaw : `ev_${idx + 1}`;
+    let capture = null;
+    if (ev.capture !== undefined && ev.capture !== null && ev.capture !== '') {
+      const c = String(ev.capture).trim();
+      demand(EV_IMG_RE.test(c) && c.length <= 120000, 'CAPTURA_INVALIDA');
+      capture = c;
+    }
+    const regionRect = ev.regionRect ? {
+      ...normBox(ev.regionRect),
+      canvasWidth: Math.max(0, Math.round(Number(ev.regionRect.canvasWidth) || 0)),
+      canvasHeight: Math.max(0, Math.round(Number(ev.regionRect.canvasHeight) || 0))
+    } : null;
+    const redactions = Array.isArray(ev.redactions) ? ev.redactions.slice(0, 12).map(normBox) : [];
+    const settings = {};
+    if (ev.settings && typeof ev.settings === 'object' && !Array.isArray(ev.settings)) {
+      for (const [k, v] of Object.entries(ev.settings)) {
+        if (Object.keys(settings).length >= 12) break;
+        const key = String(k || '').trim().slice(0, 40);
+        if (!key || EV_SECRET_RE.test(key)) continue;
+        if (typeof v === 'number' && Number.isFinite(v)) settings[key] = Math.round(v * 10000) / 10000;
+        else if (typeof v === 'boolean') settings[key] = v;
+        else if (typeof v === 'string' && !EV_DOM_RE.test(v)) settings[key] = v.trim().slice(0, 120);
+      }
+    }
+    const resources = Array.isArray(ev.resources) ? ev.resources.slice(0, 12).map((r, ri) => {
+      const path = typeof r === 'string' ? r.trim().slice(0, 220) : String(r?.path || r?.name || '').trim().slice(0, 220);
+      if (!path) return null;
+      const name = typeof r === 'string' ? (path.split('/').pop() || path).slice(0, 120) : String(r?.name || path.split('/').pop() || path).trim().slice(0, 120);
+      const rid = typeof r === 'object' && typeof r?.id === 'string' && /^[a-zA-Z0-9._-]+$/.test(r.id.trim()) ? r.id.trim().slice(0, 64) : `res_${ri + 1}`;
+      return { id: rid, name, path, kind: ['local', 'project', 'version'].includes(r?.kind) ? r.kind : 'local', required: r?.required !== false };
+    }).filter(Boolean) : [];
+    return {
+      schema: 'EDT-EV/1',
+      id,
+      observed,
+      hypothesis,
+      route: typeof ev.route === 'string' ? ev.route.trim().slice(0, 240) : '',
+      view: typeof ev.view === 'string' ? ev.view.trim().slice(0, 80) : '',
+      version: typeof ev.version === 'string' ? ev.version.trim().slice(0, 80) : '',
+      pieceRef: typeof ev.pieceRef === 'string' ? ev.pieceRef.trim().slice(0, 160) : '',
+      scale: {
+        x: Number.isFinite(Number(ev.scale?.x)) ? Math.round(Number(ev.scale.x) * 10000) / 10000 : 1,
+        y: Number.isFinite(Number(ev.scale?.y)) ? Math.round(Number(ev.scale.y) * 10000) / 10000 : 1
+      },
+      settings,
+      ...(regionRect ? { regionRect } : {}),
+      redactions,
+      capture,
+      resources
+    };
+  });
+}
 const REC = s => (s?.exists ? s.data() : null);
 const PID = /^[A-Za-z0-9_-]{4,128}$/, TID = /^[A-Za-z0-9_.-]{1,64}$/;
 const STS = new Set(['pendiente', 'activo', 'revision', 'bloqueado', 'aprobado']);
@@ -91,7 +166,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasNotes, notes };
     });
     const root = roots.doc(input.projectId);
-    const existingSnap = await root.collection('tickets').limit(500).get();
+    const existingSnap = { docs: await readAllCollectionDocs(root.collection('tickets')) };
     const knownIds = new Set([...existingSnap.docs.map(d => d.id), ...items.map(it => it.id)]);
     const missingDeps = [];
     for (const it of items) {
@@ -142,7 +217,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
   if (input.action === 'exportarProyectoEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const root = roots.doc(input.projectId);
-    const [pSnap, tSnap] = await Promise.all([root.get(), root.collection('tickets').limit(500).get()]);
+    const [pSnap, tDocs] = await Promise.all([root.get(), readAllCollectionDocs(root.collection('tickets'))]);
+    const tSnap = { docs: tDocs };
     const pDoc = REC(pSnap);
     demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
     const tickets = tSnap.docs.map(d => {
@@ -162,14 +238,93 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       }
     };
   }
+  if (input.action === 'guardarRelevoEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    const tid = TXT(input.ticketId, 64, 2);
+    demand(TID.test(tid), 'SOLICITUD_INVALIDA');
+    const grantId = input.grantId ? TXT(input.grantId, 80, 1) : '';
+    const actorLabel = input.actorLabel ? TXT(input.actorLabel, 80, 1) : '';
+    const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(tid);
+    const gRef = grantId && /^[a-zA-Z0-9._-]{1,80}$/.test(grantId) ? root.collection('vinculos').doc(grantId) : null;
+    return db.runTransaction(async tx => {
+      const pDoc = REC(await tx.get(root));
+      const gDoc = gRef ? REC(await tx.get(gRef)) : null;
+      demand(CAN_WRITE_HANDOFF(pDoc, uid, gDoc), 'ACCESO_DENEGADO', 403);
+      const t = REC(await tx.get(tRef));
+      demand(!!t, 'TAREA_NO_EXISTE', 404);
+      const curRev = Number.isInteger(t.rev) ? t.rev : 1;
+      if (input.expectedRev !== undefined) {
+        demand(Number.isInteger(input.expectedRev) && input.expectedRev === curRev, 'REVISION_CAMBIO', 409);
+      }
+      const nextRev = curRev + 1;
+      const stamped = now();
+      const upd = { rev: nextRev };
+      const log = [];
+      if (input.handoff !== undefined) {
+        const cleanHandoff = sanitizeHandoff(input.handoff, {
+          actorUid: uid,
+          actorLabel,
+          at: stamped,
+          revision: nextRev,
+          ticketState: t.state || 'pendiente'
+        });
+        const prevHist = Array.isArray(t.handoffHistory) ? t.handoffHistory : [];
+        if (t.handoff) upd.handoffHistory = [...prevHist.slice(-11), t.handoff];
+        upd.handoff = cleanHandoff;
+        log.push('Relevo guardado: ' + cleanHandoff.nextAction.slice(0, 80));
+      }
+      if (input.analysis !== undefined) {
+        const curAnalysis = Array.isArray(t.analysis) ? t.analysis : [];
+        const entry = sanitizeAnalysisEntry(input.analysis, {
+          actorUid: uid,
+          actorLabel,
+          at: stamped,
+          revision: nextRev,
+          existingEntries: curAnalysis
+        });
+        upd.analysis = [...curAnalysis.slice(-19), entry];
+        log.push('Análisis clasificado (' + entry.items.length + ' ítem(s))');
+      }
+      if (input.evidences !== undefined) {
+        const incoming = sanitizeEvidences(input.evidences);
+        const merged = [...(Array.isArray(t.evidences) ? t.evidences : [])];
+        for (const ev of incoming) {
+          if (!merged.some(x => x?.id === ev.id)) merged.push(ev);
+        }
+        demand(merged.length <= 8, 'EVIDENCIA_INVALIDA');
+        upd.evidences = merged;
+        log.push('Evidencia de relevo adjunta (' + incoming.length + ')');
+      }
+      demand(log.length > 0, 'SOLICITUD_INVALIDA');
+      tx.update(tRef, upd);
+      tx.create(root.collection('eventos').doc(evId()), {
+        actorUid: uid,
+        actorLabel: actorLabel || (pDoc.ownerUid === uid ? 'Propietario' : 'Ejecutor'),
+        ticket: tid,
+        component: upd.handoff?.pieceRef || 'relevo',
+        revision: nextRev,
+        event: log.join(' · '),
+        at: stamped
+      });
+      return { ok: true, projectId: input.projectId, ticketId: tid, rev: nextRev, handoff: upd.handoff || t.handoff || null, analysisCount: (upd.analysis || t.analysis || []).length };
+    });
+  }
   if (input.action === 'contextoTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const tid = TXT(input.ticketId, 64, 2);
     demand(TID.test(tid), 'SOLICITUD_INVALIDA');
+    const grantId = input.grantId ? TXT(input.grantId, 80, 1) : '';
+    const availableResources = ARR(input.availableResources, 200, 220);
+    const expectedRev = Number.isInteger(input.expectedRev) ? input.expectedRev : null;
     const root = roots.doc(input.projectId);
     const pDoc = REC(await root.get());
-    demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
-    const ctx = await buildBoundedTicketContext(root, tid);
+    const gDoc = grantId && /^[a-zA-Z0-9._-]{1,80}$/.test(grantId) ? REC(await root.collection('vinculos').doc(grantId).get()) : null;
+    demand(CAN_READ(pDoc, uid, gDoc), 'ACCESO_DENEGADO', 403);
+    const ctx = await buildBoundedTicketContext(root, tid, {
+      availableResources,
+      currentVersion: pDoc.versions?.publicada || '',
+      expectedRev
+    });
     demand(ctx, 'TAREA_NO_EXISTE', 404);
     return { ok: true, projectId: input.projectId, ...ctx };
   }
@@ -180,7 +335,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const root = roots.doc(input.projectId);
     const pDoc = REC(await root.get());
     demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
-    const evSnap = await root.collection('eventos').limit(500).get();
+    const evSnap = { docs: await readAllCollectionDocs(root.collection('eventos')) };
     const all = evSnap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
     const entries = all
       .filter(e => (!ticketFilter || e.ticket === ticketFilter) && (!compFilter || e.component === compFilter))
@@ -240,7 +395,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     });
   }
   if (input.action === 'estadoBovedaEdt') {
-    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const vDoc = typeof db?.collection === 'function' ? REC(await db.collection('edt_boveda_owner').doc(uid).get()) : null;
     return { ok: true, vault: vaultSummary(vDoc, env) };
   }
   if (input.action === 'configurarBovedaEdt') {
@@ -310,7 +465,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
   if (input.action === 'sincronizarBuzonEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const root = roots.doc(input.projectId);
-    const [pSnap, tSnap] = await Promise.all([root.get(), root.collection('tickets').limit(500).get()]);
+    const [pSnap, tDocs] = await Promise.all([root.get(), readAllCollectionDocs(root.collection('tickets'))]);
+    const tSnap = { docs: tDocs };
     const pDoc = REC(pSnap);
     demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
     const tickets = tSnap.docs.map(d => {
@@ -337,7 +493,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     };
     let remoteDispatched = false;
     let remoteError = '';
-    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const vDoc = typeof db?.collection === 'function' ? REC(await db.collection('edt_boveda_owner').doc(uid).get()) : null;
     const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_MAILBOX_URL || env.EDT_APPSCRIPT_BRIDGE_URL);
     const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
     if (hookUrl.startsWith('https://') && hookSecret.length >= 16) {
@@ -373,21 +529,86 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, ...(remoteError ? { remoteError } : {}), plan };
   }
   if (input.action === 'crearTicketEdt') {
-    demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket, 'SOLICITUD_INVALIDA');
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket && typeof input.ticket === 'object', 'SOLICITUD_INVALIDA');
     const t = input.ticket;
-    const tid = t.id ? TXT(t.id, 64, 1) : 'T-' + Date.now().toString(36).toUpperCase().slice(-5);
+    const rawReqId = input.requestId !== undefined ? String(input.requestId).trim() : '';
+    if (rawReqId) demand(/^[a-zA-Z0-9_-]{8,80}$/.test(rawReqId), 'SOLICITUD_INVALIDA');
+    const hasExplicitId = Boolean(t.id && String(t.id).trim());
+    const tid = hasExplicitId ? TXT(t.id, 64, 1) : 'T-' + Date.now().toString(36).toUpperCase().slice(-5);
     demand(TID.test(tid) && tid !== '.' && tid !== '..' && tid !== '__proto__', 'SOLICITUD_INVALIDA');
     const title = TXT(t.title, 160, 1), goal = TXT(t.goal || '', 24000, 0), mission = TXT(t.mission || 'General', 160, 1);
     const crit = ARR(t.criteria, 30, 1000);
     const criteria = crit.length ? crit : ['Verificar resultado con el propietario.'];
-    const deps = ARR(t.deps, 12, 64).filter(d => TID.test(d) && d !== tid);
+    const deps = [...new Set(ARR(t.deps, 12, 64).filter(d => TID.test(d) && d !== tid))];
+    const refs = [...new Set(ARR(t.refs, 20, 64).filter(r => TID.test(r) && r !== tid))];
+    let visualLinks = [];
+    if (t.visualLinks !== undefined) {
+      demand(Array.isArray(t.visualLinks) && t.visualLinks.length <= 30, 'VINCULO_INVALIDO');
+      visualLinks = t.visualLinks.map((vl, idx) => {
+        demand(vl && typeof vl === 'object' && !Array.isArray(vl), 'VINCULO_INVALIDO');
+        const selector = typeof vl.selector === 'string' ? vl.selector.trim().slice(0, 300) : '';
+        demand(selector.length >= 1, 'VINCULO_INVALIDO');
+        const ptIdRaw = typeof vl.id === 'string' ? vl.id.trim().slice(0, 64) : '';
+        const ptId = ptIdRaw && /^[a-zA-Z0-9._-]+$/.test(ptIdRaw) ? ptIdRaw : `pt_${idx + 1}`;
+        const frameChain = Array.isArray(vl.frameChain) ? vl.frameChain.slice(0, 8).map(f => String(f || '').trim().slice(0, 160)).filter(Boolean) : [];
+        let regionRect = null;
+        if (vl.regionRect !== undefined && vl.regionRect !== null) {
+          const rr = vl.regionRect;
+          demand(rr && typeof rr === 'object' && !Array.isArray(rr), 'VINCULO_INVALIDO');
+          const nums = ['x', 'y', 'w', 'h'].map(k => Number(rr[k]));
+          demand(nums.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && nums[2] > 0 && nums[3] > 0, 'VINCULO_INVALIDO');
+          regionRect = {
+            x: Math.round(nums[0] * 10000) / 10000,
+            y: Math.round(nums[1] * 10000) / 10000,
+            w: Math.round(nums[2] * 10000) / 10000,
+            h: Math.round(nums[3] * 10000) / 10000,
+            canvasWidth: Math.max(0, Math.round(Number(rr.canvasWidth) || 0)),
+            canvasHeight: Math.max(0, Math.round(Number(rr.canvasHeight) || 0)),
+            scaleX: Number.isFinite(Number(rr.scaleX)) ? Math.round(Number(rr.scaleX) * 10000) / 10000 : 1,
+            scaleY: Number.isFinite(Number(rr.scaleY)) ? Math.round(Number(rr.scaleY) * 10000) / 10000 : 1,
+            view: typeof rr.view === 'string' ? rr.view.trim().slice(0, 80) : '',
+            clipped: Boolean(rr.clipped)
+          };
+        }
+        return {
+          id: ptId,
+          selector,
+          path: typeof vl.path === 'string' ? vl.path.trim().slice(0, 300) : '',
+          view: typeof vl.view === 'string' ? vl.view.trim().slice(0, 80) : '',
+          componentId: typeof vl.componentId === 'string' ? vl.componentId.trim().slice(0, 120) : '',
+          label: typeof vl.label === 'string' ? vl.label.trim().slice(0, 160) : '',
+          note: typeof vl.note === 'string' ? vl.note.trim().slice(0, 2000) : '',
+          frameChain,
+          region: Boolean(vl.region),
+          ...(typeof vl.version === 'string' && vl.version.trim() ? { version: vl.version.trim().slice(0, 80) } : {}),
+          ...(typeof vl.supersedes === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(vl.supersedes.trim()) ? { supersedes: vl.supersedes.trim() } : {}),
+          ...(regionRect ? { regionRect } : {})
+        };
+      });
+    }
+    const evidences = sanitizeEvidences(t.evidences);
+    const reqFinger = rawReqId ? digest(stable(['crearTicketEdt-v1', input.projectId, hasExplicitId ? tid : '', title, goal, mission, criteria, deps, refs, visualLinks, evidences])) : '';
     const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(tid);
+    const reqRef = rawReqId ? root.collection('solicitudes_ticket').doc(rawReqId) : null;
     return db.runTransaction(async tx => {
       demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
-      demand(!REC(await tx.get(tRef)), 'TICKET_YA_EXISTE', 409);
-      tx.create(tRef, { id: tid, title, goal, mission, state: 'pendiente', rev: 1, criteria, deps, checks: [], notes: '', proof: '', files: [], pieces: [], changes: [] });
-      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: tid, event: 'Ticket creado: ' + title, at: now() });
-      return { ok: true, ticketId: tid };
+      const prevReq = reqRef ? REC(await tx.get(reqRef)) : null;
+      const curTicket = REC(await tx.get(tRef));
+      if (prevReq) {
+        demand(prevReq.finger === reqFinger, 'SOLICITUD_CONFLICTO', 409);
+        return { ok: true, ticketId: prevReq.ticketId, idempotentReplay: true, linksCount: prevReq.linksCount || 0, refs: prevReq.refs || [] };
+      }
+      demand(!curTicket, 'TICKET_YA_EXISTE', 409);
+      tx.create(tRef, {
+        id: tid, title, goal, mission, state: 'pendiente', rev: 1, criteria, deps,
+        refs, visualLinks, evidences, checks: [], notes: '', proof: '', files: [], pieces: [], changes: []
+      });
+      if (reqRef) {
+        tx.create(reqRef, { requestId: rawReqId, ticketId: tid, finger: reqFinger, linksCount: visualLinks.length, refs, at: now() });
+      }
+      const evSuffix = visualLinks.length || refs.length ? ` (${visualLinks.length} punto(s), ${refs.length} vínculo(s))` : '';
+      tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: tid, event: 'Ticket creado: ' + title + evSuffix, at: now() });
+      return { ok: true, ticketId: tid, linksCount: visualLinks.length, refs };
     });
   }
   if (input.action === 'actualizarTicketEdt') {
@@ -399,14 +620,80 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
       const t = REC(await tx.get(tRef));
       demand(!!t, 'TAREA_NO_EXISTE', 404);
-      const upd = { rev: (Number.isInteger(t.rev) ? t.rev : 0) + 1 }, log = [];
+      const curRev = Number.isInteger(t.rev) ? t.rev : 1;
+      if (p.expectedRev !== undefined) demand(Number.isInteger(p.expectedRev) && p.expectedRev === curRev, 'REVISION_CAMBIO', 409);
+      const upd = { rev: curRev + 1 }, log = [];
       if (p.state !== undefined) { const st = normState(p.state); demand(STS.has(st), 'SOLICITUD_INVALIDA'); upd.state = st; log.push('Estado: ' + st); }
       if (p.title !== undefined) upd.title = TXT(p.title, 160, 1);
       if (p.goal !== undefined) upd.goal = TXT(p.goal, 24000, 0);
         if (p.mission !== undefined) { upd.mission = TXT(p.mission || 'General', 160, 1); log.push('Módulo: ' + upd.mission); }
         if (p.deps !== undefined) { upd.deps = [...new Set(ARR(p.deps, 12, 64).filter(d => TID.test(d) && d !== input.ticketId))]; log.push('Dependencias actualizadas'); }
       if (p.notes !== undefined) { upd.notes = TXT(p.notes, 24000, 0); log.push('Notas actualizadas'); }
+      if (p.handoff !== undefined) {
+        const cleanH = sanitizeHandoff(p.handoff, { actorUid: uid, actorLabel: p.actorLabel || 'Propietario', at: now(), revision: upd.rev, ticketState: upd.state || t.state || 'pendiente' });
+        if (t.handoff) upd.handoffHistory = [...(Array.isArray(t.handoffHistory) ? t.handoffHistory.slice(-11) : []), t.handoff];
+        upd.handoff = cleanH;
+        log.push('Relevo actualizado');
+      }
+      if (p.analysis !== undefined) {
+        const curAn = Array.isArray(t.analysis) ? t.analysis : [];
+        const entry = sanitizeAnalysisEntry(p.analysis, { actorUid: uid, actorLabel: p.actorLabel || 'Propietario', at: now(), revision: upd.rev, existingEntries: curAn });
+        upd.analysis = [...curAn.slice(-19), entry];
+        log.push('Análisis clasificado (' + entry.items.length + ')');
+      }
       if (p.proof !== undefined) { upd.proof = TXT(p.proof, 24000, 0); log.push('Evidencia registrada'); }
+      if (p.evidences !== undefined) { upd.evidences = sanitizeEvidences(p.evidences); log.push('Evidencia revisable adjuntada (' + upd.evidences.length + ')'); }
+      if (p.correctVisualLink !== undefined) {
+        const c = p.correctVisualLink;
+        demand(c && typeof c === 'object' && !Array.isArray(c), 'VINCULO_INVALIDO');
+        const origId = typeof c.originalId === 'string' ? c.originalId.trim().slice(0, 64) : '';
+        demand(/^[a-zA-Z0-9._-]+$/.test(origId), 'VINCULO_INVALIDO');
+        const curLinks = Array.isArray(t.visualLinks) ? t.visualLinks : [];
+        demand(curLinks.some(x => x?.id === origId), 'REFERENCIA_ORIGINAL_NO_EXISTE', 404);
+        demand(curLinks.length < 30, 'VINCULO_INVALIDO');
+        const nl = c.link;
+        demand(nl && typeof nl === 'object' && !Array.isArray(nl), 'VINCULO_INVALIDO');
+        const selector = typeof nl.selector === 'string' ? nl.selector.trim().slice(0, 300) : '';
+        demand(selector.length >= 1, 'VINCULO_INVALIDO');
+        const frameChain = Array.isArray(nl.frameChain) ? nl.frameChain.slice(0, 8).map(f => String(f || '').trim().slice(0, 160)).filter(Boolean) : [];
+        let regionRect = null;
+        if (nl.regionRect !== undefined && nl.regionRect !== null) {
+          const rr = nl.regionRect;
+          demand(rr && typeof rr === 'object' && !Array.isArray(rr), 'VINCULO_INVALIDO');
+          const nums = ['x', 'y', 'w', 'h'].map(k => Number(rr[k]));
+          demand(nums.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && nums[2] > 0 && nums[3] > 0, 'VINCULO_INVALIDO');
+          regionRect = {
+            x: Math.round(nums[0] * 10000) / 10000, y: Math.round(nums[1] * 10000) / 10000,
+            w: Math.round(nums[2] * 10000) / 10000, h: Math.round(nums[3] * 10000) / 10000,
+            canvasWidth: Math.max(0, Math.round(Number(rr.canvasWidth) || 0)),
+            canvasHeight: Math.max(0, Math.round(Number(rr.canvasHeight) || 0)),
+            scaleX: Number.isFinite(Number(rr.scaleX)) ? Math.round(Number(rr.scaleX) * 10000) / 10000 : 1,
+            scaleY: Number.isFinite(Number(rr.scaleY)) ? Math.round(Number(rr.scaleY) * 10000) / 10000 : 1,
+            view: typeof rr.view === 'string' ? rr.view.trim().slice(0, 80) : '',
+            clipped: Boolean(rr.clipped)
+          };
+        }
+        const nextIdRaw = typeof nl.id === 'string' ? nl.id.trim().slice(0, 64) : '';
+        const nextId = nextIdRaw && /^[a-zA-Z0-9._-]+$/.test(nextIdRaw) && !curLinks.some(x => x?.id === nextIdRaw) ? nextIdRaw : `${origId}_r${curLinks.length + 1}`;
+        const entry = {
+          id: nextId,
+          selector,
+          path: typeof nl.path === 'string' ? nl.path.trim().slice(0, 300) : '',
+          view: typeof nl.view === 'string' ? nl.view.trim().slice(0, 80) : '',
+          version: typeof nl.version === 'string' ? nl.version.trim().slice(0, 80) : '',
+          componentId: typeof nl.componentId === 'string' ? nl.componentId.trim().slice(0, 120) : '',
+          label: typeof nl.label === 'string' ? nl.label.trim().slice(0, 160) : '',
+          note: typeof nl.note === 'string' ? nl.note.trim().slice(0, 2000) : '',
+          frameChain,
+          region: Boolean(nl.region),
+          supersedes: origId,
+          correctedAt: now(),
+          correctionReason: typeof c.reason === 'string' ? c.reason.trim().slice(0, 240) : '',
+          ...(regionRect ? { regionRect } : {})
+        };
+        upd.visualLinks = [...curLinks, entry];
+        log.push('Referencia visual corregida (conserva original ' + origId + ')');
+      }
       if (p.files !== undefined) { upd.files = ARR(p.files, 12, 160); log.push('Elementos actualizados'); }
       if (p.checks !== undefined) { demand(Array.isArray(p.checks) && p.checks.length <= 30, 'SOLICITUD_INVALIDA'); upd.checks = p.checks.map(Boolean); }
       const comment = p.comment ? TXT(p.comment, 1200, 1) : '';
@@ -455,7 +742,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
       demand(!!REC(await tx.get(tRef)), 'TAREA_NO_EXISTE', 404);
     });
-    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const vDoc = typeof db?.collection === 'function' ? REC(await db.collection('edt_boveda_owner').doc(uid).get()) : null;
     const url = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_BRIDGE_URL);
     const secret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
     demand(url.startsWith('https://') && secret.length >= 16, 'PUENTE_NO_CONFIGURADO', 503);
@@ -496,7 +783,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const nowTs = Date.parse(now()) || Date.now();
       demand(pf?.ref === ref && Number.isFinite(pfTs) && (nowTs - pfTs) <= 2 * 60 * 60 * 1000, 'PREFLIGHT_REQUERIDO', 409);
     }
-    const vDoc = REC(await db.collection('edt_boveda_owner').doc(uid).get());
+    const vDoc = typeof db?.collection === 'function' ? REC(await db.collection('edt_boveda_owner').doc(uid).get()) : null;
     const pat = readOwnerSecret(vDoc, 'githubPat', env, env.EDT_GITHUB_PAT);
     const repo = vDoc?.githubRepo || String(env.EDT_GITHUB_REPO || 'qrpido/qrpido').trim();
     const workflow = vDoc?.githubWorkflow || String(env.EDT_GITHUB_WORKFLOW || 'deploy-hosting.yml').trim();
@@ -519,6 +806,39 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     });
     return { ok: true, dispatched: true, ref, repo, alcance: 'edt-vivo', soloValidar };
   }
+  if (input.action === 'leerEvidenciaEdt') {
+    demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
+    demand(typeof input.ticketId === 'string' && TID.test(input.ticketId), 'SOLICITUD_INVALIDA');
+    const grantId = input.grantId ? TXT(input.grantId, 80, 1) : '';
+    const available = new Set(ARR(input.availableResources, 200, 220).map(x => x.toLowerCase()));
+    const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(input.ticketId);
+    const gRef = grantId && TID.test(grantId) ? root.collection('vinculos').doc(grantId) : null;
+    return db.runTransaction(async tx => {
+      const pDoc = REC(await tx.get(root));
+      const gDoc = gRef ? REC(await tx.get(gRef)) : null;
+      demand(CAN_READ(pDoc, uid, gDoc), 'ACCESO_DENEGADO', 403);
+      const t = REC(await tx.get(tRef));
+      demand(!!t, 'TAREA_NO_EXISTE', 404);
+      const evidences = Array.isArray(t.evidences) ? t.evidences : [];
+      for (const f of Array.isArray(t.files) ? t.files : []) available.add(String(f || '').trim().toLowerCase());
+      const missingResources = [];
+      for (const ev of evidences) {
+        for (const r of Array.isArray(ev.resources) ? ev.resources : []) {
+          if (r.required === false) continue;
+          const hit = available.has(String(r.path || '').toLowerCase()) || available.has(String(r.name || '').toLowerCase());
+          if (!hit) missingResources.push({ evidenceId: ev.id, id: r.id, name: r.name, path: r.path, kind: r.kind });
+        }
+      }
+      return {
+        ok: true,
+        projectId: input.projectId,
+        ticketId: input.ticketId,
+        version: pDoc.versions?.publicada || '',
+        evidences,
+        missingResources
+      };
+    });
+  }
   if (input.action === 'leerVersionEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const previewId = TXT(input.previewId, 64, 1);
@@ -531,6 +851,17 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       return { ok: true, previewId, version: v };
     });
   }
+  const appendAuditEvent = (tx, root, { uid: aUid, ticket, component, revision, event, extra }) => {
+    tx.create(root.collection('eventos').doc(evId()), {
+      actorUid: aUid || uid,
+      ticket: ticket || 'proyecto',
+      component: component || 'version',
+      revision: Number.isInteger(revision) ? revision : 1,
+      event: String(event || ''),
+      ...(extra && typeof extra === 'object' ? extra : {}),
+      at: now()
+    });
+  };
   if (input.action === 'publicarVersionEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const previewId = TXT(input.previewId, 64, 1);

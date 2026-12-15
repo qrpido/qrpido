@@ -1,8 +1,11 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
-import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk26';
+import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk45';
 import { createKatuController } from './katu.mjs?v=gk30';
-import { captureFrameTargets, createVisualAnnotator, describeFrameTarget } from './annotator.mjs?v=gk33';
-import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk30';
+import { captureFrameTargets, createVisualAnnotator, describeFrameTarget, findLinkedTickets, normalizeVisualLink } from './annotator.mjs?v=gk39';
+import { auditEvidenceResources, createEvidenceForm } from './evidencia.mjs?v=gk37';
+import { sanitizeInternalRoute, resolveTargetWithIdentity } from './reabrir-punto.mjs?v=gk38';
+import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=gk45';
+import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
 
 let dictionary = {
   "es": {
@@ -1121,9 +1124,9 @@ const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision
 const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(),
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(),
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
-  grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null,
+  grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null, pendingLocate: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
 };
 
@@ -1629,16 +1632,39 @@ function modalImportarPlan() {
 }
 function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
+  const pre = preset && typeof preset === 'object' && !('target' in preset && 'type' in preset) ? preset : {};
   const mods = listModules(S.proj.tickets || []);
   const field = (lblKey, ctrl, extra = false) => el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, L(lblKey)), ctrl, extra);
-  const idIn = el('input', { type: 'text', placeholder: L('task.phCode') });
-  const tit = el('input', { type: 'text', value: preset?.title || '', placeholder: L('task.title') });
-  const modIn = el('input', { type: 'text', value: preset?.mission || '', placeholder: L('task.phMod') });
-  const depsIn = el('input', { type: 'text', placeholder: L('task.phDeps') });
-  const goal = el('textarea', { value: preset?.goal || '', placeholder: L('task.goal') });
-  const crit = el('textarea', { placeholder: L('task.criteria') });
+  const rawLinks = Array.isArray(pre.visualLinks) ? pre.visualLinks : (Array.isArray(pre.notes) ? pre.notes : []);
+  const visualLinks = rawLinks.map(x => normalizeVisualLink(x, { path: S.liveUrl || location.pathname, view: S.view || '' })).filter(Boolean);
+  const linkedRefs = [...new Set((Array.isArray(pre.refs) ? pre.refs : []).map(x => String(x || '').trim()).filter(Boolean))];
+  const requestId = typeof crypto?.randomUUID === 'function' ? 'req_' + crypto.randomUUID().replace(/-/g, '') : 'req_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  const idIn = el('input', { type: 'text', value: pre.id || '', placeholder: L('task.phCode') });
+  const tit = el('input', { type: 'text', value: pre.title || '', placeholder: L('task.title') });
+  const modIn = el('input', { type: 'text', value: pre.mission || '', placeholder: L('task.phMod') });
+  const depsIn = el('input', { type: 'text', value: Array.isArray(pre.deps) ? pre.deps.join(', ') : '', placeholder: L('task.phDeps') });
+  const goal = el('textarea', { value: pre.goal || '', placeholder: L('task.goal') });
+  const crit = el('textarea', { value: Array.isArray(pre.criteria) ? pre.criteria.join('\n') : '', placeholder: L('task.criteria') });
   const modChips = mods.length
     ? el('div', { cls: 'chips', style: 'margin:2px 0 0' }, ...mods.slice(0, 10).map(m => el('button', { cls: 'chip', type: 'button', on: { click: () => { modIn.value = m; } } }, m)))
+    : false;
+  const firstLink = visualLinks[0] || null;
+  const evForm = createEvidenceForm({
+    el,
+    preset: {
+      route: firstLink?.path || S.liveUrl || location.pathname,
+      view: firstLink?.view || S.view || '',
+      version: S.proj?.versions?.publicada || 'v-edt-vivo-1',
+      pieceRef: firstLink?.componentId || firstLink?.selector || '',
+      scale: firstLink?.regionRect ? { x: firstLink.regionRect.scaleX || 1, y: firstLink.regionRect.scaleY || 1 } : { x: 1, y: 1 },
+      regionRect: firstLink?.regionRect || null
+    }
+  });
+  const linkInfo = visualLinks.length || linkedRefs.length
+    ? el('div', { cls: 'ev-item' },
+        el('small', {}, `Vínculos atómicos: ${visualLinks.length} punto(s)${linkedRefs.length ? ` · ${linkedRefs.length} tarea(s): ${linkedRefs.join(', ')}` : ''}`),
+        ...visualLinks.slice(0, 4).map(v => el('div', { cls: 'muted' }, `${v.selector}${v.path ? ' · ' + v.path : ''}`))
+      )
     : false;
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     if (!tit.value.trim()) return toast(L('task.required'));
@@ -1649,18 +1675,32 @@ function modalNuevoTicket(preset = null) {
       const r = await syncApi({
         action: 'crearTicketEdt',
         projectId: spaceId(),
-        ticket: { id: idIn.value.trim() || undefined, title: tit.value.trim(), goal: goal.value.trim(), mission: modIn.value.trim() || 'General', criteria, deps }
+        requestId,
+        ticket: {
+          id: idIn.value.trim() || undefined,
+          title: tit.value.trim(),
+          goal: goal.value.trim(),
+          mission: modIn.value.trim() || 'General',
+          criteria,
+          deps,
+          ...(linkedRefs.length ? { refs: linkedRefs } : {}),
+          ...(visualLinks.length ? { visualLinks } : {}),
+          ...(() => { const ev = evForm.build(); return ev ? { evidences: [ev] } : {}; })()
+        }
       });
+      if (pre.clearManualRefs) S.refs = [];
       close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
     } catch (e) { toast(issue(e, 'error.generic')); btn.disabled = false; }
   } } }, L('task.save'));
   const close = openModal(L('task.new'), el('div', { cls: 'stack' },
+    linkInfo,
     field('task.lblCode', idIn),
     field('task.lblTitle', tit),
     field('task.lblMod', modIn, modChips),
     field('task.lblDeps', depsIn),
     field('task.lblGoal', goal, el('div', { cls: 'row-gap' }, micButton(goal))),
     field('task.lblCriteria', crit),
+    evForm.node,
     btn
   ));
 }
@@ -1871,9 +1911,11 @@ function renderProyecto(vp) {
     navWidget = el('div', { cls: 'mod-tree' }, ...(tree.length ? tree.map(renderNode) : [el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')))]));
   } else if (S.projView === 'map') {
     navWidget = renderProjectMap({
-      el, L, project, tickets: filtered, depMap,
-      mode: S.mapMode, selectedId: S.tid,
+      el, L, project, tickets: filtered, allTickets: tickets, depMap,
+      mode: S.mapMode, selectedId: S.tid, page: S.mapPage, search: S.mapSearch,
       onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
+      onPage: p => { S.mapPage = p; render(); },
+      onSearch: q => { S.mapSearch = q; S.mapPage = 1; render(); },
       onSelect: id => { S.tid = id; render({ focusTicket: true }); }
     });
   } else {
@@ -1978,9 +2020,40 @@ function renderProyecto(vp) {
       );
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
+      const openPointOnScreen = (link, evidence = null) => {
+        const targetRoute = sanitizeInternalRoute(link?.path || evidence?.route || '/');
+        if (!targetRoute) return toast('Ruta no permitida para reabrir en pantalla.');
+        S.pendingLocate = { ticketId: cur.id, link, evidence, version: S.proj?.versions?.publicada || 'v-edt-vivo-1' };
+        S.liveSlot = 'local';
+        S.liveUrl = targetRoute;
+        S.view = 'vivo';
+        render();
+      };
+      const linkCards = (cur.visualLinks || []).map((vl, idx) => {
+        const matchEv = (cur.evidences || []).find(ev => (ev.pieceRef && vl.componentId && ev.pieceRef.includes(vl.componentId)) || (ev.route && vl.path && ev.route === vl.path)) || (cur.evidences || [])[0] || null;
+        return el('div', { cls: 'ev-item stack' },
+          el('div', { cls: 'row-between' },
+            el('small', {}, `Punto ${idx + 1} · ${vl.selector}${vl.path ? ' · ' + vl.path : ''}${vl.supersedes ? ' · corrige ' + vl.supersedes : ''}`),
+            el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => openPointOnScreen(vl, matchEv) } }, 'Ver en pantalla')
+          ),
+          vl.note ? el('div', { cls: 'prose' }, vl.note) : false
+        );
+      });
+      const evCards = (cur.evidences || []).map(ev => {
+        const audit = auditEvidenceResources(ev, cur.files || []);
+        return el('div', { cls: 'ev-item stack' },
+          el('small', {}, `Evidencia ${ev.id} · ${ev.version || 'sin versión'} · ${ev.route || '/'} · vista: ${ev.view || '—'} · escala: ${ev.scale?.x ?? 1}×${ev.scale?.y ?? 1}${ev.pieceRef ? ' · pieza: ' + ev.pieceRef : ''}`),
+          el('div', { cls: 'prose' }, el('strong', {}, 'Observado: '), ev.observed),
+          ev.hypothesis ? el('div', { cls: 'prose muted' }, el('strong', {}, 'Hipótesis: '), ev.hypothesis) : false,
+          ev.capture ? el('img', { src: ev.capture, alt: 'Captura aprobada', style: 'max-width:100%;border-radius:8px;border:1px solid var(--line)' }) : false,
+          !audit.ok ? el('small', { style: 'color:var(--warn,#f59e0b)' }, audit.message) : false
+        );
+      });
       const addIn = el('input', { type: 'text', placeholder: L('asset.placeholder') });
       faceBox.append(
-        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, L('asset.empty'))]),
+        ...linkCards,
+        ...evCards,
+        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : (!evCards.length && !linkCards.length ? [el('p', { cls: 'muted' }, L('asset.empty'))] : [])),
         el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, L('asset.added')); } } }, L('asset.add')))
       );
     } else {
@@ -2381,12 +2454,9 @@ function modalInspectorElemento(info) {
   const tickets = S.proj?.tickets || [];
   const compId = (info.componentId || '').trim();
   const compHist = compId ? (S.proj?.componentHistory?.[compId] || []) : [];
-  const routeKey = (info.path || '/').replace(/^\/+/, '').toLowerCase();
-  const tokens = [compId, routeKey, info.id, info.cls].filter(Boolean).map(x => x.toLowerCase());
-  const related = tickets.filter(t => {
-    const hay = [t.id, t.title, t.goal, ...(t.files || []), ...(t.lastDelivery?.changes || []).map(c => c.componentId)].join(' ').toLowerCase();
-    return tokens.some(k => k.length > 2 && hay.includes(k));
-  });
+  const matched = findLinkedTickets(tickets, info);
+  const exactIds = new Set(matched.exact.map(t => t.id));
+  const related = matched.all;
   const list = related.length ? related : tickets.slice(0, 6);
   const box = el('div', { cls: 'stack' });
   const paint = () => {
@@ -2402,9 +2472,22 @@ function modalInspectorElemento(info) {
         close();
         if (!S.proj) return toast(L('inspect.open'));
         const refsLine = S.refs.length ? "\n" + L('inspect.refs')() + ": " + S.refs.join(', ') : '';
+        const pointLink = normalizeVisualLink({
+          selector: info.selector || '',
+          path: info.path || S.liveUrl || location.pathname,
+          view: S.view || '',
+          componentId: compId,
+          label: info.label || '',
+          frameChain: Array.isArray(info.frameChain) ? info.frameChain : [],
+          region: Boolean(info.region),
+          ...(info.regionRect ? { regionRect: info.regionRect } : {})
+        });
         modalNuevoTicket({
           title: L('inspect.draft',{target:compId||info.path,label:(info.label||info.selector).slice(0,28)})(),
-          goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + refsLine + "\n\n" + L('inspect.change')() + ":"
+          goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + refsLine + "\n\n" + L('inspect.change')() + ":",
+          refs: [...S.refs],
+          visualLinks: pointLink ? [pointLink] : [],
+          clearManualRefs: true
         });
       } } }, L('inspect.new')),
       ...(compHist.length ? [
@@ -2417,8 +2500,9 @@ function modalInspectorElemento(info) {
       el('h3', {}, related.length ? L('inspect.related') : L('inspect.all')),
       ...list.map(t => {
         const isRef = S.refs.includes(t.id);
+        const isDirect = exactIds.has(t.id);
         return el('div', { cls: 'ev-item row-between' },
-          el('div', {}, el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,36)), el('small', {}, EST[normSt(t.state)] || t.state)),
+          el('div', {}, el('strong', {}, ()=>t.id+' · '+readLabel(taskTitle(t)).slice(0,36)), el('small', {}, () => (isDirect ? 'Vinculada al punto · ' : '') + (EST[normSt(t.state)] ? EST[normSt(t.state)]() : t.state))),
           el('button', { cls: isRef ? 'btn primary sm' : 'btn ghost sm', type: 'button', on: { click: () => {
             S.refs = isRef ? S.refs.filter(x => x !== t.id) : [...S.refs, t.id];
             paint();
@@ -2529,7 +2613,53 @@ function renderVivo(vp) {
     ? el('iframe', { sandbox: 'allow-scripts', srcdoc: buildSandboxedDoc(S.liveHtml, S.liveSession, spaceId(), S.editMode), title: L('preview.sandbox') })
     : el('iframe', { src: S.liveUrl, title: L('preview.title') });
   S.liveFrame = frame;
-  if (!useSandbox) frame.addEventListener('load', () => attachLiveInspector(frame));
+  const runPendingLocate = () => {
+    const req = S.pendingLocate;
+    if (!req || useSandbox || !frame.isConnected) return;
+    let doc = null;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    const res = resolveTargetWithIdentity({
+      rootDoc: doc,
+      rootFrames: [frame],
+      link: req.link || {},
+      evidence: req.evidence || null,
+      currentVersion: S.proj?.versions?.publicada || 'v-edt-vivo-1'
+    });
+    S.pendingLocate = null;
+    if (res.ok) {
+      res.target?.scrollIntoView?.({ block: 'center', inline: 'center' });
+      const prevOutline = res.target?.style?.outline || '';
+      if (res.target?.style) res.target.style.outline = '3px solid #22c55e';
+      setTimeout(() => { if (res.target?.style) res.target.style.outline = prevOutline; }, 5000);
+      toast('Punto verificado en pantalla: ' + (req.link?.selector || 'zona'));
+      return;
+    }
+    const reasonMap = {
+      ambiguous_selector: 'Selector ambiguo (' + (res.matchCount || 2) + ' coincidencias).',
+      element_moved: 'El elemento se movió de lugar respecto al selector original.',
+      element_not_found: 'No se encontró el elemento original en la pantalla.',
+      version_mismatch: 'La versión cambió (' + (res.expectedVersion || '?') + ' → ' + (res.actualVersion || '?') + ').',
+      identity_mismatch: 'El elemento encontrado ya no corresponde a la identidad original.',
+      frame_missing: 'Falta el marco anidado original (' + (res.failedAt || '') + ').',
+      frame_inaccessible: 'No se pudo acceder al marco anidado.'
+    };
+    const evOrig = res.originalEvidence;
+    const modalBody = el('div', { cls: 'stack' },
+      el('p', { cls: 'muted', style: 'margin:0' }, reasonMap[res.reason] || 'La interfaz cambió desde que se registró este punto.'),
+      el('div', { cls: 'ev-item stack' },
+        el('small', {}, 'Evidencia original conservada (no se modifica el historial)'),
+        el('div', { cls: 'prose' }, evOrig?.observed || req.link?.note || req.link?.selector || 'Sin descripción'),
+        evOrig?.capture ? el('img', { src: evOrig.capture, alt: 'Evidencia original', style: 'max-width:100%;border-radius:8px;border:1px solid var(--line)' }) : false
+      ),
+      el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
+        closeLoc();
+        if (!S.editMode) toggleEdit();
+        toast('Señala el nuevo punto para guardar una referencia corregida sin borrar la original.');
+      } } }, 'Volver a señalar')
+    );
+    const closeLoc = openModal('Verificación de punto en pantalla', modalBody);
+  };
+  if (!useSandbox) frame.addEventListener('load', () => { attachLiveInspector(frame); runPendingLocate(); });
 
   const inspectButtons = [];
   const keepFrameFocus = event => {
@@ -2679,7 +2809,22 @@ const visualAnnotator = createVisualAnnotator({
   onStart: detachLiveInspector,
   onStop: () => attachLiveInspector(S.liveFrame),
   el, L, toast, micButton,
-  getContext: () => ({ projectName: S.proj?.project?.name || '', view: S.view, lang }),
+  getContext: () => {
+    const activeTk = (S.proj?.tickets || []).find(t => t.id === S.tid) || null;
+    return {
+      accountId: S.user?.uid || S.user?.email || 'anon',
+      projectId: S.proj?.project?.id || '',
+      projectName: S.proj?.project?.name || '',
+      ticketId: activeTk?.id || '',
+      ticketTitle: activeTk?.title || '',
+      observed: activeTk?.evidences?.[0]?.observed || '',
+      expected: activeTk?.goal || '',
+      criteria: Array.isArray(activeTk?.criteria) ? activeTk.criteria : [],
+      view: S.view,
+      path: S.liveUrl || location.pathname,
+      lang
+    };
+  },
   onCreateTicket: preset => {
     if (!S.proj) return toast(L('inspect.open'));
     modalNuevoTicket(preset);
@@ -2761,7 +2906,7 @@ function scheduleAutoHydrate() {
         const prevSig = JSON.stringify([S.proj.tickets, S.proj.events?.length, S.proj.project?.mailbox?.lastSyncAt]);
         const nextSig = JSON.stringify([fresh.tickets, fresh.events?.length, fresh.project?.mailbox?.lastSyncAt]);
         if (prevSig !== nextSig) {
-          saveLocalCache('edt_cache_proj_' + pid, fresh);
+          saveLocalCache('project', fresh, pid);
           applyOpenedProject(fresh, true);
         }
       } catch {}
@@ -2825,11 +2970,15 @@ function render(opts = {}) {
   syncKatu();
 }
 
-function saveLocalCache(key, val) {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+function saveLocalCache(kind, val, projectId = '') {
+  const uid = S.user?.uid || '';
+  const key = kind === 'projects' ? cacheKeyForProjects(uid) : cacheKeyForProject(uid, projectId);
+  return saveScopedCache(localStorage, key, val, { uid, projectId });
 }
-function readLocalCache(key) {
-  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+function readLocalCache(kind, projectId = '') {
+  const uid = S.user?.uid || '';
+  const key = kind === 'projects' ? cacheKeyForProjects(uid) : cacheKeyForProject(uid, projectId);
+  return readScopedCache(localStorage, key, { expectedUid: uid, expectedProjectId: projectId });
 }
 
 function applyOpenedProject(data, silent) {
@@ -2859,10 +3008,10 @@ async function abrirProyecto(id, silent = false) {
   if (!silent) toast(L('project.opening'));
   try {
     const data = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
-    saveLocalCache('edt_cache_proj_' + id, data);
+    saveLocalCache('project', data, id);
     applyOpenedProject(data, silent);
   } catch (e) {
-    const cached = readLocalCache('edt_cache_proj_' + id);
+    const cached = readLocalCache('project', id);
     if (cached) {
       applyOpenedProject(cached, silent);
       toast(L('map.offlineCache'));
@@ -2877,11 +3026,11 @@ async function cargarEntrada(openId = null) {
   try {
     const d = await syncApi({ action: 'abrirEntradaEdt' });
     S.projects = d.proyectos || [];
-    saveLocalCache('edt_cache_projects', S.projects);
+    saveLocalCache('projects', S.projects);
     $('auth-view').hidden = true; $('app-shell').hidden = false;
     if (openId) await abrirProyecto(openId); else render();
   } catch (e) {
-    const cached = readLocalCache('edt_cache_projects');
+    const cached = readLocalCache('projects');
     if (Array.isArray(cached) && cached.length) {
       S.projects = cached;
       $('auth-view').hidden = true; $('app-shell').hidden = false;
@@ -2904,6 +3053,12 @@ $('btn-retry').onclick = () => cargarEntrada();
 $('btn-auth-out').onclick = () => logout();
 
 bootFirebase(u => {
+  const prevUid = S.user?.uid || '';
+  clearLegacyUnscopedCache(localStorage);
+  if (!u || (prevUid && prevUid !== u.uid)) {
+    if (prevUid) clearAccountCache(localStorage, prevUid);
+    S.projects = []; S.proj = null; S.tid = null; S.mapPage = 1; S.mapSearch = '';
+  }
   S.user = u;
   if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); syncKatu(); return; }
   if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; bind($('auth-msg'),'text',L('auth.verify')); return; }

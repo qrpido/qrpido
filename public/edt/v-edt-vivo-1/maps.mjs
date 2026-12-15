@@ -1,4 +1,4 @@
-import { normState, buildModuleTree, computeDependencyStatus, parseModulePath } from './hierarchy.mjs?v=gk26';
+import { normState, buildModuleTree, computeDependencyStatus, parseModulePath } from './hierarchy.mjs?v=gk45';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -13,17 +13,48 @@ function svgEl(tag, attrs = {}, ...kids) {
   return n;
 }
 
-export function computeProjectMapData(project, tickets = [], depMap = computeDependencyStatus(tickets)) {
-  const total = tickets.length;
+export function paginateMapNodes(ordered = [], { page = 1, pageSize = 40, search = '', selectedId = null } = {}) {
+  const size = Math.max(1, Number.isInteger(pageSize) ? pageSize : 40);
+  const q = String(search || '').trim().toLowerCase();
+  const matched = q
+    ? ordered.filter(t =>
+        String(t.id || '').toLowerCase().includes(q) ||
+        String(t.title || '').toLowerCase().includes(q) ||
+        String(t.mission || '').toLowerCase().includes(q)
+      )
+    : ordered;
+  const totalItems = matched.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  let curPage = Number.isInteger(page) ? Math.min(totalPages, Math.max(1, page)) : 1;
+  if (selectedId && !q && !Number.isInteger(page)) {
+    const idx = matched.findIndex(t => t.id === selectedId);
+    if (idx >= 0) curPage = Math.floor(idx / size) + 1;
+  }
+  const start = (curPage - 1) * size;
+  const items = matched.slice(start, start + size);
+  const selectedIndex = selectedId ? matched.findIndex(t => t.id === selectedId) : -1;
+  const selectedPage = selectedIndex >= 0 ? Math.floor(selectedIndex / size) + 1 : null;
+  return { page: curPage, pageSize: size, totalItems, totalPages, start, end: start + items.length, items, search: q, selectedPage };
+}
+
+export function computeProjectMapData(project, tickets = [], depMap = null, options = {}) {
+  const allList = Array.isArray(options?.allTickets) ? options.allTickets : tickets;
+  const resolvedDepMap = depMap || computeDependencyStatus(allList);
+  const total = allList.length;
   let approved = 0, available = 0, blocked = 0, review = 0, active = 0;
-  for (const t of tickets) {
+  const cycles = [];
+  const missingDepTickets = [];
+
+  for (const t of allList) {
     const st = normState(t.state);
-    const info = depMap.get(t.id);
+    const info = resolvedDepMap.get(t.id);
     if (st === 'aprobado') approved++;
     else if (st === 'bloqueado' || info?.isDepBlocked) blocked++;
     else if (st === 'revision') review++;
     else if (st === 'activo') active++;
     else if (info?.isAvailable) available++;
+    if (info?.hasCycle) cycles.push({ id: t.id, path: info.cyclePath, explanation: info.blockExplanation });
+    if (info?.missingDeps?.length) missingDepTickets.push({ id: t.id, missing: info.missingDeps, explanation: info.blockExplanation });
   }
   const pct = total ? Math.round((approved / total) * 100) : 0;
   const milestones = [25, 50, 75, 100];
@@ -31,18 +62,19 @@ export function computeProjectMapData(project, tickets = [], depMap = computeDep
   const neededApproved = total ? Math.max(1, Math.ceil((nextTarget / 100) * total) - approved) : 0;
   const level = Math.max(1, Math.floor(pct / 20) + 1);
 
-  // Calcular capas topológicas para el grafo técnico (DAG)
-  const byId = new Map(tickets.map(t => [t.id, t]));
+  // Calcular capas topológicas usando el grafo completo (allList) para conservar referencias entre páginas y filtros
+  const fullById = new Map(allList.map(t => [t.id, t]));
+  const visById = new Map(tickets.map(t => [t.id, t]));
   const layerMemo = new Map();
   const visiting = new Set();
   const getLayer = id => {
     if (layerMemo.has(id)) return layerMemo.get(id);
     if (visiting.has(id)) return 0;
     visiting.add(id);
-    const info = depMap.get(id);
+    const info = resolvedDepMap.get(id);
     let lvl = 0;
     for (const d of info?.deps || []) {
-      if (byId.has(d)) lvl = Math.max(lvl, getLayer(d) + 1);
+      if (fullById.has(d)) lvl = Math.max(lvl, getLayer(d) + 1);
     }
     visiting.delete(id);
     layerMemo.set(id, lvl);
@@ -51,12 +83,14 @@ export function computeProjectMapData(project, tickets = [], depMap = computeDep
 
   const layersMap = new Map();
   const edges = [];
+  const crossFilterDeps = [];
   for (const t of tickets) {
     const lvl = getLayer(t.id);
     if (!layersMap.has(lvl)) layersMap.set(lvl, []);
     layersMap.get(lvl).push(t);
-    for (const d of depMap.get(t.id)?.deps || []) {
-      if (byId.has(d)) edges.push({ from: d, to: t.id });
+    for (const d of resolvedDepMap.get(t.id)?.deps || []) {
+      if (visById.has(d)) edges.push({ from: d, to: t.id });
+      else if (fullById.has(d)) crossFilterDeps.push({ from: d, to: t.id });
     }
   }
   const layerKeys = [...layersMap.keys()].sort((a, b) => a - b);
@@ -65,10 +99,9 @@ export function computeProjectMapData(project, tickets = [], depMap = computeDep
     tickets: layersMap.get(k).sort((a, b) => a.id.localeCompare(b.id))
   }));
 
-  // Orden sugerido para ruta gamificada: primero por capa topológica, luego aprobadas -> activas/revisión -> disponibles -> bloqueadas
   const statusWeight = t => {
     const st = normState(t.state);
-    const info = depMap.get(t.id);
+    const info = resolvedDepMap.get(t.id);
     if (st === 'aprobado') return 0;
     if (st === 'revision') return 1;
     if (st === 'activo') return 2;
@@ -84,15 +117,24 @@ export function computeProjectMapData(project, tickets = [], depMap = computeDep
     return wa !== 0 ? wa : a.id.localeCompare(b.id);
   });
 
+  const pagination = paginateMapNodes(ordered, {
+    page: options?.page,
+    pageSize: options?.pageSize ?? 40,
+    search: options?.search ?? '',
+    selectedId: options?.selectedId ?? null
+  });
+
   const alertType = blocked > 0 ? 'blocked' : review > 0 ? 'review' : available > 0 ? 'ready' : 'none';
   const alertCount = blocked > 0 ? blocked : review > 0 ? review : available;
 
   return {
     projectId: project?.id || '',
-    total, approved, available, blocked, review, active, pct,
+    total, globalTotal: total, filteredTotal: tickets.length,
+    approved, globalApproved: approved, available, blocked, review, active, pct,
     level, nextTarget, neededApproved,
     alertType, alertCount,
-    layers, edges, ordered
+    cycles, missingDepTickets, crossFilterDeps,
+    layers, edges, ordered, pagination
   };
 }
 
@@ -132,7 +174,9 @@ function modeSwitcher({ el, L, mode, onMode }) {
   );
 }
 
-export function renderProjectMap({ el, L, project, tickets = [], depMap = computeDependencyStatus(tickets), mode = 'gamified', selectedId = null, onMode, onSelect }) {
+export function renderProjectMap({ el, L, project, tickets = [], allTickets = null, depMap = null, mode = 'gamified', selectedId = null, page = 1, pageSize = 40, search = '', onMode, onSelect, onPage, onSearch }) {
+  const fullList = Array.isArray(allTickets) ? allTickets : tickets;
+  const resolvedDepMap = depMap || computeDependencyStatus(fullList);
   const wrap = el('div', { cls: 'map-card card stack' });
   wrap.append(modeSwitcher({ el, L, mode, onMode }));
 
@@ -141,7 +185,15 @@ export function renderProjectMap({ el, L, project, tickets = [], depMap = comput
     return wrap;
   }
 
-  const data = computeProjectMapData(project, tickets, depMap);
+  const data = computeProjectMapData(project, tickets, resolvedDepMap, { allTickets: fullList, page, pageSize, search, selectedId });
+  depMap = resolvedDepMap;
+
+  if (data.cycles.length || data.missingDepTickets.length) {
+    wrap.append(el('div', { cls: 'map-nudge is-warn stack' },
+      data.cycles.length ? el('small', {}, 'Ciclos detectados (' + data.cycles.length + '): ' + data.cycles.slice(0, 3).map(c => c.path.join(' → ')).join(' | ')) : false,
+      data.missingDepTickets.length ? el('small', {}, 'Requisitos ausentes (' + data.missingDepTickets.length + '): ' + data.missingDepTickets.slice(0, 3).map(m => m.id + '→' + m.missing.join(',')).join(' | ')) : false
+    ));
+  }
 
   if (mode === 'gamified') {
     const nudge = data.pct === 100
@@ -167,8 +219,9 @@ export function renderProjectMap({ el, L, project, tickets = [], depMap = comput
       alertBanner
     );
 
-    // Ruta serpenteante en SVG (hasta 40 nodos visibles para rendimiento fluido en móvil)
-    const nodes = data.ordered.slice(0, 40);
+    // Ruta serpenteante en SVG paginada de a 40 nodos (permite localizar tareas 41, 201 y 501)
+    const pg = data.pagination;
+    const nodes = pg.items;
     const cols = 3, colW = 104, rowH = 78, padX = 56, padY = 42;
     const rows = Math.ceil(nodes.length / cols);
     const svgW = padX * 2 + (cols - 1) * colW;
@@ -215,7 +268,17 @@ export function renderProjectMap({ el, L, project, tickets = [], depMap = comput
       svg.append(g);
     }
 
-    wrap.append(header, el('div', { cls: 'map-canvas-box' }, svg), el('small', { cls: 'muted' }, L('map.tapHint')));
+    const pager = (pg.totalPages > 1 || search)
+      ? el('div', { cls: 'row-between', style: 'flex-wrap:wrap;gap:6px' },
+          onSearch ? el('input', { type: 'search', value: search, placeholder: 'Buscar ID o tarea (ej. T-501)', style: 'max-width:190px', on: { change: e => onSearch(e.target.value) } }) : false,
+          el('div', { cls: 'row-gap' },
+            el('button', { cls: 'btn ghost sm', type: 'button', disabled: pg.page <= 1, on: { click: () => onPage?.(pg.page - 1) } }, '←'),
+            el('small', { cls: 'muted' }, `Página ${pg.page}/${pg.totalPages} · ${pg.start + 1}–${pg.end} de ${pg.totalItems}`),
+            el('button', { cls: 'btn ghost sm', type: 'button', disabled: pg.page >= pg.totalPages, on: { click: () => onPage?.(pg.page + 1) } }, '→')
+          )
+        )
+      : false;
+    wrap.append(header, pager, el('div', { cls: 'map-canvas-box' }, svg), el('small', { cls: 'muted' }, L('map.tapHint')));
   } else if (mode === 'simple') {
     const tree = buildModuleTree(tickets, depMap);
     const grid = el('div', { cls: 'map-simple-grid' });

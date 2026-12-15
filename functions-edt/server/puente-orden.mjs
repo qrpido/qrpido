@@ -137,7 +137,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
 
  async function readFullPlan(projectId,nowMs){
   const pRef=projects.doc(projectId);
-  const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(500).get()]);
+  const [pSnap,tDocs]=await Promise.all([pRef.get(),readAllCollectionDocs(pRef.collection('tickets'))]);
+  const tSnap={docs:tDocs};
   const p=read(pSnap);
   demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
   const tickets=tSnap.docs.map(d=>{
@@ -148,7 +149,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
  }
  async function readBoard(projectId){
   const pRef=projects.doc(projectId);
-  const [pSnap,tSnap]=await Promise.all([pRef.get(),pRef.collection('tickets').limit(200).get()]);
+  const [pSnap,tDocs]=await Promise.all([pRef.get(),readAllCollectionDocs(pRef.collection('tickets'))]);
+  const tSnap={docs:tDocs};
   const p=read(pSnap);
   demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
   const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id}));
@@ -406,7 +408,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const reason=pay.reason.trim();
     const who=author||callerUid||'agente';
     const tRef=pRef.collection('tickets').doc(pay.ticketId);
-    const tSnap=await pRef.collection('tickets').limit(500).get();
+    const tSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const raw=tSnap.docs.map(d=>({...(d.data()||{}),id:d.id,state:d.id===pay.ticketId?'bloqueado':(d.data()?.state||'pendiente')}));
     const {avail,infoMap}=pickAvailableTickets(raw,{exclude:[pay.ticketId],callerUid:scopeUid});
     const next=avail[0]||null;
@@ -468,7 +470,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       const notes=hasNotes?String(x.notes||'').trim().slice(0,12000):'';
      return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,itemAuthor,itemEditedAt};
     });
-    const exSnap=await pRef.collection('tickets').limit(500).get();
+    const exSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
     const missingDeps=[];
     for(const it of items)for(const d of it.deps)if(!known.has(d))missingDeps.push({ticketId:it.id,missing:d});
@@ -528,11 +530,11 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     try{const cSnap=await pRef.collection('cambios_12h').limit(100).get();await Promise.all(cSnap.docs.filter(d=>Number(d.data()?.expiresAtMs||0)<=now).map(d=>pRef.collection('cambios_12h').doc(d.id).delete?.()));}catch{}
    }else if(p.op==='contexto_ticket'){
     demand(validTid(pay.ticketId),'TICKET_ID_INVALIDO');
-    const ctx=await buildBoundedTicketContext(pRef,pay.ticketId,{maxEvents:Number.isSafeInteger(pay.maxEvents)?Math.min(30,Math.max(1,pay.maxEvents)):12});
+    const ctx=await buildBoundedTicketContext(pRef,pay.ticketId,{maxEvents:Number.isSafeInteger(pay.maxEvents)?Math.min(30,Math.max(1,pay.maxEvents)):12,availableResources:Array.isArray(pay.availableResources)?pay.availableResources.slice(0,200):[],currentVersion:pDoc.versions?.publicada||'',expectedRev:Number.isInteger(pay.expectedRev)?pay.expectedRev:null});
     demand(ctx,'TICKET_NO_ENCONTRADO',404);
     result=ctx;
    }else if(p.op==='exportar_proyecto'){
-    const tSnap=await pRef.collection('tickets').limit(500).get();
+    const tSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const tickets=tSnap.docs.map(d=>{
      const x=d.data()||{};
      return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[]};

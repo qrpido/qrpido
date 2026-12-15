@@ -180,6 +180,6 @@ export function makeVinculacion({db,verifyToken,enabled=false,manualAssignments=
    const raw=bytesFrom(req.rawBody,4096);let p;
    try{p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{throw new EdtError('SOLICITUD_INVALIDA');}
    return res.status(200).json(await run(claims.uid,p,claims));
-  }catch(e){const code=e instanceof EdtError?e.code:'RESULTADO_NO_CONFIRMADO';return res.status(e instanceof EdtError?e.status:503).json({error:code,...(ERR_MSG[code]?{message:ERR_MSG[code]}:{})});}
+  }catch(e){if(!(e instanceof EdtError))console.error('EDT_VINC_503',e);const code=e instanceof EdtError?e.code:'RESULTADO_NO_CONFIRMADO';const msg=ERR_MSG[code]||(!(e instanceof EdtError)?'Error interno ('+(e?.code||e?.name||'err')+'): '+String(e?.message||'').slice(0,120):undefined);return res.status(e instanceof EdtError?e.status:503).json({error:code,...(msg?{message:msg}:{})});}
  };
 }

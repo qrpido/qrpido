@@ -23,23 +23,45 @@ export function listModules(tickets = []) {
 export function computeDependencyStatus(tickets = []) {
   const byId = new Map();
   const unblocksMap = new Map();
+  const rawGraph = new Map();
   for (const t of tickets) {
     if (!t?.id) continue;
     byId.set(t.id, t);
     unblocksMap.set(t.id, []);
+    rawGraph.set(t.id, [...new Set((Array.isArray(t.deps) ? t.deps : []).map(d => String(d || '').trim()).filter(Boolean))]);
   }
   for (const t of tickets) {
     if (!t?.id) continue;
-    const deps = [...new Set((Array.isArray(t.deps) ? t.deps : []).map(d => String(d || '').trim()).filter(d => d && d !== t.id))];
+    const deps = (rawGraph.get(t.id) || []).filter(d => d !== t.id);
     for (const d of deps) {
       if (unblocksMap.has(d)) unblocksMap.get(d).push(t.id);
     }
   }
+
+  const findCyclePath = (startId) => {
+    const startDeps = rawGraph.get(startId) || [];
+    if (startDeps.includes(startId)) return [startId, startId];
+    const visited = new Set();
+    const dfs = (cur, trail) => {
+      for (const nxt of rawGraph.get(cur) || []) {
+        if (nxt === startId) return [...trail, startId];
+        if (!byId.has(nxt) || visited.has(nxt)) continue;
+        visited.add(nxt);
+        const found = dfs(nxt, [...trail, nxt]);
+        if (found) return found;
+      }
+      return null;
+    };
+    return dfs(startId, [startId]) || [];
+  };
+
   const result = new Map();
   for (const t of tickets) {
     if (!t?.id) continue;
     const state = normState(t.state);
-    const deps = [...new Set((Array.isArray(t.deps) ? t.deps : []).map(d => String(d || '').trim()).filter(d => d && d !== t.id))];
+    const rawDeps = rawGraph.get(t.id) || [];
+    const selfDep = rawDeps.includes(t.id);
+    const deps = rawDeps.filter(d => d !== t.id);
     const metDeps = [];
     const unmetDeps = [];
     const missingDeps = [];
@@ -54,9 +76,28 @@ export function computeDependencyStatus(tickets = []) {
         unmetDeps.push(d);
       }
     }
+    const cyclePath = findCyclePath(t.id);
+    const hasCycle = cyclePath.length > 0;
+    const cycleDeps = hasCycle ? [cyclePath[1]].filter(Boolean) : [];
     const isApproved = state === 'aprobado';
-    const isDepBlocked = !isApproved && unmetDeps.length > 0;
-    const isAvailable = state === 'pendiente' && unmetDeps.length === 0;
+    const isDepBlocked = !isApproved && (unmetDeps.length > 0 || hasCycle || selfDep);
+    const isAvailable = state === 'pendiente' && unmetDeps.length === 0 && !hasCycle && !selfDep;
+    const blockReason = isApproved
+      ? ''
+      : hasCycle
+        ? 'cycle'
+        : missingDeps.length > 0
+          ? 'missing_dep'
+          : unmetDeps.length > 0
+            ? 'pending_dep'
+            : state === 'bloqueado'
+              ? 'manual_blocked'
+              : '';
+    const parts = [];
+    if (hasCycle) parts.push('Ciclo de dependencias: ' + cyclePath.join(' → '));
+    if (missingDeps.length) parts.push('Requisito(s) ausente(s): ' + missingDeps.join(', '));
+    if (!hasCycle && !missingDeps.length && unmetDeps.length) parts.push('Pendiente de aprobar: ' + unmetDeps.join(', '));
+    const blockExplanation = parts.join(' · ');
     const autoStatus = isApproved
       ? 'aprobado'
       : state === 'bloqueado'
@@ -73,6 +114,11 @@ export function computeDependencyStatus(tickets = []) {
       metDeps,
       unmetDeps,
       missingDeps,
+      cyclePath,
+      cycleDeps,
+      hasCycle,
+      blockReason,
+      blockExplanation,
       unblocks: unblocksMap.get(t.id) || [],
       isApproved,
       isDepBlocked,

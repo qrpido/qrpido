@@ -4,6 +4,7 @@ import {createFor} from './portal-piloto-r11.mjs';
 import {edt1Uuid,normalizarLegado} from './traslado-legado.mjs';
 import {makeTicketSkills} from './skills-ticket.mjs';
 import {demand,EdtError,digest,validText} from './validate.mjs';
+import {readAllCollectionDocs} from './contexto-ticket.mjs';
 const own=(x,uid)=>x?.schema===1&&x.ownerUid===uid&&x.migration?.status!=='preparando';
 const record=s=>s?.exists?s.data():null;
 const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -70,14 +71,14 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
    let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(req.rawBody));}catch{}
    demand(plain(input)&&typeof input.action==='string','SOLICITUD_INVALIDA');
    const user=privateRef(uid);
-   const secured=['abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt'].includes(input.action);
+   const secured=['abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt'].includes(input.action);
    if(secured){
     demand(entradaEdt?.projectId==='geo-katu'&&typeof entradaEdt.appId==='string'&&entradaEdt.appId&&typeof entradaEdt.verifyAppCheck==='function','NO_HABILITADO',404);
     const key=req.headers['x-firebase-appcheck'];
     demand(caller.aud===entradaEdt.projectId&&caller.email_verified===true&&typeof key==='string'&&/^[\w.-]{1,8192}$/.test(key),'ACCESO_NO_CONFIRMADO',403);
     let claim;try{claim=await entradaEdt.verifyAppCheck(key)}catch{}
     demand(claim?.appId===entradaEdt.appId,'ACCESO_NO_CONFIRMADO',403);
-    if(['crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt'].includes(input.action)){const profile=record(await user.collection('identidad').doc('edt').get());demand(profile?.uid===uid&&profile.producto==='edt'&&profile.schema===1,'ACCESO_NO_CONFIRMADO',403);return res.status(200).json(await ejecutarAccionOwnerEdt({db,roots,uid,input,now,digest,stable,env,fetchImpl}));}
+    if(['crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt'].includes(input.action)){const profile=record(await user.collection('identidad').doc('edt').get());demand(profile?.uid===uid&&profile.producto==='edt'&&profile.schema===1,'ACCESO_NO_CONFIRMADO',403);return res.status(200).json(await ejecutarAccionOwnerEdt({db,roots,uid,input,now,digest,stable,env,fetchImpl}));}
     if(input.action==='crearProyectoEdt'){
      demand(exact(input,['action','draft'])&&typeof serverTimestamp==='function','SOLICITUD_INVALIDA');
      const profile=record(await user.collection('identidad').doc('edt').get());
@@ -135,7 +136,8 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      demand(own(main,uid),'ACCESO_DENEGADO',403);
      const receipt=viaLegacy||!main.edt1Id?record(await tx.get(user.collection('traslados').doc(root.id))):null;
      if(viaLegacy)demand(receipt?.projectId===root.id&&(!main.edt1Id||main.edt1Id===legacy),'ACCESO_DENEGADO',403);
-     const tickets=(await tx.get(root.collection('tickets').limit(251))).docs.map(x=>({...x.data(),id:x.id}));
+     const ticketDocs=await readAllCollectionDocs(root.collection('tickets'),250,20,tx);
+     const tickets=ticketDocs.map(x=>({...x.data(),id:x.id}));
      const eventsRef=root.collection('eventos');
      const latest=(await tx.get(eventsRef.orderBy('at','desc').limit(101))).docs;
      // La ventana reciente no debe expulsar la bitácora importada al crecer el historial.
@@ -159,10 +161,10 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      if(secured)return {
       changes12h,
       project:{id:input.projectId,spaceId:root.id,name:main.name,goal:main.goal,mailbox:main.mailbox||{ provider: 'drive', folderName: 'GEOKATU_Buzon_Gemini', autoSync: true, cadence: { activeSec: 90, idleMin: 15, sleepHours: 2 }, dirty: false, lastSyncAt: null }},
-      ...proyectarRiel(tickets.slice(0,250),entries.map(([docId,event])=>({docId,event})),main.ownerUid,main.versions??null),
-      eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>250};
+      ...proyectarRiel(tickets,entries.map(([docId,event])=>({docId,event})),main.ownerUid,main.versions??null),
+      eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>=5000};
      return {project:{id:root.id,...publicDoc(main),...(legacy?{edt1Id:legacy}:{})},tickets,events,
-      eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>250};
+      eventsTruncated:latest.length>100||carried.length>280,truncated:tickets.length>=5000};
     });
     return res.status(200).json(opened);
    }

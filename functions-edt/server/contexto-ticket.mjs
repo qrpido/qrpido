@@ -1,26 +1,36 @@
+import { projectAnalysisState, evaluateHandoffReadiness } from './relevo-analisis.mjs';
 const CANON = { en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' };
 const canon = s => CANON[s] || s || 'pendiente';
 
-export async function readAllCollectionDocs(colRef, pageSize = 250, maxPages = 20) {
+export async function readAllCollectionDocs(colRef, pageSize = 250, maxPages = 20, tx = null) {
+  const runGet = q => (tx ? tx.get(q) : q.get());
   if (typeof colRef.orderBy === 'function') {
     const out = [];
+    const seen = new Set();
     let last = null;
     for (let page = 0; page < maxPages; page++) {
       let q = colRef.orderBy('__name__').limit(pageSize);
       if (last && typeof q.startAfter === 'function') q = q.startAfter(last);
-      const snap = await q.get();
+      const snap = await runGet(q);
       const docs = snap?.docs || [];
-      out.push(...docs);
-      if (docs.length < pageSize) break;
+      let added = 0;
+      for (const d of docs) {
+        const key = d?.id ?? `idx_${out.length}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(d);
+        added++;
+      }
+      if (docs.length < pageSize || added === 0 || typeof q.startAfter !== 'function') break;
       last = docs[docs.length - 1];
     }
     return out;
   }
-  const snap = await colRef.limit(500).get();
+  const snap = await runGet(typeof colRef.limit === 'function' ? colRef.limit(pageSize * maxPages) : colRef);
   return snap?.docs || [];
 }
 
-export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12 } = {}) {
+export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12, availableResources = [], currentVersion = '', expectedRev = null } = {}) {
   const tSnap = await pRef.collection('tickets').doc(ticketId).get();
   if (!tSnap?.exists) return null;
   const t = { ...(tSnap.data() || {}), id: ticketId };
@@ -84,6 +94,25 @@ export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12
       lastComment: t.lastComment || null
     },
     recentEvents,
-    totalTicketEvents: ticketEvents.length
+    totalTicketEvents: ticketEvents.length,
+    ...(Array.isArray(t.visualLinks) && t.visualLinks.length ? { visualLinks: t.visualLinks.slice(0, 30) } : {}),
+    ...(Array.isArray(t.evidences) && t.evidences.length ? {
+      evidences: t.evidences.slice(0, 8).map(e => ({
+        id: e.id, observed: e.observed, hypothesis: e.hypothesis || '', route: e.route || '',
+        view: e.view || '', version: e.version || '', pieceRef: e.pieceRef || '',
+        resources: Array.isArray(e.resources) ? e.resources : [], hasCapture: Boolean(e.capture)
+      }))
+    } : {}),
+    handoff: t.handoff || null,
+    analysis: projectAnalysisState(Array.isArray(t.analysis) ? t.analysis : []),
+    readiness: evaluateHandoffReadiness({
+      ticket: t,
+      handoff: t.handoff || null,
+      evidences: Array.isArray(t.evidences) ? t.evidences : [],
+      visualLinks: Array.isArray(t.visualLinks) ? t.visualLinks : [],
+      availableResources,
+      currentVersion,
+      expectedRev
+    })
   };
 }
