@@ -1,3 +1,4 @@
+import { crearKatu } from './katu-personaje.mjs?v=katu09';
 import { normState, computeDependencyStatus } from './hierarchy.mjs?v=gk26';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -196,6 +197,43 @@ export function buildKatuSvg(mood = 'happy', signText = '') {
   return svg;
 }
 
+function katuActionIcon(name) {
+  const paths = {
+    Next: [
+      'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+      'M7 3v4M17 3v4M3 10h18M9 15l2 2 4-4'
+    ],
+    Blocked: [
+      'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z',
+      'M5.7 5.7l12.6 12.6'
+    ],
+    Map: [
+      'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z',
+      'M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z'
+    ],
+    Help: [
+      'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z',
+      'M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5M12 17h.01'
+    ]
+  };
+
+  const icon = svgEl('svg', {
+    viewBox: '0 0 24 24',
+    class: 'katu-action-icon',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true'
+  });
+
+  for (const d of paths[name]) {
+    icon.appendChild(svgEl('path', { d }));
+  }
+  return icon;
+}
+
 export function createKatuController({ el, L, micButton, onAction }) {
   let root = null;
   let open = false;
@@ -243,12 +281,17 @@ export function createKatuController({ el, L, micButton, onAction }) {
     const hasAlert = st.mood === 'sad' || st.mood === 'alert' || st.mood === 'excited';
 
     const fab = el('button', {
-      cls: 'katu-fab' + (hasAlert ? ' has-alert' : ''),
+      cls: 'katu-fab' + (ctx.online === false ? ' is-sleeping' : hasAlert ? ' has-alert' : ''),
       type: 'button',
       'aria-label': L('katu.open'),
       on: { click: () => { open = !open; customReply = null; update(lastCtx); } }
-    }, buildKatuSvg(st.mood, signTxt));
+    }, crearKatu(ctx.online === false ? 'sleep' : st.mood, 54));
+    if (signTxt && ctx.online !== false) {
+      fab.title = signTxt;
+      fab.setAttribute('aria-label', L('katu.open')() + ' · ' + signTxt);
+    }
 
+    host.classList.toggle('katu-expanded', open);
     if (!open) {
       host.replaceChildren(fab);
       return;
@@ -258,7 +301,12 @@ export function createKatuController({ el, L, micButton, onAction }) {
     const runQuery = text => {
       const cmd = resolveKatuCommand(text, { proj: ctx.proj });
       customReply = L(cmd.replyKey, cmd.vars);
-      if (cmd.action && cmd.action !== 'none') onAction(cmd.action, cmd.targetId);
+      if (cmd.action && cmd.action !== 'none') {
+        open = false;
+        update(lastCtx);
+        onAction(cmd.action, cmd.targetId);
+        return;
+      }
       update(lastCtx);
     };
     askIn.addEventListener('keydown', e => {
@@ -268,10 +316,29 @@ export function createKatuController({ el, L, micButton, onAction }) {
       }
     });
 
-    const bubble = el('div', { cls: 'katu-bubble stack' },
+    const closePanel = () => {
+      open = false;
+      customReply = null;
+      update(lastCtx);
+      host.querySelector('.katu-fab')?.focus();
+    };
+
+    const bubble = el('section', {
+      cls: 'katu-bubble katu-sheet',
+      'aria-label': L('katu.name')
+    },
+      el('div', { cls: 'katu-grip', 'aria-hidden': 'true' }),
       el('div', { cls: 'row-between' },
-        el('strong', { style: 'font-size:.86rem' }, L('katu.name')),
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { open = false; update(lastCtx); } } }, L('katu.hide'))
+        el('div', { cls: 'katu-identity' },
+          crearKatu(ctx.online === false ? 'sleep' : st.mood, 48),
+          el('strong', {}, L('katu.name'))
+        ),
+        el('button', {
+          cls: 'katu-close',
+          type: 'button',
+          'aria-label': L('katu.hide'),
+          on: { click: closePanel }
+        }, '×')
       ),
       el('p', { cls: 'katu-msg' }, customReply || L(st.msgKey, st.vars)),
       st.ctaKey ? el('button', {
@@ -280,25 +347,34 @@ export function createKatuController({ el, L, micButton, onAction }) {
         on: {
           click: () => {
             open = false;
+            update(lastCtx);
             onAction(st.action, st.targetId);
             if (st.highlightSelector) setTimeout(() => highlight(st.highlightSelector), 120);
           }
         }
       }, L(st.ctaKey, st.ctaVars || {})) : false,
-      el('div', { cls: 'chips', style: 'margin:0' },
-        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('sigue') } }, L('katu.quickNext')),
-        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('bloqueadas') } }, L('katu.quickBlocked')),
-        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('mapa') } }, L('katu.quickMap')),
-        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('ayuda') } }, L('katu.quickHelp'))
+      el('div', { cls: 'katu-shortcuts' },
+        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('sigue') } }, katuActionIcon('Next'), L('katu.quickNext')),
+        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('bloqueadas') } }, katuActionIcon('Blocked'), L('katu.quickBlocked')),
+        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('mapa') } }, katuActionIcon('Map'), L('katu.quickMap')),
+        el('button', { cls: 'chip', type: 'button', on: { click: () => runQuery('ayuda') } }, katuActionIcon('Help'), L('katu.quickHelp'))
       ),
       el('div', { cls: 'katu-ask-row' },
         askIn,
         typeof micButton === 'function' ? micButton(askIn) : false,
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => askIn.value.trim() && runQuery(askIn.value) } }, L('katu.send'))
+        el('button', {
+          cls: 'katu-send',
+          type: 'button',
+          'aria-label': L('katu.send'),
+          on: { click: () => askIn.value.trim() && runQuery(askIn.value) }
+        }, '↑')
       )
     );
 
-    host.replaceChildren(bubble, fab);
+    bubble.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closePanel();
+    });
+    host.replaceChildren(bubble);
   }
 
   return { update, highlight };

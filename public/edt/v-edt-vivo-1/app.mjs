@@ -1,6 +1,6 @@
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk45';
-import { createKatuController } from './katu.mjs?v=gk30';
+import { createKatuController } from './katu.mjs?v=katu09';
 import { captureFrameTargets, createVisualAnnotator, describeFrameTarget, findLinkedTickets, normalizeVisualLink } from './annotator.mjs?v=gk39';
 import { auditEvidenceResources, createEvidenceForm } from './evidencia.mjs?v=gk37';
 import { sanitizeInternalRoute, resolveTargetWithIdentity } from './reabrir-punto.mjs?v=gk38';
@@ -3054,7 +3054,7 @@ function renderVivo(vp) {
     for (const button of inspectButtons) {
       button.classList.toggle('primary', S.editMode);
       button.classList.toggle('ghost', !S.editMode);
-      button.textContent = S.editMode ? L('preview.exit') : L('preview.inspect');
+      button.textContent = readLabel(S.editMode ? L('preview.exit') : L('preview.inspect'));
       button.setAttribute('aria-pressed', String(S.editMode));
     }
   };

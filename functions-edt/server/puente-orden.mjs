@@ -440,7 +440,9 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
    }else if(p.op==='importar_lote'){
     const rawList=Array.isArray(pay.tickets)?pay.tickets:(Array.isArray(pay.plan?.tickets)?pay.plan.tickets:null);
     demand(Array.isArray(rawList)&&rawList.length>0&&rawList.length<=100,'LOTE_INVALIDO');
-    const mode=pay.onDuplicate==='update'?'update':'skip';
+    const recovery=pay.onDuplicate==='fill_missing_proof';
+    const mode=recovery?'fill_missing_proof':
+      pay.onDuplicate==='update'?'update':'skip';
     const strictDeps=pay.strictDeps===true;
     const seen=new Set();
     const items=rawList.map(x=>{
@@ -464,6 +466,12 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      const state=canonState(stateRaw);
      const itemAuthor=cleanAuthor(x.editedBy||x.author);
      const itemEditedAt=typeof x.editedAt==='string'?x.editedAt.trim().slice(0,40):'';
+      if(recovery){
+       demand(Object.keys(x).every(k=>['id','proof'].includes(k)),
+         'RECUPERACION_CAMPOS_INVALIDOS');
+       demand(typeof x.proof==='string'&&x.proof.trim().length>0&&
+         x.proof.length<=12000,'EVIDENCIA_INVALIDA');
+      }
       const hasProof=x.proof!==undefined;
       const proof=hasProof?String(x.proof||'').trim().slice(0,12000):'';
       const hasNotes=x.notes!==undefined;
@@ -483,6 +491,11 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
      let created=0,updated=0,skipped=0;
      for(let i=0;i<items.length;i++){
       const it=items[i],cur=read(snaps[i]),tRef=refs[i];
+      if(recovery&&(!cur||
+        (cur.proof!==undefined&&cur.proof!==null&&cur.proof!==''))){
+       skipped++;
+       continue;
+      }
       if(!cur){
        demand(it.title.length>=1,'TITULO_INVALIDO');
        tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});

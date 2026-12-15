@@ -162,9 +162,11 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       demand(STS.has(state), 'ESTADO_INVALIDO');
       const hasFiles = x.files !== undefined;
       const files = hasFiles ? ARR(x.files, 12, 160) : [];
+      const hasProof = x.proof !== undefined;
+      const proof = hasProof ? TXT(x.proof, 24000, 0) : '';
       const hasNotes = x.notes !== undefined;
       const notes = hasNotes ? TXT(x.notes, 24000, 0) : '';
-      return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasNotes, notes };
+      return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasProof, proof, hasNotes, notes };
     });
     const root = roots.doc(input.projectId);
     const existingSnap = { docs: await readAllCollectionDocs(root.collection('tickets')) };
@@ -186,7 +188,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           tx.create(tRef, {
             id: it.id, title: it.title, goal: it.goal, mission: it.mission, state: it.state, rev: 1,
             criteria: it.crit.length ? it.crit : ['Verificar resultado con el propietario.'],
-            deps: it.deps, checks: [], notes: it.notes, proof: '', files: it.files, pieces: [], changes: []
+            deps: it.deps, checks: [], notes: it.notes, proof: it.proof, files: it.files, pieces: [], changes: []
           });
           created++;
         } else if (mode === 'skip') {
@@ -201,6 +203,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           if (it.hasState) upd.state = it.state;
           if (it.hasFiles) upd.files = it.files;
           if (it.hasNotes) upd.notes = it.notes;
+          if (it.hasProof) upd.proof = it.proof;
           tx.update(tRef, upd);
           updated++;
         }

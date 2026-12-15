@@ -179,3 +179,124 @@ test('GK-55: conserva módulos al reabrir y al reimportar', async () => {
     ({ id, title, mission, criteria, deps })).sort((a, b) => a.id.localeCompare(b.id));
   assert.deepEqual(shape(await reopen(copyId)), shape(reopened));
 });
+
+test('EDT: conservar evidencia durante importación parcial', async () => {
+  const db=makeDb();
+  const roots=db.collection('edt_espacios');
+  const projectId='proj-pyro';
+  const uid='uid-owner';
+  const root='edt_espacios/'+projectId;
+  const key=root+'/tickets/T01';
+  db.set(root,{schema:1,ownerUid:uid,name:'QA',goal:'Prueba'});
+  const run=input=>ejecutarAccionOwnerEdt({
+    db,roots,uid,now:()=>new Date().toISOString(),
+    input:{projectId,...input}
+  });
+  const lote=ticket=>run({
+    action:'importarLoteEdt',
+    onDuplicate:'update',
+    tickets:[ticket]
+  });
+  await lote({id:'T01',title:'Prueba',proof:'A',notes:'Nota'});
+  assert.equal(db.get(key).proof,'A');
+  await lote({id:'T01',title:'Modificado'});
+  assert.equal(db.get(key).proof,'A');
+  assert.equal(db.get(key).notes,'Nota');
+  await lote({id:'T01',proof:'B'});
+  assert.equal(db.get(key).proof,'B');
+  const exp=await run({action:'exportarProyectoEdt'});
+  const t=exp.plan.tickets.find(x=>x.id==='T01');
+  assert.equal(t.proof,'B');
+  assert.equal(t.notes,'Nota');
+});
+
+test('EDT: recuperación selectiva de evidencias Drive', async () => {
+  const db = makeDb();
+  const now = Date.parse('2026-12-13T16:00:00Z');
+  const master = 'm'.repeat(64);
+  db.set('edt_espacios/proj-1', { schema: 1, ownerUid: 'uid-A', name: 'PYRORIG', goal: 'Batch' });
+
+  const hLlaves = makePuenteLlaves({ db, masterSecret: master, enabled: true, clock: () => now, verifyIdToken: async () => ({ uid: 'uid-A' }) });
+  const hOrden = makePuenteOrden({ db, secret: master, enabled: true, clock: () => now });
+
+  const callJson = async (h, headers, body) => {
+    let status = 0, json = null;
+    await h(
+      { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, rawBody: Buffer.from(JSON.stringify(body)) },
+      { setHeader() {}, status(s) { status = s; return this; }, json(j) { json = j; return this; } }
+    );
+    return { status, json };
+  };
+
+  const k = await callJson(hLlaves, { authorization: 'Bearer tok-12345678901234567890' }, { op: 'crear', label: 'A' });
+  const send = body => {
+    const raw = JSON.stringify(body);
+    const nonce = crypto.randomUUID();
+    const sig = crypto.createHmac('sha256', k.json.secret).update(`${now}.${nonce}.${raw}`).digest('hex');
+    return callJson(hOrden, { 'x-edt-ts': String(now), 'x-edt-nonce': nonce, 'x-edt-sig': sig, 'x-edt-bridge-id': k.json.bridgeId }, body);
+  };
+
+
+  const root='edt_espacios/proj-1/tickets/';
+  const base={
+    title:'Original',goal:'Conservar objetivo',
+    mission:'Inspector',state:'revision',
+    rev:4,notes:'Nota humana',
+    criteria:['Verificar'],deps:[],checks:[]
+  };
+
+  db.set(root+'GK-33',{...base,id:'GK-33',proof:''});
+  db.set(root+'GK-40',{...base,id:'GK-40',proof:'Evidencia humana'});
+
+  const order=tickets=>({
+    protocol:'EDT-BRIDGE/1',
+    orderId:crypto.randomUUID(),
+    projectId:'proj-1',
+    op:'importar_lote',
+    payload:{onDuplicate:'fill_missing_proof',tickets}
+  });
+
+  const request=order([
+    {id:'GK-33',proof:'Informe Gemini'},
+    {id:'GK-40',proof:'Intento de reemplazo'},
+    {id:'GK-99',proof:'Ticket inexistente'}
+  ]);
+
+  const first=await send(request);
+  assert.equal(first.status,200,JSON.stringify(first.json));
+  assert.equal(first.json.result.updated,1);
+  assert.equal(first.json.result.skipped,2);
+  assert.equal(first.json.result.created,0);
+
+  const recovered=db.get(root+'GK-33');
+  assert.equal(recovered.proof,'Informe Gemini');
+  assert.equal(recovered.rev,5);
+
+  for(const field of ['title','goal','mission','state','notes',
+    'criteria','deps','checks']){
+    assert.deepEqual(recovered[field],base[field]);
+  }
+
+  assert.deepEqual(db.get(root+'GK-40'),{
+    ...base,id:'GK-40',proof:'Evidencia humana'
+  });
+  assert.equal(db.get(root+'GK-99'),undefined);
+
+  const replay=await send(request);
+  assert.equal(replay.status,200);
+  assert.deepEqual(db.get(root+'GK-33'),recovered);
+
+  const repeat=await send(order(request.payload.tickets));
+  assert.equal(repeat.status,200);
+  assert.equal(repeat.json.result.updated,0);
+  assert.deepEqual(db.get(root+'GK-33'),recovered);
+
+  const invalid=await send(order([
+    {id:'GK-33',proof:'Otra',state:'aprobado'}
+  ]));
+  assert.ok(invalid.status>=400);
+  assert.deepEqual(db.get(root+'GK-33'),recovered);
+
+  const empty=await send(order([{id:'GK-33',proof:'   '}]));
+  assert.ok(empty.status>=400);
+});
