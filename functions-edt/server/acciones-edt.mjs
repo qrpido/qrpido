@@ -1,4 +1,5 @@
 import { sanitizeAnalysisEntry, sanitizeHandoff } from './relevo-analisis.mjs';
+import { ejecutarAccionLienzoEdt, sanitizeLinkClassification } from './lienzo-edt.mjs';
 import { createHmac } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
@@ -581,34 +582,66 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           frameChain,
           region: Boolean(vl.region),
           ...(typeof vl.version === 'string' && vl.version.trim() ? { version: vl.version.trim().slice(0, 80) } : {}),
+          ...sanitizeLinkClassification(vl),
           ...(typeof vl.supersedes === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(vl.supersedes.trim()) ? { supersedes: vl.supersedes.trim() } : {}),
           ...(regionRect ? { regionRect } : {})
         };
       });
     }
+    const rawSelRef = input.selectionRefId ?? t.selectionRefId ?? '';
+    const selectionRefId = typeof rawSelRef === 'string' ? rawSelRef.trim() : '';
+    if (selectionRefId) demand(/^[a-zA-Z0-9._-]{8,96}$/.test(selectionRefId), 'SELECCION_INVALIDA');
     const evidences = sanitizeEvidences(t.evidences);
-    const reqFinger = rawReqId ? digest(stable(['crearTicketEdt-v1', input.projectId, hasExplicitId ? tid : '', title, goal, mission, criteria, deps, refs, visualLinks, evidences])) : '';
+    const reqFinger = rawReqId ? digest(stable(['crearTicketEdt-v1', input.projectId, hasExplicitId ? tid : '', title, goal, mission, criteria, deps, refs, visualLinks, evidences, selectionRefId])) : '';
     const root = roots.doc(input.projectId), tRef = root.collection('tickets').doc(tid);
     const reqRef = rawReqId ? root.collection('solicitudes_ticket').doc(rawReqId) : null;
+    const selRef = selectionRefId ? root.collection('lienzo_selecciones').doc(selectionRefId) : null;
     return db.runTransaction(async tx => {
       demand(OWN(REC(await tx.get(root)), uid), 'ACCESO_DENEGADO', 403);
       const prevReq = reqRef ? REC(await tx.get(reqRef)) : null;
       const curTicket = REC(await tx.get(tRef));
+      const selDoc = selRef ? REC(await tx.get(selRef)) : null;
       if (prevReq) {
         demand(prevReq.finger === reqFinger, 'SOLICITUD_CONFLICTO', 409);
-        return { ok: true, ticketId: prevReq.ticketId, idempotentReplay: true, linksCount: prevReq.linksCount || 0, refs: prevReq.refs || [] };
+        return {
+          ok: true,
+          ticketId: prevReq.ticketId,
+          idempotentReplay: true,
+          linksCount: prevReq.linksCount || 0,
+          refs: prevReq.refs || [],
+          lienzoEligible: Boolean(prevReq.lienzoEligible)
+        };
       }
       demand(!curTicket, 'TICKET_YA_EXISTE', 409);
+      let origin = { kind: 'manual', accredited: false };
+      if (selRef) {
+        const nowMs = Date.parse(now()) || Date.now();
+        demand(!!selDoc && selDoc.projectId === input.projectId && selDoc.uid === uid, 'SELECCION_INVALIDA', 403);
+        demand(!selDoc.consumedAt, 'SELECCION_CONSUMIDA', 409);
+        demand(Number(selDoc.expiresAtMs || 0) > nowMs, 'SELECCION_EXPIRADA', 410);
+        tx.update(selRef, { consumedAt: now(), consumedByTicketId: tid, requestId: rawReqId || null });
+        origin = {
+          kind: 'visor',
+          accredited: true,
+          selectionRefId,
+          pageId: selDoc.pageId,
+          baseVersion: selDoc.baseVersion,
+          elementId: selDoc.elementId,
+          accreditedAt: now(),
+          accreditedBy: uid
+        };
+      }
+      const lienzoEligible = origin.kind === 'visor' && origin.accredited === true;
       tx.create(tRef, {
         id: tid, title, goal, mission, state: 'pendiente', rev: 1, criteria, deps,
-        refs, visualLinks, evidences, checks: [], notes: '', proof: '', files: [], pieces: [], changes: []
+        refs, visualLinks, evidences, origin, checks: [], notes: '', proof: '', files: [], pieces: [], changes: []
       });
       if (reqRef) {
-        tx.create(reqRef, { requestId: rawReqId, ticketId: tid, finger: reqFinger, linksCount: visualLinks.length, refs, at: now() });
+        tx.create(reqRef, { requestId: rawReqId, ticketId: tid, finger: reqFinger, linksCount: visualLinks.length, refs, lienzoEligible, at: now() });
       }
       const evSuffix = visualLinks.length || refs.length ? ` (${visualLinks.length} punto(s), ${refs.length} vínculo(s))` : '';
       tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: tid, event: 'Ticket creado: ' + title + evSuffix, at: now() });
-      return { ok: true, ticketId: tid, linksCount: visualLinks.length, refs };
+      return { ok: true, ticketId: tid, linksCount: visualLinks.length, refs, lienzoEligible };
     });
   }
   if (input.action === 'actualizarTicketEdt') {
@@ -805,6 +838,9 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       });
     });
     return { ok: true, dispatched: true, ref, repo, alcance: 'edt-vivo', soloValidar };
+  }
+  if (['crearReferenciaSeleccionEdt', 'guardarCapturaLienzoEdt', 'leerLienzoTicketEdt', 'leerImagenLienzoEdt'].includes(input.action)) {
+    return ejecutarAccionLienzoEdt({ db, roots, uid, input, now, readAllCollectionDocs, CAN_READ, OWN, evId });
   }
   if (input.action === 'leerEvidenciaEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');

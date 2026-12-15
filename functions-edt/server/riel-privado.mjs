@@ -30,6 +30,7 @@ export function proyectarRiel(tickets,events,ownerUid,projectVersions=null){
   ...Array.isArray(t.analysis)&&t.analysis.length?{analysis:t.analysis.slice(-6)}:{},
   ...Array.isArray(t.refs)&&t.refs.length?{refs:t.refs.filter(x=>typeof x==='string').slice(0,20)}:{},
   ...Array.isArray(t.visualLinks)&&t.visualLinks.length?{visualLinks:t.visualLinks.slice(0,30)}:{} ,
+  lienzoEligible:t.origin?.kind==='visor'&&t.origin?.accredited===true,
   proof:t.proof??'',notes:t.notes??'',revision:t.rev,asignado:!!t.assigned,
   ...t.assigned?{responsable:typeof t.assigned.uid==='string'?'Ejecutor asignado':'Responsable no informado'}:{},
   ...Number.isSafeInteger(t.execRev)?{execRev:t.execRev}:{},

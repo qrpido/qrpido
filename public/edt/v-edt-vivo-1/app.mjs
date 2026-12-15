@@ -6,6 +6,7 @@ import { auditEvidenceResources, createEvidenceForm } from './evidencia.mjs?v=gk
 import { sanitizeInternalRoute, resolveTargetWithIdentity } from './reabrir-punto.mjs?v=gk38';
 import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=rd3';
 import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5';
+import { createLienzoStore, renderTicketReferences, LIENZO_ENABLED } from './lienzo-ui.mjs?v=lz2';
 import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
 
 let dictionary = {
@@ -554,7 +555,54 @@ let dictionary = {
     "ch12.fieldState": "Estado",
     "ch12.fieldProof": "Evidencia",
     "ch12.fieldNotes": "Notas",
-    "ch12.fieldTitle": "Título"
+    "ch12.fieldTitle": "Título",
+    "lienzo.tabList": "Lista",
+    "lienzo.tabVisual": "Visual",
+    "lienzo.tabCanvas": "Lienzo",
+    "lienzo.refsAria": "Vistas de referencias del ticket",
+    "lienzo.loading": "Cargando lienzo…",
+    "lienzo.errorLoad": "No se pudo cargar el lienzo.",
+    "lienzo.notEligible": "Este ticket no tiene origen acreditado desde el visor.",
+    "lienzo.pendingCapture": "Captura pendiente",
+    "lienzo.missingCapture": "Captura no disponible o retirada",
+    "lienzo.invalidHash": "No se pudo verificar la huella SHA-256 de esta captura",
+    "lienzo.noLiveFallback": "EDT conserva la referencia histórica sin sustituirla por una página en vivo.",
+    "lienzo.shotAlt": "Captura guardada de {page}",
+    "lienzo.exploreElem": "Explorar {name}",
+    "lienzo.ticketsCount": "{count} tickets",
+    "lienzo.freeTopPage": "Página con más tickets",
+    "lienzo.freeEyebrow": "PLAN GRATUITO",
+    "lienzo.freeTitle": "Una página de tu proyecto",
+    "lienzo.freeDesc": "Con el plan mensual puedes explorar cada elemento, comparar capturas por fecha y seguir sus conexiones documentadas.",
+    "lienzo.selectPage": "Página vinculada",
+    "lienzo.selectDate": "Capturas por fecha",
+    "lienzo.savedShot": "Captura guardada",
+    "lienzo.before": "Antes",
+    "lienzo.after": "Después",
+    "lienzo.hashHint": "Huella verificada de los bytes de esta captura.",
+    "lienzo.layerUi": "Interfaz",
+    "lienzo.layerLogic": "Lógica",
+    "lienzo.layerData": "Datos",
+    "lienzo.layerInteg": "Integración",
+    "lienzo.kindObserved": "Observado",
+    "lienzo.kindChange": "Cambio",
+    "lienzo.kindHypothesis": "Hipótesis",
+    "lienzo.kindRisk": "Riesgo",
+    "lienzo.kindDefect": "Defecto",
+    "lienzo.statusActive": "Vigente",
+    "lienzo.statusReplaced": "Reemplazado",
+    "lienzo.statusPending": "Pendiente",
+    "lienzo.verified": "Verificado",
+    "lienzo.hypothesis": "Hipótesis",
+    "lienzo.noDescription": "Sin descripción verificada",
+    "lienzo.refsLabel": "Evidencia",
+    "lienzo.dataNode": "Nodo sin vista",
+    "lienzo.noSelection": "Selecciona un elemento para ver su ficha.",
+    "lienzo.archTitle": "Mapa de arquitectura",
+    "lienzo.noRelations": "Sin relaciones documentadas para esta captura.",
+    "lienzo.jumpPage": "Ver página {page} →",
+    "lienzo.lblLayer": "Capa",
+    "lienzo.lblKind": "Tipo de hallazgo"
   },
   "en": {
     "state.pending": "To do",
@@ -1101,7 +1149,54 @@ let dictionary = {
     "ch12.fieldState": "Status",
     "ch12.fieldProof": "Evidence",
     "ch12.fieldNotes": "Notes",
-    "ch12.fieldTitle": "Title"
+    "ch12.fieldTitle": "Title",
+    "lienzo.tabList": "List",
+    "lienzo.tabVisual": "Visual",
+    "lienzo.tabCanvas": "Canvas",
+    "lienzo.refsAria": "Ticket reference views",
+    "lienzo.loading": "Loading canvas…",
+    "lienzo.errorLoad": "Could not load canvas.",
+    "lienzo.notEligible": "This ticket does not have an accredited viewer origin.",
+    "lienzo.pendingCapture": "Capture pending",
+    "lienzo.missingCapture": "Capture unavailable or removed",
+    "lienzo.invalidHash": "Could not verify the SHA-256 fingerprint for this capture",
+    "lienzo.noLiveFallback": "EDT keeps the historical reference without substituting a live page.",
+    "lienzo.shotAlt": "Saved capture of {page}",
+    "lienzo.exploreElem": "Explore {name}",
+    "lienzo.ticketsCount": "{count} tickets",
+    "lienzo.freeTopPage": "Page with most tickets",
+    "lienzo.freeEyebrow": "FREE PLAN",
+    "lienzo.freeTitle": "One page from your project",
+    "lienzo.freeDesc": "With the monthly plan you can explore each element, compare captures by date, and follow documented connections.",
+    "lienzo.selectPage": "Linked page",
+    "lienzo.selectDate": "Captures by date",
+    "lienzo.savedShot": "Saved capture",
+    "lienzo.before": "Before",
+    "lienzo.after": "After",
+    "lienzo.hashHint": "Verified fingerprint of the bytes in this capture.",
+    "lienzo.layerUi": "Interface",
+    "lienzo.layerLogic": "Logic",
+    "lienzo.layerData": "Data",
+    "lienzo.layerInteg": "Integration",
+    "lienzo.kindObserved": "Observed",
+    "lienzo.kindChange": "Change",
+    "lienzo.kindHypothesis": "Hypothesis",
+    "lienzo.kindRisk": "Risk",
+    "lienzo.kindDefect": "Defect",
+    "lienzo.statusActive": "Active",
+    "lienzo.statusReplaced": "Replaced",
+    "lienzo.statusPending": "Pending",
+    "lienzo.verified": "Verified",
+    "lienzo.hypothesis": "Hypothesis",
+    "lienzo.noDescription": "No verified description",
+    "lienzo.refsLabel": "Evidence",
+    "lienzo.dataNode": "Non-visual node",
+    "lienzo.noSelection": "Select an element to inspect its details.",
+    "lienzo.archTitle": "Architecture map",
+    "lienzo.noRelations": "No documented relations for this capture.",
+    "lienzo.jumpPage": "View page {page} →",
+    "lienzo.lblLayer": "Layer",
+    "lienzo.lblKind": "Finding type"
   }
 };
 try {
@@ -1177,13 +1272,14 @@ const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision
 const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false,
+  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false, refTab: 'list',
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null, pendingLocate: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
 };
 
 document.documentElement.dataset.theme = S.theme;
+const lienzoStore = createLienzoStore();
 let toastTimer;
 function toast(msg) {
   const t = $('toast'); bind(t,'text',msg); t.hidden = false;
@@ -1797,10 +1893,28 @@ function modalNuevoTicket(preset = null) {
       regionRect: firstLink?.regionRect || null
     }
   });
+  const layerSel = el('select', { cls: 'lz-select', 'aria-label': L('lienzo.lblLayer') },
+    el('option', { value: 'interfaz' }, L('lienzo.layerUi')),
+    el('option', { value: 'logica' }, L('lienzo.layerLogic')),
+    el('option', { value: 'datos' }, L('lienzo.layerData')),
+    el('option', { value: 'integracion' }, L('lienzo.layerInteg'))
+  );
+  const kindSel = el('select', { cls: 'lz-select', 'aria-label': L('lienzo.lblKind') },
+    el('option', { value: 'observado' }, L('lienzo.kindObserved')),
+    el('option', { value: 'cambio' }, L('lienzo.kindChange')),
+    el('option', { value: 'hipotesis' }, L('lienzo.kindHypothesis')),
+    el('option', { value: 'riesgo' }, L('lienzo.kindRisk')),
+    el('option', { value: 'defecto' }, L('lienzo.kindDefect'))
+  );
+  let cachedSelectionRefId = typeof pre.selectionRefId === 'string' ? pre.selectionRefId : '';
   const linkInfo = visualLinks.length || linkedRefs.length
-    ? el('div', { cls: 'ev-item' },
+    ? el('div', { cls: 'ev-item stack' },
         el('small', {}, `Vínculos atómicos: ${visualLinks.length} punto(s)${linkedRefs.length ? ` · ${linkedRefs.length} tarea(s): ${linkedRefs.join(', ')}` : ''}`),
-        ...visualLinks.slice(0, 4).map(v => el('div', { cls: 'muted' }, `${v.selector}${v.path ? ' · ' + v.path : ''}`))
+        ...visualLinks.slice(0, 4).map(v => el('div', { cls: 'muted' }, `${v.selector}${v.path ? ' · ' + v.path : ''}`)),
+        visualLinks.length ? el('div', { cls: 'lz-cls-row' },
+          el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, L('lienzo.lblLayer')), layerSel),
+          el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, L('lienzo.lblKind')), kindSel)
+        ) : false
       )
     : false;
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
@@ -1809,10 +1923,30 @@ function modalNuevoTicket(preset = null) {
     try {
       const criteria = crit.value.split('\n').map(x => x.trim()).filter(Boolean);
       const deps = depsIn.value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+      const classifiedLinks = visualLinks.map(vl => ({
+        ...vl,
+        layer: layerSel.value || 'interfaz',
+        kind: kindSel.value || 'observado'
+      }));
+      if (pre.fromVisor === true && firstLink && !cachedSelectionRefId) {
+        const selRes = await syncApi({
+          action: 'crearReferenciaSeleccionEdt',
+          projectId: spaceId(),
+          pageId: firstLink.path || S.liveUrl || '/',
+          baseVersion: S.proj?.versions?.publicada || 'v-edt-vivo-1',
+          selector: firstLink.selector,
+          componentId: firstLink.componentId || '',
+          frameChain: Array.isArray(firstLink.frameChain) ? firstLink.frameChain : [],
+          layer: layerSel.value || 'interfaz',
+          kind: kindSel.value || 'observado'
+        });
+        cachedSelectionRefId = selRes?.selectionRefId || '';
+      }
       const r = await syncApi({
         action: 'crearTicketEdt',
         projectId: spaceId(),
         requestId,
+        ...(cachedSelectionRefId ? { selectionRefId: cachedSelectionRefId } : {}),
         ticket: {
           id: idIn.value.trim() || undefined,
           title: tit.value.trim(),
@@ -1821,7 +1955,7 @@ function modalNuevoTicket(preset = null) {
           criteria,
           deps,
           ...(linkedRefs.length ? { refs: linkedRefs } : {}),
-          ...(visualLinks.length ? { visualLinks } : {}),
+          ...(classifiedLinks.length ? { visualLinks: classifiedLinks } : {}),
           ...(() => { const ev = evForm.build(); return ev ? { evidences: [ev] } : {}; })()
         }
       });
@@ -2205,12 +2339,27 @@ function renderProyecto(vp) {
         );
       });
       const addIn = el('input', { type: 'text', placeholder: L('asset.placeholder') });
-      faceBox.append(
-        ...linkCards,
-        ...evCards,
-        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : (!evCards.length && !linkCards.length ? [el('p', { cls: 'muted' }, L('asset.empty'))] : [])),
+      const renderList = () => el('div', { cls: 'stack' },
+        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, L('asset.empty'))]),
         el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, L('asset.added')); } } }, L('asset.add')))
       );
+      const renderVisual = () => el('div', { cls: 'stack' },
+        ...(linkCards.length || evCards.length ? [...linkCards, ...evCards] : [el('p', { cls: 'muted' }, L('asset.empty'))])
+      );
+      faceBox.append(renderTicketReferences({
+        el, L,
+        ticket: cur,
+        projectId: spaceId(),
+        uid: S.user?.uid || '',
+        refTab: S.refTab,
+        onRefTab: t => { S.refTab = t; render(); },
+        renderList,
+        renderVisual,
+        syncApi,
+        lienzoStore,
+        lienzoEnabled: LIENZO_ENABLED,
+        toast
+      }));
     } else {
       const txt = el('textarea', { placeholder: L('log.placeholder') });
       const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
@@ -2721,6 +2870,7 @@ function modalInspectorElemento(info) {
           goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + refsLine + "\n\n" + L('inspect.change')() + ":",
           refs: [...S.refs],
           visualLinks: pointLink ? [pointLink] : [],
+          fromVisor: true,
           clearManualRefs: true
         });
       } } }, L('inspect.new')),
@@ -3061,7 +3211,7 @@ const visualAnnotator = createVisualAnnotator({
   },
   onCreateTicket: preset => {
     if (!S.proj) return toast(L('inspect.open'));
-    modalNuevoTicket(preset);
+    modalNuevoTicket({ ...(preset || {}), ...(S.view === 'vivo' ? { fromVisor: true } : {}) });
   }
 });
 const katuCtl = createKatuController({
@@ -3293,7 +3443,7 @@ bootFirebase(u => {
   clearLegacyUnscopedCache(localStorage);
   if (!u || (prevUid && prevUid !== u.uid)) {
     if (prevUid) clearAccountCache(localStorage, prevUid);
-    S.projects = []; S.proj = null; S.tid = null; S.mapPage = 1; S.mapSearch = '';
+    S.projects = []; S.proj = null; S.tid = null; S.mapPage = 1; S.mapSearch = ''; S.refTab = 'list'; lienzoStore.clear();
   }
   S.user = u;
   if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); syncKatu(); return; }
