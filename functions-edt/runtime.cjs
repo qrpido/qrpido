@@ -45,6 +45,12 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
   const nuevo=sync||agent||puente;
   // Explicit instead of Firebase CLI's public-invoker default. Do not grant IAM by implication.
   const opciones=nuevo?{...opts,invoker:'public'}:drive&&driveSecret?{...opts,secrets:[driveSecret]}:opts;
+  // GK61 8C · Solo nombres. Los valores se inyectan al ejecutar la función.
+  if(sync && name==='edtCuentaSync' && env.EDT_DRIVE61_ON==='true'){
+   opciones.secrets=[...new Set([...(opciones.secrets||[]),
+    'EDT_DRIVE61_MASTER','EDT_DRIVE61_CLIENT_SECRET'
+   ])]
+  }
   return [name,onRequest(opciones,async(req,res)=>{
    const p=identity(env);
    if(!p.ok)return response(res,503,p.error);

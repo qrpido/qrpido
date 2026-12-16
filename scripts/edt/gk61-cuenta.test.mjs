@@ -233,3 +233,33 @@ test('GK61 8A vista retirada no transmite códigos',async()=>{
  await p
  assert.equal(x.calls.length,1)
 })
+
+import {createRequire as createRequire8c} from 'node:module'
+const runtime8c=createRequire8c(import.meta.url)('../../functions-edt/runtime.cjs')
+const names8c=['EDT_DRIVE61_MASTER','EDT_DRIVE61_CLIENT_SECRET']
+function mount8c(flag){
+ const env=flag===undefined?{}:{EDT_DRIVE61_ON:flag}
+ return runtime8c.mount({env,driveSecret:'prueba-inspeccion',onRequest:opts=>opts})
+}
+test('GK61 8C apagado por defecto',()=>{
+ for(const flag of [undefined,'false','1','TRUE',true])
+  assert.deepEqual(mount8c(flag).edtCuentaSync.secrets||[],[])
+})
+test('GK61 8C solo dos referencias y sin valores',()=>{
+ assert.deepEqual(mount8c('true').edtCuentaSync.secrets,names8c)
+})
+test('GK61 8C sin cambios en otras funciones',()=>{
+ const off=mount8c(),on=mount8c('true')
+ assert.ok(on.edtPuenteOrden)
+ for(const [name,opts] of Object.entries(on)){
+  if(name==='edtCuentaSync')continue
+  assert.deepEqual(opts,off[name])
+  assert(!(opts.secrets||[]).some(k=>names8c.includes(k)))
+ }
+})
+test('GK61 8C mantiene opciones y evita propagar secretos',()=>{
+ const {secrets,...rest}=mount8c('true').edtCuentaSync
+ assert.deepEqual(rest,mount8c().edtCuentaSync)
+ assert.equal(rest.cors,false)
+ assert.equal(rest.region,'us-central1')
+})
