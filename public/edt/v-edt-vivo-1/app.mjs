@@ -2182,9 +2182,11 @@ function renderInicio(vp) {
 
 function renderProyecto(vp) {
   if (!S.proj) {
+    vp.classList.remove('is-proj-zero');
     vp.replaceChildren(el('div', { cls: 'card stack' }, el('h2', {}, L('task.noProject')), el('p', { cls: 'muted' }, L('task.openFirst')), el('button', { cls: 'btn primary', type: 'button', on: { click: () => go('inicio') } }, L('task.home'))));
     return;
   }
+  vp.classList.add('is-proj-zero');
   const { project, tickets, events } = S.proj;
   const depMap = computeDependencyStatus(tickets);
   const done = tickets.filter(t => normSt(t.state) === 'aprobado').length;
@@ -2221,94 +2223,110 @@ function renderProyecto(vp) {
     return false;
   };
 
-  const allModPaths = [...new Set(tickets.flatMap(t => {
-    const segs = parseModulePath(t.mission);
-    return segs.map((_, i) => segs.slice(0, i + 1).join(' / '));
-  }))];
-  const anyOpen = allModPaths.some(p => !S.collapsedMods[p]);
-  const viewSwitch = el('div', { cls: 'mod-controls' },
-    el('div', { cls: 'seg' },
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'map', on: { click: () => { S.projView = 'map'; render(); } } }, L('map.viewMap')),
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail'))
+  const openBuzonModal = () => {
+    openModal(L('mb.title'), el('div', { cls: 'stack' },
+      renderCentroVisual({el,lang,proj:S.proj,online:navigator.onLine!==false,bridgeKeys:S.bridgeKeys||[],katuOn:S.katuOn!==false}),
+      renderMailboxCard(S.proj)
+    ));
+  };
+
+  const openGoalModal = () => {
+    if (!project.goal) return;
+    openModal(L('task.target'), el('div', { cls: 'stack' }, el('p', { cls: 'prose' }, () => readLabel(goalView(project.goal)))));
+  };
+
+  const projStrip = el('div', { cls: 'card proj-strip' },
+    el('div', { cls: 'proj-strip-top' },
+      el('strong', { cls: 'proj-strip-pct' }, done + '/' + tickets.length + ' (' + pct + '%)'),
+      el('div', { cls: 'prog-bar proj-strip-bar' }, el('i', { style: 'width:' + pct + '%' })),
+      el('span', { cls: 'muted proj-strip-id' }, project.id.slice(0, 12))
     ),
-    S.projView === 'tree' && allModPaths.length > 1
-      ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
-          for (const p of allModPaths) S.collapsedMods[p] = anyOpen;
-          render();
-        } } }, anyOpen ? L('mod.collapseAll') : L('mod.expandAll'))
-      : false
+    el('div', { cls: 'h-scroll proj-strip-actions' },
+      el('button', { cls: 'btn primary sm', type: 'button', 'data-proj-action': 'mailbox', on: { click: openBuzonModal } }, lang === 'en' ? 'Drive / Mailbox' : 'Drive / Buzón'),
+      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'export', on: { click: exportarProyectoActual } }, L('batch.export')),
+      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'import', on: { click: modalImportarLote } }, L('batch.open')),
+      project.goal ? el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'goal', on: { click: openGoalModal } }, L('task.target')) : false
+    )
   );
 
-  const filterBar = el('div', { cls: 'chips' },
+  const controlsBar = el('div', { cls: 'h-scroll proj-ctrl' },
+    el('div', { cls: 'seg zt-seg-inline' },
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail')),
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
+      el('button', { type: 'button', 'aria-pressed': S.projView === 'map', on: { click: () => { S.projView = 'map'; render(); } } }, L('map.viewMap'))
+    ),
     el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'all', on: { click: () => { S.projFilter = 'all'; render(); } } }, L('mod.filterAll', { count: tickets.length })),
     el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'available', on: { click: () => { S.projFilter = 'available'; render(); } } }, L('mod.filterAvail', { count: availCount })),
     el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'blocked', on: { click: () => { S.projFilter = 'blocked'; render(); } } }, L('mod.filterBlocked', { count: blockedCount })),
     el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'approved', on: { click: () => { S.projFilter = 'approved'; render(); } } }, L('mod.filterDone', { count: done }))
   );
 
+  const buildRail = list => el('div', { cls: 'rail zt-rail' }, ...(list.length ? list.map(t => {
+    const info = depMap.get(t.id);
+    return el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+      el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
+      el('span', { cls: 't-title' }, taskTitle(t)),
+      el('div', { cls: 'row-gap zt-card-meta' }, readinessPill(info), el('small', { cls: 'muted' }, parseModulePath(t.mission).at(-1)))
+    );
+  }) : [el('p', { cls: 'muted', style: 'margin:4px 0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty'))]));
+
   let navWidget;
   if (S.projView === 'tree') {
     const tree = buildModuleTree(filtered, depMap);
-    const renderNode = node => {
-      const collapsed = !!S.collapsedMods[node.path];
-      const hdr = el('button', {
-        cls: 'mod-hdr', type: 'button', 'aria-expanded': !collapsed,
-        on: { click: () => { S.collapsedMods[node.path] = !collapsed; render(); } }
-      },
-        el('div', { cls: 'mod-hdr-top' },
-          el('span', { cls: 'mod-name' }, el('span', { cls: 'mod-chev' }, collapsed ? '▸' : '▾'), node.name),
-          el('div', { cls: 'row-gap' },
-            el('small', { cls: 'muted' }, node.stats.approved + '/' + node.stats.total),
-            el('span', { cls: 'pill', 'data-s': node.stats.pct === 100 ? 'aprobado' : 'activo' }, node.stats.pct + '%')
-          )
-        ),
-        el('div', { cls: 'prog-bar', style: 'margin:2px 0 0' }, el('i', { style: 'width:' + node.stats.pct + '%' }))
-      );
-      const bodyNodes = collapsed ? [] : [
-        ...node.children.map(renderNode),
-        ...node.directTickets.map(t => {
-          const info = depMap.get(t.id);
-          return el('button', { cls: 'mod-task', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render({ focusTicket: true }); } } },
-            el('div', { cls: 'row-between' },
-              el('span', { cls: 't-id' }, t.id),
-              el('div', { cls: 'row-gap' }, readinessPill(info), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state))
-            ),
-            el('span', { cls: 't-title' }, taskTitle(t))
-          );
-        })
-      ];
-      return el('div', { cls: 'mod-node', 'data-depth': Math.min(2, node.depth) }, hdr, bodyNodes.length ? el('div', { cls: 'mod-body' }, ...bodyNodes) : false);
+    const modList = [];
+    const walk = nodes => {
+      for (const n of nodes) {
+        modList.push(n);
+        if (n.children?.length) walk(n.children);
+      }
     };
-    navWidget = el('div', { cls: 'mod-tree' }, ...(tree.length ? tree.map(renderNode) : [el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')))]));
+    walk(tree);
+    if (S.projMod && !modList.some(m => m.path === S.projMod)) S.projMod = '';
+    const modTickets = S.projMod
+      ? filtered.filter(t => {
+          const p = parseModulePath(t.mission).join(' / ');
+          return p === S.projMod || p.startsWith(S.projMod + ' / ');
+        })
+      : filtered;
+    const modStrip = el('div', { cls: 'h-scroll mod-strip' },
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': !S.projMod, on: { click: () => { S.projMod = ''; render(); } } }, (lang === 'en' ? 'All modules' : 'Todos') + ' (' + filtered.length + ')'),
+      ...modList.map(m => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projMod === m.path, on: { click: () => { S.projMod = m.path; render(); } } }, m.name + ' · ' + m.stats.approved + '/' + m.stats.total))
+    );
+    navWidget = el('div', { cls: 'zt-nav-group' }, modStrip, buildRail(modTickets));
   } else if (S.projView === 'map') {
-    navWidget = renderProjectMap({
+    navWidget = el('div', { cls: 'zt-map-wrap' }, renderProjectMap({
       el, L, project, tickets: filtered, allTickets: tickets, depMap,
       mode: S.mapMode, selectedId: S.tid, page: S.mapPage, search: S.mapSearch,
       onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
       onPage: p => { S.mapPage = p; render(); },
       onSearch: q => { S.mapSearch = q; S.mapPage = 1; render(); },
-      onSelect: id => { S.tid = id; render({ focusTicket: true }); }
-    });
+      onSelect: id => { S.tid = id; render(); }
+    }));
   } else {
-    navWidget = el('div', { cls: 'rail' }, ...(filtered.length ? filtered.map(t => {
-      const info = depMap.get(t.id);
-      return el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
-        el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
-        el('span', { cls: 't-title' }, taskTitle(t)),
-        el('div', { cls: 'row-gap' }, readinessPill(info), el('small', { cls: 'muted' }, parseModulePath(t.mission).at(-1)))
-      );
-    }) : [el('p', { cls: 'muted' }, tickets.length ? L('mod.emptyFilter') : L('task.empty'))]));
+    navWidget = buildRail(filtered);
   }
 
-  const body = [];
+  let stageNode = el('div', { cls: 'card zt-empty' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')));
   if (cur) {
-    const seg = el('div', { cls: 'seg' }, ...[['obj', L('task.overview')], ['elem', L('task.assets')], ['bit', L('task.log')]].map(([k, l]) =>
+    const openFullTicket = () => {
+      const evsAll = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
+      openModal(cur.id + ' · ' + taskTitle(cur), el('div', { cls: 'stack' },
+        el('h3', {}, L('task.target')),
+        el('p', { cls: 'prose' }, goalView(cur.goal) || L('task.noGoal')),
+        cur.criteria?.length ? el('div', { cls: 'stack' }, el('h3', {}, L('task.requirements')), ...cur.criteria.map((c, i) => el('div', { cls: 'ev-item' }, ((cur.checks || [])[i] ? '✓ ' : '• ') + c))) : false,
+        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.proof')), el('div', { cls: 'prose' }, cur.proof)) : false,
+        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.notes')), el('div', { cls: 'prose' }, cur.notes)) : false,
+        evsAll.length ? el('div', { cls: 'stack' }, el('h3', {}, L('task.log')), ...evsAll.slice(0, 15).map(e => el('div', { cls: 'ev-item' }, el('small', {}, (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))) : false
+      ));
+    };
+
+    const seg = el('div', { cls: 'seg zt-face-seg' }, ...[['obj', L('task.overview')], ['elem', L('task.assets')], ['bit', L('task.log')]].map(([k, l]) =>
       el('button', { type: 'button', 'aria-pressed': S.face === k, on: { click: () => { S.face = k; render(); } } }, l)
     ));
-    const faceBox = el('div', { cls: 'stack' });
+
+    const panes = [];
     if (S.face === 'obj') {
-      const stChips = el('div', { cls: 'chips' }, ...Object.entries(EST).map(([k, l]) =>
+      const stChips = el('div', { cls: 'h-scroll zt-chips-row' }, ...Object.entries(EST).map(([k, l]) =>
         el('button', { cls: 'chip', type: 'button', 'aria-pressed': normSt(cur.state) === k, on: { click: () => k !== normSt(cur.state) && guardarTicket(cur.id, { state: k }, L('task.statusChanged', { state: l })) } }, l)
       ));
       const cks = (cur.criteria || []).map((txt, i) => {
@@ -2316,7 +2334,7 @@ function renderProyecto(vp) {
           const next = (cur.criteria || []).map((_, idx) => idx === i ? cb.checked : !!(cur.checks || [])[idx]);
           guardarTicket(cur.id, { checks: next }, L('task.checked'));
         } } });
-        return el('label', { cls: 'check-row' }, cb, el('span', {}, diagnostic(cur) && txt === 'Acordar con el propietario cómo verificar el resultado.' ? L('auto.criteria') : txt));
+        return el('label', { cls: 'check-row zt-check-card' }, cb, el('span', {}, diagnostic(cur) && txt === 'Acordar con el propietario cómo verificar el resultado.' ? L('auto.criteria') : txt));
       });
       const reviewBar = cur.deliveryState === 'recibida' && Number.isSafeInteger(cur.execRev)
         ? el('div', { cls: 'ev-item stack' },
@@ -2348,7 +2366,7 @@ function renderProyecto(vp) {
       const depBanner = curDep?.isDepBlocked
         ? el('div', { cls: 'dep-banner is-blocked' },
             el('strong', {}, L('dep.blockedMsg', { ids: curDep.unmetDeps.join(', ') })),
-            el('div', { cls: 'chips' }, ...curDep.unmetDeps.map(d =>
+            el('div', { cls: 'h-scroll zt-chips-row' }, ...curDep.unmetDeps.map(d =>
               el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } },
                 curDep.missingDeps.includes(d) ? () => d + ' (' + L('dep.missingTag')() + ')' : d
               )
@@ -2358,37 +2376,36 @@ function renderProyecto(vp) {
           ? el('div', { cls: 'dep-banner is-ready' }, el('strong', {}, L('dep.readyMsg')))
           : false;
 
-      const orgBox = el('div', { cls: 'ev-item stack' },
+      const orgBox = el('div', { cls: 'ev-item zt-org-box' },
         el('div', { cls: 'org-hdr' },
           el('strong', {}, L('mod.current'), ': ' + parseModulePath(cur.mission).join(' / ')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalEditarEstructura(cur) } }, L('mod.edit'))
         ),
         curDep?.deps?.length
-          ? el('div', { cls: 'chips' }, ...curDep.deps.map(d => {
+          ? el('div', { cls: 'h-scroll zt-chips-row' }, ...curDep.deps.map(d => {
               const met = curDep.metDeps.includes(d);
               const miss = curDep.missingDeps.includes(d);
               return el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(d) } }, (met ? '✓ ' : miss ? '! ' : '• ') + d);
             }))
-          : el('small', { cls: 'muted' }, L('dep.none')),
-        curDep?.unblocks?.length
-          ? el('div', { cls: 'row-gap' },
-              el('small', { cls: 'muted' }, L('dep.unblocks'), ':'),
-              ...curDep.unblocks.map(u => el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(u) } }, '→ ' + u))
-            )
-          : false
+          : el('small', { cls: 'muted' }, L('dep.none'))
       );
 
-      faceBox.append(
-        ...(reviewBar ? [reviewBar] : []),
-        ...(depBanner ? [depBanner] : []),
-        el('h3', {}, L('mod.section')),
-        orgBox,
-        el('h3', {}, L('task.state')),
-        stChips,
-        el('h3', {}, L('task.target')),
-        el('p', { cls: 'prose' }, goalView(cur.goal) || L('task.noGoal')),
-        el('h3', {}, L('task.requirements')),
-        ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))])
+      panes.push(
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.state') + ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
+          ...(reviewBar ? [reviewBar] : []),
+          ...(depBanner ? [depBanner] : []),
+          stChips,
+          orgBox
+        ),
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.target') + ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
+          el('p', { cls: 'prose zt-clamp' }, goalView(cur.goal) || L('task.noGoal'))
+        ),
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.requirements') + ' · 3/3'), el('small', { cls: 'muted' }, String(cks.length))),
+          el('div', { cls: 'h-scroll zt-h-cards' }, ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))]))
+        )
       );
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
@@ -2403,33 +2420,31 @@ function renderProyecto(vp) {
       };
       const linkCards = (cur.visualLinks || []).map((vl, idx) => {
         const matchEv = (cur.evidences || []).find(ev => (ev.pieceRef && vl.componentId && ev.pieceRef.includes(vl.componentId)) || (ev.route && vl.path && ev.route === vl.path)) || (cur.evidences || [])[0] || null;
-        return el('div', { cls: 'ev-item stack' },
+        return el('div', { cls: 'ev-item zt-h-card' },
           el('div', { cls: 'row-between' },
-            el('small', {}, `Punto ${idx + 1} · ${vl.selector}${vl.path ? ' · ' + vl.path : ''}${vl.supersedes ? ' · corrige ' + vl.supersedes : ''}`),
+            el('small', {}, 'Punto ' + (idx + 1) + ' · ' + vl.selector),
             el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => openPointOnScreen(vl, matchEv) } }, 'Ver en pantalla')
           ),
-          vl.note ? el('div', { cls: 'prose' }, vl.note) : false
+          vl.note ? el('div', { cls: 'prose zt-clamp-sm' }, vl.note) : false
         );
       });
       const evCards = (cur.evidences || []).map(ev => {
         const audit = auditEvidenceResources(ev, cur.files || []);
-        return el('div', { cls: 'ev-item stack' },
-          el('small', {}, `Evidencia ${ev.id} · ${ev.version || 'sin versión'} · ${ev.route || '/'} · vista: ${ev.view || '—'} · escala: ${ev.scale?.x ?? 1}×${ev.scale?.y ?? 1}${ev.pieceRef ? ' · pieza: ' + ev.pieceRef : ''}`),
-          el('div', { cls: 'prose' }, el('strong', {}, 'Observado: '), ev.observed),
-          ev.hypothesis ? el('div', { cls: 'prose muted' }, el('strong', {}, 'Hipótesis: '), ev.hypothesis) : false,
-          ev.capture ? el('img', { src: ev.capture, alt: 'Captura aprobada', style: 'max-width:100%;border-radius:8px;border:1px solid var(--line)' }) : false,
+        return el('div', { cls: 'ev-item zt-h-card' },
+          el('small', {}, 'Evidencia ' + ev.id + ' · ' + (ev.route || '/')),
+          el('div', { cls: 'prose zt-clamp-sm' }, el('strong', {}, 'Observado: '), ev.observed),
           !audit.ok ? el('small', { style: 'color:var(--warn,#f59e0b)' }, audit.message) : false
         );
       });
       const addIn = el('input', { type: 'text', placeholder: L('asset.placeholder') });
-      const renderList = () => el('div', { cls: 'stack' },
-        ...(items.length ? items.map(x => el('div', { cls: 'ev-item' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, L('asset.empty'))]),
-        el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, L('asset.added')); } } }, L('asset.add')))
+      const renderList = () => el('div', { cls: 'zt-elem-box' },
+        el('div', { cls: 'row-gap' }, addIn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { if (addIn.value.trim()) guardarTicket(cur.id, { files: [...(cur.files || []), addIn.value.trim()] }, L('asset.added')); } } }, L('asset.add'))),
+        el('div', { cls: 'h-scroll zt-h-cards' }, ...(items.length ? items.map(x => el('div', { cls: 'ev-item zt-h-card' }, typeof x === 'string' ? x : (x.title || x.name || ''))) : [el('p', { cls: 'muted' }, L('asset.empty'))]))
       );
-      const renderVisual = () => el('div', { cls: 'stack' },
+      const renderVisual = () => el('div', { cls: 'h-scroll zt-h-cards' },
         ...(linkCards.length || evCards.length ? [...linkCards, ...evCards] : [el('p', { cls: 'muted' }, L('asset.empty'))])
       );
-      faceBox.append(renderTicketReferences({
+      panes.push(el('section', { cls: 'zt-pane' }, renderTicketReferences({
         el, L,
         ticket: cur,
         projectId: spaceId(),
@@ -2442,49 +2457,47 @@ function renderProyecto(vp) {
         lienzoStore,
         lienzoEnabled: LIENZO_ENABLED,
         toast
-      }));
+      })));
     } else {
-      const txt = el('textarea', { placeholder: L('log.placeholder') });
+      const txt = el('textarea', { cls: 'zt-txt', rows: '2', placeholder: L('log.placeholder') });
       const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
-      faceBox.append(
-        cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.proof')), el('div', { cls: 'prose' }, cur.proof)) : document.createDocumentFragment(),
-        cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.notes')), el('div', { cls: 'prose' }, cur.notes)) : document.createDocumentFragment(),
-        txt,
-        el('div', { cls: 'row-gap' },
-          el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
-          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof')),
-          micButton(txt)
+      panes.push(
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.comment') + ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
+          txt,
+          el('div', { cls: 'h-scroll proj-strip-actions' },
+            el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
+            el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { proof: txt.value.trim(), comment: 'Evidencia registrada' }, L('log.proofSaved')) } }, L('log.saveProof')),
+            micButton(txt)
+          ),
+          renderCambio12hBanner(cur)
         ),
-        renderCambio12hBanner(cur),
-        ...evs.map(e => el('div', { cls: 'ev-item' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event))
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.proof') + ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
+          cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.proof')), el('div', { cls: 'prose zt-clamp-sm' }, cur.proof)) : el('p', { cls: 'muted' }, L('task.none')),
+          cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.notes')), el('div', { cls: 'prose zt-clamp-sm' }, cur.notes)) : false
+        ),
+        el('section', { cls: 'zt-pane' },
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.log') + ' · 3/3'), el('small', { cls: 'muted' }, String(evs.length))),
+          el('div', { cls: 'h-scroll zt-h-cards' }, ...(evs.length ? evs.map(e => el('div', { cls: 'ev-item zt-h-card' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event)) : [el('p', { cls: 'muted' }, L('task.none'))]))
+        )
       );
     }
-    body.push(el('article', { cls: 'card', id: 'edt-active-ticket' },
-      el('div', { cls: 'ticket-hdr' },
-        el('h2', { style: 'margin:0' }, cur.id + ' · ', taskTitle(cur)),
-        el('div', { cls: 'row-gap' }, readinessPill(curDep), el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state))
+
+    stageNode = el('article', { cls: 'card zt-stage', id: 'edt-active-ticket' },
+      el('div', { cls: 'zt-ticket-hdr' },
+        el('h2', { cls: 'zt-ticket-title' }, cur.id + ' · ', taskTitle(cur)),
+        el('div', { cls: 'row-gap zt-ticket-pills' },
+          el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state),
+          el('button', { cls: 'btn ghost sm zt-expand-btn', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Expand' : 'Ampliar')
+        )
       ),
-      seg, faceBox
-    ));
+      seg,
+      el('div', { cls: 'zt-deck' }, ...panes)
+    );
   }
 
-  vp.replaceChildren(
-    el('div', { cls: 'card' },
-      el('div', { cls: 'row-between' }, el('strong', {}, L(tickets.length === 1 ? 'task.one' : 'task.progress', { done, count: tickets.length, pct })), el('span', { cls: 'muted' }, project.id.slice(0, 14))),
-      el('div', { cls: 'prog-bar' }, el('i', { style: 'width:' + pct + '%' })),
-      project.goal ? el('p', { cls: 'muted prose', style: 'margin:6px 0 0' }, () => readLabel(goalView(project.goal)).slice(0, 220)) : false,
-      el('div', { cls: 'row-gap', style: 'margin-top:10px' },
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalImportarLote } }, L('batch.open')),
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: exportarProyectoActual } }, L('batch.export'))
-      ),
-      renderCentroVisual({el,lang,proj:S.proj,online:navigator.onLine!==false,bridgeKeys:S.bridgeKeys||[],katuOn:S.katuOn!==false}),
-      renderMailboxCard(S.proj)
-    ),
-    viewSwitch,
-    filterBar,
-    navWidget,
-    ...body
-  );
+  vp.replaceChildren(projStrip, controlsBar, navWidget, stageNode);
 }
 function appsScriptTemplate(bridgeId) {
   return [
@@ -3501,6 +3514,7 @@ function render(opts = {}) {
   for (const b of $('dock').querySelectorAll('button')) {
     if (b.dataset.nav === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  vp.classList.remove('is-proj-zero');
   if (S.view === 'inicio') renderInicio(vp);
   else if (S.view === 'proyecto') renderProyecto(vp);
   else if (S.view === 'agentes') renderAgentes(vp);
