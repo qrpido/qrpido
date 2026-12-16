@@ -510,11 +510,11 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, '');
     const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, '');
     if (hookUrl.startsWith('https://') && hookSecret.length >= 16) {
-      const payloadStr = JSON.stringify({ action: 'sync_mailbox', uid, projectId: input.projectId, mailbox, plan });
+      const payloadStr = JSON.stringify({ action: 'sync_mailbox', uid, projectId: input.projectId, mailbox, plan, deliveryId: signal61.deliveryId });
       const sig = createHmac('sha256', hookSecret).update(payloadStr).digest('hex');
       const sep = hookUrl.includes('?') ? '&' : '?';
       try {
-        signal61.envio();
+        await signal61.envio(payloadStr);
         const resp = await fetchImpl(hookUrl + sep + 'sig=' + encodeURIComponent(sig), {
           method: 'POST', redirect: 'follow',
           headers: { 'Content-Type': 'application/json' },

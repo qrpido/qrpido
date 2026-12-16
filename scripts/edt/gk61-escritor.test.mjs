@@ -23,10 +23,11 @@ function sim(){
    return job
   }
  }
+ let ms=1000
  const open=(projectId='P',uid='U')=>escritor61({
-  db,roots:{doc:x=>'/'+x},projectId,uid
+  clock:()=>ms,db,roots:{doc:x=>'/'+x},projectId,uid
  })
- return {e:open(),open,link}
+ return {e:open(),open,link,tick:n=>{ms+=n}}
 }
 const caso=(n,f)=>test('GK61 7A '+n,()=>f(sim()))
 caso('dos solicitudes',async({e,open})=>{
@@ -73,7 +74,7 @@ caso('modo local',async({e})=>{
 
 caso('7B envio bloquea migracion y duplicado',async({e,open})=>{
  await e.legacy(async s=>{
-  s.envio()
+  await s.envio('demo')
   await assert.rejects(open().legacy(()=>assert.fail()),/EN_CURSO/)
   await assert.rejects(open().cambiar(0,'pausa'),/EN_CURSO/)
   s.confirmado()
@@ -81,15 +82,15 @@ caso('7B envio bloquea migracion y duplicado',async({e,open})=>{
  assert.equal(await e.cambiar(0,'pausa'),1)
 })
 caso('7B timeout bloquea',async({e})=>{
- await assert.rejects(e.legacy(s=>{s.envio();throw Error('timeout')}),/timeout/)
+ await assert.rejects(e.legacy(async s=>{await s.envio('demo');throw Error('timeout')}),/timeout/)
  await assert.rejects(e.cambiar(0,'pausa'),/EN_CURSO/)
  await assert.rejects(e.legacy(()=>assert.fail()),/EN_CURSO/)
 })
 caso('7B sin recibo no migrar',async({e})=>{
- await e.legacy(s=>{s.envio();s.respuesta()})
+ await e.legacy(async s=>{await s.envio('demo');s.respuesta()})
  await e.legacy(()=>{})
  await assert.rejects(e.cambiar(0,'pausa'),/VERIFICAR_ENTREGA/)
- await e.legacy(s=>{s.envio();s.confirmado()})
+ await e.legacy(async s=>{await s.envio('demo');s.confirmado()})
  assert.equal(await e.cambiar(0,'pausa'),1)
 })
 caso('7B local y Drive excluyen Apps Script',async({e})=>{
@@ -103,4 +104,67 @@ caso('7B local y Drive excluyen Apps Script',async({e})=>{
 caso('7B fallo previo libera',async({e})=>{
  await assert.rejects(e.legacy(()=>{throw Error('previo')}),/previo/)
  assert.equal(await e.cambiar(0,'pausa'),1)
+})
+
+caso('7C reserva abandonada y cierre tardio',async({e,open,tick})=>{
+ let calls=0
+ await assert.rejects(e.legacy(async first=>{
+  tick(119999)
+  await assert.rejects(open().legacy(()=>{}),/EN_CURSO/)
+  tick(1)
+  await open().legacy(async next=>{
+   await assert.rejects(first.envio('viejo'),/RESERVA_INVALIDA/)
+   await next.envio('nuevo')
+   calls++
+   next.confirmado()
+  })
+ }),/RESERVA_INVALIDA/)
+ assert.equal(calls,1)
+ await e.cambiar(0,'pausa')
+})
+async function corte(e){
+ await assert.rejects(e.legacy(async s=>{
+  await s.envio('payload-'+s.deliveryId)
+  throw Error('timeout')
+ }),/timeout/)
+}
+const recibo=x=>({...x,ok:true,written:true})
+caso('7C tiempo solo nunca libera un envio',async({e,tick})=>{
+ await corte(e)
+ await assert.rejects(e.recuperar(recibo),/NO_RECUPERABLE/)
+ tick(86400000)
+ await assert.rejects(e.legacy(()=>{}),/EN_CURSO/)
+ await assert.rejects(e.cambiar(0,'pausa'),/EN_CURSO/)
+})
+caso('7C rechaza recibos incompletos o ajenos',async({e,tick})=>{
+ await corte(e)
+ tick(120000)
+ for(const patch of [{projectId:'otro'},{requestHash:'a'.repeat(64)},{written:false},{ok:false}]){
+  await assert.rejects(e.recuperar(x=>({...recibo(x),...patch})),/VERIFICAR_ENTREGA/)
+ }
+ await assert.rejects(e.cambiar(0,'pausa'),/EN_CURSO/)
+})
+caso('7C recibo confirmado una vez',async({e,tick})=>{
+ await corte(e)
+ tick(120000)
+ assert.equal(await e.recuperar(recibo),true)
+ await assert.rejects(e.recuperar(recibo),/NO_RECUPERABLE/)
+ await e.cambiar(0,'pausa')
+})
+caso('7C respuesta antigua no libera envio posterior',async({e,tick})=>{
+ await corte(e)
+ tick(120000)
+ await assert.rejects(e.recuperar(async old=>{
+  await e.recuperar(recibo)
+  await corte(e)
+  tick(120000)
+  return recibo(old)
+ }),/RESERVA_INVALIDA/)
+ await assert.rejects(e.cambiar(0,'pausa'),/EN_CURSO/)
+})
+caso('7C error del lector conserva reserva',async({e,tick})=>{
+ await corte(e)
+ tick(120000)
+ await assert.rejects(e.recuperar(()=>{throw Error('RED')}),/RED/)
+ await assert.rejects(e.legacy(()=>{}),/EN_CURSO/)
 })
