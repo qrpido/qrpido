@@ -1,3 +1,4 @@
+import {escritor61} from './drive61-escritor.mjs';
 import {vigente61} from './drive61-integridad.mjs';
 import { sanitizeAnalysisEntry, sanitizeHandoff } from './relevo-analisis.mjs';
 import { ejecutarAccionLienzoEdt, sanitizeLinkClassification } from './lienzo-edt.mjs';
@@ -470,6 +471,10 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
   if (input.action === 'sincronizarBuzonEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const root = roots.doc(input.projectId);
+    demand(OWN(REC(await root.get()), uid), 'ACCESO_DENEGADO', 403);
+    const gate = escritor61({db,roots,uid,projectId:input.projectId});
+    try {
+    return await gate.legacy(async signal61 => {
     const pSnap = await root.get();
     demand(OWN(REC(pSnap), uid), 'ACCESO_DENEGADO', 403);
     const tDocs = await readAllCollectionDocs(root.collection('tickets'));
@@ -509,6 +514,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const sig = createHmac('sha256', hookSecret).update(payloadStr).digest('hex');
       const sep = hookUrl.includes('?') ? '&' : '?';
       try {
+        signal61.envio();
         const resp = await fetchImpl(hookUrl + sep + 'sig=' + encodeURIComponent(sig), {
           method: 'POST', redirect: 'follow',
           headers: { 'Content-Type': 'application/json' },
@@ -528,6 +534,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           body?.requestHash === expectedHash
         );
 
+        if (remoteDispatched) signal61.confirmado();
+        else signal61.respuesta();
         if (!remoteDispatched) {
           remoteError = !resp?.ok
             ? 'HTTP_' + (resp?.status || 0)
@@ -595,6 +603,12 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     }
 
     return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, ...(remoteError ? { remoteError } : {}), plan };
+    });
+    } catch (err) {
+      if (['EN_CURSO','ESCRITOR_INVALIDO','RESERVA_INVALIDA','POLITICA_INVALIDA'].includes(err?.message))
+        demand(false,err.message,409);
+      throw err;
+    }
   }
   if (input.action === 'crearTicketEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId) && input.ticket && typeof input.ticket === 'object', 'SOLICITUD_INVALIDA');

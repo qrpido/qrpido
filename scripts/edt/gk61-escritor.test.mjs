@@ -15,6 +15,8 @@ function sim(){
       k.startsWith('/')?{ownerUid:'U'}:docs.get(k)
      return {exists:!!v,data:()=>v}
     },
+    create:(k,v)=>{assert(!docs.has(k));docs.set(k,v)},
+    update:(k,v)=>{assert(docs.has(k));docs.set(k,{...docs.get(k),...v})},
     set:(k,v)=>docs.set(k,v)
    }))
    q=job.catch(()=>{})
@@ -67,4 +69,38 @@ caso('modo local',async({e})=>{
  await e.cambiar(1,'local')
  for(const w of ['legacy','drive61','local'])
   await assert.rejects(e.reservar(2,w),/ESCRITOR/)
+})
+
+caso('7B envio bloquea migracion y duplicado',async({e,open})=>{
+ await e.legacy(async s=>{
+  s.envio()
+  await assert.rejects(open().legacy(()=>assert.fail()),/EN_CURSO/)
+  await assert.rejects(open().cambiar(0,'pausa'),/EN_CURSO/)
+  s.confirmado()
+ })
+ assert.equal(await e.cambiar(0,'pausa'),1)
+})
+caso('7B timeout bloquea',async({e})=>{
+ await assert.rejects(e.legacy(s=>{s.envio();throw Error('timeout')}),/timeout/)
+ await assert.rejects(e.cambiar(0,'pausa'),/EN_CURSO/)
+ await assert.rejects(e.legacy(()=>assert.fail()),/EN_CURSO/)
+})
+caso('7B sin recibo no migrar',async({e})=>{
+ await e.legacy(s=>{s.envio();s.respuesta()})
+ await e.legacy(()=>{})
+ await assert.rejects(e.cambiar(0,'pausa'),/VERIFICAR_ENTREGA/)
+ await e.legacy(s=>{s.envio();s.confirmado()})
+ assert.equal(await e.cambiar(0,'pausa'),1)
+})
+caso('7B local y Drive excluyen Apps Script',async({e})=>{
+ await e.cambiar(0,'pausa')
+ await e.cambiar(1,'local')
+ await assert.rejects(e.legacy(()=>assert.fail()),/ESCRITOR_INVALIDO/)
+ await e.cambiar(2,'pausa')
+ await e.cambiar(3,'drive61','A')
+ await assert.rejects(e.legacy(()=>assert.fail()),/ESCRITOR_INVALIDO/)
+})
+caso('7B fallo previo libera',async({e})=>{
+ await assert.rejects(e.legacy(()=>{throw Error('previo')}),/previo/)
+ assert.equal(await e.cambiar(0,'pausa'),1)
 })

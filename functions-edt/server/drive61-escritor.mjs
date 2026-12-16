@@ -20,11 +20,12 @@ export function escritor61({db,roots,uid,projectId}){
    s.rev>=0&&s.rev<Number.MAX_SAFE_INTEGER&&
    (s.busy===null||typeof s.busy==='string'&&s.busy.length===36)&&
    (s.writer==='drive61'?!!s.account:s.account===null),'POLITICA_INVALIDA')
-  return fn(tx,s)
+  return fn(tx,s,snap.exists)
  })
  async function cambiar(rev,writer,account=null){
   return run(async(tx,s)=>{
    check(!s.busy,'EN_CURSO')
+   check(!s.folderPending&&!s.uncertain,'VERIFICAR_ENTREGA')
    check(rev===s.rev,'REVISION_CAMBIO')
    check(engines.includes(writer)&&writer!==s.writer&&
     (writer==='pausa'||s.writer==='pausa'),'REQUIERE_PAUSA')
@@ -42,6 +43,7 @@ export function escritor61({db,roots,uid,projectId}){
   return run(async(tx,s)=>{
    check(rev===s.rev,'REVISION_CAMBIO')
    check(!s.busy,'EN_CURSO')
+   check(!s.folderPending,'EN_CURSO')
    check(['legacy','drive61'].includes(writer)&&
     writer===s.writer&&account===s.account,'ESCRITOR_INVALIDO')
    if(writer==='drive61'){
@@ -60,5 +62,35 @@ export function escritor61({db,roots,uid,projectId}){
    tx.set(ref,{...s,busy:null})
   })
  }
- return {cambiar,reservar,finalizar}
+ // GK61-7B · El envío ocurre fuera de la transacción.
+ async function legacy(work){
+  const tag=randomUUID()
+  await run((tx,s,exists)=>{
+   check(s.writer==='legacy'&&!s.folderPending,'ESCRITOR_INVALIDO')
+   check(!s.busy,'EN_CURSO')
+   const next={...s,busy:tag}
+   if(typeof tx.set==='function')tx.set(ref,next)
+   else if(exists)tx.update(ref,next)
+   else tx.create(ref,next)
+  })
+  let phase='preparando'
+  const signal={
+   envio(){phase='enviado'},
+   respuesta(){phase='respondido'},
+   confirmado(){phase='confirmado'}
+  }
+  try{return await work(signal)}
+  finally{
+   await run((tx,s)=>{
+    check(s.busy===tag&&s.writer==='legacy','RESERVA_INVALIDA')
+    // Un timeout conserva el bloqueo. Un HTTP sin recibo permite
+    // reintentar el mismo motor, pero no migrar.
+    const uncertain=phase==='preparando'?!!s.uncertain:phase!=='confirmado'
+    const patch={busy:phase==='enviado'?tag:null,uncertain}
+    if(typeof tx.set==='function')tx.set(ref,{...s,...patch})
+    else tx.update(ref,patch)
+   })
+  }
+ }
+ return {cambiar,reservar,finalizar,legacy}
 }

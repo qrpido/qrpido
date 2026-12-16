@@ -53,16 +53,12 @@ export async function carpeta61({
 
    check(p?.ownerUid===uid,'SIN_ACCESO')
 
-   const m=(await tx.get(
-    user.collection('policies').doc(key)
-   )).data()
-
-   check(
-    m?.mode==='conectado'&&
-    m.writer==='drive61'&&
-    m.legacyDisabled===true,
-    'ESCRITOR_NO_EXCLUSIVO'
-   )
+   const policy=user.collection('policies').doc('writer-'+hash(projectId))
+   const m=(await tx.get(policy)).data()
+   check(m?.writer==='drive61'&&m.account===account&&
+    Number.isSafeInteger(m.rev)&&m.rev>=0&&m.busy===null&&
+    !m.uncertain&&(!m.folderPending||id(m.folderPending)),
+    'ESCRITOR_NO_EXCLUSIVO')
 
    const snap=await tx.get(ref)
 
@@ -74,7 +70,9 @@ export async function carpeta61({
      'RESERVA_INVALIDA'
     )
 
+    check(!m.folderPending||m.folderPending===f.folderId,'RESERVA_CAMBIO')
     if(verified){
+     if(m.folderPending)tx.update(policy,{folderPending:null})
      check(
       candidate===f.folderId,
       'RESERVA_CAMBIO'
@@ -85,10 +83,12 @@ export async function carpeta61({
      })
     }
 
+    if(!verified&&candidate===f.folderId)
+     tx.update(policy,{folderPending:f.folderId})
     return f.folderId
    }
 
-   check(!verified,'RESERVA_CAMBIO')
+   check(!verified&&!m.folderPending,'RESERVA_CAMBIO')
 
    if(!candidate)return null
 
@@ -143,7 +143,7 @@ export async function carpeta61({
 
  if(r.status===404){
   check(
-   await reserva()===folderId,
+   await reserva(folderId)===folderId,
    'RESERVA_CAMBIO'
   )
 
