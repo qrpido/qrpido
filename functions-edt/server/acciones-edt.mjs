@@ -1,3 +1,4 @@
+import {randomBytes as randomBytes61,timingSafeEqual as equal61} from 'node:crypto';
 import {escritor61} from './drive61-escritor.mjs';
 import {vigente61} from './drive61-integridad.mjs';
 import { sanitizeAnalysisEntry, sanitizeHandoff } from './relevo-analisis.mjs';
@@ -605,6 +606,26 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, ...(remoteError ? { remoteError } : {}), plan };
     });
     } catch (err) {
+      if (err?.message === 'EN_CURSO') {
+        let recovered=false;
+        try {
+          recovered=await gate.recuperar(async pending=>{
+            const vault=REC(await db.collection('edt_boveda_owner').doc(uid).get());
+            return consulta61({...pending,uid,fetchImpl,
+              hookUrl:readOwnerSecret(vault,'appsScriptUrl',env,''),
+              hookSecret:readOwnerSecret(vault,'appsScriptSecret',env,'')});
+          });
+        } catch (recoveryError) {
+          if(recoveryError?.message!=='NO_RECUPERABLE')
+            demand(false,'RECIBO_NO_CONFIRMADO',409);
+        }
+        if(recovered){
+          const current=REC(await root.get());
+          demand(OWN(current,uid),'ACCESO_DENEGADO',403);
+          return {ok:true,projectId:input.projectId,mailbox:current.mailbox||{},
+            recovered:true,remoteDispatched:false,remoteError:'RECIBO_RECUPERADO'};
+        }
+      }
       if (['EN_CURSO','ESCRITOR_INVALIDO','RESERVA_INVALIDA','POLITICA_INVALIDA'].includes(err?.message))
         demand(false,err.message,409);
       throw err;
@@ -1016,3 +1037,24 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
   }
   demand(false, 'SOLICITUD_INVALIDA');
 }
+
+// GK61-7D · Solo servidor
+async function consulta61({uid,projectId,requestHash,hookUrl,hookSecret,fetchImpl}){
+  const url=new URL(hookUrl);
+  if(url.origin!=='https://script.google.com'||url.username||url.password||
+     !/^\/macros\/s\/[\w-]+\/exec$/.test(url.pathname)||hookSecret.length<16)
+    throw Error('RECIBO_NO_CONFIRMADO');
+  const raw=JSON.stringify({action:'receipt61',uid,projectId,at:Date.now(),nonce:randomBytes61(16).toString('hex')});
+  const mac=s=>createHmac('sha256',hookSecret).update(s,'utf8').digest('hex');
+  url.searchParams.set('receipt61','1');
+  url.searchParams.set('sig',mac('EDT61-Q:'+raw));
+  const r=await fetchImpl(url.href,{method:'POST',headers:{'Content-Type':'application/json'},body:raw,
+    redirect:'follow',signal:AbortSignal.timeout(8000)});
+  const b=r.ok?await r.json():null;
+  if(!b||b.ok!==true||b.written!==true||b.projectId!==projectId||b.requestHash!==requestHash||
+     !/^[a-f0-9]{64}$/.test(b.proof)||typeof b.proof!=='string'||
+     !equal61(Buffer.from(b.proof,'hex'),Buffer.from(mac('EDT61-R:'+raw+':'+requestHash),'hex')))
+    throw Error('RECIBO_NO_CONFIRMADO');
+  return {ok:true,written:true,projectId,requestHash};
+}
+// FIN GK61-7D

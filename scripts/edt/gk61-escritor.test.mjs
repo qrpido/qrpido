@@ -168,3 +168,83 @@ caso('7C error del lector conserva reserva',async({e,tick})=>{
  await assert.rejects(e.recuperar(()=>{throw Error('RED')}),/RED/)
  await assert.rejects(e.legacy(()=>{}),/EN_CURSO/)
 })
+
+// GK61-7D · Ejecuta el lector real y las funciones de la plantilla con servicios simulados.
+import * as crypto61 from 'node:crypto'
+import {readFileSync as read61} from 'node:fs'
+import {runInNewContext as vm61} from 'node:vm'
+function mockReceipt61(){
+ const source=p=>read61(new URL('../../'+p,import.meta.url),'utf8')
+ const gas=source('public/edt/v-edt-vivo-1/app.mjs').split('\n')
+  .map(l=>l.trim().replace(/,$/,'')).filter(l=>l.startsWith('"')&&l.endsWith('"'))
+  .map(l=>{try{return JSON.parse(l)}catch{return ''}}).join('\n')
+ const part=s=>s.slice(s.indexOf('// GK61-7D'),s.indexOf('// FIN GK61-7D'))
+ const key='demo-'.repeat(8)
+ const props=new Map([['EDT_PUENTE_SECRET',key]])
+ const sha=s=>crypto61.createHash('sha256').update(s).digest('hex')
+ const ctx={
+  sha256Hex_:sha,jsonOut_:x=>x,
+  Utilities:{Charset:{UTF_8:'utf8'},computeHmacSha256Signature:(s,k)=>Array.from(crypto61.createHmac('sha256',k).update(s).digest())},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}
+ }
+ vm61(part(gas),ctx)
+ const read=vm61(part(source('functions-edt/server/acciones-edt.mjs'))+'\nconsulta61',
+  {createHmac:crypto61.createHmac,randomBytes61:crypto61.randomBytes,equal61:crypto61.timingSafeEqual,URL,Buffer,AbortSignal})
+ const data={uid:'U',projectId:'P',deliveryId:'prueba',plan:{tickets:['PRIVADO']}}
+ const raw=JSON.stringify(data)
+ const keep=()=>ctx.keep61_(data,raw)
+ const calls=[]
+ const query=(args={},edit=x=>x)=>read({
+  ...data,requestHash:sha(raw),hookSecret:key,hookUrl:'https://script.google.com/macros/s/demo/exec',
+  fetchImpl:async(url,opts)=>{
+   calls.push(opts.body)
+   const e={parameter:Object.fromEntries(new URL(url).searchParams),postData:{contents:opts.body}}
+   return Response.json(edit(ctx.query61_(e)))
+  },...args})
+ return {keep,query,props,calls,ctx}
+}
+const check61=(name,fn)=>test('GK61 7D '+name,()=>fn(mockReceipt61()))
+check61('recibo sin transferir tareas',async({keep,query,calls,props})=>{
+ keep()
+ assert.equal((await query()).written,true)
+ assert.equal(calls.length,1)
+ assert.equal(calls[0].includes('PRIVADO'),false)
+ assert.equal(JSON.stringify([...props]).includes('PRIVADO'),false)
+})
+check61('no inventar recibo',async({query})=>{
+ await assert.rejects(query(),/RECIBO_NO_CONFIRMADO/)
+})
+check61('separacion de titular y tablero',async({keep,query})=>{
+ keep()
+ for(const x of [{uid:'B'},{projectId:'Q'},{hookSecret:'otra'.repeat(9)}])
+  await assert.rejects(query(x),/RECIBO_NO_CONFIRMADO/)
+})
+check61('hash y firma alterados',async({keep,query})=>{
+ keep()
+ await assert.rejects(query({requestHash:'0'.repeat(64)}),/RECIBO_NO_CONFIRMADO/)
+ await assert.rejects(query({},x=>({...x,proof:'0'.repeat(64)})),/RECIBO_NO_CONFIRMADO/)
+})
+check61('respuesta repetida',async({keep,query})=>{
+ keep()
+ let previous
+ await query({},x=>previous=x)
+ await assert.rejects(query({},()=>previous),/RECIBO_NO_CONFIRMADO/)
+})
+check61('destino no permitido',async({query,calls})=>{
+ await assert.rejects(query({hookUrl:'https://example.org/macros/s/demo/exec'}))
+ assert.equal(calls.length,0)
+})
+check61('sin entrega no almacena',async({ctx,props})=>{
+ ctx.keep61_({uid:'U',projectId:'P'},'anterior')
+ assert.equal(props.size,1)
+})
+check61('reserva recuperada con respuesta firmada',async({keep,query})=>{
+ const {e,tick}=sim()
+ const raw=JSON.stringify({uid:'U',projectId:'P',deliveryId:'prueba',plan:{tickets:['PRIVADO']}})
+ await assert.rejects(e.legacy(async signal=>{await signal.envio(raw);throw Error('timeout')}),/timeout/)
+ tick(120000)
+ await assert.rejects(e.recuperar(p=>query(p)),/RECIBO_NO_CONFIRMADO/)
+ keep()
+ assert.equal(await e.recuperar(p=>query(p)),true)
+ assert.equal(await e.cambiar(0,'pausa'),1)
+})
