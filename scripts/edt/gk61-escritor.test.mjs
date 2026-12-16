@@ -248,3 +248,84 @@ check61('reserva recuperada con respuesta firmada',async({keep,query})=>{
  assert.equal(await e.recuperar(p=>query(p)),true)
  assert.equal(await e.cambiar(0,'pausa'),1)
 })
+
+// GK61-7E · Probar el manejador real de sincronización con un DOM mínimo.
+function panel61(reply,lang='es'){
+ const base='../../public/edt/v-edt-vivo-1/'
+ const read=name=>read61(new URL(base+name,import.meta.url),'utf8')
+ const source=read('app.mjs')
+ const start=source.indexOf('const msg61 =')
+ const end=source.indexOf('const saveCadBtn =',start)
+ assert(start>=0&&end>start)
+ const names=Object.values(JSON.parse(read('EDT-Studio.es-en.json')))
+ const dict=names.find(d=>d?.['mb.checking61']?.startsWith(lang==='es'?'Comprobando':'Checking'))
+ assert.ok(dict)
+ const S={user:{uid:'U'},proj:{project:{id:'P'}}}
+ const calls=[],toasts=[],opens=[]
+ const view=vm61(source.slice(start,end)+'\n;({syncBtn,msg61})',{
+  S,spaceId:()=>S.proj.project.id,
+  el:(tag,attrs)=>({...attrs,isConnected:true}),
+  L:(k,p)=>()=>dict[k]||k,issue:()=>()=> 'issue',
+  toast:x=>toasts.push(typeof x==='function'?x():x),
+  syncApi:async q=>{calls.push(q);return reply(S)},
+  abrirProyecto:async id=>opens.push(id)
+ })
+ const click=()=>view.syncBtn.on.click()
+ return {click,calls,toasts,opens,button:view.syncBtn,msg:view.msg61,S}
+}
+const recovered61={ok:true,projectId:'P',recovered:true,remoteDispatched:false,remoteError:'RECIBO_RECUPERADO'}
+const fresh61={ok:true,projectId:'P',remoteDispatched:true,plan:{tickets:[{}]}}
+for(const lang of ['es','en'])test('GK61 7E recibo anterior '+lang,async()=>{
+ const p=panel61(()=>recovered61,lang)
+ await p.click()
+ assert.match(p.msg.textContent,lang==='es'?/envío anterior/:/previous delivery/)
+ assert.equal(p.calls.length,1)
+ assert.equal(p.toasts.length+p.opens.length,0)
+ assert.equal(p.button.disabled,false)
+})
+test('GK61 7E confirmación actual',async()=>{
+ const p=panel61(()=>fresh61)
+ await p.click()
+ assert.deepEqual(p.opens,['P'])
+ assert.equal(p.toasts.length,1)
+ assert.equal(p.msg.hidden,true)
+})
+test('GK61 7E otro proyecto o cuenta',async()=>{
+ for(const change of [s=>s.proj.project.id='Q',s=>s.user.uid='otro',s=>s.proj=null]){
+  const p=panel61(s=>{change(s);return fresh61})
+  await p.click()
+  assert.equal(p.toasts.length+p.opens.length,0)
+ }
+})
+test('GK61 7E respuesta inconsistente',async()=>{
+ for(const r of [{...fresh61,projectId:'Q'},{...fresh61,recovered:true},{...fresh61,ok:false}]){
+  const p=panel61(()=>r)
+  await p.click()
+  assert.equal(p.toasts.length+p.opens.length,0)
+  assert.equal(p.msg.hidden,false)
+ }
+})
+test('GK61 7E doble toque',async()=>{
+ const p=panel61(()=>fresh61)
+ await Promise.all([p.click(),p.click()])
+ assert.equal(p.calls.length,1)
+ assert.equal(p.button.disabled,false)
+})
+test('GK61 7E errores sin falsos positivos',async()=>{
+ for(const [code,pattern] of [['EN_CURSO',/en curso/],['RECIBO_NO_CONFIRMADO',/verificar/],['ESCRITOR_INVALIDO',/desactivado/]]){
+  const p=panel61(()=>{throw Error(code)})
+  await p.click()
+  assert.match(p.msg.textContent,pattern)
+  assert.equal(p.button.disabled,false)
+  assert.equal(p.opens.length,0)
+ }
+})
+test('GK61 7E espera y cambios pendientes',async()=>{
+ for(const [remoteError,pattern] of [['DRIVE_TIMEOUT',/dos minutos/],['CAMBIOS_PENDIENTES',/cambió/]]){
+  const p=panel61(()=>({...fresh61,remoteDispatched:false,remoteError}))
+  await p.click()
+  assert.match(p.msg.textContent,pattern)
+  assert.equal(p.calls.length,1)
+  assert.equal(p.toasts.length+p.opens.length,0)
+ }
+})

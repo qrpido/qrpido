@@ -501,6 +501,13 @@ let dictionary = {
     "mb.folder": "Carpeta / almacén: {folder} · Última sync: {sync}",
     "mb.never": "Aún no sincronizado",
     "mb.syncNow": "Actualizar buzón",
+    "mb.checking61": "Comprobando la entrega…",
+    "mb.recovered61": "Drive confirmó el envío anterior. Para enviar los cambios actuales, pulsa de nuevo el botón de sincronización.",
+    "mb.timeout61": "Se perdió la respuesta. Espera dos minutos y vuelve a pulsar para consultar el recibo.",
+    "mb.changed61": "El tablero cambió durante el envío. Vuelve a sincronizar para enviar la versión actual.",
+    "mb.busy61": "Hay un envío en curso. Espera dos minutos antes de volver a comprobarlo.",
+    "mb.unverified61": "No se pudo verificar el recibo. El envío sigue pendiente. Revisa la conexión y la versión de Apps Script.",
+    "mb.writer61": "Este tablero tiene desactivado el envío por Apps Script.",
     "mb.synced": "Drive confirmó {count} tareas",
     "mb.pending": "Sincronización pendiente. Revisa tu conexión de Drive.",
     "mb.conflict": "Hay cambios en Drive. Revisa el conflicto.",
@@ -1098,6 +1105,13 @@ let dictionary = {
     "mb.folder": "Storage / folder: {folder} · Last sync: {sync}",
     "mb.never": "Not synced yet",
     "mb.syncNow": "Update mailbox",
+    "mb.checking61": "Checking delivery…",
+    "mb.recovered61": "Drive confirmed the previous delivery. Tap sync again to send current changes.",
+    "mb.timeout61": "The response was lost. Wait two minutes, then tap again to check the receipt.",
+    "mb.changed61": "The board changed during delivery. Sync again to send the current version.",
+    "mb.busy61": "A delivery is in progress. Wait two minutes before checking again.",
+    "mb.unverified61": "The receipt could not be verified. Delivery is pending. Check your connection and Apps Script version.",
+    "mb.writer61": "Apps Script delivery is disabled for this board.",
     "mb.synced": "Drive confirmed {count} tasks",
     "mb.pending": "Sync pending. Check your Drive connection.",
     "mb.conflict": "Drive contains changes. Review the conflict.",
@@ -1676,11 +1690,39 @@ function renderMailboxCard(proj) {
     ? (typeof mb.lastSyncAt === 'string' ? mb.lastSyncAt.slice(0, 16).replace('T', ' ') : new Date(mb.lastSyncAt).toISOString().slice(0, 16).replace('T', ' '))
     : L('mb.never')();
 
+  // GK61-7E
+  const msg61 = el('small', { cls: 'muted', role: 'status', 'aria-live': 'polite' });
+  msg61.hidden = true;
   const syncBtn = el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
+    if (syncBtn.disabled) return;
+    const uid61 = S.user?.uid;
+    const id61 = S.proj?.project?.id;
+    const target61 = spaceId();
+    if (!uid61 || !id61 || !target61) return;
+    const active61 = () => syncBtn.isConnected && S.user?.uid === uid61 &&
+      S.proj?.project?.id === id61 && spaceId() === target61;
+    const info61 = key => {
+      const label = L(key);
+      msg61.textContent = typeof label === 'function' ? label() : label;
+      msg61.hidden = false;
+    };
     syncBtn.disabled = true;
     try {
-      const r = await syncApi({ action: 'sincronizarBuzonEdt', projectId: spaceId() });
+      info61('mb.checking61');
+      const r = await syncApi({ action: 'sincronizarBuzonEdt', projectId: target61 });
+      if (!active61()) return;
+      if (!r || r.ok !== true || r.projectId !== target61) {
+        info61('mb.pending');
+        return;
+      }
+      if (r.recovered === true || r.remoteError === 'RECIBO_RECUPERADO') {
+        const valid61 = r.recovered === true && r.remoteDispatched === false &&
+          r.remoteError === 'RECIBO_RECUPERADO';
+        info61(valid61 ? 'mb.recovered61' : 'mb.pending');
+        return;
+      }
       if (r.remoteDispatched === true && !r.remoteError) {
+        msg61.hidden = true;
         toast(L('mb.synced', {
           count: (r.plan?.tickets || []).length
         }));
@@ -1689,10 +1731,33 @@ function renderMailboxCard(proj) {
           ? 'mb.setup'
           : r.remoteError === 'CONFLICTO_EDICION_DRIVE'
           ? 'mb.conflict' : 'mb.pending';
+        if (r.remoteError === 'DRIVE_TIMEOUT' || r.remoteError === 'DRIVE_NO_DISPONIBLE') {
+          info61('mb.timeout61');
+          return;
+        }
+        if (r.remoteError === 'CAMBIOS_PENDIENTES') {
+          info61('mb.changed61');
+          return;
+        }
+        info61(key);
         toast(L(key));
+        return;
       }
-      await abrirProyecto(S.proj.project.id, true);
-    } catch (e) { toast(issue(e)); syncBtn.disabled = false; }
+      if (active61()) await abrirProyecto(id61, true);
+    } catch (e) {
+      if (!active61()) return;
+      const code61 = [e?.code, e?.message, e?.error, e].find(x =>
+        ['EN_CURSO','RECIBO_NO_CONFIRMADO','ESCRITOR_INVALIDO'].includes(x));
+      if (code61 === 'EN_CURSO') info61('mb.busy61');
+      else if (code61 === 'RECIBO_NO_CONFIRMADO') info61('mb.unverified61');
+      else if (code61 === 'ESCRITOR_INVALIDO') info61('mb.writer61');
+      else {
+        info61('mb.pending');
+        toast(issue(e));
+      }
+    } finally {
+      syncBtn.disabled = false;
+    }
   } } }, L('mb.syncNow'));
 
   const saveCadBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
@@ -1722,6 +1787,7 @@ function renderMailboxCard(proj) {
   return el('div', { cls: 'card stack', style: 'margin-top:10px;margin-bottom:0' },
     el('strong', {}, L('mb.title')),
     el('small', { cls: 'muted' }, () => L('mb.folder', { folder: mb.folderName || 'GEOKATU_Buzon_Gemini', sync: mb.lastSyncAt ? syncText : L('mb.never')() })()),
+    msg61,
     el('div', { cls: 'row-gap' }, syncBtn, guideBtn, copyAgentBtn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))),
     el('small', { cls: 'muted' }, L('mb.cadenceTitle')),
     el('div', { cls: 'mb-cadence-grid' },
