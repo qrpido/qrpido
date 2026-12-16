@@ -1222,7 +1222,7 @@ let dictionary = {
   }
 };
 try {
- const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=ch12b',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
+ const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk618m',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
   const catalog=await resp.json();
   const vars=str=>JSON.stringify(str.match(/\{\w+\}/g)?.sort()||[]);

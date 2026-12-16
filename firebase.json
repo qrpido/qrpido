@@ -44,6 +44,8 @@
       "**/node_modules/**"
     ],
     "headers": [
+      {"source":"/edt","headers":[{"key":"Cross-Origin-Opener-Policy","value":"same-origin-allow-popups"}]},
+      {"source":"/edt.html","headers":[{"key":"Cross-Origin-Opener-Policy","value":"same-origin-allow-popups"}]},
       {
         "source": "**",
         "headers": [

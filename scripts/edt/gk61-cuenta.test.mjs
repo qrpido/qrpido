@@ -263,3 +263,31 @@ test('GK61 8C mantiene opciones y evita propagar secretos',()=>{
  assert.equal(rest.cors,false)
  assert.equal(rest.region,'us-central1')
 })
+
+import {readFileSync as read8m} from 'node:fs'
+const get8m=name=>read8m(new URL('../../'+name,import.meta.url),'utf8')
+const html8m=get8m('public/edt.html')
+const host8m=[].concat(JSON.parse(get8m('firebase.json')).hosting)[0]
+test('GK61 8M GIS limitado y CSP conservada',()=>{
+ const c=html8m.match(/<meta[^>]*Content-Security-Policy[^>]*>/i)[0]
+ for(const [key,path] of [['script-src','client'],['connect-src',''],['style-src','style']]){
+  const list=c.split(';').find(d=>d.trim().startsWith(key+' ')).trim().split(/\s+/)
+  assert(list.includes('https://accounts.google.com/gsi/'+path))
+  assert(!list.includes('*'))
+  if(key==='script-src')assert(!list.includes("'unsafe-inline'")&&!list.includes("'unsafe-eval'"))
+ }
+ for(const key of ['default-src','object-src','base-uri','form-action'])assert(c.includes(key+" 'none'"))
+})
+test('GK61 8M versiones de recursos públicos',()=>{
+ for(const n of ['app.mjs','edt-vivo.css'])assert(html8m.includes(n+'?v=gk618m'))
+ assert(get8m('public/edt/v-edt-vivo-1/app.mjs').includes('EDT-Studio.es-en.json?v=gk618m'))
+})
+test('GK61 8M ventanas OAuth limitadas a EDT',()=>{
+ const rules=host8m.headers.filter(r=>r.headers.some(h=>h.key==='Cross-Origin-Opener-Policy'&&h.value==='same-origin-allow-popups'))
+ assert.deepEqual(rules.map(r=>r.source),['/edt','/edt.html'])
+})
+test('GK61 8M ruta local de sincronización',()=>{
+ const route=host8m.rewrites.find(r=>r.source==='/edt-api/cuenta/sync')
+ assert.equal(route.function.functionId,'edtCuentaSync')
+ assert.equal(route.function.region,'us-central1')
+})
