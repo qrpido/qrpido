@@ -142,3 +142,94 @@ test('GK61 C4 revocación pendiente y reintento',async()=>{
  assert.equal((await run('revocar')).state,'off')
  assert.equal(m.size,0)
 })
+
+import {panelDrive61} from '../../public/edt/v-edt-vivo-1/drive61.mjs'
+const client8='123-test.apps.googleusercontent.com'
+const off8={ok:true,state:'off',connected:false,clientId:client8}
+const active8={ok:true,state:'active',connected:true}
+function fixture8(result=off8,lang='es'){
+ const doc={createElement:()=>({isConnected:true,setAttribute(){},append(...children){this.children=children}})}
+ const x={uid:'a',allowed:true,calls:[],loads:0}
+ const api=async p=>{x.calls.push(p);return p.op==='estado'?result:active8}
+ const load=async()=>{x.loads++;return {initCodeClient:cfg=>({requestCode(){x.cfg=cfg}})}}
+ const box=panelDrive61({lang,uid:'a',currentUid:()=>x.uid,permitido:()=>x.allowed,api,load,doc})
+ return Object.assign(x,{box,msg:box.children[2],click:box.children[3].onclick})
+}
+test('GK61 8A estado solo expone el identificador público',async()=>{
+ const origin='https://www.geokatu.com'
+ const env={EDT_DRIVE61_ON:'true',EDT_DRIVE61_ORIGIN:origin,EDT_DRIVE61_CLIENT_ID:client8,
+  EDT_DRIVE61_MASTER:'a'.repeat(64),EDT_DRIVE61_CLIENT_SECRET:'mock'}
+ const db={collection:()=>({doc:()=>1}),runTransaction:fn=>fn({get:()=>({exists:false})})}
+ const run=()=>cuenta61({db,uid:'a',input:{action:'drive61',op:'estado'},env,origin})
+ assert.deepEqual(await run(),off8)
+ delete env.EDT_DRIVE61_MASTER
+ assert.equal((await run()).clientId,undefined)
+})
+test('GK61 8A sin red al montar o en local',async()=>{
+ const x=fixture8()
+ x.allowed=false
+ await x.click()
+ assert.deepEqual(x.calls,[])
+ assert.equal(x.loads,0)
+})
+test('GK61 8A permiso limitado y una sola entrega',async()=>{
+ const x=fixture8()
+ await x.click()
+ const p=x.click()
+ await x.click()
+ assert.equal(x.cfg.scope,'https://www.googleapis.com/auth/drive.file')
+ assert.equal(x.cfg.include_granted_scopes,false)
+ x.cfg.callback({code:'ejemplo'})
+ x.cfg.callback({code:'repetido'})
+ await p
+ assert.deepEqual(x.calls,[{action:'drive61',op:'estado'},{action:'drive61',op:'conectar',code:'ejemplo'}])
+ assert.match(x.msg.textContent,/Cuenta vinculada/)
+})
+test('GK61 8A cambio de usuario durante autorización',async()=>{
+ const x=fixture8()
+ await x.click()
+ const p=x.click()
+ x.uid='b'
+ x.cfg.callback({code:'anterior'})
+ await p
+ assert.equal(x.calls.length,1)
+})
+test('GK61 8A cancelación y respuesta tardía',async()=>{
+ const x=fixture8()
+ await x.click()
+ const p=x.click()
+ x.old=x.cfg
+ x.cfg.error_callback({})
+ await p
+ await x.click()
+ const again=x.click()
+ const newer=x.cfg
+ x.old?.callback({code:'tarde'})
+ newer.error_callback({})
+ await again
+ assert.match(x.msg.textContent,/cancelada/)
+ assert.equal(x.calls.length,2)
+})
+test('GK61 8A cuenta activa en inglés sin cargar Google',async()=>{
+ const x=fixture8(active8,'en')
+ await x.click()
+ assert.equal(x.loads,0)
+ assert.match(x.msg.textContent,/Account linked/)
+})
+test('GK61 8A estado inconsistente o sin configuración',async()=>{
+ for(const r of [{...off8,connected:true},{...off8,clientId:''},{ok:false}]){
+  const x=fixture8(r)
+  await x.click()
+  assert.equal(x.loads,0)
+  assert.doesNotMatch(x.msg.textContent,/Cuenta vinculada/)
+ }
+})
+test('GK61 8A vista retirada no transmite códigos',async()=>{
+ const x=fixture8()
+ await x.click()
+ const p=x.click()
+ x.box.isConnected=false
+ x.cfg.callback({code:'anterior'})
+ await p
+ assert.equal(x.calls.length,1)
+})

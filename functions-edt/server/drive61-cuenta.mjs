@@ -36,7 +36,16 @@ export async function cuenta61({
  })
 
  if(op==='estado')
-  return tx((t,r)=>status(r?.state||'off'))
+  return tx((t,r)=>{
+  const result=status(r?.state||'off')
+  const clientId=env.EDT_DRIVE61_CLIENT_ID
+  if(!r&&typeof clientId==='string'&&/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)&&
+    /^[a-f0-9]{64}$/i.test(env.EDT_DRIVE61_MASTER||'')&&
+    typeof env.EDT_DRIVE61_CLIENT_SECRET==='string'&&env.EDT_DRIVE61_CLIENT_SECRET.trim()&&
+    ['https://www.geokatu.com','https://geokatu.com'].includes(origin))
+   return {...result,clientId}
+  return result
+ })
 
  const api=oauth61({
   master:env.EDT_DRIVE61_MASTER,

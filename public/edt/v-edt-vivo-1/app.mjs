@@ -1,3 +1,4 @@
+import {panelDrive61} from './drive61.mjs?v=gk618a';
 import {renderCentroVisual} from './centro-visual.mjs?v=gk59c2';
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk45';
@@ -1787,6 +1788,12 @@ function renderMailboxCard(proj) {
   return el('div', { cls: 'card stack', style: 'margin-top:10px;margin-bottom:0' },
     el('strong', {}, L('mb.title')),
     el('small', { cls: 'muted' }, () => L('mb.folder', { folder: mb.folderName || 'GEOKATU_Buzon_Gemini', sync: mb.lastSyncAt ? syncText : L('mb.never')() })()),
+    panelDrive61({
+      lang,uid:S.user?.uid,currentUid:()=>S.user?.uid,api:syncApi,
+      permitido:()=>navigator.onLine!==false && S.proj===proj &&
+        (mb.mode==null||mb.mode==='conectado') && mb.writer!=='local' &&
+        !mb.localOnly && !mb.offlineOnly && mb.provider==='drive'
+    }),
     msg61,
     el('div', { cls: 'row-gap' }, syncBtn, guideBtn, copyAgentBtn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))),
     el('small', { cls: 'muted' }, L('mb.cadenceTitle')),
