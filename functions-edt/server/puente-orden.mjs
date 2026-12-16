@@ -476,7 +476,22 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       const proof=hasProof?String(x.proof||'').trim().slice(0,12000):'';
       const hasNotes=x.notes!==undefined;
       const notes=hasNotes?String(x.notes||'').trim().slice(0,12000):'';
-     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,itemAuthor,itemEditedAt};
+      const hasFiles=Array.isArray(x.files);
+      const files=hasFiles?[...new Set(x.files.slice(0,50).map(f=>{
+       if(typeof f==='string')return f.trim().slice(0,500);
+       if(f&&typeof f==='object')return String(f.url||f.path||f.title||f.name||'').trim().slice(0,500);
+       return '';
+      }).filter(Boolean))]:[];
+      const rawComments=[
+       ...(typeof x.comment==='string'&&x.comment.trim()?[x.comment]:[]),
+       ...(Array.isArray(x.comments)?x.comments:[])
+      ];
+      const comments=rawComments.slice(0,10).map(c=>{
+       if(typeof c==='string')return c.trim().slice(0,4000);
+       if(c&&typeof c==='object'&&typeof c.text==='string')return c.text.trim().slice(0,4000);
+       return '';
+      }).filter(Boolean);
+     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,hasFiles,files,comments,itemAuthor,itemEditedAt};
     });
     const exSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
@@ -498,36 +513,64 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       }
       if(!cur){
        demand(it.title.length>=1,'TITULO_INVALIDO');
-       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:it.files||[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+       const whoNew=it.itemAuthor||author||callerUid||'DriveSync';
+       for(const cText of (it.comments||[])){
+        logEvent(tx,pRef,{now,callerUid,author:whoNew,ticketId:it.id,component:'comentario',revision:1,event:cText});
+       }
        created++;
       }else if(mode==='skip'){skipped++;}
       else{
        const diffFields=[];
+       const replacedFields=[];
        const prevF={};
        const upd={};
-       if(it.hasTitle&&it.title!==(cur.title||'')){diffFields.push('title');prevF.title=cur.title||'';upd.title=it.title;}
-       if(it.hasGoal&&it.goal!==(cur.goal||'')){diffFields.push('goal');prevF.goal=cur.goal||'';upd.goal=it.goal;}
-       if(it.hasMission&&it.mission!==(cur.mission||'General')){diffFields.push('mission');prevF.mission=cur.mission||'General';upd.mission=it.mission;}
-       if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[])){diffFields.push('criteria');prevF.criteria=Array.isArray(cur.criteria)?cur.criteria:[];upd.criteria=it.criteria;}
-       if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[])){diffFields.push('deps');prevF.deps=Array.isArray(cur.deps)?cur.deps:[];upd.deps=it.deps;}
-       if(it.hasState&&it.state!==canonState(cur.state)){diffFields.push('state');prevF.state=canonState(cur.state);upd.state=it.state;}
-        if(it.hasProof&&it.proof!==(cur.proof||'')){diffFields.push('proof');prevF.proof=cur.proof||'';upd.proof=it.proof;}
-        if(it.hasNotes&&it.notes!==(cur.notes||'')){diffFields.push('notes');prevF.notes=cur.notes||'';upd.notes=it.notes;}
-       if(!diffFields.length){skipped++;continue;}
+       const hasContent=v=>Array.isArray(v)?v.length>0:(typeof v==='string'?v.trim().length>0:Boolean(v));
+       const recordField=(field,prevVal,nextVal)=>{
+        diffFields.push(field);
+        upd[field]=nextVal;
+        if(hasContent(prevVal)){replacedFields.push(field);prevF[field]=prevVal;}
+       };
+       if(it.hasTitle&&it.title!==(cur.title||''))recordField('title',cur.title||'',it.title);
+       if(it.hasGoal&&it.goal!==(cur.goal||''))recordField('goal',cur.goal||'',it.goal);
+       if(it.hasMission&&it.mission!==(cur.mission||'General'))recordField('mission',cur.mission||'General',it.mission);
+       if(it.hasCriteria&&it.criteria.length&&JSON.stringify(it.criteria)!==JSON.stringify(Array.isArray(cur.criteria)?cur.criteria:[]))recordField('criteria',Array.isArray(cur.criteria)?cur.criteria:[],it.criteria);
+       if(it.hasDeps&&JSON.stringify(it.deps)!==JSON.stringify(Array.isArray(cur.deps)?cur.deps:[]))recordField('deps',Array.isArray(cur.deps)?cur.deps:[],it.deps);
+       if(it.hasState&&it.state!==canonState(cur.state))recordField('state',canonState(cur.state),it.state);
+       if(it.hasProof&&it.proof!==(cur.proof||''))recordField('proof',cur.proof||'',it.proof);
+       if(it.hasNotes&&it.notes!==(cur.notes||''))recordField('notes',cur.notes||'',it.notes);
+       if(it.hasFiles&&it.files.length){
+        const curFiles=Array.isArray(cur.files)?cur.files:[];
+        const curKeys=new Set(curFiles.map(f=>typeof f==='string'?f.trim():String(f?.url||f?.path||f?.title||f?.name||'').trim()));
+        const added=it.files.filter(f=>!curKeys.has(f));
+        if(added.length){diffFields.push('files');upd.files=[...curFiles,...added];}
+       }
+       const hasNewComments=Array.isArray(it.comments)&&it.comments.length>0;
+       if(!diffFields.length&&!hasNewComments){skipped++;continue;}
        const who=it.itemAuthor||author||callerUid||'DriveSync';
        const editedAt=it.itemEditedAt||(typeof pay.editedAt==='string'&&pay.editedAt.trim()?pay.editedAt.trim().slice(0,40):new Date(now).toISOString());
-       const changeId='ch_'+now.toString(36)+'_'+randomBytes(3).toString('hex');
-       const expiresAtMs=now+BACKUP_TTL_MS;
-       upd.updatedAt=now;
-       upd.rev=(Number.isInteger(cur.rev)?cur.rev:0)+1;
-       upd.lastEditedBy=who;
-       upd.lastEditedAt=editedAt;
-       tx.update(tRef,upd);
-       tx.create(pRef.collection('cambios_12h').doc(changeId),{
-        id:changeId,ticketId:it.id,author:who,editedAt,at:now,
-        expiresAt:new Date(expiresAtMs),expiresAtMs,fields:diffFields,prev:prevF
-       });
-       logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,component:diffFields.includes('mission')?'estructura':'ticket',revision:upd.rev,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' '),supersedes:cur.lastDecisionEventId||null,extra:{fields:diffFields}});
+       const nextRev=(Number.isInteger(cur.rev)?cur.rev:0)+1;
+       if(diffFields.length){
+        upd.updatedAt=now;
+        upd.rev=nextRev;
+        upd.lastEditedBy=who;
+        upd.lastEditedAt=editedAt;
+        tx.update(tRef,upd);
+       }
+       if(replacedFields.length){
+        const changeId='ch_'+now.toString(36)+'_'+randomBytes(3).toString('hex');
+        const expiresAtMs=now+BACKUP_TTL_MS;
+        tx.create(pRef.collection('cambios_12h').doc(changeId),{
+         id:changeId,ticketId:it.id,author:who,editedAt,at:now,
+         expiresAt:new Date(expiresAtMs),expiresAtMs,fields:replacedFields,prev:prevF
+        });
+       }
+       if(diffFields.length){
+        logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,component:diffFields.includes('mission')?'estructura':'ticket',revision:nextRev,event:'Editado por '+who+' ('+diffFields.join(', ')+') · '+editedAt.slice(0,16).replace('T',' '),supersedes:cur.lastDecisionEventId||null,extra:{fields:diffFields}});
+       }
+       for(const cText of (it.comments||[])){
+        logEvent(tx,pRef,{now,callerUid,author:who,ticketId:it.id,component:'comentario',revision:nextRev,event:cText});
+       }
        updated++;
       }
      }
@@ -554,6 +597,28 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     }).sort((a,b)=>a.id.localeCompare(b.id));
     result={plan:{protocol:'EDT/1',type:'plan',exportedAt:new Date(now).toISOString(),projectId:targetProjectId,name:pDoc.name||'',goal:pDoc.goal||'',tickets}};
    }
+  }
+
+  const isWriteOp=!['leer_tablero','exportar_proyecto','contexto_ticket'].includes(p.op);
+  if(isWriteOp&&targetProjectId){
+   const syncIso=new Date(now).toISOString();
+   const syncRef=projects.doc(targetProjectId);
+   await db.runTransaction(async tx=>{
+    const curProj=read(await tx.get(syncRef));
+    if(!curProj)return;
+    const prevMb=curProj.mailbox&&typeof curProj.mailbox==='object'?curProj.mailbox:{};
+    tx.update(syncRef,{
+     updatedAt:now,
+     mailbox:{
+      ...prevMb,
+      provider:prevMb.provider||'drive',
+      folderName:prevMb.folderName||'GEOKATU_Buzon_Gemini',
+      cadence:prevMb.cadence||{activeSec:90,idleMin:15,sleepHours:2},
+      dirty:false,
+      lastSyncAt:syncIso
+     }
+    });
+   });
   }
 
   if(p.op==='siguiente_ticket'&&result?.ticket?.id&&pay.includeContext===true){

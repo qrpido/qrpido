@@ -1673,7 +1673,11 @@ function renderMailboxCard(proj) {
     syncBtn.disabled = true;
     try {
       const r = await syncApi({ action: 'sincronizarBuzonEdt', projectId: spaceId() });
-      toast(L('mb.synced', { count: (r.plan?.tickets || []).length }));
+      if (r.remoteError) {
+        toast(L('mb.synced', { count: (r.plan?.tickets || []).length }) + ' · Drive: ' + String(r.remoteError));
+      } else {
+        toast(L('mb.synced', { count: (r.plan?.tickets || []).length }));
+      }
       await abrirProyecto(S.proj.project.id, true);
     } catch (e) { toast(issue(e)); syncBtn.disabled = false; }
   } } }, L('mb.syncNow'));
@@ -2417,11 +2421,20 @@ function appsScriptTemplate(bridgeId) {
     "  try {",
     "    const data = JSON.parse(raw);",
     "    if (data?.plan?.projectId) {",
+    "      const props = PropertiesService.getScriptProperties();",
     "      const salida = getOrCreateFolder_(getRootMailboxFolder_(), 'salida');",
+    "      const recibos = getOrCreateFolder_(salida, 'recibos');",
     "      const txt = JSON.stringify(data.plan, null, 2);",
     "      const fname = 'tablero_' + data.plan.projectId + '.json';",
+    "      const prevHash = props.getProperty('HASH_' + fname) || '';",
+    "      const curIt = salida.getFilesByName(fname);",
+    "      const curHash = curIt.hasNext() ? sha256Hex_(curIt.next().getBlob().getDataAsString('UTF-8')) : '';",
+    "      if (curHash && prevHash && curHash !== prevHash) {",
+    "        upsertJson_(recibos, 'conflicto_dopost_' + fname, JSON.stringify({ conflict: true, source: 'doPost', file: fname, at: new Date().toISOString() }, null, 2));",
+    "        return jsonOut_({ ok: false, error: 'CONFLICTO_EDICION_DRIVE', conflict: true, file: fname });",
+    "      }",
     "      upsertJson_(salida, fname, txt);",
-    "      PropertiesService.getScriptProperties().setProperty('HASH_' + fname, sha256Hex_(txt));",
+    "      props.setProperty('HASH_' + fname, sha256Hex_(txt));",
     "    }",
     "    return jsonOut_({ ok: true });",
     "  } catch (err) { return jsonOut_({ ok: false, error: String(err) }); }",
@@ -2462,8 +2475,12 @@ function appsScriptTemplate(bridgeId) {
       "          upsertJson_(recibos, 'conflicto_' + fname, JSON.stringify({ conflict: true, file: fname, sourceOrder: f.getName(), at: new Date().toISOString() }, null, 2));",
     "        }",
     "      }",
-    "    } catch (_) {}",
-    "    f.moveTo(procesados);",
+    "    } catch (err) {",
+    "      upsertJson_(recibos, 'error_entrada_' + f.getName(), JSON.stringify({ ok: false, stage: 'entrada', file: f.getName(), error: String(err), at: new Date().toISOString() }, null, 2));",
+    "    }",
+    "    try { f.moveTo(procesados); } catch (mvErr) {",
+    "      upsertJson_(recibos, 'error_mover_' + f.getName(), JSON.stringify({ ok: false, stage: 'moveTo', file: f.getName(), error: String(mvErr), at: new Date().toISOString() }, null, 2));",
+    "    }",
     "  }",
     "  // B) Ediciones directas de un modelo sobre salida/tablero_<id>.json -> importar_lote",
     "  const outFiles = salida.getFiles();",
@@ -2498,7 +2515,9 @@ function appsScriptTemplate(bridgeId) {
     "          upsertJson_(recibos, 'conflicto_sync_' + name, JSON.stringify({ conflict: true, file: name, at: new Date().toISOString() }, null, 2));",
     "        }",
     "      }",
-    "    } catch (_) {}",
+    "    } catch (err) {",
+    "      upsertJson_(recibos, 'error_sync_' + name, JSON.stringify({ ok: false, stage: 'salida', file: name, error: String(err), at: new Date().toISOString() }, null, 2));",
+    "    }",
     "  }",
     "}",
     "",
