@@ -1,3 +1,4 @@
+import {renderCentroVisual} from './centro-visual.mjs?v=gk59c2';
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
 import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, detectCycle, listModules } from './hierarchy.mjs?v=gk45';
 import { createKatuController } from './katu.mjs?v=katu09';
@@ -500,7 +501,10 @@ let dictionary = {
     "mb.folder": "Carpeta / almacén: {folder} · Última sync: {sync}",
     "mb.never": "Aún no sincronizado",
     "mb.syncNow": "Actualizar buzón",
-    "mb.synced": "Buzón actualizado ({count} tareas)",
+    "mb.synced": "Drive confirmó {count} tareas",
+    "mb.pending": "Sincronización pendiente. Revisa tu conexión de Drive.",
+    "mb.conflict": "Hay cambios en Drive. Revisa el conflicto.",
+    "mb.setup": "Configura tu conexión individual de Drive.",
     "mb.guideKatu": "Guía con KATU (?)",
     "mb.copyAgent": "Instrucciones para agente",
     "mb.copiedAgent": "Instrucciones para agente copiadas",
@@ -1094,7 +1098,10 @@ let dictionary = {
     "mb.folder": "Storage / folder: {folder} · Last sync: {sync}",
     "mb.never": "Not synced yet",
     "mb.syncNow": "Update mailbox",
-    "mb.synced": "Mailbox updated ({count} tasks)",
+    "mb.synced": "Drive confirmed {count} tasks",
+    "mb.pending": "Sync pending. Check your Drive connection.",
+    "mb.conflict": "Drive contains changes. Review the conflict.",
+    "mb.setup": "Set up your personal Drive connection.",
     "mb.guideKatu": "KATU guide (?)",
     "mb.copyAgent": "Agent instructions",
     "mb.copiedAgent": "Agent instructions copied",
@@ -1673,10 +1680,16 @@ function renderMailboxCard(proj) {
     syncBtn.disabled = true;
     try {
       const r = await syncApi({ action: 'sincronizarBuzonEdt', projectId: spaceId() });
-      if (r.remoteError) {
-        toast(L('mb.synced', { count: (r.plan?.tickets || []).length }) + ' · Drive: ' + String(r.remoteError));
+      if (r.remoteDispatched === true && !r.remoteError) {
+        toast(L('mb.synced', {
+          count: (r.plan?.tickets || []).length
+        }));
       } else {
-        toast(L('mb.synced', { count: (r.plan?.tickets || []).length }));
+        const key = r.remoteError === 'BOVEDA_SIN_WEBHOOK'
+          ? 'mb.setup'
+          : r.remoteError === 'CONFLICTO_EDICION_DRIVE'
+          ? 'mb.conflict' : 'mb.pending';
+        toast(L(key));
       }
       await abrirProyecto(S.proj.project.id, true);
     } catch (e) { toast(issue(e)); syncBtn.disabled = false; }
@@ -2398,6 +2411,7 @@ function renderProyecto(vp) {
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalImportarLote } }, L('batch.open')),
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: exportarProyectoActual } }, L('batch.export'))
       ),
+      renderCentroVisual({el,lang,proj:S.proj,online:navigator.onLine!==false,bridgeKeys:S.bridgeKeys||[],katuOn:S.katuOn!==false}),
       renderMailboxCard(S.proj)
     ),
     viewSwitch,
@@ -2433,10 +2447,16 @@ function appsScriptTemplate(bridgeId) {
     "        upsertJson_(recibos, 'conflicto_dopost_' + fname, JSON.stringify({ conflict: true, source: 'doPost', file: fname, at: new Date().toISOString() }, null, 2));",
     "        return jsonOut_({ ok: false, error: 'CONFLICTO_EDICION_DRIVE', conflict: true, file: fname });",
     "      }",
+    "      if (data.action !== 'sync_mailbox' || data.projectId !== data.plan.projectId || data.plan.protocol !== 'EDT/1' || !Array.isArray(data.plan.tickets)) return jsonOut_({ok:false,error:'PLAN_INVALIDO'});",
     "      upsertJson_(salida, fname, txt);",
-    "      props.setProperty('HASH_' + fname, sha256Hex_(txt));",
+    "      const check = salida.getFilesByName(fname);",
+    "      if (!check.hasNext()) return jsonOut_({ok:false,error:'ARCHIVO_NO_ENCONTRADO'});",
+    "      const saved = check.next().getBlob().getDataAsString('UTF-8');",
+    "      if (check.hasNext() || sha256Hex_(saved) !== sha256Hex_(txt)) return jsonOut_({ok:false,error:'ESCRITURA_NO_CONFIRMADA'});",
+    "      props.setProperty('HASH_' + fname, sha256Hex_(saved));",
+    "      return jsonOut_({ok:true,written:true,projectId:data.projectId,requestHash:sha256Hex_(raw)});",
     "    }",
-    "    return jsonOut_({ ok: true });",
+    "    return jsonOut_({ok:false,error:'PLAN_INVALIDO'});",
     "  } catch (err) { return jsonOut_({ ok: false, error: String(err) }); }",
     "}",
     "",
@@ -2455,10 +2475,38 @@ function appsScriptTemplate(bridgeId) {
     "  while (inFiles.hasNext()) {",
     "    const f = inFiles.next();",
     "    if (!f.getName().endsWith('.json')) continue;",
-    "    const text = sendSigned_(f.getBlob().getDataAsString('UTF-8'), secret);",
-    "    upsertJson_(recibos, f.getName(), text);",
+    "    // GK-57-C3 · Entrega confirmada",
     "    try {",
+    "      const raw = f.getBlob().getDataAsString('UTF-8');",
+    "      let request;",
+    "      try {",
+    "        request = JSON.parse(raw);",
+    "      } catch (invalidJson) {",
+    "        upsertJson_(recibos, 'rechazo_' + f.getName(), JSON.stringify({ok:false,error:'JSON_INVALIDO',at:new Date().toISOString()}));",
+    "        f.moveTo(getOrCreateFolder_(raiz, 'rechazados'));",
+    "        continue;",
+    "      }",
+    "      const meta = {};",
+    "      const text = sendSigned_(raw, secret, meta);",
+    "      upsertJson_(recibos, f.getName(), text);",
     "      const parsed = JSON.parse(text);",
+    "      if (meta.status < 200 || meta.status >= 300 || parsed.ok !== true) {",
+    "        const permanent = [400,404,409,422].includes(meta.status) && parsed.ok === false;",
+    "        if (permanent) {",
+    "          upsertJson_(recibos, 'rechazo_' + f.getName(), JSON.stringify({ok:false,status:meta.status,error:parsed.error || 'ORDEN_RECHAZADA',at:new Date().toISOString()}));",
+    "          f.moveTo(getOrCreateFolder_(raiz, 'rechazados'));",
+    "        }",
+    "        continue;",
+    "      }",
+    "      if (!request || !request.orderId || parsed.orderId !== request.orderId) {",
+    "        throw new Error('RECIBO_NO_CORRESPONDE');",
+    "      }",
+    "      if (request.op === 'importar_lote' && request.payload?.compact !== true && (!parsed.plan || !Array.isArray(parsed.plan.tickets))) {",
+    "        throw new Error('PLAN_NO_CONFIRMADO');",
+    "      }",
+    "      if (request.projectId && ((parsed.plan?.projectId && parsed.plan.projectId !== request.projectId) || (parsed.board?.project?.id && parsed.board.project.id !== request.projectId))) {",
+    "        throw new Error('PROYECTO_NO_CORRESPONDE');",
+    "      }",
     "      const full = parsed.plan || (parsed.board?.project?.id ? parsed.board : null);",
     "      const pid = full?.projectId || full?.project?.id || '';",
     "      if (parsed.ok && pid) {",
@@ -2477,6 +2525,7 @@ function appsScriptTemplate(bridgeId) {
     "      }",
     "    } catch (err) {",
     "      upsertJson_(recibos, 'error_entrada_' + f.getName(), JSON.stringify({ ok: false, stage: 'entrada', file: f.getName(), error: String(err), at: new Date().toISOString() }, null, 2));",
+    "      continue;",
     "    }",
     "    try { f.moveTo(procesados); } catch (mvErr) {",
     "      upsertJson_(recibos, 'error_mover_' + f.getName(), JSON.stringify({ ok: false, stage: 'moveTo', file: f.getName(), error: String(mvErr), at: new Date().toISOString() }, null, 2));",
@@ -2521,11 +2570,13 @@ function appsScriptTemplate(bridgeId) {
     "  }",
     "}",
     "",
-    "function sendSigned_(rawBody, secret) {",
+    "function sendSigned_(rawBody, secret, meta) {",
     "  const ts = String(Date.now());",
     "  const nonce = Utilities.getUuid();",
     "  const sig = hmacHex_(ts + '.' + nonce + '.' + rawBody, secret);",
-    "  return UrlFetchApp.fetch(PUENTE_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'X-Edt-Ts': ts, 'X-Edt-Nonce': nonce, 'X-Edt-Sig': sig, 'X-Edt-Bridge-Id': BRIDGE_ID }, payload: rawBody }).getContentText();",
+    "  const response = UrlFetchApp.fetch(PUENTE_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'X-Edt-Ts': ts, 'X-Edt-Nonce': nonce, 'X-Edt-Sig': sig, 'X-Edt-Bridge-Id': BRIDGE_ID }, payload: rawBody });",
+    "  if (meta) meta.status = response.getResponseCode();",
+    "  return response.getContentText();",
     "}",
     "function jsonOut_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }",
     "function hmacHex_(msg, secret) { return Utilities.computeHmacSha256Signature(msg, secret, Utilities.Charset.UTF_8).map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join(''); }",

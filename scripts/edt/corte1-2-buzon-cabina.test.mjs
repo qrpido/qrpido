@@ -48,6 +48,29 @@ test('Corte 1+2: buzón adaptativo, bóveda AES-256-GCM write-only y compuerta d
   const calls = [];
   const fetchImpl = async (url, opts) => {
     calls.push({ url, opts });
+
+    // GK-57-C4A · Recibo verificable del buzón
+    if (url.startsWith('https://script.google.com/') &&
+        opts?.body) {
+      const request = JSON.parse(opts.body);
+
+      if (request.action === 'sync_mailbox') {
+        const receipt = {
+          ok: true,
+          written: true,
+          projectId: request.projectId,
+          requestHash: digest(opts.body)
+        };
+
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return receipt;
+          }
+        };
+      }
+    }
     return { ok: true, status: 204, async json() { return { ok: true }; } };
   };
 

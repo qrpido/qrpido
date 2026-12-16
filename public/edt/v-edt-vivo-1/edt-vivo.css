@@ -701,3 +701,89 @@ h2{font-size:1.125rem;line-height:1.25}
 .katu-sleep{
   opacity:.94;
 }
+
+/* GK-59-C2 */
+.ci-root{
+ margin-top:12px;
+ border:1px solid var(--line);
+ border-radius:16px;
+ background:var(--surface);
+ min-width:0;
+ overflow-wrap:anywhere
+}
+.ci-root summary{
+ cursor:pointer;
+ padding:14px;
+ font-weight:700;
+ min-height:44px
+}
+.ci-root summary::marker{
+ color:var(--accent)
+}
+.ci-root summary:focus-visible{
+ outline:2px solid var(--accent);
+ outline-offset:-3px
+}
+.ci-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));
+ gap:10px;
+ padding:0 10px 10px;
+ align-items:start
+}
+.ci-grid>section{
+ min-width:0;
+ padding:12px;
+ border:1px solid var(--line);
+ border-radius:13px;
+ background:var(--surface2)
+}
+.ci-grid h3{
+ font-size:.88rem;
+ margin:0 0 9px
+}
+.ci-row{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:5px 10px;
+ flex-wrap:wrap;
+ font-size:.8rem;
+ padding:7px 0
+}
+.ci-row span{
+ color:var(--muted)
+}
+.ci-root small{
+ display:block;
+ line-height:1.45;
+ margin-top:6px
+}
+.ci-list{
+ border-top:1px solid var(--line);
+ margin-top:8px;
+ font-size:.8rem
+}
+.ci-list summary{
+ padding-left:0
+}
+.ci-list h3{
+ margin:14px 0 4px
+}
+.ci-row b[data-ci]:not([data-ci=""]){
+ border-left:3px solid var(--line);
+ padding-left:7px
+}
+.ci-root .ci-row b[data-ci="confirmado"]{
+ border-color:#22c55e
+}
+.ci-root .ci-row b:is(
+ [data-ci="error"],
+ [data-ci="conflicto"],
+ [data-ci="credenciales_invalidas"]
+){
+ border-color:#ef4444
+}
+.ci-root .ci-row b[data-ci="pendiente"]{
+ border-color:#f59e0b
+}

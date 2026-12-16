@@ -1,3 +1,6 @@
+import {entrada61} from './drive61-integridad.mjs';
+// GK-57-C2 · Contrato del buzón
+import { validarOrdenBuzon } from './contrato-buzon.mjs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
 import {openSecret} from './puente-llaves.mjs';
@@ -186,8 +189,29 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
 
   const replyReplay=async prevOrder=>{
    demand(prevOrder.fingerprint===fingerprint,'ORDEN_CONFLICTO',409);
-   const board=await readBoard(prevOrder.projectId);
-   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:prevOrder.appliedAt,idempotentReplay:true,result:prevOrder.result,board};
+   const replayProject=read(
+    await projects.doc(prevOrder.projectId).get()
+   );
+   demand(replayProject&&replayProject.schema===1,
+    'PROYECTO_NO_ENCONTRADO',404);
+   demand(canAccessProject(replayProject,callerUid),
+    'SIN_PERMISO',403);
+
+   const compactReplay=
+    p.op==='contexto_ticket'||pay.compact===true;
+
+   const board=compactReplay
+    ?null:await readBoard(prevOrder.projectId);
+
+   const replayPlan=
+    !compactReplay&&p.op==='importar_lote'
+    ?await readFullPlan(prevOrder.projectId,now)
+    :null;
+   return {protocol:PROTOCOL,orderId:p.orderId,ok:true,status:200,appliedAt:prevOrder.appliedAt,idempotentReplay:true,
+    result:prevOrder.result,
+    ...(board?{board}:{}),
+    ...(replayPlan?{plan:replayPlan}:{})
+   };
   };
 
   const existingOrder=read(await oRef.get());
@@ -438,11 +462,19 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     if(out.replay)return replyReplay(out.replay);
     result=out.resObj;
    }else if(p.op==='importar_lote'){
+    const contrato=validarOrdenBuzon({
+     protocol:PROTOCOL,
+     orderId:p.orderId,
+     projectId:p.projectId,
+     op:p.op,
+     payload:p.payload
+    },targetProjectId);
+    demand(contrato.ok,
+     contrato.error||'LOTE_INVALIDO',400);
     const rawList=Array.isArray(pay.tickets)?pay.tickets:(Array.isArray(pay.plan?.tickets)?pay.plan.tickets:null);
     demand(Array.isArray(rawList)&&rawList.length>0&&rawList.length<=100,'LOTE_INVALIDO');
-    const recovery=pay.onDuplicate==='fill_missing_proof';
-    const mode=recovery?'fill_missing_proof':
-      pay.onDuplicate==='update'?'update':'skip';
+    const recovery=contrato.mode==='fill_missing_proof';
+    const mode=contrato.mode;
     const strictDeps=pay.strictDeps===true;
     const seen=new Set();
     const items=rawList.map(x=>{
@@ -614,8 +646,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       provider:prevMb.provider||'drive',
       folderName:prevMb.folderName||'GEOKATU_Buzon_Gemini',
       cadence:prevMb.cadence||{activeSec:90,idleMin:15,sleepHours:2},
-      dirty:false,
-      lastSyncAt:syncIso
+      ...entrada61(prevMb,syncIso)
      }
     });
    });

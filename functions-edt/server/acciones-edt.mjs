@@ -1,6 +1,7 @@
+import {vigente61} from './drive61-integridad.mjs';
 import { sanitizeAnalysisEntry, sanitizeHandoff } from './relevo-analisis.mjs';
 import { ejecutarAccionLienzoEdt, sanitizeLinkClassification } from './lienzo-edt.mjs';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
 import { buildBoundedTicketContext, readAllCollectionDocs } from './contexto-ticket.mjs';
@@ -469,7 +470,9 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
   if (input.action === 'sincronizarBuzonEdt') {
     demand(typeof input.projectId === 'string' && PID.test(input.projectId), 'SOLICITUD_INVALIDA');
     const root = roots.doc(input.projectId);
-    const [pSnap, tDocs] = await Promise.all([root.get(), readAllCollectionDocs(root.collection('tickets'))]);
+    const pSnap = await root.get();
+    demand(OWN(REC(pSnap), uid), 'ACCESO_DENEGADO', 403);
+    const tDocs = await readAllCollectionDocs(root.collection('tickets'));
     const tSnap = { docs: tDocs };
     const pDoc = REC(pSnap);
     demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
@@ -492,14 +495,15 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       provider: 'drive',
       folderName: pDoc.mailbox?.folderName || 'GEOKATU_Buzon_Gemini',
       cadence: pDoc.mailbox?.cadence || { activeSec: 90, idleMin: 15, sleepHours: 2 },
-      dirty: false,
-      lastSyncAt: stampedAt
+      // GK-57-C4B · Sincronización verificable
+      dirty: true,
+      lastAttemptAt: stampedAt
     };
     let remoteDispatched = false;
     let remoteError = '';
     const vDoc = typeof db?.collection === 'function' ? REC(await db.collection('edt_boveda_owner').doc(uid).get()) : null;
-    const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, env.EDT_APPSCRIPT_MAILBOX_URL || env.EDT_APPSCRIPT_BRIDGE_URL);
-    const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, env.EDT_APPSCRIPT_BRIDGE_SECRET);
+    const hookUrl = readOwnerSecret(vDoc, 'appsScriptUrl', env, '');
+    const hookSecret = readOwnerSecret(vDoc, 'appsScriptSecret', env, '');
     if (hookUrl.startsWith('https://') && hookSecret.length >= 16) {
       const payloadStr = JSON.stringify({ action: 'sync_mailbox', uid, projectId: input.projectId, mailbox, plan });
       const sig = createHmac('sha256', hookSecret).update(payloadStr).digest('hex');
@@ -513,23 +517,83 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         });
         let body = null;
         try { body = await resp.json(); } catch {}
-        remoteDispatched = Boolean(resp?.ok && (body === null || body?.ok === true));
-        if (!remoteDispatched) remoteError = String(body?.error || ('HTTP_' + (resp?.status || 0)));
+        const expectedHash = createHash('sha256')
+          .update(payloadStr,'utf8').digest('hex');
+
+        remoteDispatched = Boolean(
+          resp?.ok &&
+          body?.ok === true &&
+          body?.written === true &&
+          body?.projectId === input.projectId &&
+          body?.requestHash === expectedHash
+        );
+
+        if (!remoteDispatched) {
+          remoteError = !resp?.ok
+            ? 'HTTP_' + (resp?.status || 0)
+            : body?.error === 'CONFLICTO_EDICION_DRIVE'
+            ? 'CONFLICTO_EDICION_DRIVE'
+            : body?.error === 'FIRMA_INVALIDA'
+            ? 'FIRMA_INVALIDA'
+            : 'DRIVE_SIN_CONFIRMACION';
+        }
       } catch (err) {
         remoteDispatched = false;
-        remoteError = String(err?.message || 'FETCH_ERROR').slice(0, 120);
+        remoteError = err?.name === 'TimeoutError'
+          ? 'DRIVE_TIMEOUT' : 'DRIVE_NO_DISPONIBLE';
       }
     } else {
       remoteError = 'BOVEDA_SIN_WEBHOOK';
     }
-    await db.runTransaction(async tx => {
+    const syncOutcome = await db.runTransaction(async tx => {
+      const current = REC(await tx.get(root));
+      demand(OWN(current, uid), 'ACCESO_DENEGADO', 403);
+
+      const previous = current.mailbox || {};
+      const previousAttempt = previous.lastAttemptAt;
+
+      if (!vigente61(pDoc.mailbox, previous)) {
+        return 'CAMBIOS_PENDIENTES';
+      }
+
+      if (previousAttempt &&
+          Date.parse(previousAttempt) > Date.parse(stampedAt)) {
+        return 'INTENTO_SUPERADO';
+      }
+
+      Object.assign(mailbox, previous, {
+        lastAttemptAt: stampedAt,
+        dirty: !remoteDispatched,
+        lastSyncError: remoteError || ''
+      });
+
+      if (remoteDispatched) {
+        mailbox.lastSyncAt = stampedAt;
+      }
+
       tx.update(root, { mailbox, lastActivityAt: stampedAt });
       tx.create(root.collection('eventos').doc(evId()), {
         actorUid: uid, ticket: 'buzon',
-        event: 'Buzón sincronizado (' + tickets.length + ' tareas' + (remoteDispatched ? ' · macro OK' : '') + ')',
+        event: remoteDispatched
+          ? 'Buzón confirmado por Drive (' + tickets.length + ' tareas)'
+          : 'Buzón pendiente de sincronización · ' + remoteError,
         at: stampedAt
       });
     });
+    if (syncOutcome === 'CAMBIOS_PENDIENTES' ||
+        syncOutcome === 'INTENTO_SUPERADO') {
+      const latest = REC(await root.get());
+      demand(OWN(latest, uid), 'ACCESO_DENEGADO', 403);
+      return {
+        ok: true,
+        projectId: input.projectId,
+        mailbox: latest.mailbox || {},
+        remoteDispatched: false,
+        remoteError: syncOutcome,
+        plan
+      };
+    }
+
     return { ok: true, projectId: input.projectId, mailbox, remoteDispatched, ...(remoteError ? { remoteError } : {}), plan };
   }
   if (input.action === 'crearTicketEdt') {

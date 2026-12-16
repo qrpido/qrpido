@@ -71,13 +71,35 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
    let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(req.rawBody));}catch{}
    demand(plain(input)&&typeof input.action==='string','SOLICITUD_INVALIDA');
    const user=privateRef(uid);
-   const secured=['abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt','crearReferenciaSeleccionEdt','guardarCapturaLienzoEdt','leerLienzoTicketEdt','leerImagenLienzoEdt'].includes(input.action);
+   const secured=['drive61','abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt','crearReferenciaSeleccionEdt','guardarCapturaLienzoEdt','leerLienzoTicketEdt','leerImagenLienzoEdt'].includes(input.action);
    if(secured){
     demand(entradaEdt?.projectId==='geo-katu'&&typeof entradaEdt.appId==='string'&&entradaEdt.appId&&typeof entradaEdt.verifyAppCheck==='function','NO_HABILITADO',404);
     const key=req.headers['x-firebase-appcheck'];
     demand(caller.aud===entradaEdt.projectId&&caller.email_verified===true&&typeof key==='string'&&/^[\w.-]{1,8192}$/.test(key),'ACCESO_NO_CONFIRMADO',403);
     let claim;try{claim=await entradaEdt.verifyAppCheck(key)}catch{}
     demand(claim?.appId===entradaEdt.appId,'ACCESO_NO_CONFIRMADO',403);
+    if(input.action==='drive61'){
+     const profile=record(
+      await user.collection('identidad').doc('edt').get()
+     )
+
+     demand(
+      profile?.uid===uid&&
+      profile.producto==='edt'&&
+      profile.schema===1,
+      'ACCESO_NO_CONFIRMADO',403
+     )
+
+     const {cuenta61}=await import('./drive61-cuenta.mjs')
+
+     const out=await cuenta61({
+      db,uid,input,env,
+      origin:req.headers.origin,
+      http:fetchImpl
+     })
+
+     return res.status(out.ok?200:400).json(out)
+    }
     if(['crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt','crearReferenciaSeleccionEdt','guardarCapturaLienzoEdt','leerLienzoTicketEdt','leerImagenLienzoEdt'].includes(input.action)){const profile=record(await user.collection('identidad').doc('edt').get());demand(profile?.uid===uid&&profile.producto==='edt'&&profile.schema===1,'ACCESO_NO_CONFIRMADO',403);return res.status(200).json(await ejecutarAccionOwnerEdt({db,roots,uid,input,now,digest,stable,env,fetchImpl}));}
     if(input.action==='crearProyectoEdt'){
      demand(exact(input,['action','draft'])&&typeof serverTimestamp==='function','SOLICITUD_INVALIDA');

@@ -84,7 +84,7 @@ function makeSignedSender(handler, secret, clockRef) {
   };
 }
 
-test('Corte 1 · Memoria viva: puente actualiza mailbox.lastSyncAt, une files sin borrar, agrega comments y solo guarda 12h al reemplazar contenido previo', async () => {
+test('Corte 1 · Memoria viva: puente registra entrada y conserva recibo Drive, une files sin borrar, agrega comments y solo guarda 12h al reemplazar contenido previo', async () => {
   const db = createMockDb();
   const secret = 'm'.repeat(64);
   const clockRef = { ms: Date.parse('2026-12-16T01:30:00.000Z') };
@@ -112,7 +112,7 @@ test('Corte 1 · Memoria viva: puente actualiza mailbox.lastSyncAt, une files si
   const handler = makePuenteOrden({ db, secret, enabled: true, clock: () => clockRef.ms });
   const send = makeSignedSender(handler, secret, clockRef);
 
-  // 1) Solo adiciones nuevas (files nuevos, comment nuevo y proof que antes estaba vacío) -> NO crea cambios_12h, SÍ actualiza lastSyncAt
+  // 1) Solo adiciones nuevas (files nuevos, comment nuevo y proof que antes estaba vacío) -> NO crea cambios_12h, SÍ actualiza lastBridgeAt
   const r1 = await send({
     protocol: 'EDT-BRIDGE/1',
     orderId: randomUUID(),
@@ -137,8 +137,10 @@ test('Corte 1 · Memoria viva: puente actualiza mailbox.lastSyncAt, une files si
   assert.equal(r1.json.result.updated, 1);
 
   const projAfter1 = db.get('edt_espacios/proj-mv1');
-  assert.equal(projAfter1.mailbox.lastSyncAt, '2026-12-16T01:30:00.000Z');
-  assert.equal(projAfter1.mailbox.dirty, false);
+  assert.equal(projAfter1.mailbox.lastBridgeAt, '2026-12-16T01:30:00.000Z');
+  assert.equal(projAfter1.mailbox.lastSyncAt, '2026-12-14T17:23:00.000Z');
+  assert.equal(projAfter1.mailbox.bridgeRev, 1);
+  assert.equal(projAfter1.mailbox.dirty, true);
 
   const t1After1 = db.get('edt_espacios/proj-mv1/tickets/T-1');
   assert.deepEqual(t1After1.files, ['drive://captura-vieja.png', 'drive://render-nuevo.mp4', 'doc-arquitectura.pdf']);
@@ -172,7 +174,10 @@ test('Corte 1 · Memoria viva: puente actualiza mailbox.lastSyncAt, une files si
   });
 
   assert.equal(r2.status, 200, JSON.stringify(r2.json));
-  assert.equal(db.get('edt_espacios/proj-mv1').mailbox.lastSyncAt, '2026-12-16T02:00:00.000Z');
+  assert.equal(db.get('edt_espacios/proj-mv1').mailbox.lastBridgeAt, '2026-12-16T02:00:00.000Z');
+  assert.equal(db.get('edt_espacios/proj-mv1').mailbox.lastSyncAt, '2026-12-14T17:23:00.000Z');
+  assert.equal(db.get('edt_espacios/proj-mv1').mailbox.bridgeRev, 2);
+  assert.equal(db.get('edt_espacios/proj-mv1').mailbox.dirty, true);
 
   const cambiosAfter2 = [...db.store.entries()].filter(([k]) => k.startsWith('edt_espacios/proj-mv1/cambios_12h/')).map(([, v]) => v);
   assert.equal(cambiosAfter2.length, 1);

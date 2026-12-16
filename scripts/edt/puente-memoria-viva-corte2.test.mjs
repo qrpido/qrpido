@@ -74,7 +74,22 @@ function makeDriveMock() {
 
 test('Corte 2 · UI muestra remoteError y plantilla Apps Script protege doPost y registra errores sin catch mudos', () => {
   const appSrc = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
-  assert.ok(appSrc.includes('if (r.remoteError)'), 'app.mjs debe mostrar r.remoteError al sincronizar buzón');
+  // GK-57-C4A · Verificar el tratamiento del error
+  const syncStart = appSrc.indexOf("action: 'sincronizarBuzonEdt'");
+  const syncEnd = appSrc.indexOf('const saveCadBtn', syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart);
+  const syncUi = appSrc.slice(syncStart, syncEnd);
+  assert.ok(syncUi.includes('r.remoteError'),
+    'La interfaz debe evaluar el error remoto');
+  assert.ok(syncUi.includes('toast('),
+    'La interfaz debe informar al usuario');
+  assert.ok(
+    syncUi.includes('String(r.remoteError)') ||
+    (syncUi.includes('mb.pending') &&
+     syncUi.includes('mb.conflict') &&
+     syncUi.includes('mb.setup')),
+    'Debe mostrar el error o su explicación traducida'
+  );
   assert.ok(!appSrc.includes('catch (_) {}'), 'appsScriptTemplate no debe tener catch (_) {} mudos');
 
   const gsCode = extractAppsScriptSource();
@@ -107,10 +122,17 @@ test('Corte 2 · UI muestra remoteError y plantilla Apps Script protege doPost y
   vm.runInNewContext(gsCode, sandbox);
 
   // 1) doPost inicial crea salida/tablero_p1.json
-  const payload1 = JSON.stringify({ plan: { projectId: 'p1', tickets: [{ id: 'T-1', title: 'Base' }] } });
+  const payload1 = JSON.stringify({ action: 'sync_mailbox', projectId: 'p1', plan: { protocol: 'EDT/1', type: 'plan', projectId: 'p1', tickets: [{ id: 'T-1', title: 'Base' }] } });
   const sig1 = createHmac('sha256', 's'.repeat(64)).update(payload1).digest('hex');
   const res1 = JSON.parse(sandbox.doPost({ postData: { contents: payload1 }, parameter: { sig: sig1 } }).txt);
   assert.equal(res1.ok, true);
+  // GK-57-C4B · Recibo emitido por la plantilla
+  assert.equal(res1.written, true);
+  assert.equal(res1.projectId, 'p1');
+  assert.equal(
+    res1.requestHash,
+    createHash('sha256').update(payload1).digest('hex')
+  );
 
   const buz = root.folders.get('GEOKATU_Buzon_Gemini');
   const salida = buz.folders.get('salida');
@@ -119,7 +141,7 @@ test('Corte 2 · UI muestra remoteError y plantilla Apps Script protege doPost y
 
   // 2) Un agente edita tablero_p1.json en Drive; un doPost posterior NO debe pisarlo
   tabFile.setContent(JSON.stringify({ projectId: 'p1', tickets: [{ id: 'T-1', title: 'Editado por agente' }] }));
-  const payload2 = JSON.stringify({ plan: { projectId: 'p1', tickets: [{ id: 'T-1', title: 'Viejo Firestore' }] } });
+  const payload2 = JSON.stringify({ action: 'sync_mailbox', projectId: 'p1', plan: { protocol: 'EDT/1', type: 'plan', projectId: 'p1', tickets: [{ id: 'T-1', title: 'Viejo Firestore' }] } });
   const sig2 = createHmac('sha256', 's'.repeat(64)).update(payload2).digest('hex');
   const res2 = JSON.parse(sandbox.doPost({ postData: { contents: payload2 }, parameter: { sig: sig2 } }).txt);
   assert.equal(res2.ok, false);

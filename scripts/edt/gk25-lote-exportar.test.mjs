@@ -300,3 +300,215 @@ test('EDT: recuperación selectiva de evidencias Drive', async () => {
   const empty=await send(order([{id:'GK-33',proof:'   '}]));
   assert.ok(empty.status>=400);
 });
+
+
+test('GK-57-C2: reintentos, aislamiento y contrato Drive', async () => {
+  const db = makeDb();
+  const now = Date.parse('2026-12-13T16:00:00Z');
+  const master = 'm'.repeat(64);
+  db.set('edt_espacios/proj-1', { schema: 1, ownerUid: 'uid-A', name: 'PYRORIG', goal: 'Batch' });
+
+  const hLlaves = makePuenteLlaves({ db, masterSecret: master, enabled: true, clock: () => now, verifyIdToken: async () => ({ uid: 'uid-A' }) });
+  const hOrden = makePuenteOrden({ db, secret: master, enabled: true, clock: () => now });
+
+  const callJson = async (h, headers, body) => {
+    let status = 0, json = null;
+    await h(
+      { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, rawBody: Buffer.from(JSON.stringify(body)) },
+      { setHeader() {}, status(s) { status = s; return this; }, json(j) { json = j; return this; } }
+    );
+    return { status, json };
+  };
+
+  const k = await callJson(hLlaves, { authorization: 'Bearer tok-12345678901234567890' }, { op: 'crear', label: 'A' });
+  const send = body => {
+    const raw = JSON.stringify(body);
+    const nonce = crypto.randomUUID();
+    const sig = crypto.createHmac('sha256', k.json.secret).update(`${now}.${nonce}.${raw}`).digest('hex');
+    return callJson(hOrden, { 'x-edt-ts': String(now), 'x-edt-nonce': nonce, 'x-edt-sig': sig, 'x-edt-bridge-id': k.json.bridgeId }, body);
+  };
+
+
+  const order=(payload)=>({
+    protocol:'EDT-BRIDGE/1',
+    orderId:crypto.randomUUID(),
+    projectId:'proj-1',
+    op:'importar_lote',
+    payload
+  });
+
+  const req=order({
+    onDuplicate:'update',
+    tickets:[{
+      id:'GK-57',
+      title:'Transferencia Drive',
+      proof:'Evidencia original',
+      notes:'Nota original'
+    }]
+  });
+
+  const first=await send(req);
+  assert.equal(first.status,200);
+  assert.equal(first.json.result.created,1);
+
+  const key='edt_espacios/proj-1/tickets/GK-57';
+  const before=structuredClone(db.get(key));
+
+  const replay=await send(req);
+
+  assert.equal(replay.status,200);
+  assert.equal(replay.json.idempotentReplay,true);
+  assert.equal(replay.json.plan.protocol,'EDT/1');
+  assert.equal(replay.json.plan.projectId,'proj-1');
+
+  const ticket=replay.json.plan.tickets.find(
+    t=>t.id==='GK-57'
+  );
+
+  assert.equal(ticket.proof,'Evidencia original');
+  assert.equal(ticket.notes,'Nota original');
+  assert.deepEqual(db.get(key),before);
+
+  const invalidMode=await send(order({
+    onDuplicate:'modo_inexistente',
+    tickets:[{id:'GK-57',proof:'Incorrecta'}]
+  }));
+
+  assert.equal(invalidMode.status,400);
+  assert.deepEqual(db.get(key),before);
+
+  const foreign=await send(order({
+    onDuplicate:'update',
+    plan:{
+      projectId:'proj-2',
+      tickets:[{id:'GK-57',proof:'Ajena'}]
+    }
+  }));
+
+  assert.equal(foreign.status,400);
+  assert.deepEqual(db.get(key),before);
+
+  const compact=order({
+    compact:true,
+    onDuplicate:'skip',
+    tickets:[{id:'GK-57',title:'Ignorar'}]
+  });
+
+  assert.equal((await send(compact)).status,200);
+
+  const compactReplay=await send(compact);
+
+  assert.equal(compactReplay.status,200);
+  assert.equal(compactReplay.json.board,undefined);
+  assert.equal(compactReplay.json.plan,undefined);
+
+  db.set('edt_espacios/proj-1',{
+    schema:1,
+    ownerUid:'uid-B',
+    name:'Acceso retirado',
+    goal:'Prueba'
+  });
+
+  const denied=await send(req);
+  assert.equal(denied.status,403);
+  assert.equal(denied.json.plan,undefined);
+  assert.equal(denied.json.board,undefined);
+});
+
+
+test('GK-57-C4B: aislamiento y confirmación de Drive', async () => {
+  const {sealSecret}=await import(
+    '../../functions-edt/server/puente-llaves.mjs'
+  );
+
+  const db=makeDb();
+  const roots=db.collection('edt_espacios');
+  const uid='uid-owner';
+  const projectId='proj-gk57';
+  const root='edt_espacios/'+projectId;
+  const master='m'.repeat(64);
+  const previous='2026-12-10T10:00:00.000Z';
+
+  db.set(root,{
+    schema:1,
+    ownerUid:uid,
+    name:'Drive QA',
+    goal:'Validación',
+    mailbox:{lastSyncAt:previous,dirty:true}
+  });
+
+  let calls=0;
+  let response=()=>null;
+  let clock=Date.parse('2026-12-16T10:00:00Z');
+
+  const run=()=>ejecutarAccionOwnerEdt({
+    db,roots,uid,
+    input:{action:'sincronizarBuzonEdt',projectId},
+    now:()=>new Date(clock+=1000).toISOString(),
+    env:{
+      EDT_VAULT_MASTER_SECRET:master,
+      EDT_APPSCRIPT_MAILBOX_URL:'https://global.invalid',
+      EDT_APPSCRIPT_BRIDGE_SECRET:'x'.repeat(32)
+    },
+    fetchImpl:async(url,opts)=>{
+      calls++;
+      assert.ok(url.startsWith('https://script.google.com/'));
+      return {
+        ok:true,status:200,
+        json:async()=>response(opts)
+      };
+    }
+  });
+
+  const missing=await run();
+
+  assert.equal(missing.remoteDispatched,false);
+  assert.equal(missing.remoteError,'BOVEDA_SIN_WEBHOOK');
+  assert.equal(calls,0);
+  assert.equal(db.get(root).mailbox.lastSyncAt,previous);
+
+  db.set('edt_boveda_owner/'+uid,{
+    appsScriptUrl:{
+      enc:sealSecret('https://script.google.com/macros/s/demo/exec',master)
+    },
+    appsScriptSecret:{
+      enc:sealSecret('s'.repeat(32),master)
+    }
+  });
+
+  for(const value of [
+    null,
+    {ok:true},
+    {ok:true,written:true,projectId:'otro'},
+    {ok:true,written:true,projectId,requestHash:'incorrecto'},
+    {ok:false,error:'CONFLICTO_EDICION_DRIVE'}
+  ]){
+    response=()=>value;
+    const r=await run();
+    assert.equal(r.remoteDispatched,false);
+    assert.equal(db.get(root).mailbox.dirty,true);
+    assert.equal(db.get(root).mailbox.lastSyncAt,previous);
+  }
+
+  response=opts=>({
+    ok:true,written:true,projectId,
+    requestHash:crypto.createHash('sha256')
+      .update(opts.body,'utf8').digest('hex')
+  });
+
+  const success=await run();
+
+  assert.equal(success.remoteDispatched,true);
+  assert.equal(db.get(root).mailbox.dirty,false);
+  assert.notEqual(db.get(root).mailbox.lastSyncAt,previous);
+
+  const confirmed=db.get(root).mailbox.lastSyncAt;
+
+  response=()=>{throw Error('Respuesta ilegible')};
+
+  const failure=await run();
+
+  assert.equal(failure.remoteDispatched,false);
+  assert.equal(db.get(root).mailbox.lastSyncAt,confirmed);
+  assert.equal(db.get(root).mailbox.dirty,true);
+});
