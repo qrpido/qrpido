@@ -77,7 +77,10 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
     const key=req.headers['x-firebase-appcheck'];
     demand(caller.aud===entradaEdt.projectId&&caller.email_verified===true&&typeof key==='string'&&/^[\w.-]{1,8192}$/.test(key),'ACCESO_NO_CONFIRMADO',403);
     let claim;try{claim=await entradaEdt.verifyAppCheck(key)}catch{}
-    demand(claim?.appId===entradaEdt.appId,'ACCESO_NO_CONFIRMADO',403);
+   const isWebApp=claim?.appId===entradaEdt.appId;
+   const isAndroidApp=!isWebApp&&Array.isArray(entradaEdt.androidAppIds)&&entradaEdt.androidAppIds.includes(claim?.appId);
+   demand(isWebApp||isAndroidApp,'ACCESO_NO_CONFIRMADO',403);
+   const clientPlatform=isAndroidApp?'android':'web';
     if(input.action==='drive61'){
      const profile=record(
       await user.collection('identidad').doc('edt').get()
@@ -95,6 +98,7 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      const out=await cuenta61({
       db,uid,input,env,
       origin:req.headers.origin,
+      clientPlatform,
       http:fetchImpl
      })
 
@@ -114,6 +118,7 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
      const out=await syncDrive61({
       db,roots,uid,input,env,now,
       origin:req.headers.origin,
+      clientPlatform,
       http:fetchImpl
      })
      return res.status(out.ok?200:(out.status||400)).json(out)
