@@ -72,6 +72,24 @@
         ]
       },
       {
+        "source": "/edt",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          }
+        ]
+      },
+      {
+        "source": "/edt.html",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          }
+        ]
+      },
+      {
         "source": "/sw.js",
         "headers": [
           {
