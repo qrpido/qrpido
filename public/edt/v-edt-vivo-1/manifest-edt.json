@@ -1,0 +1,20 @@
+{
+  "id": "/edt",
+  "name": "GEOKATU · EDT Studio",
+  "short_name": "EDT Studio",
+  "description": "Organiza proyectos, tareas y sincronización offline-first con tu equipo y agentes.",
+  "start_url": "/edt",
+  "scope": "/edt",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
+  "icons": [
+    {
+      "src": "/edt/v-edt-vivo-1/marca-geokatu.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
