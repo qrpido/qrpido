@@ -14,16 +14,17 @@ const check=(ok,msg)=>{
 
 // Solo servidor. uid proviene de Firebase verificado.
 export function oauth61({
- master,clientId,secret,origin,http=fetch
+ master,clientId,secret,origin,clientPlatform='web',http=fetch
 }){
  const vault=vault61(master)
+ const isAndroid=clientPlatform==='android'
 
  check(valid(clientId)&&valid(secret)&&
-  [
+  (isAndroid?!origin:[
    'https://www.geokatu.com',
    'https://geokatu.com'
-  ].includes(origin),
-  'CONFIG_INVALIDA')
+  ].includes(origin)),
+ 'CONFIG_INVALIDA')
 
  async function request(path,opts){
   try{
@@ -81,7 +82,7 @@ export function oauth61({
   const {account,x}=await grant({
    grant_type:'authorization_code',
    code,
-   redirect_uri:origin
+   ...(isAndroid?{}:{redirect_uri:origin})
   })
 
   check(
