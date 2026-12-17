@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="./pyrorig/ui/personajes.css">
 <link rel="stylesheet" href="./pyrorig/ui/rostro.css">
 <link rel="stylesheet" href="./pyrorig/ui/actuacion.css">
+<link rel="stylesheet" href="./pyrorig/ui/escenas.css">
 <link rel="stylesheet" href="./pyrorig/ui/cuerpo.css">
 <link rel="stylesheet" href="./pyrorig/ui/llama.css">
 <script type="module" src="./pyrorig/app.mjs"></script>
@@ -37,15 +38,17 @@
 <small class="tag" id="work"></small>
 <div class="row"><h1>Piezas <span id="count">0</span></h1><label class="button primary">+ Imágenes<input type="file" id="images" multiple accept="image/*"></label><label class="button">Cámara<input type="file" id="camera" accept="image/*" capture="environment"></label></div>
 <button class="wide" id="abrirElenco">Personajes　›</button>
+<button class="wide" id="abrirEscena">Escenarios y cámara　›</button>
 <output id="progress"></output>
 <div id="empty" class="card"><span data-i="image"></span><h2>Tu primera pieza</h2><p>Elige una foto o un dibujo. Al editar puedes reemplazar la imagen o guardar otra pieza.</p></div>
 <div id="gallery"></div></section>
 <section id="copies" hidden><h1>Copias</h1>
-<div class="card" id="saveCard"><h2 id="saveName"></h2><p>Guarda el texto, los personajes y las piezas actuales en un archivo .pyrorig.</p><button class="primary wide" id="export">Guardar copia</button></div>
+<div class="card" id="saveCard"><h2 id="saveName"></h2><p>Guarda el texto, los personajes, escenarios y piezas actuales en un archivo .pyrorig.</p><button class="primary wide" id="export">Guardar copia</button></div>
 <div class="card"><h2>Abrir una copia</h2><p>Importa un archivo .pyrorig o JSON de PYRORIG como una obra independiente.</p>
 <label class="button wide">Importar copia<input type="file" id="file" disabled></label>
 <output id="receipt"></output></div></section>
 </main>
+<dialog id="escena" aria-label="Escenarios y cámara"></dialog>
 <dialog id="actuar" aria-label="Expresión y voz"></dialog>
 <dialog id="cuerpo" aria-label="Cuerpo, manos y movimiento"></dialog>
 <dialog id="rostro" aria-labelledby="caraTitulo">
@@ -121,7 +124,7 @@
 <output id="msg"></output>
 </dialog>
 <dialog id="creation"><form><h2>Nueva obra</h2><input placeholder="Nombre de la obra" aria-label="Nombre de la obra" maxlength="100" required pattern=".*\S.*"><div class="row"><button disabled class="primary">Crear obra</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
-<dialog id="checks"><small class="tag">PYRORIG · LOTE 05</small><h2>Diagnóstico local</h2><p>Comprueba la voz, las expresiones, la marcha, el elenco, los pivotes, las copias y el almacenamiento con datos temporales.</p>
+<dialog id="checks"><small class="tag">PYRORIG · LOTE 06</small><h2>Diagnóstico local</h2><p>Comprueba la voz, las expresiones, la marcha, el elenco, los pivotes, las copias y el almacenamiento con datos temporales.</p>
 <button id="test" class="primary wide">Ejecutar pruebas</button><output id="log"></output><p></p><button id="done">Cerrar</button></dialog>
 </body>
 </html>

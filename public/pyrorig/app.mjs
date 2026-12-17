@@ -1,3 +1,5 @@
+import {editarEscenas} from "./ui/escenas.mjs";
+import {guardarEscenas} from "./storage/local.mjs";
 import {montarElenco} from './ui/personajes.mjs';
 import {guardarElenco} from './storage/local.mjs';
 import { montarRegistro } from './ui/registro.mjs';
@@ -146,7 +148,7 @@ $('#camera').onchange=$('#images').onchange=async e=>{
 };
 $('#test').onclick=async()=>{
   $('#test').disabled=true;$('#log').textContent='Probando…';
-  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE05_ERROR '+e.message}
+  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE06_ERROR '+e.message}
   finally{$('#test').disabled=false}
 };
 
@@ -167,4 +169,15 @@ montarElenco({
     actual=await guardarElenco(db,actual,lista);
     aviso('Personaje guardado · revisión '+actual.rev);
   })
+});
+
+$('#abrirEscena').onclick=()=>encolar(async()=>{
+  if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
+  const base=actual,fotos=await listar(db,base.id);
+  if(bloqueado||actual!==base)return;
+  editarEscenas(base,fotos,lista=>encolar(async()=>{
+    if(bloqueado||actual!==base)throw Error('La obra cambió. Vuelve a abrir el escenario.');
+    actual=await guardarEscenas(db,base,lista);
+    aviso('Escenarios guardados · revisión '+actual.rev);
+  }));
 });

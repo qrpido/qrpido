@@ -1,3 +1,4 @@
+import {probarEscenas} from "./escenas.mjs";
 import {probarVoz} from "./actuacion.mjs";
 import {probarGestos} from "./gestos.mjs";
 import {probarMarcha} from "./marcha.mjs";
@@ -141,7 +142,7 @@ async function prueba(){
     comprobar(reloj(30,1500).total_frames===45);
     comprobar(reloj(24,1010).muestras_ultimo_frame===480);
     comprobar(reloj(30,333).deriva_sync_ms===0);
-    probarRegistro(comprobar);await probarReemplazo(db,comprobar);await probarElenco(db,comprobar);await probarCara(comprobar);probarMarcha(comprobar);probarGestos(comprobar);probarVoz(comprobar);return 'LOTE05_OK '+cuenta+'/133';
+    probarRegistro(comprobar);await probarReemplazo(db,comprobar);await probarElenco(db,comprobar);await probarCara(comprobar);probarMarcha(comprobar);probarGestos(comprobar);probarVoz(comprobar);await probarEscenas(db,comprobar);return 'LOTE06_OK '+cuenta+'/148';
   }finally{db?.close();indexedDB.deleteDatabase(nombre)}
 }
 

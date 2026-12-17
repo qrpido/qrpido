@@ -1,0 +1,25 @@
+import {uid,exigir} from './base.mjs';
+export const formatos={'16:9':[1280,720],'9:16':[720,1280],'1:1':[1080,1080]};
+export const planos=['Horizonte','Fondo','Medio','Acción','Primer plano'];
+export const centro=()=>({x:0,y:0,z:1});
+export const nuevaEscena=n=>({id:uid(),nombre:'Escenario '+n,formato:'16:9',duracion:6,inicio:centro(),fin:centro(),capas:[]});
+export const capa=(ref,plano)=>({...ref,x:0,y:0,s:1,plano,visible:true});
+export const limitar=(x,a,b)=>Math.max(a,Math.min(b,x));
+const rango=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
+export function validarEscenas(lista,elenco=[],fotos){
+  exigir(Array.isArray(lista)&&lista.length<=40,'Máximo 40 escenarios por obra.');
+  const ids=new Set(),piezas=fotos&&new Set(fotos.map(p=>p.clave||p.sha));
+  for(const e of lista){
+    exigir(e&&typeof e.id==='string'&&/^[0-9a-f]{32}$/.test(e.id)&&!ids.has(e.id)&&typeof e.nombre==='string'&&e.nombre.trim()&&e.nombre.length<=70,'Revisa el nombre del escenario.');
+    ids.add(e.id);
+    exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
+    for(const p of [e.inicio,e.fin])exigir(p&&rango(p.x,-3,3)&&rango(p.y,-3,3)&&rango(p.z,.5,4),'Cámara fuera de rango.');
+    for(const c of e.capas){
+      exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');
+      if(c.actor!==undefined){
+        exigir(c.pieza===undefined&&elenco.find(f=>f.id===c.actor)?.vistas.some(v=>v.k===c.vista),'Una vista está en uso en '+e.nombre+'. Retira su capa antes de eliminarla.');
+      }else exigir(typeof c.pieza==='string'&&/^[a-f0-9]{64}$/.test(c.pieza)&&(!piezas||piezas.has(c.pieza)),'Falta una imagen de '+e.nombre+'.');
+    }
+  }
+  return lista;
+}

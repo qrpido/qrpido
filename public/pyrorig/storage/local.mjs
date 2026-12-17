@@ -1,3 +1,4 @@
+import {validarEscenas} from "../core/escenas.mjs";
 import {enlazar} from '../factory/personajes.mjs';
 import { exigir } from '../core/base.mjs';
 import { revisar, editar } from '../core/obras.mjs';
@@ -73,6 +74,7 @@ export function reemplazar(db,id,antes,despues,{consolidar=false,corte=false}={}
     const origen=clave(antes),destino=clave(despues);
     leer(s.get(id),obra=>{
       exigir(obra,'Obra inexistente');
+      exigir(!obra.escenas?.some(e=>e.capas.some(c=>c.pieza===(antes.clave||antes.sha))),"La pieza está en un escenario. Retírala primero.");
       exigir(!obra.elenco?.some(f=>f.vistas.some(v=>[v.pieza,...Object.values(v.cuerpo?.capas||{}).map(x=>x.pieza),...Object.values(v.rostro?.capas||{}).map(x=>x.pieza)].includes(antes.clave||antes.sha))),'Imagen vinculada a un personaje. Conserva el original o desvincula la vista.');
       leer(tabla.get(origen),actual=>{
         exigir(actual&&actual.sha===antes.sha,'La pieza cambió. Abre la obra de nuevo.');
@@ -101,8 +103,21 @@ export function guardarElenco(db,actual,lista){
       const id=actual.id;
       leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(id+':',id+':~')),items=>{
         enlazar(lista,items);
+        validarEscenas(o.escenas??[],lista,items);
         o.elenco=lista;
         leer(s.put(o,id),()=>fin(o));
+      });
+    });
+  });
+}
+
+export function guardarEscenas(db,actual,escenas){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    leer(s.get(actual.id),old=>{
+      const o=editar(old,actual.rev??0,old.idea);
+      leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(o.id+':',o.id+':~')),items=>{
+        o.escenas=validarEscenas(escenas,o.elenco,items);
+        leer(s.put(o,o.id),()=>fin(o));
       });
     });
   });
