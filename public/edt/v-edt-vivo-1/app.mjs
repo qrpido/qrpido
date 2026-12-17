@@ -2399,18 +2399,18 @@ function renderProyecto(vp) {
 
       panes.push(
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.state') + ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.state'), ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
           ...(reviewBar ? [reviewBar] : []),
           ...(depBanner ? [depBanner] : []),
           stChips,
           orgBox
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.target') + ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.target'), ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
           el('p', { cls: 'prose zt-clamp' }, goalView(cur.goal) || L('task.noGoal'))
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.requirements') + ' · 3/3'), el('small', { cls: 'muted' }, String(cks.length))),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.requirements'), ' · 3/3'), el('small', { cls: 'muted' }, String(cks.length))),
           el('div', { cls: 'h-scroll zt-h-cards' }, ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))]))
         )
       );
@@ -2470,7 +2470,7 @@ function renderProyecto(vp) {
       const evs = (events || []).filter(e => e.ticketId === cur.id || e.ticket === cur.id);
       panes.push(
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.comment') + ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.comment'), ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
           txt,
           el('div', { cls: 'h-scroll proj-strip-actions' },
             el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => txt.value.trim() && guardarTicket(cur.id, { comment: txt.value.trim() }, L('log.saved')) } }, L('log.comment')),
@@ -2480,12 +2480,12 @@ function renderProyecto(vp) {
           renderCambio12hBanner(cur)
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.proof') + ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('log.proof'), ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
           cur.proof ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.proof')), el('div', { cls: 'prose zt-clamp-sm' }, cur.proof)) : el('p', { cls: 'muted' }, L('task.none')),
           cur.notes ? el('div', { cls: 'ev-item' }, el('small', {}, L('log.notes')), el('div', { cls: 'prose zt-clamp-sm' }, cur.notes)) : false
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.log') + ' · 3/3'), el('small', { cls: 'muted' }, String(evs.length))),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.log'), ' · 3/3'), el('small', { cls: 'muted' }, String(evs.length))),
           el('div', { cls: 'h-scroll zt-h-cards' }, ...(evs.length ? evs.map(e => el('div', { cls: 'ev-item zt-h-card' }, el('small', {}, () => (e.actorLabel || L('common.system')()) + ' · ' + (e.at || '').slice(0, 16).replace('T', ' ')), e.event)) : [el('p', { cls: 'muted' }, L('task.none'))]))
         )
       );
@@ -3466,9 +3466,15 @@ function computeHydrateDelayMs(proj) {
   return sleepMs;
 }
 
+let hydrateFailCount = 0;
+function hasRemoteAutoSync(proj) {
+  const mb = proj?.project?.mailbox;
+  return Boolean(mb?.enabled || mb?.folderId || mb?.lastSyncAt || (Array.isArray(S.bridgeKeys) && S.bridgeKeys.length));
+}
 function scheduleAutoHydrate() {
   clearTimeout(hydrateTimer);
-  if (!S.proj || !S.user?.emailVerified) return;
+  if (!S.proj || !S.user?.emailVerified || !hasRemoteAutoSync(S.proj) || hydrateFailCount >= 3) return;
+  const delay = computeHydrateDelayMs(S.proj) * Math.min(4, 1 + hydrateFailCount);
   hydrateTimer = setTimeout(async () => {
     const busy = document.hidden || !navigator.onLine || S.view !== 'proyecto' || !S.proj
       || document.getElementById('modal-root')?.children.length > 0
@@ -3478,18 +3484,19 @@ function scheduleAutoHydrate() {
       try {
         const pid = S.proj.project.id;
         const fresh = await syncApi({ action: 'abrirProyectoEdt', projectId: pid });
+        hydrateFailCount = 0;
         const prevSig = JSON.stringify([S.proj.tickets, S.proj.events?.length, S.proj.project?.mailbox?.lastSyncAt]);
         const nextSig = JSON.stringify([fresh.tickets, fresh.events?.length, fresh.project?.mailbox?.lastSyncAt]);
         if (prevSig !== nextSig) {
           saveLocalCache('project', fresh, pid);
           applyOpenedProject(fresh, true);
         }
-      } catch {}
+      } catch { hydrateFailCount += 1; }
     }
     scheduleAutoHydrate();
-  }, computeHydrateDelayMs(S.proj));
+  }, delay);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.proj) scheduleAutoHydrate(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.proj) { hydrateFailCount = 0; scheduleAutoHydrate(); } });
 window.addEventListener('online', syncKatu);
 window.addEventListener('offline', syncKatu);
 

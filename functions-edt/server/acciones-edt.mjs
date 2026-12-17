@@ -6,7 +6,7 @@ import { ejecutarAccionLienzoEdt, sanitizeLinkClassification } from './lienzo-ed
 import { createHmac, createHash } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
-import { buildBoundedTicketContext, readAllCollectionDocs } from './contexto-ticket.mjs';
+import { buildBoundedTicketContext, readAllCollectionDocs, readBoundedEvents } from './contexto-ticket.mjs';
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
 const CAN_READ = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (Array.isArray(x.memberUids) && x.memberUids.includes(u)) || (grant?.state === 'activa' && (!grant.memberUid || grant.memberUid === u)));
 const CAN_WRITE_HANDOFF = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (grant ? (grant.state === 'activa' && grant.scope === 'ejecutor' && (!grant.memberUid || grant.memberUid === u)) : (Array.isArray(x.memberUids) && x.memberUids.includes(u))));
@@ -342,7 +342,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const root = roots.doc(input.projectId);
     const pDoc = REC(await root.get());
     demand(OWN(pDoc, uid), 'ACCESO_DENEGADO', 403);
-    const evSnap = { docs: await readAllCollectionDocs(root.collection('eventos')) };
+    const evSnap = { docs: await readBoundedEvents(root.collection('eventos'), { ticketId: ticketFilter, component: compFilter, maxDocs: 300 }) };
     const all = evSnap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
     const entries = all
       .filter(e => (!ticketFilter || e.ticket === ticketFilter) && (!compFilter || e.component === compFilter))

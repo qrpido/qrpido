@@ -30,6 +30,22 @@ export async function readAllCollectionDocs(colRef, pageSize = 250, maxPages = 2
   return snap?.docs || [];
 }
 
+export async function readBoundedEvents(colRef, { ticketId = '', component = '', maxDocs = 250 } = {}) {
+  const cap = Math.max(1, Math.min(500, Number(maxDocs) || 250));
+  if (typeof colRef?.where === 'function') {
+    let q = null;
+    if (ticketId) q = colRef.where('ticket', '==', ticketId);
+    else if (component) q = colRef.where('component', '==', component);
+    const bounded = typeof q?.limit === 'function' ? q.limit(cap) : q;
+    if (typeof bounded?.get === 'function') {
+      const snap = await bounded.get();
+      if (Array.isArray(snap?.docs)) return snap.docs.slice(0, cap);
+    }
+  }
+  const docs = await readAllCollectionDocs(colRef, Math.min(200, cap), 3);
+  return docs.slice(0, cap * 3);
+}
+
 export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12, availableResources = [], currentVersion = '', expectedRev = null } = {}) {
   const tSnap = await pRef.collection('tickets').doc(ticketId).get();
   if (!tSnap?.exists) return null;
@@ -50,7 +66,7 @@ export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12
     };
   });
 
-  const evDocs = await readAllCollectionDocs(pRef.collection('eventos'), 250, 10);
+  const evDocs = await readBoundedEvents(pRef.collection('eventos'), { ticketId, maxDocs: Math.max(250, maxEvents * 8) });
   const ticketEvents = evDocs
     .map(d => ({ id: d.id, ...(d.data() || {}) }))
     .filter(e => e.ticket === ticketId)

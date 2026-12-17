@@ -35,7 +35,7 @@ function response(res,code,error){
 }
 /** Pure execution gate. Backend is instantiated after positively verifying runtime project AND route flag. */
 function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
- const opts={cors:false,region:'us-central1',serviceAccount:'edt-runtime@geo-katu.iam.gserviceaccount.com',timeoutSeconds:30,maxInstances:5};
+ const opts={cors:false,region:'us-central1',serviceAccount:'edt-runtime@geo-katu.iam.gserviceaccount.com',memory:'256MiB',concurrency:10,timeoutSeconds:20,maxInstances:5};
  return Object.fromEntries(Object.entries(wire).map(([name,method])=>{
   const drive=method==='inspeccionar'||method==='confirmar';
   const portal=method==='list'||method==='create';

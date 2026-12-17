@@ -829,3 +829,12 @@ h2{font-size:1.125rem;line-height:1.25}
 .zt-txt{min-height:56px;max-height:76px;resize:none;padding:8px 10px;font-size:14px}
 .zt-elem-box{display:flex;flex-direction:column;gap:6px;min-height:0;flex:1;overflow:hidden}
 .zt-empty{margin:0;display:grid;place-items:center;overflow:hidden}
+
+/* gk-tareas-zero-scroll-fit */
+.zt-stage{padding:8px 10px;gap:5px}
+.zt-pane{gap:5px}
+.zt-org-box{padding:6px 8px;gap:4px}
+.zt-org-box .org-hdr{flex-wrap:nowrap;gap:6px}
+.zt-org-box .org-hdr strong{font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zt-org-box .org-hdr .btn{min-height:28px;padding:3px 8px;font-size:.72rem;white-space:nowrap}
+.zt-rail .t-card{padding:7px 9px}
