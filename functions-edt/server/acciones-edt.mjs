@@ -8,7 +8,8 @@ import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
 import { buildBoundedTicketContext, readAllCollectionDocs, readBoundedEvents } from './contexto-ticket.mjs';
 import { normalizeTicketType, sanitizeTicketMeta } from './tipos-ticket.mjs';
-const sparseMetaEdt=x=>{const o={};if(x?.ticketType&&x.ticketType!=='general')o.ticketType=normalizeTicketType(x.ticketType);if(x?.meta&&typeof x.meta==='object'&&!Array.isArray(x.meta)&&Object.keys(x.meta).length)o.meta=x.meta;return o;};
+const sanitizeAssignees=raw=>{const list=Array.isArray(raw)?raw:(typeof raw==='string'?raw.split(','):[]);const seen=new Set(),out=[];for(const item of list){const label=typeof item==='string'?item.trim():String(item?.label||item?.name||item?.id||'').trim();const id=typeof item==='object'&&item?.id?String(item.id).trim().slice(0,80):label.toLowerCase().slice(0,80);if(!label||!id||seen.has(id))continue;seen.add(id);out.push({id,label:label.slice(0,80),...(item?.role?{role:String(item.role).slice(0,32)}:{})});if(out.length>=12)break;}return out;};
+const sparseMetaEdt=x=>{const o={};if(x?.ticketType&&x.ticketType!=='general')o.ticketType=normalizeTicketType(x.ticketType);if(x?.meta&&typeof x.meta==='object'&&!Array.isArray(x.meta)&&Object.keys(x.meta).length)o.meta=x.meta;if(Array.isArray(x?.assignees)&&x.assignees.length)o.assignees=sanitizeAssignees(x.assignees);return o;};
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
 const CAN_READ = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (Array.isArray(x.memberUids) && x.memberUids.includes(u)) || (grant?.state === 'activa' && (!grant.memberUid || grant.memberUid === u)));
 const CAN_WRITE_HANDOFF = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (grant ? (grant.state === 'activa' && grant.scope === 'ejecutor' && (!grant.memberUid || grant.memberUid === u)) : (Array.isArray(x.memberUids) && x.memberUids.includes(u))));
@@ -650,6 +651,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const criteria = crit.length ? crit : ['Verificar resultado con el propietario.'];
     const deps = [...new Set(ARR(t.deps, 12, 64).filter(d => TID.test(d) && d !== tid))];
     const refs = [...new Set(ARR(t.refs, 20, 64).filter(r => TID.test(r) && r !== tid))];
+    const assignees = t.assignees !== undefined ? sanitizeAssignees(t.assignees) : [];
     let visualLinks = [];
     if (t.visualLinks !== undefined) {
       demand(Array.isArray(t.visualLinks) && t.visualLinks.length <= 30, 'VINCULO_INVALIDO');
@@ -742,7 +744,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const lienzoEligible = origin.kind === 'visor' && origin.accredited === true;
       tx.create(tRef, {
         id: tid, title, goal, mission, state: 'pendiente', rev: 1, criteria, deps,
-        refs, visualLinks, evidences, origin, checks: [], notes: '', proof: '', files: [], pieces: [], changes: [], ...sparseMetaEdt({ticketType,meta})
+        refs, visualLinks, evidences, origin, checks: [], notes: '', proof: '', files: [], pieces: [], changes: [], ...sparseMetaEdt({ticketType,meta,assignees})
       });
       if (reqRef) {
         tx.create(reqRef, { requestId: rawReqId, ticketId: tid, finger: reqFinger, linksCount: visualLinks.length, refs, lienzoEligible, at: now() });
@@ -772,6 +774,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       if (p.notes !== undefined) { upd.notes = TXT(p.notes, 24000, 0); log.push('Notas actualizadas'); }
       if (p.ticketType !== undefined) { try { upd.ticketType = normalizeTicketType(p.ticketType, { strict: true }); } catch (e) { demand(false, e?.message || 'TIPO_TICKET_INVALIDO', 400); } log.push('Tipo: ' + upd.ticketType); }
       if (p.meta !== undefined) { try { upd.meta = sanitizeTicketMeta(p.meta, upd.ticketType || t.ticketType || 'general'); } catch (e) { demand(false, e?.message || 'META_INVALIDA', 400); } log.push('Ficha meta actualizada'); }
+      if (p.assignees !== undefined) { upd.assignees = sanitizeAssignees(p.assignees); log.push(upd.assignees.length ? 'Equipo asignado: ' + upd.assignees.map(a => a.label).join(', ') : 'Asignación limpiada'); }
       if (p.handoff !== undefined) {
         const cleanH = sanitizeHandoff(p.handoff, { actorUid: uid, actorLabel: p.actorLabel || 'Propietario', at: now(), revision: upd.rev, ticketState: upd.state || t.state || 'pendiente' });
         if (t.handoff) upd.handoffHistory = [...(Array.isArray(t.handoffHistory) ? t.handoffHistory.slice(-11) : []), t.handoff];
