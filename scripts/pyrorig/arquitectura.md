@@ -16,16 +16,24 @@ Destino pyrorig/estudio-local. Cada lote posterior parte del SHA confirmado del 
 | Lote | Fuentes de ingeniería | Resultado |
 |---|---|---|
 | 01 · Base incluida | Plantilla maestra, export master y PRY-09 a PRY-11 | Obras, copias, piezas, registro, elenco y esqueleto por vista |
-| 02 · Rostro | Fábrica, certificador, ojos-integridad y manos-boca | Molde, mandíbula, trufa, ojos y visemas con escala y origen comunes |
+| 02 · Rostro incluido | Fábrica, certificador, ojos-integridad y manos-boca | Molde, mandíbula, trufa, ojos y visemas con escala y origen comunes |
 | 03 · Cuerpo | Compositor, cadera, suelo, manos y guía 360 | Secuencia articulada con pies estables y muñecas conectadas |
 | 04 · Escenas | Universo, dirección, timeline, híbrido y compositor | Guion, tomas, actuación, mirada, sincronía y cámara |
 | 05 · Salida | Export master, editor y producción | Mezcla, fotogramas y corto reproducible |
 | 06 · Distribución | Adaptadores de KATU | Aplicación instalada, intercambio local y recuperación tras cierre |
 
-Los lotes 02 a 06 están pendientes. Se aíslan funciones de red de los HTML históricos antes de incorporar cálculos. Drive transporta paquetes y Git conserva versiones.
+Los lotes 03 a 06 están pendientes. Se aíslan funciones de red de los HTML históricos antes de incorporar cálculos. Drive transporta paquetes y Git conserva versiones.
 
 ## Operación
 
 Node 20 o superior. El responsable de integración ejecuta node scripts/pyrorig/verificar.mjs sobre el conjunto. El diagnóstico en pantalla es opcional. Para abrir el estudio se usa node scripts/pyrorig/servir.mjs y http://127.0.0.1:8765/pyrorig.html. Cambiar de origen, puerto o perfil crea otro espacio de almacenamiento.
 
 El paquete JSON contiene rutas, contenido base64 y SHA-256. El publicador verifica el paquete y el padre, crea un árbol y un commit, y registra la rama sin forzar. Las credenciales se quedan en Apps Script.
+
+## Lote 02 · Rostro por vista
+
+Base de código 5536a5a. La posición de una capa se calcula restando su pivote escalado al anclaje común. El factor de escala pertenece al grupo boca, ojos o cejas. Nunca se deriva de la altura del visema. El área de mandíbula recorta el dibujo y la trufa se excluye de toda superposición facial. Se conserva la base limpia. Las ilustraciones con rasgos ya pintados necesitan separar previamente dichas capas.
+
+En Piezas, preparar las formas como PNG y asignar el mismo punto anatómico a cada variante. En Personajes, abrir una vista y Editar rostro. Para hocico dibujar primero la trufa fija y la mandíbula. Elegir capas, ajustar sus anclas y ensayar una frase. Aplicar a la ficha y guardar el personaje. La vista conserva la referencia exacta de cada recurso con su huella. El ensayo es fonético y sin sonido. Los rectángulos no sustituyen una máscara alfa dibujada a mano.
+
+Se reutilizan palabraAVisemasPiro del compositor y las funciones de sello de ojos de piro-ojos-integridad. La interfaz usa ojos dibujados abiertos y cerrados. Las pupilas dinámicas y el análisis acústico quedan pendientes. Las copias con capas faciales utilizan PYRORIG/5 para que una versión antigua no pierda sus vínculos.
