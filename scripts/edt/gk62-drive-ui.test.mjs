@@ -97,5 +97,27 @@ test('GK62 app.mjs cablea drive61.mjs?v=gk62c3 con projectId, onRefresh y provid
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
   assert.match(app, /from '\.\/drive61\.mjs\?v=gk62c3'/);
   assert.match(app, /projectId:spaceId\(\)/);
-  assert.match(app, /mb\.provider==='drive'\|\|mb\.provider==='drive61'/);
+  assert.match(app, /curMb\.provider==='drive'\|\|curMb\.provider==='drive61'/);
+  assert.match(app, /S\.proj\?\.project\?\.id===proj\.project\.id/);
+});
+test('GK62 UI N-01 mantiene panel operativo si onRefresh reemplaza referencia S.proj', async () => {
+  const snap = { project: { id: 'proj_1' } };
+  let live = snap;
+  const box = panelDrive61({
+    lang: 'es', uid: 'u1', currentUid: () => 'u1',
+    permitido: () => Boolean(snap?.project?.id) && live?.project?.id === snap.project.id,
+    projectId: 'proj_1',
+    onRefresh: () => { live = { project: { id: 'proj_1' } }; },
+    api: async p => p.op === 'escribir_tablero'
+      ? { ok: true, written: true, ticketsCount: 2, sha256: '1234567890abcdef' }
+      : { ok: true, found: true, applied: true, created: 1, updated: 0, conflicts: [] },
+    doc: mkDoc()
+  });
+  const msg = box.children[2];
+  const [, pushBtn, pullBtn] = box.children[4].children;
+  await pushBtn.onclick();
+  assert.match(msg.textContent, /Drive confirmó 2 tareas/);
+  assert.notEqual(live, snap);
+  await pullBtn.onclick();
+  assert.match(msg.textContent, /Conciliado: 1 nuevas/);
 });

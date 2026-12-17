@@ -1795,9 +1795,12 @@ function renderMailboxCard(proj) {
       lang,uid:S.user?.uid,currentUid:()=>S.user?.uid,api:syncApi,
       projectId:spaceId(),
       onRefresh:()=>S.proj?.project?.id && abrirProyecto(S.proj.project.id, true),
-      permitido:()=>navigator.onLine!==false && S.proj===proj &&
-        (mb.mode==null||mb.mode==='conectado') && mb.writer!=='local' &&
-        !mb.localOnly && !mb.offlineOnly && (mb.provider==='drive'||mb.provider==='drive61')
+      permitido:()=>{
+        const curMb=S.proj?.project?.mailbox||mb;
+        return navigator.onLine!==false && Boolean(proj?.project?.id) && S.proj?.project?.id===proj.project.id &&
+          (curMb.mode==null||curMb.mode==='conectado') && curMb.writer!=='local' &&
+          !curMb.localOnly && !curMb.offlineOnly && (curMb.provider==='drive'||curMb.provider==='drive61');
+      }
     }),
     msg61,
     el('div', { cls: 'row-gap' }, syncBtn, guideBtn, copyAgentBtn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: modalCabinaSegura } }, L('vault.open'))),
