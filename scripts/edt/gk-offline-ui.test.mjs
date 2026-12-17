@@ -35,19 +35,24 @@ test('flushOfflineQueue sincroniza en orden y detiene sin perder pendientes si c
   assert.equal(res1.remaining, 2);
   assert.equal(readOfflineQueue(st, 'u1', 'p1').length, 2);
 
+  const reqs = [];
   const res2 = await flushOfflineQueue({
     storage: st, uid: 'u1', projectId: 'p1', spaceId: 'sp1',
-    syncApi: async req => { calls.push(req.action); return { ok: true }; }
+    syncApi: async req => { calls.push(req.action); reqs.push(req); return { ok: true }; }
   });
   assert.equal(res2.synced, 2);
   assert.equal(res2.remaining, 0);
   assert.deepEqual(calls, ['crearTicketEdt', 'actualizarTicketEdt', 'actualizarTicketEdt', 'actualizarTicketEdt']);
+  assert.deepEqual(reqs[1].patch.assignees.map(a => a.label), ['Ana', 'Luis']);
 });
 
 test('app.mjs cablea cola offline, reconexion online y botones Offline / Delta', () => {
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
-  assert.match(app, /from '\.\/offline-deltas\.mjs\?v=gk60a'/);
-  assert.match(app, /from '\.\/offline-ui\.mjs\?v=gk60a'/);
+  assert.match(app, /from '\.\/offline-deltas\.mjs\?v=gk60b'/);
+  assert.match(app, /from '\.\/offline-ui\.mjs\?v=gk60b'/);
+  const oui = fs.readFileSync('public/edt/v-edt-vivo-1/offline-ui.mjs', 'utf8');
+  assert.doesNotMatch(oui, /el\('select'/);
+  assert.match(oui, /res\.appliedOps/);
   assert.match(app, /data-proj-action': 'offline-delta'/);
   assert.match(app, /sincronizarPendientesOffline\(true\)/);
   assert.match(app, /applyOpsToProject\(data, _q\)/);
