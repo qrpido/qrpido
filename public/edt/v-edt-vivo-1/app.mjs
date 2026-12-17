@@ -10,6 +10,7 @@ import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=rd3';
 import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5';
 import { createLienzoStore, renderTicketReferences, LIENZO_ENABLED } from './lienzo-ui.mjs?v=lz2';
 import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
+import { collectProjectTypes, createTicketTypeForm, renderMetaCards } from './ficha-tipo-ui.mjs?v=tt1';
 
 let dictionary = {
   "es": {
@@ -1962,6 +1963,7 @@ function modalNuevoTicket(preset = null) {
   const visualLinks = rawLinks.map(x => normalizeVisualLink(x, { path: S.liveUrl || location.pathname, view: S.view || '' })).filter(Boolean);
   const linkedRefs = [...new Set((Array.isArray(pre.refs) ? pre.refs : []).map(x => String(x || '').trim()).filter(Boolean))];
   const requestId = typeof crypto?.randomUUID === 'function' ? 'req_' + crypto.randomUUID().replace(/-/g, '') : 'req_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  const typeForm = createTicketTypeForm({ el, lang, initialType: pre.ticketType || 'general', initialMeta: pre.meta || {}, recentTypes: collectProjectTypes(S.proj?.tickets || []) });
   const idIn = el('input', { type: 'text', value: pre.id || '', placeholder: L('task.phCode') });
   const tit = el('input', { type: 'text', value: pre.title || '', placeholder: L('task.title') });
   const modIn = el('input', { type: 'text', value: pre.mission || '', placeholder: L('task.phMod') });
@@ -2046,7 +2048,8 @@ function modalNuevoTicket(preset = null) {
           deps,
           ...(linkedRefs.length ? { refs: linkedRefs } : {}),
           ...(classifiedLinks.length ? { visualLinks: classifiedLinks } : {}),
-          ...(() => { const ev = evForm.build(); return ev ? { evidences: [ev] } : {}; })()
+          ...(() => { const ev = evForm.build(); return ev ? { evidences: [ev] } : {}; })(),
+          ...(() => { const tv = typeForm.getValue(); return { ...(tv.ticketType !== 'general' ? { ticketType: tv.ticketType } : {}), ...(Object.keys(tv.meta).length ? { meta: tv.meta } : {}) }; })()
         }
       });
       if (pre.clearManualRefs) S.refs = [];
@@ -2055,6 +2058,7 @@ function modalNuevoTicket(preset = null) {
   } } }, L('task.save'));
   const close = openModal(L('task.new'), el('div', { cls: 'stack' },
     linkInfo,
+    typeForm.node,
     field('task.lblCode', idIn),
     field('task.lblTitle', tit),
     field('task.lblMod', modIn, modChips),
@@ -2064,6 +2068,17 @@ function modalNuevoTicket(preset = null) {
     evForm.node,
     btn
   ));
+}
+
+function modalEditarFicha(cur) {
+  if (!S.proj || !cur) return;
+  const tf = createTicketTypeForm({ el, lang, initialType: cur.ticketType || 'general', initialMeta: cur.meta || {}, recentTypes: collectProjectTypes(S.proj.tickets || []) });
+  const sv = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+    sv.disabled = true;
+    try { const { ticketType, meta } = tf.getValue(); await guardarTicket(cur.id, { ticketType, meta }, lang === 'en' ? 'Card saved' : 'Ficha guardada'); close(); }
+    catch (e) { toast(issue(e, 'error.generic')); sv.disabled = false; }
+  } } }, L('task.save'));
+  const close = openModal((lang === 'en' ? 'Domain card · ' : 'Ficha · ') + cur.id, el('div', { cls: 'stack' }, tf.node, sv));
 }
 
 function modalEditarEstructura(cur) {
@@ -2399,20 +2414,21 @@ function renderProyecto(vp) {
 
       panes.push(
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.state'), ' · 1/3'), el('small', { cls: 'muted' }, '↔')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.state'), ' · 1/4'), el('small', { cls: 'muted' }, '↔')),
           ...(reviewBar ? [reviewBar] : []),
           ...(depBanner ? [depBanner] : []),
           stChips,
           orgBox
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.target'), ' · 2/3'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.target'), ' · 2/4'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Read all' : 'Ver todo')),
           el('p', { cls: 'prose zt-clamp' }, goalView(cur.goal) || L('task.noGoal'))
         ),
         el('section', { cls: 'zt-pane' },
-          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.requirements'), ' · 3/3'), el('small', { cls: 'muted' }, String(cks.length))),
+          el('div', { cls: 'zt-pane-head' }, el('h3', {}, L('task.requirements'), ' · 3/4'), el('small', { cls: 'muted' }, String(cks.length))),
           el('div', { cls: 'h-scroll zt-h-cards' }, ...(cks.length ? cks : [el('p', { cls: 'muted' }, L('task.none'))]))
-        )
+        ),
+        renderMetaCards({ el, lang, ticket: cur, onEdit: modalEditarFicha })
       );
     } else if (S.face === 'elem') {
       const items = [...(cur.files || []), ...(cur.pieces || []), ...(cur.changes || []), ...(cur.receipts || []).map(r => r.title || r)];
@@ -3395,6 +3411,8 @@ const visualAnnotator = createVisualAnnotator({
       observed: activeTk?.evidences?.[0]?.observed || '',
       expected: activeTk?.goal || '',
       criteria: Array.isArray(activeTk?.criteria) ? activeTk.criteria : [],
+      ticketType: activeTk?.ticketType || 'general',
+      meta: activeTk?.meta || null,
       view: S.view,
       path: S.liveUrl || location.pathname,
       lang

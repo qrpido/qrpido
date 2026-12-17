@@ -1,3 +1,4 @@
+import { summarizeMetaForAI } from './tipos-ticket.mjs?v=tt1';
 const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
@@ -40,6 +41,8 @@ export function buildAiPrompt({
   observed = '',
   expected = '',
   criteria = [],
+  ticketType = 'general',
+  meta = null,
   lang = 'es'
 } = {}) {
   const isEn = lang === 'en';
@@ -79,6 +82,8 @@ export function buildAiPrompt({
     detailLines.push(isEn ? 'Acceptance criteria:' : 'Criterios:');
     for (const c of critList) detailLines.push('- ' + c);
   }
+  const metaLines = summarizeMetaForAI(ticketType, meta, lang).map(clean).filter(Boolean);
+  if (metaLines.length) detailLines.push(...metaLines);
 
   const capturedLines = ordered.map((n, i) => {
     const idPart = n.componentId ? ` [data-edt-id="${clean(n.componentId)}"]` : '';
@@ -710,6 +715,8 @@ export function createVisualAnnotator({ el, L, toast, micButton, getContext, onC
         observed: ctx.observed,
         expected: ctx.expected,
         criteria: ctx.criteria,
+        ticketType: ctx.ticketType,
+        meta: ctx.meta,
         lang: ctx.lang
       });
     };

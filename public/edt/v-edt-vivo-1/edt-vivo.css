@@ -838,3 +838,12 @@ h2{font-size:1.125rem;line-height:1.25}
 .zt-org-box .org-hdr strong{font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zt-org-box .org-hdr .btn{min-height:28px;padding:3px 8px;font-size:.72rem;white-space:nowrap}
 .zt-rail .t-card{padding:7px 9px}
+
+/* gk-ficha-tipo-ui */
+.zt-type-strip{display:flex;gap:6px;padding:2px 0 4px}
+.zt-meta-form{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}
+.zt-meta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}
+.zt-meta-group{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:6px;padding:8px;border:1px dashed var(--line);border-radius:8px}
+.zt-meta-group>strong{grid-column:1/-1;font-size:.78rem;text-transform:uppercase;opacity:.85}
+.zt-priv-hint{color:#fbbf24;font-size:.76rem}
+.zt-meta-card{min-width:155px;max-width:220px}
