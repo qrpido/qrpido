@@ -35,7 +35,7 @@ test('createTicketTypeForm y renderMetaCards operan con 14 tipos y meta narrativ
   assert.deepEqual(val.meta.canon_refs.tec, ['TEC-08']);
   let edited = null;
   const pane = renderMetaCards({ el: mockEl, lang: 'es', ticket: { id: 'L2-01', ...val }, onEdit: t => { edited = t.id; } });
-  assert.match(textOf(pane), /Ficha: Narrativo \/ Libro/);
+  assert.match(textOf(pane), /Ficha: Narrativo \/ Libro · 4\/4/);
   assert.match(textOf(pane), /TEC-08/);
   pane.children[0].children[1].props.on.click();
   assert.equal(edited, 'L2-01');
@@ -54,7 +54,8 @@ test('buildAiPrompt inyecta ficha meta estructurada y omite bloque en general va
 
 test('app.mjs cablea ficha-tipo-ui en modalNuevoTicket, modalEditarFicha, deck 4/4 y anotador', () => {
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
-  assert.match(app, /from '\.\/ficha-tipo-ui\.mjs\?v=tt1'/);
+  assert.match(app, /from '\.\/ficha-tipo-ui\.mjs\?v=tt2'/);
+  assert.doesNotMatch(fs.readFileSync('public/edt/v-edt-vivo-1/ficha-tipo-ui.mjs', 'utf8'), /el\('select'/);
   assert.match(app, /function modalEditarFicha\(cur\)/);
   assert.match(app, /renderMetaCards\(\{ el, lang, ticket: cur, onEdit: modalEditarFicha \}\)/);
   assert.match(app, /ticketType: activeTk\?\.ticketType \|\| 'general'/);
