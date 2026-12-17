@@ -279,7 +279,7 @@ test('GK61 8M GIS limitado y CSP conservada',()=>{
  for(const key of ['default-src','object-src','base-uri','form-action'])assert(c.includes(key+" 'none'"))
 })
 test('GK61 8M versiones de recursos públicos',()=>{
- for(const n of ['app.mjs','edt-vivo.css'])assert(html8m.includes(n+'?v=gk618m'))
+ for(const n of ['app.mjs','edt-vivo.css'])assert(html8m.includes(n+'?v=gk60c3'))
  assert(get8m('public/edt/v-edt-vivo-1/app.mjs').includes('EDT-Studio.es-en.json?v=gk618m'))
 })
 test('GK61 8M ventanas OAuth limitadas a EDT',()=>{
