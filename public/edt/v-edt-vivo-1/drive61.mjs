@@ -1,5 +1,10 @@
+const WEBVIEW_RE=/;\s*wv\)|WebView|\b(?:FBAN|FBAV|Instagram|Line\/|MicroMessenger)\b/i
+export function esWebViewIncrustado(ua=globalThis.navigator?.userAgent||''){
+ return typeof ua==='string'&&WEBVIEW_RE.test(ua)
+}
 // Cargar Google Identity Services únicamente en la vista conectada.
-export function conectarDrive61({clientId,mode,send,oauth=globalThis.google?.accounts?.oauth2}){
+export function conectarDrive61({clientId,mode,send,oauth=globalThis.google?.accounts?.oauth2,userAgent=globalThis.navigator?.userAgent||''}){
+ if(esWebViewIncrustado(userAgent))throw Error('WEBVIEW_PROHIBIDO')
  if(mode!=='conectado'||!clientId||!oauth||typeof send!=='function')throw Error('DRIVE_NO_DISPONIBLE')
  return new Promise((resolve,reject)=>{
   let settled=false
@@ -39,7 +44,7 @@ function cargarGIS61(){
  return cargaGIS61
 }
 
-export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onRefresh=null,load=cargarGIS61,doc=document}){
+export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onRefresh=null,load=cargarGIS61,doc=document,userAgent}){
  const tr=(es,en)=>lang==='en'?en:es
  const box=doc.createElement('details')
  box.className='stack'
@@ -72,7 +77,7 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onR
    const prepared=ready
    reset()
    const r=prepared?await conectarDrive61({
-    ...prepared,mode:'conectado',
+    ...prepared,mode:'conectado',userAgent,
     send:({code})=>{
      check()
      if(!open||sent||!busy||typeof code!=='string'||!code.trim()||code.length>8192)throw Error('CODIGO')
@@ -99,6 +104,7 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onR
     return
    }
    if(r.state!=='off'||typeof r.clientId!=='string'||!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(r.clientId))throw Error('CONFIG')
+   if(esWebViewIncrustado(userAgent))throw Error('WEBVIEW_PROHIBIDO')
    const oauth=await load()
    check()
    if(typeof oauth?.initCodeClient!=='function')throw Error('GIS')
@@ -108,6 +114,7 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onR
   }catch(e){
    reset()
    msg.textContent=!valid()?unavailable:
+    e?.message==='WEBVIEW_PROHIBIDO'?tr('No se permite vincular Google Drive dentro de un WebView incrustado. Abre EDT en Chrome o usa la app nativa.','Linking Google Drive is blocked inside an embedded WebView. Open EDT in Chrome or use the native app.'):
     e?.message==='AUTORIZACION_CANCELADA'?tr('Autorización cancelada.','Authorization cancelled.'):
     ['NO_HABILITADO','CONFIG'].includes(e?.code||e?.message)?tr('Drive nativo aún no está habilitado.','Native Drive is not enabled yet.'):
     tr('Vínculo sin confirmar. Consulta de nuevo.','Link unconfirmed. Check again.')
