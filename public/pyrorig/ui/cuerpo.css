@@ -7,3 +7,9 @@
 #cuerpo img{display:block;width:44px;height:38px;object-fit:contain}
 #cuerpo output{font-size:13px;margin:5px 0;line-height:1.35}
 #cuerpo .primary{margin-left:auto}
+#cuerpo .agarre{position:relative;margin:2px 5px;touch-action:none;cursor:crosshair;flex:none;background:#0b1424;border-radius:6px}
+#cuerpo .agarre img{width:auto;height:auto;max-width:100px;max-height:88px;pointer-events:none}
+#cuerpo .agarre i{position:absolute;width:14px;height:14px;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;background:#198cff;box-shadow:0 0 0 2px #061225;pointer-events:none}
+#cuerpo div:empty{display:none}
+#cuerpo .grupo{flex-wrap:wrap}
+#cuerpo .grupo button{flex:1;padding-inline:6px}

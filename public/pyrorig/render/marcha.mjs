@@ -1,3 +1,4 @@
+import {actuar} from "./gestos.mjs";
 import {ciclos} from './ciclos.mjs';
 import {rotar,resolverIkPierna2HuesosPiro} from './cinematica.mjs';
 import {faltantes,puntos,distancia} from '../factory/cuerpo.mjs';
@@ -12,7 +13,7 @@ function pose(c,t){
 }
 export function prepararMarcha(v,r,suelas={}){
   if(faltantes(v).length)throw Error('Marca primero '+faltantes(v).join(', '));
-  const p=puntos(v),c=ciclos[r.accion],corre=r.accion==='correr';
+  const p=puntos(v),c=ciclos[r.accion]||ciclos.caminar,corre=r.accion==='correr';
   const piernas=lados.map(l=>{
     const h=p['cadera'+l],k=p['rodilla'+l],a=p['tobillo'+l];
     const m=distancia(h,k),n=distancia(k,a);
@@ -22,9 +23,13 @@ export function prepararMarcha(v,r,suelas={}){
   const L=Math.min(...piernas.map(q=>q.largo)),duracion=c.durCiclo/r.ritmo;
   const piso=Math.max(...piernas.map(q=>q.a.y+q.suela));
   const frente=['frente','espalda'].includes(v.k);
-  const avance=(frente?0:v.k==='perfil'?1:.7)*r.direccion*L*r.paso*(corre?1.43:.85);
+  const avance=(r.accion==="quieto"||frente?0:v.k==='perfil'?1:.7)*r.direccion*L*r.paso*(corre?1.43:.85);
   const apoyo=corre ? 0.36:.59;
   function evaluar(seg){
+    if(r.accion==="quieto"){
+      const q=Object.fromEntries(Object.entries(p).map(([k,a])=>[k,{x:a.x,y:a.y}]));
+      return {q,dx:0,dy:0,piso,cabeza:0,contactos:{Del:true,Tras:true},giros:actuar(p,q,r,seg)};
+    }
     const t=seg/duracion,f=fase(t),dx=t*avance;
     const ang=pose(c,f),d=r.direccion,tronco=-ang('rotCuerpo')*d*(frente?0:1);
     const objetivos=piernas.map(({h,a,suela,l,largo})=>{
@@ -58,7 +63,7 @@ export function prepararMarcha(v,r,suelas={}){
     }
     const cabeza=ang('rotCab')*d;
     if(q.cabeza_pivote&&q.mandibula_bisagra)q.mandibula_bisagra=rotar(q.mandibula_bisagra,q.cabeza_pivote,cabeza);
-    return {q,dx,dy,contactos,piso,cabeza:cabeza+tronco};
+    return {q,dx,dy,contactos,piso,giros:actuar(p,q,r,seg),cabeza:cabeza+tronco};
   }
   return {evaluar,duracion,avance,piso,L,p};
 }

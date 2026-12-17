@@ -1,3 +1,4 @@
+import {extras,revisarGestos} from "./gestos.mjs";
 import {exigir} from '../core/base.mjs';
 const lateral=(n,l)=>n+(l==='Del'?' delantero':' trasero');
 const piernas=l=>[
@@ -21,13 +22,14 @@ export function faltantes(v){
 export function comprobarCuerpo(v,index){
   const r=v.cuerpo;
   if(!r)return;
-  exigir(['caminar','correr'].includes(r.accion)&&[.75,1,1.25].includes(r.ritmo)&&[.65,1,1.2].includes(r.paso)
+  exigir(["caminar","correr","quieto"].includes(r.accion)&&[.75,1,1.25].includes(r.ritmo)&&[.65,1,1.2].includes(r.paso)
     &&[1,-1].includes(r.direccion)&&r.capas&&typeof r.capas==='object'&&!Array.isArray(r.capas),'Movimiento incompatible.');
   for(const [id,c] of Object.entries(r.capas)){
-    exigir(partes.some(([k])=>k===id)&&typeof c.pieza==='string'&&/^[0-9a-f]{64}$/.test(c.pieza)
+    exigir((extras.includes(id)||partes.some(([k])=>k===id))&&typeof c.pieza==='string'&&/^[0-9a-f]{64}$/.test(c.pieza)
       &&c.pieza!==v.pieza&&Number.isFinite(c.s)&&c.s>=.01&&c.s<=20&&(!['pieDel','pieTras'].includes(id)||c.giro===0)&&Number.isFinite(c.giro)&&Math.abs(c.giro)<=180,'Capa de cuerpo inválida.');
     if(index)exigir(index.get(c.pieza)?.rig,'Falta una pieza del cuerpo.');
   }
+  revisarGestos(v,index);
 }
 // Mismo umbral alfa del compositor de suelo. Ignorar el relleno transparente.
 export function bordeSuela(bytes,w,h){

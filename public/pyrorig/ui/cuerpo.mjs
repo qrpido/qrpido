@@ -1,3 +1,5 @@
+import {elegirGesto,editarAgarre} from './gestos.mjs';
+import {modo,mano,extras} from '../factory/gestos.mjs';
 import {$} from './dom.mjs';
 import {crearCuerpo,partes,medirSuela,comprobarCuerpo,puntos} from '../factory/cuerpo.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
@@ -21,7 +23,10 @@ export function editarCuerpo(v,fotos,aplicado){
   nodo(cab,'h2','Movimiento');boton(cab,'Cerrar',()=>d.close());
   const cv=nodo(d,'canvas');cv.width=720;cv.height=540;
   const ctx=cv.getContext('2d'),barra=nodo(d,'div'),op=nodo(d,'div'),aviso=nodo(d,'output');
-  const slots=nodo(d,'div'),piezas=nodo(d,'div'),aj=nodo(d,'div'),pie=nodo(d,'div');
+  const tabs=nodo(d,'div'),acciones=nodo(d,'div'),slots=nodo(d,'div'),piezas=nodo(d,'div'),aj=nodo(d,'div'),pie=nodo(d,'div');
+  const minis=new Map();
+  let lado='';
+  tabs.className='grupo';
   const aplicar=boton(pie,'Aplicar movimiento',()=>{
     v.cuerpo=r;aplicado();d.close();
   });aplicar.className='primary';
@@ -42,6 +47,8 @@ export function editarCuerpo(v,fotos,aplicado){
       comprobarCuerpo({...v,cuerpo:r},index);
       const suelas={};
       for(const [k,c] of Object.entries(r.capas)){
+        const l=k.endsWith('Del')?'Del':'Tras';
+        if(extras.includes(k)&&k!==mano(r,l)&&!(k==='objeto'+l&&modo(r,l)==='agarre'))continue;
         const f=index.get(c.pieza);
         if(!imagenes.has(c.pieza)){
           const img=new Image();img.src=url(f.original);await img.decode();
@@ -56,16 +63,16 @@ export function editarCuerpo(v,fotos,aplicado){
       const plan=prepararMarcha(v,r,suelas);
       for(let i=0;i<120;i++)plan.evaluar(i*plan.duracion/120);
       motor=plan;aplicar.disabled=false;
-      aviso.textContent=Object.keys(r.capas).length+' de '+partes.length+' piezas · '+(piezas.childElementCount?'Elige una parte y su imagen.':'Prepara imágenes con pivote en Piezas.');
+      aviso.textContent=lado?(parte.startsWith('objeto')?'Elige el objeto. Toca la miniatura de la mano para situar el agarre.':'Elige la imagen de la mano para este gesto. Si falta, se usa la mano natural.'):Object.keys(r.capas).length+' capas · '+(piezas.childElementCount?'Elige una parte y su imagen.':'Prepara imágenes con pivote en Piezas.');
       raf=requestAnimationFrame(cuadro);
     }catch(e){if(n===turno)aviso.textContent=e.message}
   }
   function opciones(){
     barra.replaceChildren();op.replaceChildren();
-    for(const a of ['caminar','correr'])boton(barra,a==='caminar'?'Caminar':'Correr',()=>{r.accion=a;tiempo=0;opciones()},a===r.accion);
+    for(const a of ['quieto','caminar','correr'])boton(barra,{quieto:'Quieto',caminar:'Caminar',correr:'Correr'}[a],()=>{r.accion=a;tiempo=0;opciones()},a===r.accion);
     boton(barra,animar?'Pausa':'Reproducir',()=>{animar=!animar;opciones()});
     boton(barra,'Guía',()=>{guia=!guia;opciones()},guia);
-    for(const [k,t,val] of [['paso','Paso',[.65,1,1.2]],['ritmo','Ritmo',[.75,1,1.25]]])
+    if(r.accion!=='quieto')for(const [k,t,val] of [['paso','Paso',[.65,1,1.2]],['ritmo','Ritmo',[.75,1,1.25]]])
       boton(op,t+' '+Math.round(r[k]*100)+'%',()=>{r[k]=val[(val.indexOf(r[k])+1)%val.length];opciones()});
     boton(op,r.direccion===1?'Hacia →':'Hacia ←',()=>{r.direccion*=-1;opciones()});
     actualizar();
@@ -73,6 +80,7 @@ export function editarCuerpo(v,fotos,aplicado){
   function asignar(inicial=false){
     for(const b of slots.children)b.setAttribute('aria-pressed',String(b.value===parte));
     const c=r.capas[parte];
+    const obj=parte.startsWith('objeto');
     for(const b of piezas.children)b.setAttribute('aria-pressed',String(b.value===c?.pieza));
     aj.replaceChildren();
     if(c){
@@ -81,18 +89,52 @@ export function editarCuerpo(v,fotos,aplicado){
       if(!['pieDel','pieTras'].includes(parte)){
         boton(aj,'↶',()=>cambia(1,-5));nodo(aj,'small',c.giro+'°');boton(aj,'↷',()=>cambia(1,5));
       }
-      boton(aj,'Quitar',()=>{delete r.capas[parte];asignar()});
+      if(obj){
+        const h=r.capas['agarre'+lado]||r.capas['mano'+lado];
+        if(h)editarAgarre(aj,c,minis.get(h.pieza),boton,actualizar);
+      }
+      boton(aj,'Quitar',()=>{
+        if(lado&&!obj&&r.capas['objeto'+lado]&&['mano'+lado,'agarre'+lado].includes(parte)
+          &&!r.capas[parte==='mano'+lado?'agarre'+lado:'mano'+lado]){
+          aviso.textContent='Quita primero el objeto en Sostener.';return;
+        }
+        delete r.capas[parte];asignar()
+      });
     }
     if(!inicial)actualizar();
   }
-  for(const [k,a,b,t] of [...partes].reverse()){
-    const btn=boton(slots,t,()=>{parte=k;asignar()});btn.value=k;
-    btn.disabled=(!p[a]||!!b&&!p[b])&&!r.capas[k];
+  function panel(l,inicial=false){
+    lado=l;tabs.replaceChildren();slots.replaceChildren();acciones.replaceChildren();
+    for(const [id,t] of [['','Cuerpo'],['Del','Mano del.'],['Tras','Mano tras.']])
+      boton(tabs,t,()=>panel(id),id===l);
+    if(!l){
+      parte=p.cuello_base?'torso':'musloDel';
+      for(const [k,a,b,t] of [...partes].reverse()){
+        if(k.startsWith('mano'))continue;
+        const btn=boton(slots,t,()=>{parte=k;asignar()});btn.value=k;
+        btn.disabled=(!p[a]||!!b&&!p[b])&&!r.capas[k];
+      }
+    }else{
+      parte=mano(r,l);
+      elegirGesto(acciones,l,r,boton,()=>panel(l));
+      if(modo(r,l)==='agarre'){
+        for(const [id,t] of [[parte,'Mano'],['objeto'+l,'Objeto']])
+          boton(slots,t,()=>{parte=id;asignar()}).value=id;
+      }
+    }
+    asignar(inicial);
   }
   for(const [key,f] of index)if(f.rig&&key!==v.pieza){
-    const b=boton(piezas,'',()=>{r.capas[parte]={pieza:key,s:1,giro:0};asignar()});
+    const b=boton(piezas,'',()=>{
+      const obj=parte.startsWith('objeto');
+      if(obj&&!r.capas['agarre'+lado]&&!r.capas['mano'+lado]){
+        aviso.textContent='Asigna primero una imagen a la mano.';return;
+      }
+      r.capas[parte]={pieza:key,s:1,giro:0,...(obj?{x:.5,y:.5,encima:false}:{})};asignar();
+    });
     b.value=key;b.title=f.nombre;const img=nodo(b,'img');img.alt=f.nombre;img.src=url(f.mini);
+    minis.set(key,img.src);
   }
   d.onclose=()=>{turno++;cancelAnimationFrame(raf);urls.forEach(u=>URL.revokeObjectURL(u));imagenes.clear();d.replaceChildren()};
-  d.showModal();asignar(true);opciones();
+  d.showModal();panel("",true);opciones();
 }

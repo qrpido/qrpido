@@ -9,7 +9,7 @@ export async function probarElenco(db,ok){
   const cv=document.createElement('canvas');cv.width=7;cv.height=5;
   const p=await preparar(await new Promise(r=>cv.toBlob(r,'image/png')),'vista.png');
   const o=obra('Elenco');await abrir(db,o.id,o,[p]);
-  const v={k:vistas[0],pieza:p.sha,w:p.w,h:p.h,puntos:[],cuerpo:{accion:"correr",ritmo:1,paso:1,direccion:1,capas:{}}};
+  const v={k:vistas[0],pieza:p.sha,w:p.w,h:p.h,puntos:[],cuerpo:{accion:"correr",gestos:{Del:"saludo"},ritmo:1,paso:1,direccion:1,capas:{}}};
   const f={...nuevo(),nombre:'Iria',boca:'hocico',vistas:[v]};
   ok(pivotes.length===17&&new Set(vistas).size>=4);
   marcar(v,pivotes[0],1,1);ok(v.puntos[0].x===6&&v.puntos[0].y===4);
@@ -24,7 +24,7 @@ export async function probarElenco(db,ok){
   const texto=await guardar(db,r,'Escena');
   ok(texto.actual.elenco[0].nombre==='Iria');
   const copia=await desempaquetar(await paquete(texto.actual,[p]));
-  ok(copia.o.elenco[0].vistas[0].cuerpo.accion==="correr"&&copia.o.id!==o.id&&copia.o.elenco[0].vistas[0].puntos[0].k===pivotes[0]);
+  ok(copia.o.elenco[0].vistas[0].cuerpo.gestos.Del==="saludo"&&copia.o.elenco[0].vistas[0].cuerpo.accion==="correr"&&copia.o.id!==o.id&&copia.o.elenco[0].vistas[0].puntos[0].k===pivotes[0]);
   await abrir(db,copia.o.id,copia.o,copia.items);
   ok((await abrir(db)).actual.elenco[0].boca==='hocico');
   fallo=false;try{await paquete(r,[])}catch{fallo=true}ok(fallo);

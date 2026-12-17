@@ -146,7 +146,7 @@ $('#camera').onchange=$('#images').onchange=async e=>{
 };
 $('#test').onclick=async()=>{
   $('#test').disabled=true;$('#log').textContent='Probando…';
-  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE03_ERROR '+e.message}
+  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE04_ERROR '+e.message}
   finally{$('#test').disabled=false}
 };
 
