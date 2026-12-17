@@ -175,7 +175,7 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onR
    if(busy)return
    if(!valid()){reset();resetRev();msg.textContent=unavailable;return}
    if(!confirmRev){confirmRev=true;revBtn.textContent=revConfirm;msg.textContent=tr('Pulsa de nuevo para revocar el vínculo con Google Drive.','Tap again to revoke the Google Drive link.');return}
-   runOp(tr('Revocando vínculo…','Revoking link…'),async()=>{
+   return runOp(tr('Revocando vínculo…','Revoking link…'),async()=>{
     resetRev()
     const r=await api({action:'drive61',op:'revocar'})
     if(!r?.ok)throw r||{message:'REVOCACION_PENDIENTE'}
