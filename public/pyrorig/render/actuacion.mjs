@@ -1,0 +1,39 @@
+import {palabraAVisemasPiro} from './visemas.mjs';
+// Ventanas de 40 ms. La frase se distribuye solo sobre las ventanas con voz.
+export function analizar(buffer,texto=''){
+  const paso=Math.max(1,Math.round(buffer.sampleRate*.04));
+  const pistas=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+  const energia=[];
+  for(let i=0;i<buffer.length;i+=paso){
+    const fin=Math.min(buffer.length,i+paso);
+    let suma=0;
+    for(const p of pistas)for(let j=i;j<fin;j++)suma+=p[j]*p[j];
+    energia.push(Math.sqrt(suma/((fin-i)*pistas.length)));
+  }
+  const orden=energia.slice().sort((a,b)=>a-b),alto=Math.max(.004,orden[Math.floor(.95*orden.length)]||0);
+  const umbral=Math.max(.003,alto*.075);
+  return sincronizar({energia,alto,umbral,dt:paso/buffer.sampleRate},texto);
+}
+export function sincronizar({energia,alto,umbral,dt},texto){
+  const activos=energia.filter(e=>e>umbral).length;
+  const sec=texto.trim().split(/\s+/).flatMap(palabraAVisemasPiro);
+  let i=0;
+  const cuadros=energia.map(e=>{
+    if(e<=umbral)return null;
+    if(sec.length)return sec[Math.floor(i++*sec.length/activos)];
+    return e>alto*.72?'boca_aa':e>alto*.38?'boca_oh':'boca_ee';
+  });
+  return {cuadros,dt,energia,alto,umbral};
+}
+export function interpretar(a,c,t,pista){
+  const fase=t%7;
+  const cerrar=a.parpadeo&&((fase>=2.2&&fase<2.34)||(fase>=5.85&&fase<6));
+  const direccion=a.mirada==='auto'?['centro','izquierda','centro','derecha'][Math.floor(t/1.65)%4]:a.mirada;
+  const ojos=cerrar&&c.ojos_cerrados?'ojos_cerrados':c['ojos_'+direccion]?'ojos_'+direccion:'ojos_abiertos';
+  const cejas=c['cejas_'+a.emocion]?'cejas_'+a.emocion:'cejas';
+  const reposo=c['boca_'+a.emocion]?'boca_'+a.emocion:'boca_mbp';
+  const pedido=pista?.cuadros[Math.floor(t/pista.dt)];
+  const boca=!pedido?reposo:pedido==='boca_mbp'?(c.boca_mbp?pedido:reposo):c[pedido]?pedido:
+    ['boca_ee','boca_aa','boca_oh','boca_oo','boca_fv','boca_sh'].find(k=>c[k])||reposo;
+  return {boca,ojos,cejas};
+}

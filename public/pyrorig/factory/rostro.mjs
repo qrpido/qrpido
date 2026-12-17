@@ -1,7 +1,8 @@
+import {variantes,validarActuacion} from './actuacion.mjs';
 import {exigir} from '../core/base.mjs';
 import {sellarOjoPiro,proyectarOjoPiro} from './ojos.mjs';
 export const formas=['mbp','aa','ee','oh','oo','fv','sh'];
-export const canales=['ojos_abiertos','ojos_cerrados','cejas',...formas.map(x=>'boca_'+x)];
+export const canales=['ojos_abiertos','ojos_cerrados','cejas',...formas.map(x=>'boca_'+x),...variantes];
 export const grupo=k=>k.split('_')[0];
 export const clave=p=>p.clave||p.sha;
 export const nuevaCara=()=>({capas:{},anclas:{},zonas:{}});
@@ -26,6 +27,7 @@ export function destino(r,k,p){
   return {x:x-q.x*s,y:y-q.y*s,w:p.w*s,h:p.h*s};
 }
 export function revisarCara(v,r,hocico,index){
+  validarActuacion(r);
   const {zonas:z,capas:c,anclas:a}=r;
   exigir(c&&a&&z&&[z,a,c].every(o=>typeof o==='object'&&!Array.isArray(o)),'Molde incompleto');
   for(const [k,t] of Object.entries(z)){

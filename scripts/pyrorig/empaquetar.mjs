@@ -19,5 +19,5 @@ for(const p of files){
   lote[p]={base64:bytes.toString('base64'),sha256:sha(bytes)};
 }
 const bytes=Buffer.from(JSON.stringify(lote));
-writeFileSync(process.argv[2]||'PYRORIG-L04.json',bytes,{flag:'wx'});
+writeFileSync(process.argv[2]||'PYRORIG-L05.json',bytes,{flag:'wx'});
 console.log(files.length,sha(bytes));

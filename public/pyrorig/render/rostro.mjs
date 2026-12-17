@@ -4,12 +4,12 @@ export function secuencia(texto,capas){
   const pedidos=texto.trim().split(/\s+/).flatMap(palabraAVisemasPiro);
   return {pasos:pedidos.filter(k=>capas[k]),faltan:[...new Set(pedidos.filter(k=>!capas[k]))]};
 }
-export function componer(ctx,v,r,imagenes,boca,ojos,hocico){
+export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=true){
   const {trufa_fija:t,mandibula_mascara:m}=r.zonas;
   const avisos=[];
   const rect=b=>ctx.rect(b.x,b.y,b.w,b.h);
-  ctx.drawImage(imagenes.get(v.pieza).img,0,0,v.w,v.h);
-  for(const k of [ojos,'cejas',boca]){
+  if(base)ctx.drawImage(imagenes.get(v.pieza).img,0,0,v.w,v.h);
+  for(const k of [ojos,cejas,boca]){
     const ref=r.capas[k];if(!ref)continue;
     const capa=imagenes.get(ref.pieza);
     if(!capa||capa.p.sha!==ref.sha){avisos.push('Imagen ausente');continue}

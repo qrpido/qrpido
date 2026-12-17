@@ -1,8 +1,9 @@
+import {componer} from './rostro.mjs';
 import {acoplar} from './gestos.mjs';
 import {partes} from '../factory/cuerpo.mjs';
 import {segmentos} from '../factory/esqueleto.mjs';
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
-export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia){
+export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara){
   const {q,dx,piso,cabeza,giros}=m.evaluar(t),p=m.p;
   const {width:w,height:h}=ctx.canvas;
   const margen=Object.values(r.gestos||{}).some(g=>g!=="libre")?m.L*1.4:m.L*.6;
@@ -34,6 +35,11 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia){
     if(b&&q[b])giro+=ang(q[a],q[b])-ang(p[a],p[b]);
     if(id==='cabeza')giro+=cabeza*Math.PI/180;
     capa({...q[a],s:c.s,giro,f});visibles++;
+    if(id==='cabeza'&&cara){
+      ctx.save();ctx.translate(q[a].x,q[a].y);ctx.rotate(giro);ctx.translate(-p[a].x,-p[a].y);
+      componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false);
+      ctx.restore();
+    }
   }
   if(guia||!visibles){
     ctx.lineWidth=3/sc;

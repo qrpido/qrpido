@@ -1,5 +1,6 @@
+import {variantes,limite} from '../factory/actuacion.mjs';
 import {enlazar,fichaValida} from '../factory/personajes.mjs';
-import { firma, exigir } from '../core/base.mjs';
+import { firma, exigir, huella } from '../core/base.mjs';
 import { obra, revisar } from '../core/obras.mjs';
 import { preparar } from '../factory/imagen.mjs';
 import { vincular } from '../factory/geometria.mjs';
@@ -18,17 +19,23 @@ async function importar(raw){
 // Cabecera JSON precedida por su longitud en bytes. Los originales se copian sin recodificar.
 async function paquete(o,lista){
   enlazar(o.elenco??[],lista);
-  const datos={obra:JSON.parse(await empaquetar(o)),archivos:lista.map(p=>({nombre:p.nombre,sha:p.sha,n:p.original.size,...(p.rig?{rig:p.rig}:{})}))};
-  const cab=new TextEncoder().encode(JSON.stringify({formato:o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo?.gestos||v.cuerpo?.accion==='quieto'))?'PYRORIG/7':o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo))?'PYRORIG/6':o.elenco?.some(f=>f.vistas.some(v=>v.rostro))?'PYRORIG/5':o.elenco?.length?'PYRORIG/4':lista.some(p=>p.rig)?'PYRORIG/3':'PYRORIG/2',datos,sha:await firma(datos)}));
+  const copia=structuredClone(o),voces=[],blobs=[];
+  for(const f of copia.elenco||[])for(const v of f.vistas)if(v.rostro?.voz){
+    const blob=v.rostro.voz;
+    voces.push({id:f.id,k:v.k,n:blob.size,sha:await huella(blob)});
+    blobs.push(blob);delete v.rostro.voz;
+  }
+  const datos={obra:JSON.parse(await empaquetar(copia)),voces,archivos:lista.map(p=>({nombre:p.nombre,sha:p.sha,n:p.original.size,...(p.rig?{rig:p.rig}:{})}))};
+  const cab=new TextEncoder().encode(JSON.stringify({formato:voces.length||o.elenco?.some(f=>f.vistas.some(v=>v.rostro?.actuacion||Object.keys(v.rostro?.capas||{}).some(k=>variantes.includes(k))))?'PYRORIG/8':o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo?.gestos||v.cuerpo?.accion==='quieto'))?'PYRORIG/7':o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo))?'PYRORIG/6':o.elenco?.some(f=>f.vistas.some(v=>v.rostro))?'PYRORIG/5':o.elenco?.length?'PYRORIG/4':lista.some(p=>p.rig)?'PYRORIG/3':'PYRORIG/2',datos,sha:await firma(datos)}));
   exigir(cab.length<=4194304,'Índice de archivos demasiado grande.');
   const inicio=new DataView(new ArrayBuffer(4));inicio.setUint32(0,cab.length);
-  return new Blob([inicio,cab,...lista.map(p=>p.original)],{type:'application/octet-stream'});
+  return new Blob([inicio,cab,...lista.map(p=>p.original),...blobs],{type:'application/octet-stream'});
 }
 async function desempaquetar(f){
   const n=new DataView(await f.slice(0,4).arrayBuffer()).getUint32(0);
   exigir(n<=4194304&&n+4<=f.size);
   const {formato,datos,sha}=JSON.parse(await f.slice(4,n+4).text());
-  exigir(['PYRORIG/2','PYRORIG/3','PYRORIG/4','PYRORIG/5','PYRORIG/6','PYRORIG/7'].includes(formato)&&sha===await firma(datos)&&Array.isArray(datos.archivos));
+  exigir(['PYRORIG/2','PYRORIG/3','PYRORIG/4','PYRORIG/5','PYRORIG/6','PYRORIG/7','PYRORIG/8'].includes(formato)&&sha===await firma(datos)&&Array.isArray(datos.archivos));
   const o=await importar(JSON.stringify(datos.obra)),items=[];
   let pos=4+n;
   for(const a of datos.archivos){
@@ -36,6 +43,16 @@ async function desempaquetar(f){
     const p=await preparar(f.slice(pos,pos+a.n),a.nombre);
     exigir(a.sha===p.sha);
     if(a.rig)await vincular(p,a.rig);items.push(p);pos+=a.n;
+  }
+  if(formato==='PYRORIG/8'){
+    exigir(Array.isArray(datos.voces));
+    for(const a of datos.voces){
+      const r=o.elenco.find(f=>f.id===a.id)?.vistas.find(v=>v.k===a.k)?.rostro;
+      exigir(r&&!r.voz&&Number.isSafeInteger(a.n)&&a.n>0&&a.n<=limite&&pos+a.n<=f.size);
+      const b=f.slice(pos,pos+a.n);
+      exigir(await huella(b)===a.sha,'La pista de voz está dañada.');
+      r.voz=b;pos+=a.n;
+    }
   }
   exigir(pos===f.size);enlazar(o.elenco,items);
   return {o,items};

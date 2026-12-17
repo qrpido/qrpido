@@ -12,7 +12,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
   const r=structuredClone(v.rostro||nuevaCara()),index=new Map(fotos.map(p=>[clave(p),p]));
   const imagenes=new Map(),urls=[];
   let k=hocico&&!r.zonas.trufa_fija?'trufa_fija':'boca_mbp';
-  let boca=canales.find(x=>grupo(x)==='boca'&&r.capas[x])||'boca_mbp',ojos='ojos_abiertos';
+  let boca=canales.find(x=>grupo(x)==='boca'&&r.capas[x])||'boca_mbp',ojos='ojos_abiertos',cejas='cejas';
   if(grupo(k)==='boca')k=boca;
   let inicio=null,timer=0,turno=0,seleccion=false;
   function url(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
@@ -30,7 +30,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
   const ctx=cv.getContext('2d');
   async function dibujar(mensaje=''){
     const n=++turno;
-    const necesarios=new Set([v.pieza,...[ojos,boca,'cejas'].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
+    const necesarios=new Set([v.pieza,...[ojos,boca,cejas].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
     try{
       for(const [id,obj] of imagenes)if(!necesarios.has(id)){URL.revokeObjectURL(obj.img.src);imagenes.delete(id)}
       for(const id of necesarios){
@@ -43,7 +43,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
       }
       ctx.setTransform(cv.width/v.w,0,0,cv.height/v.h,0,0);
       ctx.clearRect(0,0,v.w,v.h);
-      const alerta=componer(ctx,v,r,imagenes,boca,ojos,hocico);
+      const alerta=componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas);
       if(!timer){
         for(const [key,b] of Object.entries(r.zonas)){
           ctx.strokeStyle=key==='trufa_fija'?'#64e9c3':'#5abaff';
@@ -58,6 +58,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
   function elegir(key){parar();k=key;seleccion=false;
     if(grupo(k)==='boca')boca=k;
     if(grupo(k)==='ojos')ojos=k;
+    if(grupo(k)==='cejas')cejas=k;
     controles();
   }
   const recursos=$('#recursosCara');
@@ -72,9 +73,9 @@ export function editarRostro(v,fotos,hocico,aplicar){
   function controles(){
     const g=grupo(k),zona=!canales.includes(k),a=r.anclas[g];
     $('#gruposCara').replaceChildren(...['boca','ojos','cejas','trufa_fija','mandibula_mascara'].map(x=>
-      boton(nombres[x],()=>elegir(x==='boca'?boca:x==='ojos'?ojos:x),zona?x===k:x===g)));
-    const formas=$('#formasCara');formas.hidden=zona||g==='cejas';
-    formas.replaceChildren(...canales.filter(x=>grupo(x)===g).map(x=>boton((nombres[x]||x.slice(5).toUpperCase())+(r.capas[x]?' •':''),()=>elegir(x),x===k)));
+      boton(nombres[x],()=>elegir(x==='boca'?boca:x==='ojos'?ojos:x==='cejas'?cejas:x),zona?x===k:x===g)));
+    const formas=$('#formasCara');formas.hidden=zona;
+    formas.replaceChildren(...canales.filter(x=>grupo(x)===g).map(x=>boton(((x==='cejas'?'Neutras':nombres[x])||x.split('_')[1].toUpperCase())+(r.capas[x]?' •':''),()=>elegir(x),x===k)));
     recursos.hidden=zona||(!seleccion&&!!r.capas[k]);
     $('#asignarCara').hidden=zona||!r.capas[k];
     $('#vozCara').hidden=g!=='boca';

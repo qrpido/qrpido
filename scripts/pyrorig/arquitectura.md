@@ -49,3 +49,9 @@ La marcha reutiliza las poses de piro-compositor y la cinemática de piro-anclaj
 Cada vista conserva un gesto por brazo. La mano natural sirve de respaldo cuando falta el dibujo específico. Para Sostener se elige una pieza con pivote en el punto de contacto y se sitúa la marca azul sobre la miniatura de la mano. El orden delante o detrás afecta solo al par mano y objeto. Los ajustes se confirman con Aplicar movimiento y Guardar personaje.
 
 El cálculo angular de los brazos conserva las longitudes y se superpone a la marcha o a la postura quieta. Los objetos permanecen sujetos mientras dure el gesto. Las capas adicionales usan el mismo índice de piezas y la protección contra reemplazo. PYRORIG/7 añade gestos y mantiene la lectura anterior. No incluye eventos de soltar, transferencia de mano ni sincronización con diálogos.
+
+## L05 · Expresión y voz
+
+En Editar rostro asigna ojos abiertos, cerrados y miradas, cejas y bocas por emoción, MBP y vocales. Las variantes comparten el anclaje de su grupo. En Expresión y voz se reproducen con la vista base o con el cuerpo y una cabeza limpia, calibrada en el mismo espacio. Se conserva la máscara de la mandíbula y la zona fija de la trufa. Si falta una variante se usa la capa neutra cuando está disponible.
+
+Cada vista admite una toma local de hasta 12 MB y 90 segundos. Web Audio aporta el reloj y la energía en ventanas de 40 ms. El texto opcional reparte visemas entre ventanas activas. Es una aproximación, sin reconocimiento de voz ni alineación fonética forzada. El audio se guarda al aplicar y guardar el personaje. PYRORIG/8 incluye los bytes de voz con SHA-256 por vista. La importación sigue leyendo versiones anteriores.

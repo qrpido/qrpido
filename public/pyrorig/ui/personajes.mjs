@@ -1,3 +1,4 @@
+import {actuar} from './actuacion.mjs';
 import {editarCuerpo} from "./cuerpo.mjs";
 import {editarRostro} from './rostro.mjs';
 import {esqueleto} from './esqueleto.mjs';
@@ -18,6 +19,7 @@ export function montarElenco({leer,guardar}){
   let datos,f,angulo,indice,urls=[],ocupado=false;
   const vista=()=>f.vistas.find(v=>v.k===angulo);
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
+  $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>editarCuerpo(vista(),datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});
   function liberar(){for(const url of urls)URL.revokeObjectURL(url);urls=[]}
   function imagen(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
