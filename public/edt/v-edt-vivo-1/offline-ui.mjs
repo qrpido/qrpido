@@ -1,7 +1,7 @@
 import {
   normalizeAssignees, readOfflineQueue, enqueueOfflineOp, removeOfflineOps,
   applyOpsToProject, buildDeltaPacket, reconcileDeltaPacket
-} from './offline-deltas.mjs?v=gk60a';
+} from './offline-deltas.mjs?v=gk60b';
 
 export function isNetworkOfflineError(err) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
@@ -18,13 +18,14 @@ export async function flushOfflineQueue({ storage, uid, projectId, spaceId, sync
   for (const op of ops) {
     try {
       if (op.kind === 'create_ticket' && op.ticket) {
-        const { assignees, ...ticket } = op.ticket;
-        await syncApi({ action: 'crearTicketEdt', projectId: spaceId, ticket });
+        const assignees = normalizeAssignees(op.ticket.assignees);
+        await syncApi({ action: 'crearTicketEdt', projectId: spaceId, ticket: { ...op.ticket, ...(assignees.length ? { assignees } : {}) } });
       } else if (op.kind === 'update_ticket' && op.ticketId) {
         await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId, ticketId: op.ticketId, patch: op.patch || {} });
       } else if (op.kind === 'assign_ticket' && op.ticketId) {
-        const lbls = normalizeAssignees(op.patch?.assignees).map(a => a.label).join(', ');
-        await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId, ticketId: op.ticketId, patch: { comment: lbls ? 'Equipo asignado: ' + lbls : 'Asignación limpiada' } });
+        const assignees = normalizeAssignees(op.patch?.assignees);
+        const lbls = assignees.map(a => a.label).join(', ');
+        await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId, ticketId: op.ticketId, patch: { assignees, comment: lbls ? 'Equipo asignado: ' + lbls : 'Asignación limpiada' } });
       }
       done.push(op.opId);
     } catch (e) {
@@ -38,8 +39,9 @@ export async function flushOfflineQueue({ storage, uid, projectId, spaceId, sync
 
 export function openOfflineDeltaModal({ el, openModal, toast, lang = 'es', project, uid, author = 'Propietario', storage, onLocalProject, onSyncNow }) {
   const isEn = lang === 'en';
-  const pid = project?.project?.id || '';
-  const tickets = Array.isArray(project?.tickets) ? project.tickets : [];
+  let curProject = project;
+  const pid = curProject?.project?.id || '';
+  const tickets = Array.isArray(curProject?.tickets) ? curProject.tickets : [];
   const queue = readOfflineQueue(storage, uid, pid);
   const statusEl = el('p', { cls: 'muted', style: 'margin:0' }, isEn
     ? `Pending offline ops: ${queue.length}`
@@ -65,20 +67,23 @@ export function openOfflineDeltaModal({ el, openModal, toast, lang = 'es', proje
     toast((isEn ? 'Delta ready · SHA-256: ' : 'Delta listo · SHA-256: ') + pkt.sha256.slice(0, 12));
   } } }, isEn ? 'Export Delta (SHA-256)' : 'Exportar Delta (SHA-256)');
 
-  const tkSel = el('select', { cls: 'lz-select' }, ...tickets.map(t => el('option', { value: t.id }, `${t.id} · ${t.title || t.id}`)));
+  let selTid = tickets[0]?.id || '';
+  const tkStrip = el('div', { cls: 'h-scroll zt-type-strip' });
   const asgIn = el('input', { type: 'text', placeholder: isEn ? 'Names or agents separated by commas' : 'Personas o agentes separados por comas' });
   const syncAsgInput = () => {
-    const cur = tickets.find(t => t.id === tkSel.value);
+    const cur = (curProject?.tickets || tickets).find(t => t.id === selTid);
     asgIn.value = Array.isArray(cur?.assignees) ? cur.assignees.map(a => a.label).join(', ') : (cur?.responsable || '');
   };
-  tkSel.on?.change || (tkSel.onchange = syncAsgInput);
-  syncAsgInput();
+  const drawTkChips = () => tkStrip.replaceChildren(...tickets.map(t => el('button', { type: 'button', cls: 'chip' + (selTid === t.id ? ' on' : ''), 'aria-pressed': selTid === t.id, on: { click: () => { selTid = t.id; drawTkChips(); syncAsgInput(); } } }, t.id)));
+  drawTkChips(); syncAsgInput();
+  const tkSel = tkStrip;
   const asgBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => {
-    if (!tkSel.value) return;
+    if (!selTid) return;
     const list = normalizeAssignees(asgIn.value);
-    const cur = tickets.find(t => t.id === tkSel.value);
-    const nextOps = enqueueOfflineOp(storage, uid, pid, { kind: 'assign_ticket', ticketId: tkSel.value, baseRev: cur?.revision || 1, author, patch: { assignees: list } });
-    onLocalProject?.(applyOpsToProject(project, [nextOps[nextOps.length - 1]]));
+    const cur = (curProject?.tickets || tickets).find(t => t.id === selTid);
+    const nextOps = enqueueOfflineOp(storage, uid, pid, { kind: 'assign_ticket', ticketId: selTid, baseRev: cur?.revision || 1, author, patch: { assignees: list, replaceAssignees: true } });
+    curProject = applyOpsToProject(curProject, [nextOps[nextOps.length - 1]]);
+    onLocalProject?.(curProject);
     toast(isEn ? `Assigned (${list.length}) locally` : `Asignación guardada (${list.length}) en local`);
     close();
   } } }, isEn ? 'Save team assignment' : 'Guardar asignación');
@@ -91,9 +96,15 @@ export function openOfflineDeltaModal({ el, openModal, toast, lang = 'es', proje
   const impBtn = el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
     try {
       const pkt = JSON.parse(inBox.value.trim());
-      const res = await reconcileDeltaPacket(project, pkt);
+      const res = await reconcileDeltaPacket(curProject, pkt);
       if (!res.ok) return toast((isEn ? 'Rejected: ' : 'Rechazado: ') + res.error);
-      if (res.applied.length) onLocalProject?.(res.project);
+      if (res.applied.length) {
+        for (const aop of res.appliedOps || []) enqueueOfflineOp(storage, uid, pid, aop);
+        curProject = res.project;
+        onLocalProject?.(curProject);
+        const qLen = readOfflineQueue(storage, uid, pid).length;
+        statusEl.textContent = isEn ? 'Pending offline ops: ' + qLen : 'Cambios locales pendientes: ' + qLen;
+      }
       repEl.textContent = isEn
         ? `Applied: ${res.applied.length} · Skipped: ${res.skipped.length} · Conflicts preserved: ${res.conflicts.length}`
         : `Aplicadas: ${res.applied.length} · Omitidas: ${res.skipped.length} · Conflictos protegidos: ${res.conflicts.length}`;
