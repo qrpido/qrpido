@@ -6,6 +6,8 @@ import {bytesFrom,demand,EdtError,validText} from './validate.mjs';
 import {openSecret} from './puente-llaves.mjs';
 import {checkDepsInTx,getAssignedIdentity,isAssignedToOther} from './reglas-asignacion.mjs';
 import {buildBoundedTicketContext,readAllCollectionDocs} from './contexto-ticket.mjs';
+import {normalizeTicketType,sanitizeTicketMeta} from './tipos-ticket.mjs';
+const sparseMeta=x=>{const o={};if(x?.ticketType&&x.ticketType!=='general')o.ticketType=normalizeTicketType(x.ticketType);if(x?.meta&&typeof x.meta==='object'&&!Array.isArray(x.meta)&&Object.keys(x.meta).length)o.meta=x.meta;return o;};
 
 const PROTOCOL='EDT-BRIDGE/1';
 const WINDOW_MS=5*60*1000;
@@ -113,7 +115,7 @@ function serializeAgentTicket(t,info){
   proof:t.proof||'',
   assignedTo:getAssignedIdentity(t).label||getAssignedIdentity(t).uid,
   assignedUid:getAssignedIdentity(t).uid,
-  assignedLabel:getAssignedIdentity(t).label
+  assignedLabel:getAssignedIdentity(t).label,...sparseMeta(t)
  };
 }
 
@@ -146,7 +148,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
   demand(p&&p.schema===1,'PROYECTO_NO_ENCONTRADO',404);
   const tickets=tSnap.docs.map(d=>{
    const x=d.data()||{};
-   return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],checks:Array.isArray(x.checks)?x.checks:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[]};
+   return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],checks:Array.isArray(x.checks)?x.checks:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[],...sparseMeta(x)};
   }).sort((a,b)=>a.id.localeCompare(b.id));
   return {protocol:'EDT/1',type:'plan',exportedAt:new Date(nowMs).toISOString(),projectId,name:p.name||'',goal:p.goal||'',tickets};
  }
@@ -169,7 +171,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     deps:info.deps,
     available:info.available,
     unmetDeps:info.unmetDeps,
-    assignedTo:x.assignedTo||x.responsable||''
+    assignedTo:x.assignedTo||x.responsable||'',...sparseMeta(x)
    };
   });
   return {project:{id:projectId,name:p.name||'',goal:p.goal||''},tickets};
@@ -268,12 +270,13 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const criteria=Array.isArray(pay.criteria)?pay.criteria.slice(0,30).map(c=>String(c||'').trim().slice(0,1000)).filter(Boolean):[];
     const id=validTid(pay.id)?pay.id:`TK-${String(now).slice(-6)}`;
     const deps=Array.isArray(pay.deps)?[...new Set(pay.deps.slice(0,12).map(d=>String(d||'').trim()).filter(d=>validTid(d)&&d!==id))]:[];
+     let ticketType,meta;if(pay.ticketType!==undefined){try{ticketType=normalizeTicketType(pay.ticketType,{strict:true});}catch(e){demand(false,e?.message||'TIPO_TICKET_INVALIDO',400);}}if(pay.meta!==undefined){try{meta=sanitizeTicketMeta(pay.meta,ticketType||'general');}catch(e){demand(false,e?.message||'META_INVALIDA',400);}}
     const tRef=pRef.collection('tickets').doc(id);
     const out=await db.runTransaction(async tx=>{
      const prev=await checkTxOrder(tx);
      if(prev)return {replay:prev};
      demand(!read(await tx.get(tRef)),'TICKET_YA_EXISTE',409);
-     tx.create(tRef,{id,title:pay.title.trim(),goal,mission,state,rev:1,criteria:criteria.length?criteria:['Verificar entrega.'],deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master',...(author?{createdByAuthor:author}:{})});
+     tx.create(tRef,{id,title:pay.title.trim(),goal,mission,state,rev:1,criteria:criteria.length?criteria:['Verificar entrega.'],deps,checks:[],notes:'',proof:'',files:[],pieces:[],changes:[],...sparseMeta({ticketType,meta}),createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master',...(author?{createdByAuthor:author}:{})});
      logEvent(tx,pRef,{now,callerUid,author,ticketId:id,component:'ticket',revision:1,event:'Ticket creado: '+pay.title.trim()});
      const resObj={ticketId:id,state,...(author?{author}:{})};
      saveTxOrder(tx,targetProjectId,resObj);
@@ -523,7 +526,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
        if(c&&typeof c==='object'&&typeof c.text==='string')return c.text.trim().slice(0,4000);
        return '';
       }).filter(Boolean);
-     return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,hasFiles,files,comments,itemAuthor,itemEditedAt};
+     const hasTicketType=x.ticketType!==undefined;let ticketType='general';if(hasTicketType){try{ticketType=normalizeTicketType(x.ticketType,{strict:true});}catch(e){demand(false,e?.message||'TIPO_TICKET_INVALIDO',400);}}const hasMeta=x.meta!==undefined;let meta={};if(hasMeta){try{meta=sanitizeTicketMeta(x.meta,ticketType);}catch(e){demand(false,e?.message||'META_INVALIDA',400);}}
+      return {id:x.id,hasTitle,title,hasGoal,goal,hasMission,mission,hasCriteria,criteria,hasDeps,deps,hasState,state,hasProof,proof,hasNotes,notes,hasFiles,files,hasTicketType,ticketType,hasMeta,meta,comments,itemAuthor,itemEditedAt};
     });
     const exSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const known=new Set([...exSnap.docs.map(d=>d.id),...items.map(it=>it.id)]);
@@ -545,7 +549,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
       }
       if(!cur){
        demand(it.title.length>=1,'TITULO_INVALIDO');
-       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:it.files||[],pieces:[],changes:[],createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
+       tx.create(tRef,{id:it.id,title:it.title,goal:it.goal,mission:it.mission,state:it.state,rev:1,criteria:it.criteria.length?it.criteria:['Verificar entrega.'],deps:it.deps,checks:[],notes:it.notes||'',proof:it.proof||'',files:it.files||[],pieces:[],changes:[],...sparseMeta({ticketType:it.hasTicketType?it.ticketType:undefined,meta:it.hasMeta?it.meta:undefined}),createdAt:now,updatedAt:now,source:'puente-drive',byUid:callerUid||'master'});
        const whoNew=it.itemAuthor||author||callerUid||'DriveSync';
        for(const cText of (it.comments||[])){
         logEvent(tx,pRef,{now,callerUid,author:whoNew,ticketId:it.id,component:'comentario',revision:1,event:cText});
@@ -571,6 +575,8 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
        if(it.hasState&&it.state!==canonState(cur.state))recordField('state',canonState(cur.state),it.state);
        if(it.hasProof&&it.proof!==(cur.proof||''))recordField('proof',cur.proof||'',it.proof);
        if(it.hasNotes&&it.notes!==(cur.notes||''))recordField('notes',cur.notes||'',it.notes);
+        if(it.hasTicketType&&it.ticketType!==(cur.ticketType||'general'))recordField('ticketType',cur.ticketType||'',it.ticketType);
+        if(it.hasMeta){let nm;try{nm=sanitizeTicketMeta(it.meta,upd.ticketType||cur.ticketType||'general');}catch(e){demand(false,e?.message||'META_INVALIDA',400);}const pm=cur.meta&&Object.keys(cur.meta).length?cur.meta:null;if(JSON.stringify(nm)!==JSON.stringify(pm||{}))recordField('meta',pm,nm);}
        if(it.hasFiles&&it.files.length){
         const curFiles=Array.isArray(cur.files)?cur.files:[];
         const curKeys=new Set(curFiles.map(f=>typeof f==='string'?f.trim():String(f?.url||f?.path||f?.title||f?.name||'').trim()));
@@ -625,7 +631,7 @@ export function makePuenteOrden({db,secret,enabled=false,clock=Date.now}){
     const tSnap={docs:await readAllCollectionDocs(pRef.collection('tickets'))};
     const tickets=tSnap.docs.map(d=>{
      const x=d.data()||{};
-     return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[]};
+     return {id:d.id,title:x.title||d.id,goal:x.goal||'',mission:x.mission||'General',state:canonState(x.state||'pendiente'),criteria:Array.isArray(x.criteria)?x.criteria:[],deps:Array.isArray(x.deps)?x.deps:[],notes:x.notes||'',proof:x.proof||'',files:Array.isArray(x.files)?x.files:[],...sparseMeta(x)};
     }).sort((a,b)=>a.id.localeCompare(b.id));
     result={plan:{protocol:'EDT/1',type:'plan',exportedAt:new Date(now).toISOString(),projectId:targetProjectId,name:pDoc.name||'',goal:pDoc.goal||'',tickets}};
    }

@@ -1,3 +1,4 @@
+import { normalizeTicketType, extractMetaCrossRefs, summarizeMetaForAI } from './tipos-ticket.mjs';
 import { projectAnalysisState, evaluateHandoffReadiness } from './relevo-analisis.mjs';
 const CANON = { en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' };
 const canon = s => CANON[s] || s || 'pendiente';
@@ -100,7 +101,9 @@ export async function buildBoundedTicketContext(pRef, ticketId, { maxEvents = 12
       assignedLabel: String(t.assignedLabel || t.assignedTo || t.responsable || ''),
       files: Array.isArray(t.files) ? t.files : [],
       notes: t.notes || '',
-      proof: t.proof || ''
+      proof: t.proof || '',
+      ...(t.ticketType && t.ticketType !== 'general' ? { ticketType: normalizeTicketType(t.ticketType) } : {}),
+      ...(t.meta && typeof t.meta === 'object' && !Array.isArray(t.meta) && Object.keys(t.meta).length ? { meta: t.meta, metaCrossRefs: extractMetaCrossRefs(t.ticketType, t.meta), metaSummary: summarizeMetaForAI(t.ticketType, t.meta, 'es') } : {})
     },
     dependencies,
     lastAttempt: {

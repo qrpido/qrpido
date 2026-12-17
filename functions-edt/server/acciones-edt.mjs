@@ -7,6 +7,8 @@ import { createHmac, createHash } from 'node:crypto';
 import { demand } from './validate.mjs';
 import { sealSecret, openSecret } from './puente-llaves.mjs';
 import { buildBoundedTicketContext, readAllCollectionDocs, readBoundedEvents } from './contexto-ticket.mjs';
+import { normalizeTicketType, sanitizeTicketMeta } from './tipos-ticket.mjs';
+const sparseMetaEdt=x=>{const o={};if(x?.ticketType&&x.ticketType!=='general')o.ticketType=normalizeTicketType(x.ticketType);if(x?.meta&&typeof x.meta==='object'&&!Array.isArray(x.meta)&&Object.keys(x.meta).length)o.meta=x.meta;return o;};
 const OWN = (x, u) => x?.schema === 1 && x.ownerUid === u && x.migration?.status !== 'preparando';
 const CAN_READ = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (Array.isArray(x.memberUids) && x.memberUids.includes(u)) || (grant?.state === 'activa' && (!grant.memberUid || grant.memberUid === u)));
 const CAN_WRITE_HANDOFF = (x, u, grant = null) => x?.schema === 1 && x.migration?.status !== 'preparando' && (x.ownerUid === u || (grant ? (grant.state === 'activa' && grant.scope === 'ejecutor' && (!grant.memberUid || grant.memberUid === u)) : (Array.isArray(x.memberUids) && x.memberUids.includes(u))));
@@ -169,7 +171,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const proof = hasProof ? TXT(x.proof, 24000, 0) : '';
       const hasNotes = x.notes !== undefined;
       const notes = hasNotes ? TXT(x.notes, 24000, 0) : '';
-      return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasProof, proof, hasNotes, notes };
+      const hasTicketType=x.ticketType!==undefined;let ticketType='general';if(hasTicketType){try{ticketType=normalizeTicketType(x.ticketType,{strict:true});}catch(e){demand(false,e?.message||'TIPO_TICKET_INVALIDO',400);}}const hasMeta=x.meta!==undefined;let meta={};if(hasMeta){try{meta=sanitizeTicketMeta(x.meta,ticketType);}catch(e){demand(false,e?.message||'META_INVALIDA',400);}}
+      return { id, hasTitle, title, hasGoal, goal, hasMission, mission, hasCriteria, crit, hasDeps, deps, hasState, state, hasFiles, files, hasProof, proof, hasNotes, notes, hasTicketType, ticketType, hasMeta, meta };
     });
     const root = roots.doc(input.projectId);
     const existingSnap = { docs: await readAllCollectionDocs(root.collection('tickets')) };
@@ -191,7 +194,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           tx.create(tRef, {
             id: it.id, title: it.title, goal: it.goal, mission: it.mission, state: it.state, rev: 1,
             criteria: it.crit.length ? it.crit : ['Verificar resultado con el propietario.'],
-            deps: it.deps, checks: [], notes: it.notes, proof: it.proof, files: it.files, pieces: [], changes: []
+            deps: it.deps, checks: [], notes: it.notes, proof: it.proof, files: it.files, pieces: [], changes: [], ...sparseMetaEdt({ticketType:it.hasTicketType?it.ticketType:undefined,meta:it.hasMeta?it.meta:undefined})
           });
           created++;
         } else if (mode === 'skip') {
@@ -207,6 +210,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           if (it.hasFiles) upd.files = it.files;
           if (it.hasNotes) upd.notes = it.notes;
           if (it.hasProof) upd.proof = it.proof;
+          if (it.hasTicketType) upd.ticketType = it.ticketType;
+          if (it.hasMeta) { try { upd.meta = sanitizeTicketMeta(it.meta, upd.ticketType || cur.ticketType || 'general'); } catch (e) { demand(false, e?.message || 'META_INVALIDA', 400); } }
           tx.update(tRef, upd);
           updated++;
         }
@@ -234,7 +239,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         id: d.id, title: x.title || d.id, goal: x.goal || '', mission: x.mission || 'General',
         state: normState(x.state || 'pendiente'), criteria: Array.isArray(x.criteria) ? x.criteria : [],
         deps: Array.isArray(x.deps) ? x.deps : [], checks: Array.isArray(x.checks) ? x.checks : [],
-        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : []
+        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : [], ...sparseMetaEdt(x)
       };
     }).sort((a, b) => a.id.localeCompare(b.id));
     return {
@@ -385,7 +390,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const tRef = root.collection('tickets').doc(cDoc.ticketId);
       const cur = REC(await tx.get(tRef));
       demand(!!cur, 'TAREA_NO_EXISTE', 404);
-      const allowed = ['title', 'goal', 'mission', 'state', 'criteria', 'deps', 'proof', 'notes'];
+      const allowed = ['title', 'goal', 'mission', 'state', 'criteria', 'deps', 'proof', 'notes', 'ticketType', 'meta'];
       const upd = { updatedAt: nowMs, rev: (Number.isInteger(cur.rev) ? cur.rev : 0) + 1 };
       const restored = [];
       for (const k of allowed) {
@@ -488,7 +493,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         id: d.id, title: x.title || d.id, goal: x.goal || '', mission: x.mission || 'General',
         state: normState(x.state || 'pendiente'), criteria: Array.isArray(x.criteria) ? x.criteria : [],
         deps: Array.isArray(x.deps) ? x.deps : [], checks: Array.isArray(x.checks) ? x.checks : [],
-        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : []
+        notes: x.notes || '', proof: x.proof || '', files: Array.isArray(x.files) ? x.files : [], ...sparseMetaEdt(x)
       };
     }).sort((a, b) => a.id.localeCompare(b.id));
     const stampedAt = now();
@@ -640,6 +645,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
     const tid = hasExplicitId ? TXT(t.id, 64, 1) : 'T-' + Date.now().toString(36).toUpperCase().slice(-5);
     demand(TID.test(tid) && tid !== '.' && tid !== '..' && tid !== '__proto__', 'SOLICITUD_INVALIDA');
     const title = TXT(t.title, 160, 1), goal = TXT(t.goal || '', 24000, 0), mission = TXT(t.mission || 'General', 160, 1);
+    let ticketType, meta; if(t.ticketType!==undefined){try{ticketType=normalizeTicketType(t.ticketType,{strict:true});}catch(e){demand(false,e?.message||'TIPO_TICKET_INVALIDO',400);}} if(t.meta!==undefined){try{meta=sanitizeTicketMeta(t.meta,ticketType||'general');}catch(e){demand(false,e?.message||'META_INVALIDA',400);}}
     const crit = ARR(t.criteria, 30, 1000);
     const criteria = crit.length ? crit : ['Verificar resultado con el propietario.'];
     const deps = [...new Set(ARR(t.deps, 12, 64).filter(d => TID.test(d) && d !== tid))];
@@ -736,7 +742,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const lienzoEligible = origin.kind === 'visor' && origin.accredited === true;
       tx.create(tRef, {
         id: tid, title, goal, mission, state: 'pendiente', rev: 1, criteria, deps,
-        refs, visualLinks, evidences, origin, checks: [], notes: '', proof: '', files: [], pieces: [], changes: []
+        refs, visualLinks, evidences, origin, checks: [], notes: '', proof: '', files: [], pieces: [], changes: [], ...sparseMetaEdt({ticketType,meta})
       });
       if (reqRef) {
         tx.create(reqRef, { requestId: rawReqId, ticketId: tid, finger: reqFinger, linksCount: visualLinks.length, refs, lienzoEligible, at: now() });
@@ -764,6 +770,8 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
         if (p.mission !== undefined) { upd.mission = TXT(p.mission || 'General', 160, 1); log.push('Módulo: ' + upd.mission); }
         if (p.deps !== undefined) { upd.deps = [...new Set(ARR(p.deps, 12, 64).filter(d => TID.test(d) && d !== input.ticketId))]; log.push('Dependencias actualizadas'); }
       if (p.notes !== undefined) { upd.notes = TXT(p.notes, 24000, 0); log.push('Notas actualizadas'); }
+      if (p.ticketType !== undefined) { try { upd.ticketType = normalizeTicketType(p.ticketType, { strict: true }); } catch (e) { demand(false, e?.message || 'TIPO_TICKET_INVALIDO', 400); } log.push('Tipo: ' + upd.ticketType); }
+      if (p.meta !== undefined) { try { upd.meta = sanitizeTicketMeta(p.meta, upd.ticketType || t.ticketType || 'general'); } catch (e) { demand(false, e?.message || 'META_INVALIDA', 400); } log.push('Ficha meta actualizada'); }
       if (p.handoff !== undefined) {
         const cleanH = sanitizeHandoff(p.handoff, { actorUid: uid, actorLabel: p.actorLabel || 'Propietario', at: now(), revision: upd.rev, ticketState: upd.state || t.state || 'pendiente' });
         if (t.handoff) upd.handoffHistory = [...(Array.isArray(t.handoffHistory) ? t.handoffHistory.slice(-11) : []), t.handoff];
@@ -846,7 +854,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       const id = TXT(x?.id, 64, 1);
       demand(TID.test(id) && !seen.has(id), 'PLAN_INVALIDO'); seen.add(id);
       const crit = ARR(x?.criteria, 30, 1000);
-      return { id, title: TXT(x?.title, 160, 1), goal: TXT(x?.goal || '', 24000, 0), mission: TXT(x?.mission || 'Plan', 160, 1), state: 'pendiente', rev: 1, criteria: crit.length ? crit : ['Verificar entrega.'], deps: ARR(x?.deps, 12, 64).filter(d => TID.test(d) && d !== id), checks: [], notes: '', proof: '', files: [], pieces: [], changes: [] };
+      let tType,tMeta; if(x?.ticketType!==undefined){try{tType=normalizeTicketType(x.ticketType,{strict:true});}catch(e){demand(false,e?.message||'TIPO_TICKET_INVALIDO',400);}} if(x?.meta!==undefined){try{tMeta=sanitizeTicketMeta(x.meta,tType||'general');}catch(e){demand(false,e?.message||'META_INVALIDA',400);}} return { id, title: TXT(x?.title, 160, 1), goal: TXT(x?.goal || '', 24000, 0), mission: TXT(x?.mission || 'Plan', 160, 1), state: 'pendiente', rev: 1, criteria: crit.length ? crit : ['Verificar entrega.'], deps: ARR(x?.deps, 12, 64).filter(d => TID.test(d) && d !== id), checks: [], notes: '', proof: '', files: [], pieces: [], changes: [], ...sparseMetaEdt({ticketType:tType,meta:tMeta}) };
     });
     const id = 'alta-' + digest(stable(['edt-plan-v1', uid, { name, goal, ids: list.map(x => x.id) }])).slice(0, 48);
     const root = roots.doc(id);

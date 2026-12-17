@@ -1,3 +1,4 @@
+import { normalizeTicketType } from './tipos-ticket.mjs';
 const text=(x,max)=>typeof x==='string'&&x.trim()?x.trim().slice(0,max):undefined;
 const hash64=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const fecha=x=>typeof x==='string'&&x.length<=40&&Number.isFinite(Date.parse(x))?x:undefined;
@@ -25,6 +26,8 @@ export function proyectarRiel(tickets,events,ownerUid,projectVersions=null){
  return {tickets:tickets.map(t=>({
   id:t.id,title:t.title,goal:t.goal??'',criteria:t.criteria??[],deps:t.deps??[],state:t.state,
   mission:text(t.mission,160)??'General',
+  ...t.ticketType&&t.ticketType!=='general'?{ticketType:normalizeTicketType(t.ticketType)}:{},
+  ...t.meta&&typeof t.meta==='object'&&!Array.isArray(t.meta)&&Object.keys(t.meta).length?{meta:t.meta}:{},
   ...Array.isArray(t.evidences)&&t.evidences.length?{evidences:t.evidences.slice(0,8)}:{},
   ...t.handoff?{handoff:t.handoff}:{},
   ...Array.isArray(t.analysis)&&t.analysis.length?{analysis:t.analysis.slice(-6)}:{},
