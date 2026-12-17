@@ -60,6 +60,7 @@ export function writeOfflineQueue(storage, uid, projectId, ops) {
 export function enqueueOfflineOp(storage, uid, projectId, op) {
   const cur = readOfflineQueue(storage, uid, projectId);
   const id = op.opId || (typeof crypto?.randomUUID === 'function' ? 'op_' + crypto.randomUUID().slice(0, 12) : 'op_' + Date.now().toString(36));
+  if (op.opId && cur.some(x => x.opId === id)) return cur;
   const next = [...cur, { ...op, opId: id, at: op.at || new Date().toISOString() }];
   writeOfflineQueue(storage, uid, projectId, next);
   return next;
@@ -78,7 +79,8 @@ function applyTicketPatch(t, patch, at, author) {
     if (patch[k] !== undefined) next[k] = structuredClone(patch[k]);
   }
   if (patch.assignees !== undefined) {
-    const list = normalizeAssignees(patch.assignees);
+    const inc = normalizeAssignees(patch.assignees);
+    const list = patch.replaceAssignees ? inc : normalizeAssignees([...(t.assignees || []), ...inc]);
     next.assignees = list;
     next.asignado = list.length > 0;
     next.responsable = list.map(x => x.label).join(', ');
@@ -95,7 +97,9 @@ export function applyOpsToProject(projectData, ops = []) {
   const out = structuredClone(projectData);
   out.tickets = Array.isArray(out.tickets) ? out.tickets : [];
   out.events = Array.isArray(out.events) ? out.events : [];
+  const seenOps = new Set(Array.isArray(out._appliedOpIds) ? out._appliedOpIds : []);
   for (const op of Array.isArray(ops) ? ops : []) {
+    if (op?.opId && seenOps.has(op.opId)) continue;
     if (op.kind === 'create_ticket' && op.ticket?.id) {
       if (!out.tickets.some(x => x.id === op.ticket.id)) {
         const assignees = normalizeAssignees(op.ticket.assignees);
@@ -107,6 +111,7 @@ export function applyOpsToProject(projectData, ops = []) {
           _offlineDirty: true
         });
         out.events.unshift({ ticketId: op.ticket.id, actorLabel: op.author || 'Local (offline)', event: 'Ticket creado (offline): ' + (op.ticket.title || op.ticket.id), at: op.at });
+        if (op.opId) seenOps.add(op.opId);
       }
     } else if ((op.kind === 'update_ticket' || op.kind === 'assign_ticket') && op.ticketId) {
       const idx = out.tickets.findIndex(x => x.id === op.ticketId);
@@ -114,9 +119,11 @@ export function applyOpsToProject(projectData, ops = []) {
         const { ticket, ev } = applyTicketPatch(out.tickets[idx], op.patch || {}, op.at, op.author);
         out.tickets[idx] = ticket;
         if (ev) out.events.unshift(ev);
+        if (op.opId) seenOps.add(op.opId);
       }
     }
   }
+  if (seenOps.size) out._appliedOpIds = [...seenOps].slice(-300);
   return out;
 }
 
@@ -155,13 +162,16 @@ export async function reconcileDeltaPacket(projectData, packet) {
   const out = structuredClone(projectData);
   out.tickets = Array.isArray(out.tickets) ? out.tickets : [];
   out.events = Array.isArray(out.events) ? out.events : [];
-  const applied = [], skipped = [], conflicts = [];
+  const appliedSet = new Set(Array.isArray(out._appliedOpIds) ? out._appliedOpIds : []);
+  const applied = [], appliedOps = [], skipped = [], conflicts = [];
+  const markOp = (op, qOp) => { applied.push(op.opId); if (op.opId) appliedSet.add(op.opId); appliedOps.push(qOp); };
   for (const op of packet.ops) {
+    if (op.opId && appliedSet.has(op.opId)) { skipped.push({ opId: op.opId, ticketId: op.ticketId || op.ticket?.id || '', reason: 'YA_APLICADA' }); continue; }
     if (op.kind === 'create_ticket' && op.ticket?.id) {
       if (out.tickets.some(t => t.id === op.ticket.id)) { skipped.push({ opId: op.opId, ticketId: op.ticket.id, reason: 'YA_EXISTE' }); continue; }
       const merged = applyOpsToProject(out, [op]);
       out.tickets = merged.tickets; out.events = merged.events;
-      applied.push(op.opId);
+      markOp(op, op);
     } else if ((op.kind === 'update_ticket' || op.kind === 'assign_ticket') && op.ticketId) {
       const idx = out.tickets.findIndex(t => t.id === op.ticketId);
       if (idx < 0) { skipped.push({ opId: op.opId, ticketId: op.ticketId, reason: 'NO_EXISTE' }); continue; }
@@ -185,11 +195,12 @@ export async function reconcileDeltaPacket(projectData, packet) {
         const { ticket, ev } = applyTicketPatch(cur, safePatch, op.at || packet.createdAt, op.author || packet.author);
         out.tickets[idx] = ticket;
         if (ev) out.events.unshift(ev);
-        applied.push(op.opId);
+        markOp(op, { ...op, patch: safePatch });
       } else {
         skipped.push({ opId: op.opId, ticketId: cur.id, reason: conflicts.length ? 'CONFLICTO' : 'SIN_CAMBIOS' });
       }
     }
   }
-  return { ok: true, packetId: packet.packetId, project: out, applied, skipped, conflicts };
+  out._appliedOpIds = [...appliedSet].slice(-300);
+  return { ok: true, packetId: packet.packetId, project: out, applied, appliedOps, skipped, conflicts };
 }
