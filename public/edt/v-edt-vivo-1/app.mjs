@@ -11,6 +11,8 @@ import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5
 import { createLienzoStore, renderTicketReferences, LIENZO_ENABLED } from './lienzo-ui.mjs?v=lz2';
 import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
 import { collectProjectTypes, createTicketTypeForm, renderMetaCards } from './ficha-tipo-ui.mjs?v=tt1';
+import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline-deltas.mjs?v=gk60a';
+import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60a';
 
 let dictionary = {
   "es": {
@@ -2054,7 +2056,16 @@ function modalNuevoTicket(preset = null) {
       });
       if (pre.clearManualRefs) S.refs = [];
       close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
-    } catch (e) { toast(issue(e, 'error.generic')); btn.disabled = false; }
+    } catch (e) {
+      if (isNetworkOfflineError(e) && S.proj) {
+        const tv = typeForm.getValue();
+        const locTk = { id: idIn.value.trim() || ('LOC-' + Date.now().toString(36).toUpperCase().slice(-5)), title: tit.value.trim(), goal: goal.value.trim(), mission: modIn.value.trim() || 'General', criteria: crit.value.split('\n').map(x => x.trim()).filter(Boolean), deps: depsIn.value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean), ...(tv.ticketType !== 'general' ? { ticketType: tv.ticketType } : {}), ...(Object.keys(tv.meta).length ? { meta: tv.meta } : {}) };
+        const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'create_ticket', author: S.user?.displayName || S.user?.email || 'Local', ticket: locTk });
+        applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+        S.tid = locTk.id; close(); toast(lang === 'en' ? 'Created locally (offline)' : 'Creada en local (offline)'); return;
+      }
+      toast(issue(e, 'error.generic')); btn.disabled = false;
+    }
   } } }, L('task.save'));
   const close = openModal(L('task.new'), el('div', { cls: 'stack' },
     linkInfo,
@@ -2155,11 +2166,34 @@ function modalDesplegarVivo(cur) {
   } } }, L('deploy.confirm'));
   const close = openModal(L('deploy.title',{id:cur.id}), el('div', { cls: 'stack' }, el('p', { cls: 'muted', style: 'margin:0' }, L('deploy.scope')), chips, refIn, btn));
 }
+const offlineUid = () => S.user?.uid || 'local';
+function applyLocalProjectUpdate(nextProj) {
+  if (!nextProj?.project?.id) return;
+  S.proj = nextProj; saveLocalCache('project', nextProj, nextProj.project.id); render({ resetScroll: false });
+}
+async function sincronizarPendientesOffline(silent = false) {
+  if (!S.proj || navigator.onLine === false) return;
+  const res = await flushOfflineQueue({ storage: localStorage, uid: offlineUid(), projectId: S.proj.project.id, spaceId: spaceId(), syncApi });
+  if (res.synced > 0) { if (!silent) toast((lang === 'en' ? 'Synced offline changes: ' : 'Sincronizados offline: ') + res.synced); await abrirProyecto(S.proj.project.id, true); }
+  else if (!silent && res.errors.length) toast(res.errors[0].error);
+  else if (!silent) toast(lang === 'en' ? 'No pending offline changes' : 'Sin cambios offline pendientes');
+}
+function abrirModalDeltaOffline() {
+  if (!S.proj) return;
+  openOfflineDeltaModal({ el, openModal, toast, lang, project: S.proj, uid: offlineUid(), author: S.user?.displayName || S.user?.email || 'Propietario', storage: localStorage, onLocalProject: applyLocalProjectUpdate, onSyncNow: () => sincronizarPendientesOffline(false) });
+}
 async function guardarTicket(tid, patch, msg = L('common.updated')) {
+  const saveOff = () => {
+    const cur = (S.proj?.tickets || []).find(t => t.id === tid);
+    const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'update_ticket', ticketId: tid, baseRev: cur?.revision || 1, author: S.user?.displayName || S.user?.email || 'Local', patch });
+    applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+    toast(lang === 'en' ? 'Saved locally (offline)' : 'Guardado en local (offline)');
+  };
+  if (navigator.onLine === false && S.proj) return saveOff();
   try {
     await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });
     toast(msg); await abrirProyecto(S.proj.project.id, true);
-  } catch (e) { toast(issue(e,'error.save')); }
+  } catch (e) { if (isNetworkOfflineError(e) && S.proj) return saveOff(); toast(issue(e,'error.save')); }
 }
 
 function renderInicio(vp) {
@@ -2267,6 +2301,7 @@ function renderProyecto(vp) {
       el('button', { cls: 'btn primary sm', type: 'button', 'data-proj-action': 'mailbox', on: { click: openBuzonModal } }, lang === 'en' ? 'Drive / Mailbox' : 'Drive / Buzón'),
       el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'export', on: { click: exportarProyectoActual } }, L('batch.export')),
       el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'import', on: { click: modalImportarLote } }, L('batch.open')),
+      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'offline-delta', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta' + (readOfflineQueue(localStorage, offlineUid(), project.id).length ? ' (' + readOfflineQueue(localStorage, offlineUid(), project.id).length + ')' : '')),
       project.goal ? el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'goal', on: { click: openGoalModal } }, L('task.target')) : false
     )
   );
@@ -2872,6 +2907,7 @@ function renderAgentes(vp) {
     el('button', { type: 'button', 'aria-pressed': S.agentMode === 'drive', on: { click: () => { S.agentMode = 'drive'; render(); } } }, L('team.tabDrive'))
   );
   const box = el('div', { cls: 'stack' });
+  if (S.proj) box.append(el('div', { cls: 'card row-between' }, el('span', { cls: 'muted' }, lang === 'en' ? 'Offline Delta & multi-assignee' : 'Paquetes Delta offline y asignación múltiple'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta')));
   const needProjCard = () => el('div', { cls: 'card stack' },
     el('p', { cls: 'muted', style: 'margin:0' }, L('team.open')),
     el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))
@@ -3515,7 +3551,7 @@ function scheduleAutoHydrate() {
   }, delay);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.proj) { hydrateFailCount = 0; scheduleAutoHydrate(); } });
-window.addEventListener('online', syncKatu);
+window.addEventListener('online', () => { syncKatu(); if (S.proj) void sincronizarPendientesOffline(true); });
 window.addEventListener('offline', syncKatu);
 
 function go(v) { S.liveFull = false; document.getElementById('edt-live-full')?.remove(); S.view = v; render({ resetScroll: true }); }
@@ -3585,7 +3621,8 @@ function readLocalCache(kind, projectId = '') {
 }
 
 function applyOpenedProject(data, silent) {
-  S.proj = data;
+  const _q = readOfflineQueue(localStorage, offlineUid(), data?.project?.id);
+  S.proj = _q.length ? applyOpsToProject(data, _q) : data;
   S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
   if (!silent) {
     S.view = 'proyecto';
