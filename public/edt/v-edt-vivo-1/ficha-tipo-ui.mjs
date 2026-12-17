@@ -95,9 +95,12 @@ export function createTicketTypeForm({ el, lang = 'es', initialType = 'general',
         continue;
       }
       if (field === 'estado_canon') {
-        const sel = el('select', { cls: 'lz-select' }, ...CANON_OPTS.map(o => el('option', { value: o, selected: values[field] === o }, o || (isEn ? '— Select —' : '— Elegir —'))));
-        inputs.set(field, () => sel.value || undefined);
-        grid.append(el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, prettyKey(field)), sel));
+        let curC = values[field] || '';
+        const cStrip = el('div', { cls: 'h-scroll zt-type-strip' });
+        const drawC = () => cStrip.replaceChildren(...CANON_OPTS.map(o => el('button', { type: 'button', cls: 'chip' + (curC === o ? ' on' : ''), 'aria-pressed': curC === o, on: { click: () => { curC = o; drawC(); } } }, o ? prettyKey(o) : (isEn ? 'None' : 'Sin estado'))));
+        drawC();
+        inputs.set(field, () => curC || undefined);
+        grid.append(el('div', { cls: 'field-wrap' }, el('label', { cls: 'field-lbl' }, prettyKey(field)), cStrip));
         continue;
       }
       const isNum = field === 'tension';
@@ -164,7 +167,7 @@ export function renderMetaCards({ el, lang = 'es', ticket, onEdit } = {}) {
     : [el('p', { cls: 'muted' }, isEn ? 'No domain metadata yet.' : 'Sin campos de ficha aún.')];
   return el('section', { cls: 'zt-pane' },
     el('div', { cls: 'zt-pane-head' },
-      el('h3', {}, (isEn ? 'Card: ' : 'Ficha: ') + schema.label[isEn ? 'en' : 'es']),
+      el('h3', {}, (isEn ? 'Card: ' : 'Ficha: ') + schema.label[isEn ? 'en' : 'es'] + ' · 4/4'),
       el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => onEdit?.(ticket) } }, isEn ? 'Edit card' : 'Editar ficha')
     ),
     el('div', { cls: 'h-scroll zt-h-cards' }, ...cards)
