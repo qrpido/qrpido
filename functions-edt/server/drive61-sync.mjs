@@ -106,10 +106,16 @@ function sanitizeRemotePatch(cur, patch) {
   return upd;
 }
 
-export async function syncDrive61({ db, roots, uid, input, env, origin, now = () => new Date().toISOString(), http = fetch }) {
+export async function syncDrive61({ db, roots, uid, input, env, origin, clientPlatform = 'web', now = () => new Date().toISOString(), http = fetch }) {
   const fail = (error, status) => ({ ok: false, error, status: status || ERR_STATUS[error] || 400 });
   if (env?.EDT_DRIVE61_ON !== 'true') return fail('NO_HABILITADO', 404);
-  if (!uid || !origin || origin !== env.EDT_DRIVE61_ORIGIN) return fail('ORIGEN_INVALIDO', 403);
+  const isAndroid = clientPlatform === 'android';
+  if (isAndroid) {
+    if (env?.EDT_DRIVE70_ANDROID_ON !== 'true') return fail('NO_HABILITADO', 404);
+    if (!uid || origin) return fail('ORIGEN_INVALIDO', 403);
+  } else if (!uid || !origin || origin !== env.EDT_DRIVE61_ORIGIN) {
+    return fail('ORIGEN_INVALIDO', 403);
+  }
   if (!input || input.action !== 'drive62' || !OPS.has(input.op)) return fail('SOLICITUD_INVALIDA', 400);
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
   if (!PID_RE.test(projectId)) return fail('SOLICITUD_INVALIDA', 400);
@@ -187,7 +193,7 @@ export async function syncDrive61({ db, roots, uid, input, env, origin, now = ()
       master: env.EDT_DRIVE61_MASTER,
       clientId: env.EDT_DRIVE61_CLIENT_ID,
       secret: env.EDT_DRIVE61_CLIENT_SECRET,
-      origin, http
+      origin, clientPlatform, http
     });
     const renewed = await oauth.renovar(uid, { account: pre.uDoc.account, box: pre.uDoc.box });
     if (renewed.record.box !== pre.uDoc.box) {
