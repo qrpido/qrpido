@@ -39,7 +39,7 @@ function cargarGIS61(){
  return cargaGIS61
 }
 
-export function panelDrive61({lang,uid,currentUid,permitido,api,load=cargarGIS61,doc=document}){
+export function panelDrive61({lang,uid,currentUid,permitido,api,projectId='',onRefresh=null,load=cargarGIS61,doc=document}){
  const tr=(es,en)=>lang==='en'?en:es
  const box=doc.createElement('details')
  box.className='stack'
@@ -83,7 +83,14 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,load=cargarGIS61
    check()
    if(r?.ok!==true||r.connected!==(r.state==='active'))throw Error('ESTADO')
    if(r.state==='active'){
-    msg.textContent=tr('Cuenta vinculada. La entrega del tablero se verifica por separado.','Account linked. Board delivery is verified separately.')
+    let extra=''
+    if(projectId){
+     try{
+      const st=await api({action:'drive62',op:'estado_tablero',projectId})
+      if(st?.ok)extra=' · '+tr('Escritor: ','Writer: ')+st.writer+(st.file?.headRevisionId?' ('+st.file.headRevisionId+')':'')
+     }catch{}
+    }
+    msg.textContent=tr('Cuenta vinculada. La entrega del tablero se verifica por separado.','Account linked. Board delivery is verified separately.')+extra
     return
    }
    if(prepared)throw Error('ESTADO')
@@ -104,7 +111,75 @@ export function panelDrive61({lang,uid,currentUid,permitido,api,load=cargarGIS61
     e?.message==='AUTORIZACION_CANCELADA'?tr('Autorización cancelada.','Authorization cancelled.'):
     ['NO_HABILITADO','CONFIG'].includes(e?.code||e?.message)?tr('Drive nativo aún no está habilitado.','Native Drive is not enabled yet.'):
     tr('Vínculo sin confirmar. Consulta de nuevo.','Link unconfirmed. Check again.')
-  }finally{open=false;busy=btn.disabled=false}
+  }finally{open=false;setBusy(false)}
+ }
+ const syncBtns=[]
+ const setBusy=v=>{busy=v;btn.disabled=v;for(const b of syncBtns)b.disabled=v}
+ const errCode=e=>String(e?.code||e?.error||e?.message||'')
+ if(projectId){
+  let confirmRev=false
+  const revIdle=tr('Revocar cuenta','Revoke account')
+  const revConfirm=tr('Confirmar revocación','Confirm revoke')
+  const mkBtn=(label,cls='btn ghost sm')=>{const b=doc.createElement('button');b.type='button';b.className=cls;b.textContent=label;syncBtns.push(b);return b}
+  const actBtn=mkBtn(tr('Activar Drive OAuth','Enable Drive OAuth'))
+  const pushBtn=mkBtn(tr('Subir a Drive','Sync to Drive'),'btn primary sm')
+  const pullBtn=mkBtn(tr('Leer y conciliar','Read & reconcile'))
+  const revBtn=mkBtn(revIdle)
+  const resetRev=()=>{confirmRev=false;revBtn.textContent=revIdle}
+  const runOp=async(working,fn)=>{
+   if(busy)return
+   if(!valid()){reset();resetRev();msg.textContent=unavailable;return}
+   setBusy(true);msg.textContent=working
+   try{await fn();check()}catch(e){
+    const c=errCode(e)
+    msg.textContent=!valid()?unavailable:
+     c==='CONFLICTO_DRIVE'?tr('Hay cambios externos en Drive. Pulsa «Leer y conciliar» para revisar sin sobrescribir.','External changes in Drive. Tap “Read & reconcile” to review without overwriting.'):
+     c==='SIN_VINCULO'?tr('Vincula tu cuenta de Google Drive antes de sincronizar.','Link your Google Drive account before syncing.'):
+     c==='ESCRITOR_NO_EXCLUSIVO'?tr('Activa Drive OAuth en este tablero antes de subir cambios.','Enable Drive OAuth on this board before uploading.'):
+     c==='RED_PROHIBIDA'?tr('Este tablero está en modo local exclusivo (sin red).','This board is in local-only mode (no network).'):
+     c==='REAUTORIZAR'?tr('Permiso de Drive expirado o revocado. Vuelve a vincular tu cuenta.','Drive permission expired or revoked. Link your account again.'):
+     c==='REVOCACION_PENDIENTE'?tr('Revocación pendiente en Google. Reintenta en unos segundos.','Revocation pending on Google. Retry in a few seconds.'):
+     tr('Operación sin confirmar ('+(c||'error')+').','Unconfirmed operation ('+(c||'error')+').')
+   }finally{setBusy(false)}
+  }
+  actBtn.onclick=()=>runOp(tr('Activando Drive OAuth…','Enabling Drive OAuth…'),async()=>{
+   resetRev()
+   const r=await api({action:'drive62',op:'activar_escritor',projectId,writer:'drive61'})
+   if(!r?.ok)throw r||{message:'ERROR'}
+   msg.textContent=tr('Drive OAuth activo en este tablero (rev '+r.policyRev+').','Drive OAuth enabled on this board (rev '+r.policyRev+').')
+  })
+  pushBtn.onclick=()=>runOp(tr('Subiendo tablero a Drive…','Uploading board to Drive…'),async()=>{
+   resetRev()
+   const r=await api({action:'drive62',op:'escribir_tablero',projectId})
+   if(!r?.ok)throw r||{message:'ERROR'}
+   msg.textContent=tr('Drive confirmó '+r.ticketsCount+' tareas ('+String(r.sha256||'').slice(0,8)+').','Drive confirmed '+r.ticketsCount+' tasks ('+String(r.sha256||'').slice(0,8)+').')
+   if(typeof onRefresh==='function')await onRefresh()
+  })
+  pullBtn.onclick=()=>runOp(tr('Leyendo y conciliando Drive…','Reading & reconciling Drive…'),async()=>{
+   resetRev()
+   const r=await api({action:'drive62',op:'leer_y_conciliar',projectId,apply:true})
+   if(!r?.ok)throw r||{message:'ERROR'}
+   if(!r.found){msg.textContent=tr('Aún no hay archivo de este tablero en Drive.','No board file found in Drive yet.');return}
+   const conf=(r.conflicts||[]).length
+   msg.textContent=tr('Conciliado: '+r.created+' nuevas · '+r.updated+' actualizadas · '+conf+' conflictos protegidos.','Reconciled: '+r.created+' created · '+r.updated+' updated · '+conf+' conflicts preserved.')
+   if((r.created||r.updated)&&typeof onRefresh==='function')await onRefresh()
+  })
+  revBtn.onclick=()=>{
+   if(busy)return
+   if(!valid()){reset();resetRev();msg.textContent=unavailable;return}
+   if(!confirmRev){confirmRev=true;revBtn.textContent=revConfirm;msg.textContent=tr('Pulsa de nuevo para revocar el vínculo con Google Drive.','Tap again to revoke the Google Drive link.');return}
+   runOp(tr('Revocando vínculo…','Revoking link…'),async()=>{
+    resetRev()
+    const r=await api({action:'drive61',op:'revocar'})
+    if(!r?.ok)throw r||{message:'REVOCACION_PENDIENTE'}
+    reset()
+    msg.textContent=tr('Vínculo de Google Drive revocado.','Google Drive link revoked.')
+   })
+  }
+  const row=doc.createElement('div')
+  row.className='row-gap'
+  row.append(actBtn,pushBtn,pullBtn,revBtn)
+  box.append(row)
  }
  return box
 }
