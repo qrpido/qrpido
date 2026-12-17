@@ -51,4 +51,10 @@ test('Conciliacion une assignees y detecta conflicto en rev desactualizada sin p
   assert.equal(res.project.tickets[0].notes, 'Version servidor');
   assert.equal(res.project.tickets[0].proof, 'Evidencia nueva');
   assert.deepEqual(res.project.tickets[0].assignees.map(a => a.label), ['Ana', 'Luis']);
+  assert.equal(res.appliedOps.length, 1);
+  const res2 = await reconcileDeltaPacket(res.project, pkt);
+  assert.equal(res2.applied.length, 0);
+  assert.equal(res2.skipped[0].reason, 'YA_APLICADA');
+  const merged = applyOpsToProject(baseProj, [{ opId: 'op_u', kind: 'assign_ticket', ticketId: 'T1', patch: { assignees: ['Carlos'] } }]);
+  assert.deepEqual(merged.tickets[0].assignees.map(a => a.label), ['Ana', 'Carlos']);
 });
