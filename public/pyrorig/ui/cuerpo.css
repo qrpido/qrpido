@@ -1,0 +1,9 @@
+#cuerpo{width:min(96vw,620px);max-height:94dvh;overflow:auto;padding:14px;background:#121f32;color:#e5f2ff;border:1px solid #38506b;border-radius:20px}
+#cuerpo h2{font:700 23px Georgia,serif;margin:0 auto 0 0}
+#cuerpo canvas{display:block;width:100%;height:min(36dvh,340px);object-fit:contain;background:radial-gradient(ellipse at bottom,#213d60,#0a1424);border-radius:14px}
+#cuerpo div{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:5px 0}
+#cuerpo button{flex:none;min-height:41px;padding:8px 11px;font-size:13px}
+#cuerpo button[aria-pressed=true]{color:#afe1ff;background:#183f68;border-color:#53acff}
+#cuerpo img{display:block;width:44px;height:38px;object-fit:contain}
+#cuerpo output{font-size:13px;margin:5px 0;line-height:1.35}
+#cuerpo .primary{margin-left:auto}

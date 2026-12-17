@@ -37,3 +37,9 @@ Base de código 5536a5a. La posición de una capa se calcula restando su pivote 
 En Piezas, preparar las formas como PNG y asignar el mismo punto anatómico a cada variante. En Personajes, abrir una vista y Editar rostro. Para hocico dibujar primero la trufa fija y la mandíbula. Elegir capas, ajustar sus anclas y ensayar una frase. Aplicar a la ficha y guardar el personaje. La vista conserva la referencia exacta de cada recurso con su huella. El ensayo es fonético y sin sonido. Los rectángulos no sustituyen una máscara alfa dibujada a mano.
 
 Se reutilizan palabraAVisemasPiro del compositor y las funciones de sello de ojos de piro-ojos-integridad. La interfaz usa ojos dibujados abiertos y cerrados. Las pupilas dinámicas y el análisis acústico quedan pendientes. Las copias con capas faciales utilizan PYRORIG/5 para que una versión antigua no pierda sus vínculos.
+
+## L03 · Cuerpo y movimiento
+
+En cada vista, marca pelvis y ambas cadenas de cadera, rodilla y tobillo. Prepara las piezas con el pivote proximal. Abre Cuerpo y movimiento, vincula las capas, aplica y guarda el personaje. La guía permite estudiar movimientos sin ilustración. Las vistas frontal y posterior simulan el paso en el sitio. El sentido cambia el avance y la flexión, sin reflejar el arte.
+
+La marcha reutiliza las poses de piro-compositor y la cinemática de piro-anclaje-suelo-tobillos v1.6. El motor evalúa en segundos y devuelve puntos en el espacio de la obra. La cámara sigue la pelvis. Los pies planos toman como apoyo el último píxel con alfa de al menos 128. Sin calzado se usa el tobillo. La copia PYRORIG/6 conserva el montaje y sigue admitiendo formatos anteriores. La vista previa usa una cabeza como pieza, aún sin sincronizar las capas faciales ni la línea de tiempo.

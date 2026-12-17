@@ -1,0 +1,64 @@
+import {ciclos} from './ciclos.mjs';
+import {rotar,resolverIkPierna2HuesosPiro} from './cinematica.mjs';
+import {faltantes,puntos,distancia} from '../factory/cuerpo.mjs';
+
+const lados=['Del','Tras'];
+const sumar=(p,x,y)=>({x:p.x+x,y:p.y+y});
+const fase=n=>n-Math.floor(n);
+function pose(c,t){
+  const i=Math.min(3,Math.floor(4*t)),a=c.frames[i],b=c.frames[i+1];
+  const u=(t-a.p)/(b.p-a.p),s=u*u*(3-2*u);
+  return k=>a[k]+(b[k]-a[k])*s;
+}
+export function prepararMarcha(v,r,suelas={}){
+  if(faltantes(v).length)throw Error('Marca primero '+faltantes(v).join(', '));
+  const p=puntos(v),c=ciclos[r.accion],corre=r.accion==='correr';
+  const piernas=lados.map(l=>{
+    const h=p['cadera'+l],k=p['rodilla'+l],a=p['tobillo'+l];
+    const m=distancia(h,k),n=distancia(k,a);
+    if(Math.min(m,n)<1||a.y<=h.y)throw Error('Revisa la cadera, rodilla y tobillo '+l+'.');
+    return {l,h,k,a,largo:m+n,suela:suelas[l]??0};
+  });
+  const L=Math.min(...piernas.map(q=>q.largo)),duracion=c.durCiclo/r.ritmo;
+  const piso=Math.max(...piernas.map(q=>q.a.y+q.suela));
+  const frente=['frente','espalda'].includes(v.k);
+  const avance=(frente?0:v.k==='perfil'?1:.7)*r.direccion*L*r.paso*(corre?1.43:.85);
+  const apoyo=corre ? 0.36:.59;
+  function evaluar(seg){
+    const t=seg/duracion,f=fase(t),dx=t*avance;
+    const ang=pose(c,f),d=r.direccion,tronco=-ang('rotCuerpo')*d*(frente?0:1);
+    const objetivos=piernas.map(({h,a,suela,l,largo})=>{
+      const u=fase(t+(l==='Del'?0:.5)),z=Math.max(0,(u-apoyo)/(1-apoyo));
+      const altura=L*(corre ? 0.235:.12)*Math.sin(Math.PI*z)**2;
+      const x=a.x+avance*(apoyo/2-u+z*z*(3-2*z));
+      const y=piso-suela-altura;
+      const radio=largo*.998;
+      if(Math.abs(x-h.x)>=radio)throw Error('Acorta el paso o revisa la posición de los tobillos.');
+      return {x,y,apoyo:u<apoyo,min:y-h.y-Math.sqrt(radio**2-(x-h.x)**2)};
+    });
+    const ondula=Math.sin(2*Math.PI*f)**2;
+    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:.062-.048*ondula));
+    const q={},contactos={};
+    for(const [k,pt] of Object.entries(p))q[k]=sumar(rotar(pt,p.pelvis,tronco),dx,dy);
+    for(const [i,{l,h,k,a}] of piernas.entries()){
+      const obj=objetivos[i];
+      const signo=frente?(l==='Del'?1:-1):d;
+      const sol=resolverIkPierna2HuesosPiro({pivotes:p,rodillaBendSign:signo},l==='Del'?'del':'tras',0,{x:obj.x,y:obj.y-dy});
+      if(!sol.alcanzable)throw Error('Paso fuera del alcance de la pierna '+l+'. Revisa sus proporciones.');
+      q['cadera'+l]=sumar(h,dx,dy);
+      q['rodilla'+l]=sumar(rotar(k,h,sol.rotMusloLocalDeg),dx,dy);
+      q['tobillo'+l]=sumar(obj,dx,0);contactos[l]=obj.apoyo;
+      const s='hombro'+l,b='codo'+l,w='muneca'+l,suf=i?'Tras':'';
+      if(p[s]&&p[b]){
+        const brazo=ang('rotBrazo'+suf)*d*(frente ? 0.26:1);
+        const llevar=(pt,origen,dest,grados)=>sumar(rotar(pt,origen,grados),dest.x-origen.x,dest.y-origen.y);
+        q[b]=llevar(p[b],p[s],q[s],brazo);
+        if(p[w])q[w]=llevar(p[w],p[b],q[b],brazo+ang('rotAntebrazo'+suf)*d*(frente ? 0.26:1));
+      }
+    }
+    const cabeza=ang('rotCab')*d;
+    if(q.cabeza_pivote&&q.mandibula_bisagra)q.mandibula_bisagra=rotar(q.mandibula_bisagra,q.cabeza_pivote,cabeza);
+    return {q,dx,dy,contactos,piso,cabeza:cabeza+tronco};
+  }
+  return {evaluar,duracion,avance,piso,L,p};
+}

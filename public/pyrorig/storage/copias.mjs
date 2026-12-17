@@ -19,7 +19,7 @@ async function importar(raw){
 async function paquete(o,lista){
   enlazar(o.elenco??[],lista);
   const datos={obra:JSON.parse(await empaquetar(o)),archivos:lista.map(p=>({nombre:p.nombre,sha:p.sha,n:p.original.size,...(p.rig?{rig:p.rig}:{})}))};
-  const cab=new TextEncoder().encode(JSON.stringify({formato:o.elenco?.some(f=>f.vistas.some(v=>v.rostro))?'PYRORIG/5':o.elenco?.length?'PYRORIG/4':lista.some(p=>p.rig)?'PYRORIG/3':'PYRORIG/2',datos,sha:await firma(datos)}));
+  const cab=new TextEncoder().encode(JSON.stringify({formato:o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo))?'PYRORIG/6':o.elenco?.some(f=>f.vistas.some(v=>v.rostro))?'PYRORIG/5':o.elenco?.length?'PYRORIG/4':lista.some(p=>p.rig)?'PYRORIG/3':'PYRORIG/2',datos,sha:await firma(datos)}));
   exigir(cab.length<=4194304,'Índice de archivos demasiado grande.');
   const inicio=new DataView(new ArrayBuffer(4));inicio.setUint32(0,cab.length);
   return new Blob([inicio,cab,...lista.map(p=>p.original)],{type:'application/octet-stream'});
@@ -28,7 +28,7 @@ async function desempaquetar(f){
   const n=new DataView(await f.slice(0,4).arrayBuffer()).getUint32(0);
   exigir(n<=4194304&&n+4<=f.size);
   const {formato,datos,sha}=JSON.parse(await f.slice(4,n+4).text());
-  exigir(['PYRORIG/2','PYRORIG/3','PYRORIG/4','PYRORIG/5'].includes(formato)&&sha===await firma(datos)&&Array.isArray(datos.archivos));
+  exigir(['PYRORIG/2','PYRORIG/3','PYRORIG/4','PYRORIG/5','PYRORIG/6'].includes(formato)&&sha===await firma(datos)&&Array.isArray(datos.archivos));
   const o=await importar(JSON.stringify(datos.obra)),items=[];
   let pos=4+n;
   for(const a of datos.archivos){

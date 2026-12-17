@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="./pyrorig/ui/registro.css">
 <link rel="stylesheet" href="./pyrorig/ui/personajes.css">
 <link rel="stylesheet" href="./pyrorig/ui/rostro.css">
+<link rel="stylesheet" href="./pyrorig/ui/cuerpo.css">
 <link rel="stylesheet" href="./pyrorig/ui/llama.css">
 <script type="module" src="./pyrorig/app.mjs"></script>
 </head>
@@ -44,6 +45,7 @@
 <label class="button wide">Importar copia<input type="file" id="file" disabled></label>
 <output id="receipt"></output></div></section>
 </main>
+<dialog id="cuerpo" aria-label="Cuerpo y movimiento"></dialog>
 <dialog id="rostro" aria-labelledby="caraTitulo">
 <div class="row"><h2 id="caraTitulo">Rostro</h2><button id="caraCerrar">Cancelar</button></div>
 <div class="tira" id="gruposCara"></div>
@@ -73,6 +75,7 @@
 <div id="elegirFoto"></div>
 <div id="colocar" hidden>
 <button id="caraAbrir" class="wide">Editar rostro　›</button>
+<button id="cuerpoAbrir" class="wide">Cuerpo y movimiento　›</button>
 <div id="plano"><img id="modelo" alt="Referencia de la vista"><div id="puntos"></div></div>
 <div class="row"><button id="pAnterior" aria-label="Anterior">‹</button><button id="articulacion"></button><button id="pProximo" aria-label="Siguiente">›</button></div>
 <div id="opcionesP" hidden></div>
@@ -115,7 +118,7 @@
 <output id="msg"></output>
 </dialog>
 <dialog id="creation"><form><h2>Nueva obra</h2><input placeholder="Nombre de la obra" aria-label="Nombre de la obra" maxlength="100" required pattern=".*\S.*"><div class="row"><button disabled class="primary">Crear obra</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
-<dialog id="checks"><small class="tag">PYRORIG · LOTE 02</small><h2>Diagnóstico local</h2><p>Comprueba el elenco, los pivotes, las copias y el almacenamiento con datos temporales.</p>
+<dialog id="checks"><small class="tag">PYRORIG · LOTE 03</small><h2>Diagnóstico local</h2><p>Comprueba la marcha, el elenco, los pivotes, las copias y el almacenamiento con datos temporales.</p>
 <button id="test" class="primary wide">Ejecutar pruebas</button><output id="log"></output><p></p><button id="done">Cerrar</button></dialog>
 </body>
 </html>

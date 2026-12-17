@@ -1,3 +1,4 @@
+import {probarMarcha} from "./marcha.mjs";
 import {probarCara} from './rostro.mjs';
 import {probarElenco} from './personajes.mjs';
 import {probarReemplazo} from './reemplazo.mjs';
@@ -138,7 +139,7 @@ async function prueba(){
     comprobar(reloj(30,1500).total_frames===45);
     comprobar(reloj(24,1010).muestras_ultimo_frame===480);
     comprobar(reloj(30,333).deriva_sync_ms===0);
-    probarRegistro(comprobar);await probarReemplazo(db,comprobar);await probarElenco(db,comprobar);await probarCara(comprobar);return 'LOTE02_OK '+cuenta+'/94';
+    probarRegistro(comprobar);await probarReemplazo(db,comprobar);await probarElenco(db,comprobar);await probarCara(comprobar);probarMarcha(comprobar);return 'LOTE03_OK '+cuenta+'/104';
   }finally{db?.close();indexedDB.deleteDatabase(nombre)}
 }
 
