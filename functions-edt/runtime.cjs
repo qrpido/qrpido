@@ -90,8 +90,9 @@ function mount({env=process.env,onRequest,getBackend,getDrive,driveSecret}){
     if(portal){const {makePortalEdt}=await import('./server/portal.mjs');return await makePortalEdt({...d,enabled:true})[method](req,res);}
     if(sync){
      const {makeCuentaSync}=await import('./server/cuenta-sync.mjs');
-     const entradaEdt=!p.emulator&&(modoPiloto||env.EDT_ENTRADA_ON==='true')&&env.EDT_ENTRADA_APP_ID&&typeof d.verifyAppCheck==='function'
-      ?{projectId:p.projectId,appId:env.EDT_ENTRADA_APP_ID,verifyAppCheck:d.verifyAppCheck}:null;
+     const androidAppIds=[...new Set(String(env.EDT_ANDROID_APP_IDS||env.EDT_ANDROID_APP_ID||'').split(',').map(x=>x.trim()).filter(Boolean))];
+   const entradaEdt=!p.emulator&&(modoPiloto||env.EDT_ENTRADA_ON==='true')&&env.EDT_ENTRADA_APP_ID&&typeof d.verifyAppCheck==='function'
+    ?{projectId:p.projectId,appId:env.EDT_ENTRADA_APP_ID,...(androidAppIds.length?{androidAppIds}:{}),verifyAppCheck:d.verifyAppCheck}:null;
      return await makeCuentaSync({...d,enabled:true,entradaEdt})(req,res);
     }
     if(!drive){
