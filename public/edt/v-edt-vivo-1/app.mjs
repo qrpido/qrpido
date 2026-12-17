@@ -10,9 +10,9 @@ import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=rd3';
 import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5';
 import { createLienzoStore, renderTicketReferences, LIENZO_ENABLED } from './lienzo-ui.mjs?v=lz2';
 import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCache, clearAccountCache, clearLegacyUnscopedCache } from './cache-local.mjs?v=gk46';
-import { collectProjectTypes, createTicketTypeForm, renderMetaCards } from './ficha-tipo-ui.mjs?v=tt1';
-import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline-deltas.mjs?v=gk60a';
-import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60a';
+import { collectProjectTypes, createTicketTypeForm, renderMetaCards } from './ficha-tipo-ui.mjs?v=tt2';
+import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline-deltas.mjs?v=gk60b';
+import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60b';
 
 let dictionary = {
   "es": {
@@ -2086,7 +2086,7 @@ function modalEditarFicha(cur) {
   const tf = createTicketTypeForm({ el, lang, initialType: cur.ticketType || 'general', initialMeta: cur.meta || {}, recentTypes: collectProjectTypes(S.proj.tickets || []) });
   const sv = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     sv.disabled = true;
-    try { const { ticketType, meta } = tf.getValue(); await guardarTicket(cur.id, { ticketType, meta }, lang === 'en' ? 'Card saved' : 'Ficha guardada'); close(); }
+    try { const { ticketType, meta } = tf.getValue(); const ok = await guardarTicket(cur.id, { ticketType, meta }, lang === 'en' ? 'Card saved' : 'Ficha guardada'); if (ok) close(); else sv.disabled = false; }
     catch (e) { toast(issue(e, 'error.generic')); sv.disabled = false; }
   } } }, L('task.save'));
   const close = openModal((lang === 'en' ? 'Domain card · ' : 'Ficha · ') + cur.id, el('div', { cls: 'stack' }, tf.node, sv));
@@ -2188,12 +2188,14 @@ async function guardarTicket(tid, patch, msg = L('common.updated')) {
     const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'update_ticket', ticketId: tid, baseRev: cur?.revision || 1, author: S.user?.displayName || S.user?.email || 'Local', patch });
     applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
     toast(lang === 'en' ? 'Saved locally (offline)' : 'Guardado en local (offline)');
+    return true;
   };
   if (navigator.onLine === false && S.proj) return saveOff();
   try {
     await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });
     toast(msg); await abrirProyecto(S.proj.project.id, true);
-  } catch (e) { if (isNetworkOfflineError(e) && S.proj) return saveOff(); toast(issue(e,'error.save')); }
+    return true;
+  } catch (e) { if (isNetworkOfflineError(e) && S.proj) return saveOff(); toast(issue(e,'error.save')); return false; }
 }
 
 function renderInicio(vp) {
