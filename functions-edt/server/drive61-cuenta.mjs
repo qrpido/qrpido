@@ -2,15 +2,22 @@ import {oauth61} from './drive61-oauth.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
 export async function cuenta61({
- db,uid,input,env,origin,http
+ db,uid,input,env,origin,clientPlatform='web',http
 }){
  const fail=error=>({ok:false,error})
 
  if(env?.EDT_DRIVE61_ON!=='true')
   return fail('NO_HABILITADO')
 
- if(!uid||!origin||origin!==env.EDT_DRIVE61_ORIGIN)
+ const isAndroid=clientPlatform==='android'
+ if(isAndroid){
+  if(env?.EDT_DRIVE70_ANDROID_ON!=='true')
+   return fail('NO_HABILITADO')
+  if(!uid||origin)
+   return fail('ORIGEN_INVALIDO')
+ }else if(!uid||!origin||origin!==env.EDT_DRIVE61_ORIGIN){
   return fail('ORIGEN_INVALIDO')
+ }
 
  const {op,code}=input
  const keys=Object.keys(input).sort().join()
@@ -42,7 +49,7 @@ export async function cuenta61({
   if(!r&&typeof clientId==='string'&&/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)&&
     /^[a-f0-9]{64}$/i.test(env.EDT_DRIVE61_MASTER||'')&&
     typeof env.EDT_DRIVE61_CLIENT_SECRET==='string'&&env.EDT_DRIVE61_CLIENT_SECRET.trim()&&
-    ['https://www.geokatu.com','https://geokatu.com'].includes(origin))
+   (isAndroid||['https://www.geokatu.com','https://geokatu.com'].includes(origin)))
    return {...result,clientId}
   return result
  })
@@ -51,7 +58,7 @@ export async function cuenta61({
   master:env.EDT_DRIVE61_MASTER,
   clientId:env.EDT_DRIVE61_CLIENT_ID,
   secret:env.EDT_DRIVE61_CLIENT_SECRET,
-  origin,http
+  origin,clientPlatform,http
  })
 
  const tag=randomUUID()
