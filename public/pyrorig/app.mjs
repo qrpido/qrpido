@@ -1,0 +1,170 @@
+import {montarElenco} from './ui/personajes.mjs';
+import {guardarElenco} from './storage/local.mjs';
+import { montarRegistro } from './ui/registro.mjs';
+import { obra, filtrar } from './core/obras.mjs';
+import { conectar, abrir, guardar, listar, agregar } from './storage/local.mjs';
+import { preparar } from './factory/imagen.mjs';
+import { $, icono, descargar } from './ui/dom.mjs';
+import { montarFabrica } from './ui/fabrica.mjs';
+import { montarTareas } from './ui/tareas.mjs';
+import { montarCopias } from './ui/copias.mjs';
+
+const nota=$('textarea'),estado=$('#status');
+let db,actual,prev,cola=Promise.resolve(),bloqueado=false;
+document.querySelectorAll('[data-i]').forEach(b=>b.prepend(icono(b.dataset.i)));
+const botones=[...document.querySelectorAll('[data-v]')];
+let vista='home',obras=[],pagina=0;
+function ver(v){
+  if(!actual&&(v==='story'||v==='assets'))v='home';
+  vista=v;
+  for(const b of botones){
+    const x=b.dataset.v;
+    $('#'+x).hidden=x!==v;
+    b.setAttribute('aria-current',String(x===v));
+    b.disabled=!actual&&(x==='story'||x==='assets');
+  }
+  $('main').scrollTop=0;
+}
+botones.forEach(b=>b.onclick=()=>ver(b.dataset.v));
+$('#health').onclick=()=>$('#checks').showModal();
+$('#done').onclick=()=>$('#checks').close();
+$('#new').onclick=()=>$('#creation').showModal();
+$('#cancel').onclick=()=>$('#creation').close();
+$('#goAssets').onclick=()=>ver('assets');
+function pintar(){
+  const r=filtrar(obras,$('#query').value,pagina);
+  pagina=r.pagina;
+  $('#total').textContent=obras.length;
+  $('nav').replaceChildren(...r.items.map(o=>{
+    const b=document.createElement('button'),titulo=document.createElement('b'),sub=document.createElement('small');
+    titulo.textContent=o.nombre;sub.textContent=o.id===actual?.id?'Abierta en este dispositivo':'Abrir obra';
+    titulo.append(sub);b.append(icono('folder'),titulo,icono('right'));b.className='entry';
+    b.setAttribute('aria-current',String(o.id===actual?.id));
+    b.onclick=()=>navegar(o.id);
+    return b;
+  }));
+  if(!r.items.length)$('nav').textContent=obras.length?'Ninguna obra coincide con tu búsqueda.':'Crea una obra o importa una desde Copias.';
+  $('.pager').hidden=r.paginas<=1;
+  $('#page').textContent=(pagina+1)+' de '+r.paginas;
+  $('#back').disabled=pagina===0;$('#next').disabled=pagina+1>=r.paginas;
+}
+$('#query').oninput=()=>{pagina=0;pintar()};
+$('#back').onclick=()=>{pagina--;pintar()};
+$('#next').onclick=()=>{pagina++;pintar()};
+ver('home');
+function aviso(msg,error=false){estado.dataset.error=String(error);estado.textContent=msg}
+function error(e){aviso(e.name==='QuotaExceededError'?'Sin espacio. Guarda una copia.':e.message||'No se guardó. Guarda una copia.',true)}
+function encolar(fn){const tarea=cola.then(fn);cola=tarea.catch(error);return tarea}
+function navegar(id,nueva,items=[]){
+  if(bloqueado)return;
+  bloqueado=nota.disabled=true;
+  return encolar(async()=>{
+    try{
+      if(actual&&actual.idea!==nota.value)throw Error('Hay texto sin guardar. Guarda una copia antes de salir.');
+      const r=await abrir(db,id,nueva,items);
+      actual=r.actual;prev=r.prev;
+      $('#title').textContent=actual?.nombre||'Mis obras';
+      $('#saveCard').hidden=!actual;
+      $('#saveName').textContent=$('#work').textContent=actual?.nombre||'';
+      nota.value=actual?.idea||'';
+      $('#undo').disabled=!prev;
+      obras=r.lista.sort((a,b)=>Number(b===actual)-Number(a===actual)||b.creada-a.creada);
+      pagina=0;$('#query').value='';pintar();
+      if(nueva&&$('#creation').open)$('#creation').close();
+      ver(id?'story':'home');
+      $('#progress').textContent='PNG, JPEG o WebP · Hasta 24 MB por imagen';
+      await mostrarPiezas();
+      if(nueva)$('form input').value='';
+      $('form button').disabled=$('#file').disabled=false;
+      aviso(actual?'Obra abierta · revisión '+(actual.rev??0):'Crea tu primera obra');
+    }finally{bloqueado=nota.disabled=false}
+  });
+}
+nota.oninput=()=>{
+  const texto=nota.value;
+  aviso('Guardando…');
+  encolar(async()=>{
+    if(actual.idea!==texto)({actual,prev}=await guardar(db,actual,texto));
+    $('#undo').disabled=!prev;
+    if(texto===nota.value)aviso('Guardado en el dispositivo · revisión '+(actual.rev??0));
+  });
+};
+$('#undo').onclick=()=>{
+  if(bloqueado||!prev||nota.value!==actual.idea)return;
+  nota.value=prev.idea;nota.oninput();
+};
+$('form').onsubmit=e=>{
+  e.preventDefault();const nombre=$('form input').value.trim();
+  if(nombre){const o=obra(nombre);navegar(o.id,o)}
+};
+$('#close').onclick=()=>$('#photo').close();
+const configurarRegistro=montarRegistro({contexto:()=>({db,actual}),mostrarPiezas});
+const urls=[];
+let generacion=0;
+async function mostrarPiezas(){
+  const turno=++generacion;
+  $('#gallery').replaceChildren();
+  for(const url of urls.splice(0))URL.revokeObjectURL(url);
+  if(!actual)return;
+  const fotos=await listar(db,actual.id);
+  if(turno!==generacion)return;
+  $('#count').textContent=fotos.length;$('#empty').hidden=!!fotos.length;
+  for(const p of fotos){
+    const b=document.createElement('button'),img=new Image(),info=document.createElement('small');
+    img.alt='';img.src=URL.createObjectURL(p.mini);urls.push(img.src);
+    info.textContent=p.w+' × '+p.h+(p.rig?' · Pivote '+p.rig.pivote.x+', '+p.rig.pivote.y:'');
+    b.append(img,p.nombre,info);
+    b.onclick=()=>{
+      const d=$('#photo'),url=URL.createObjectURL(p.original);
+      configurarRegistro(p,fotos);
+      $('#edit').disabled=true;
+      $('#full').onload=()=>{$('#edit').disabled=false};
+      $('#edit').onclick=()=>iniciarFab(p);
+      $('#full').src=url;$('#caption').textContent=p.nombre+' · '+info.textContent;
+      $('#original').onclick=()=>descargar(p.original,p.nombre);
+      d.onclose=()=>{$('#full').removeAttribute('src');URL.revokeObjectURL(url)};
+      d.showModal();
+    };
+    $('#gallery').append(b);
+  }
+}
+
+$('#camera').onchange=$('#images').onchange=async e=>{
+  const archivos=Array.from(e.target.files);e.target.value='';
+  if(!actual||bloqueado||!archivos.length)return;
+  bloqueado=true;$('#camera').disabled=$('#images').disabled=true;
+  let nuevas=0,repetidas=0,fallos=0,ultimo='';
+  try{
+    for(const f of archivos){
+      $('#progress').textContent='Importando '+f.name;
+      try{if(await agregar(db,actual.id,await preparar(f,f.name)))nuevas++;else repetidas++}
+      catch(err){fallos++;ultimo=err.message}
+    }
+    await mostrarPiezas();
+    $('#progress').textContent=nuevas+' nuevas · '+repetidas+' repetidas · '+fallos+' errores. '+ultimo;
+  }catch(e){error(e)}finally{bloqueado=false;$('#camera').disabled=$('#images').disabled=false}
+};
+$('#test').onclick=async()=>{
+  $('#test').disabled=true;$('#log').textContent='Probando…';
+  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='PRY11_ERROR '+e.message}
+  finally{$('#test').disabled=false}
+};
+
+const contexto=()=>({db,actual,bloqueado,vista});
+const iniciarFab=montarFabrica({contexto,mostrarPiezas});
+montarCopias({nota,contexto,ocupar:v=>{bloqueado=v},navegar,ver,error});
+montarTareas({nota,contexto});
+conectar('pyrorig-local').then(d=>{db=d;navegar()}).catch(error);
+
+montarElenco({
+  leer:()=>encolar(async()=>{
+    if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
+    const {id,rev=0,elenco=[]}=actual;
+    return {id,rev,lista:elenco,fotos:await listar(db,id)};
+  }),
+  guardar:(id,rev,lista)=>encolar(async()=>{
+    if(bloqueado||actual?.id!==id||(actual.rev??0)!==rev)throw Error('La obra cambió. Vuelve a abrir la ficha.');
+    actual=await guardarElenco(db,actual,lista);
+    aviso('Personaje guardado · revisión '+actual.rev);
+  })
+});

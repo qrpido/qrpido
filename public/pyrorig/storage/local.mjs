@@ -1,0 +1,109 @@
+import {enlazar} from '../factory/personajes.mjs';
+import { exigir } from '../core/base.mjs';
+import { revisar, editar } from '../core/obras.mjs';
+
+function conectar(nombre){
+  return new Promise((ok,fallo)=>{
+    const r=indexedDB.open(nombre,3);
+    r.onupgradeneeded=()=>{
+      for(const key of ['obras','anterior','piezas'])if(!r.result.objectStoreNames.contains(key))r.result.createObjectStore(key);
+    };
+    r.onerror=()=>fallo(r.error);
+    r.onblocked=()=>fallo(Error('Cierra otras pestañas y vuelve a abrir el estudio.'));
+    r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();ok(db)};
+  });
+}
+function transaccion(db,modo,operar){
+  return new Promise((ok,fallo)=>{
+    const tx=db.transaction(['obras','anterior','piezas'],modo,{durability:'strict'});
+    let error,resultado;
+    tx.onabort=()=>fallo(error||tx.error||Error('ABORTADA'));
+    tx.oncomplete=()=>ok(resultado);
+    function proteger(fn){return ()=>{try{fn()}catch(e){error=e;tx.abort()}}}
+    proteger(()=>operar(tx.objectStore('obras'),tx.objectStore('anterior'),
+      (req,fn)=>{req.onsuccess=proteger(()=>fn(req.result))},x=>resultado=x,tx))();
+  });
+}
+function abrir(db,id,nueva,items=[]){
+  return transaccion(db,id?'readwrite':'readonly',(s,b,leer,fin,tx)=>{
+    if(nueva)s.add(revisar(nueva),id);
+    for(const p of items)tx.objectStore('piezas').add(p,id+':'+(p.clave||p.sha));
+    if(id)s.put(id,'activa');
+    leer(s.get('activa'),key=>leer(s.getAll(),rows=>{
+      const lista=rows.filter(x=>x?.id),actual=lista.find(x=>x.id===key);
+      if(!actual)return fin({lista});
+      leer(b.get(key),prev=>fin({lista,actual,prev}));
+    }));
+  });
+}
+function guardar(db,actual,texto,corte=false){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    leer(s.get(actual.id),old=>{
+      const nueva=editar(old,actual.rev??0,texto);
+      b.put(old,actual.id);
+      leer(s.put(nueva,actual.id),()=>{if(corte)tx.abort();else fin({actual:nueva,prev:old})});
+    });
+  });
+}
+function listar(db,id){
+  return transaccion(db,'readonly',(s,b,leer,fin,tx)=>{
+    leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(id+':',id+':~')),fin);
+  });
+}
+function agregar(db,id,p,corte=false){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    const piezas=tx.objectStore('piezas'),key=id+':'+(p.clave||p.sha);
+    leer(s.get(id),o=>{
+      exigir(o,'Obra inexistente');
+      leer(piezas.get(key),existe=>{
+        if(existe)return fin(false);
+        leer(piezas.add(p,key),()=>corte?tx.abort():fin(true));
+      });
+    });
+  });
+}
+
+export { conectar, abrir, guardar, listar, agregar };
+
+// Ambas operaciones comparten la transacción. Un aborto restaura la fuente.
+export function reemplazar(db,id,antes,despues,{consolidar=false,corte=false}={}){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    const tabla=tx.objectStore('piezas');
+    const clave=p=>id+':'+(p.clave||p.sha);
+    const origen=clave(antes),destino=clave(despues);
+    leer(s.get(id),obra=>{
+      exigir(obra,'Obra inexistente');
+      exigir(!obra.elenco?.some(f=>f.vistas.some(v=>v.pieza===(antes.clave||antes.sha))),'Imagen vinculada a un personaje. Conserva el original o desvincula la vista.');
+      leer(tabla.get(origen),actual=>{
+        exigir(actual&&actual.sha===antes.sha,'La pieza cambió. Abre la obra de nuevo.');
+        leer(tabla.get(destino),otra=>{
+          const retirar=()=>leer(tabla.delete(origen),()=>corte?tx.abort():fin(true));
+          if(consolidar){
+            exigir(otra&&destino!==origen&&otra.rig?.fuente===actual.sha&&!actual.rig,'Revisa el original y el recorte.');
+            leer(tabla.getAll(IDBKeyRange.bound(id+':',id+':~')),items=>{
+              exigir(items.filter(x=>x.rig?.fuente===actual.sha).length===1,'Otros recortes usan este original.');
+              retirar();
+            });
+            return;
+          }
+          exigir(!otra||origen===destino,'Ya existe esa edición. Cambia el nombre.');
+          leer(tabla.put(despues,destino),()=>origen===destino?fin(true):retirar());
+        });
+      });
+    });
+  });
+}
+
+export function guardarElenco(db,actual,lista){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    leer(s.get(actual.id),old=>{
+      const o=editar(old,actual.rev??0,old.idea);
+      const id=actual.id;
+      leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(id+':',id+':~')),items=>{
+        enlazar(lista,items);
+        o.elenco=lista;
+        leer(s.put(o,id),()=>fin(o));
+      });
+    });
+  });
+}

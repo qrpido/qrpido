@@ -1,0 +1,31 @@
+# PYRORIG · Arquitectura de producción por lotes
+
+Base qrpido/qrpido · piro/integracion-ronda2 · e0f51c34e9d11355969c4ebb49a152b24e6bafe2.
+Destino pyrorig/estudio-local. Cada lote posterior parte del SHA confirmado del anterior. Sin despliegue de Hosting.
+
+## Contratos del estudio
+
+- pyrorig.html contiene la estructura. ui/ controla presentación y gestos. app.mjs abre la sesión e inyecta las operaciones. Azul identifica edición y naranja abre tareas de KATU.
+- core/ valida las obras. storage/ conserva IndexedDB. La revisión protege la edición simultánea. Las copias PYRORIG/4 incluyen elenco y recursos. El lector conserva formatos anteriores.
+- factory/ recibe píxeles del original. Una vista vincula imagen, tamaño y pivotes. La ausencia de una articulación interrumpe la cadena. Las 16 conexiones posibles representan el modelo bípedo de referencia.
+- render/ recibe la escena y un reloj común. El exportador requiere renderFrame y pistas. Falta integrar esas entradas en la interfaz.
+- connectors/katu.mjs solicita tareas por MessageChannel. El tablero pertenece a KATU. Drive, Firebase y transportes entre dispositivos quedan fuera del motor gráfico.
+
+## Entregas
+
+| Lote | Fuentes de ingeniería | Resultado |
+|---|---|---|
+| 01 · Base incluida | Plantilla maestra, export master y PRY-09 a PRY-11 | Obras, copias, piezas, registro, elenco y esqueleto por vista |
+| 02 · Rostro | Fábrica, certificador, ojos-integridad y manos-boca | Molde, mandíbula, trufa, ojos y visemas con escala y origen comunes |
+| 03 · Cuerpo | Compositor, cadera, suelo, manos y guía 360 | Secuencia articulada con pies estables y muñecas conectadas |
+| 04 · Escenas | Universo, dirección, timeline, híbrido y compositor | Guion, tomas, actuación, mirada, sincronía y cámara |
+| 05 · Salida | Export master, editor y producción | Mezcla, fotogramas y corto reproducible |
+| 06 · Distribución | Adaptadores de KATU | Aplicación instalada, intercambio local y recuperación tras cierre |
+
+Los lotes 02 a 06 están pendientes. Se aíslan funciones de red de los HTML históricos antes de incorporar cálculos. Drive transporta paquetes y Git conserva versiones.
+
+## Operación
+
+Node 20 o superior. El responsable de integración ejecuta node scripts/pyrorig/verificar.mjs sobre el conjunto. El diagnóstico en pantalla es opcional. Para abrir el estudio se usa node scripts/pyrorig/servir.mjs y http://127.0.0.1:8765/pyrorig.html. Cambiar de origen, puerto o perfil crea otro espacio de almacenamiento.
+
+El paquete JSON contiene rutas, contenido base64 y SHA-256. El publicador verifica el paquete y el padre, crea un árbol y un commit, y registra la rama sin forzar. Las credenciales se quedan en Apps Script.
