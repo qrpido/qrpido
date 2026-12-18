@@ -13,9 +13,11 @@ export function validarEscenas(lista,elenco=[],fotos){
     exigir(e&&typeof e.id==='string'&&/^[0-9a-f]{32}$/.test(e.id)&&!ids.has(e.id)&&typeof e.nombre==='string'&&e.nombre.trim()&&e.nombre.length<=70,'Revisa el nombre del escenario.');
     ids.add(e.id);
     exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
+    if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
     for(const p of [e.inicio,e.fin])exigir(p&&rango(p.x,-3,3)&&rango(p.y,-3,3)&&rango(p.z,.5,4),'Cámara fuera de rango.');
     for(const c of e.capas){
       exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');
+      if(c.vozInicio!==undefined)exigir(c.actor!==undefined&&rango(c.vozInicio,0,90),'Inicio de voz fuera de rango.');
       if(c.actor!==undefined){
         exigir(c.pieza===undefined&&elenco.find(f=>f.id===c.actor)?.vistas.some(v=>v.k===c.vista),'Una vista está en uso en '+e.nombre+'. Retira su capa antes de eliminarla.');
       }else exigir(typeof c.pieza==='string'&&/^[a-f0-9]{64}$/.test(c.pieza)&&(!piezas||piezas.has(c.pieza)),'Falta una imagen de '+e.nombre+'.');

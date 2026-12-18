@@ -32,7 +32,8 @@ export function interpretar(a,c,t,pista){
   const ojos=cerrar&&c.ojos_cerrados?'ojos_cerrados':c['ojos_'+direccion]?'ojos_'+direccion:'ojos_abiertos';
   const cejas=c['cejas_'+a.emocion]?'cejas_'+a.emocion:'cejas';
   const reposo=c['boca_'+a.emocion]?'boca_'+a.emocion:'boca_mbp';
-  const pedido=pista?.cuadros[Math.floor(t/pista.dt)];
+  const tP=t-(pista?.inicio||0);
+  const pedido=(pista&&tP>=0)?pista.cuadros[Math.floor(tP/pista.dt)]:null;
   const boca=!pedido?reposo:pedido==='boca_mbp'?(c.boca_mbp?pedido:reposo):c[pedido]?pedido:
     ['boca_ee','boca_aa','boca_oh','boca_oo','boca_fv','boca_sh'].find(k=>c[k])||reposo;
   return {boca,ojos,cejas};

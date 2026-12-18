@@ -14,7 +14,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
   const d=$('#actuar'),r=structuredClone(v.rostro),a=r.actuacion??=inicial();
   const index=new Map(fotos.map(p=>[clave(p),p])),imagenes=new Map();
   const vista={...v,rostro:r};
-  let audio,buffer,fuente,pista,inicio=0,t=0,raf,marcha,completo=false,cerrado=false,turno=0;
+  let audio,buffer,fuente,pista,inicio=0,t=0,raf,marcha,completo=false,cerrado=false,turno=0,recMic=null,streamMic=null,timerMic=0;
   d.replaceChildren();
   function crear(p,tag,texto=''){
     const n=document.createElement(tag);n.textContent=texto;p.append(n);return n;
@@ -31,6 +31,44 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
   texto.placeholder='Diálogo opcional para ajustar la boca';texto.setAttribute('aria-label',texto.placeholder);
   const medios=fila(),archivo=crear(medios,'input');archivo.type='file';archivo.hidden=true;archivo.accept='audio/*';
   const cargar=boton(medios,'+ Audio',()=>archivo.click());
+  function pararGrabacion(cancelar){
+    clearTimeout(timerMic);timerMic=0;
+    const rM=recMic,sM=streamMic;
+    recMic=null;streamMic=null;
+    if(grabarBtn){grabarBtn.textContent='Grabar';grabarBtn.setAttribute('aria-pressed','false');}
+    if(rM){if(cancelar)rM.onstop=null;try{if(rM.state!=='inactive')rM.stop();}catch{}}
+    if(sM)for(const tr of sM.getTracks()){try{tr.stop();}catch{}}
+  }
+  const grabarBtn=boton(medios,'Grabar',async()=>{
+    if(recMic){pararGrabacion(false);return;}
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder!=='function'){
+      pistaInfo.textContent='Micrófono no disponible aquí. Usa + Audio.';return;
+    }
+    detener();
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(cerrado){for(const tr of stream.getTracks())tr.stop();return;}
+      streamMic=stream;
+      const mimes=['audio/webm;codecs=opus','audio/webm','audio/mp4'];
+      const mime=mimes.find(m=>MediaRecorder.isTypeSupported?.(m))||'';
+      const rec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
+      recMic=rec;
+      const chunks=[];
+      rec.ondataavailable=ev=>{if(ev.data?.size)chunks.push(ev.data);};
+      rec.onstop=()=>{
+        const blob=new Blob(chunks,{type:rec.mimeType||mime||'audio/webm'});
+        pararGrabacion(true);
+        if(!cerrado&&blob.size)abrirVoz(blob);
+      };
+      rec.start();
+      grabarBtn.textContent='Detener grab.';grabarBtn.setAttribute('aria-pressed','true');
+      pistaInfo.textContent='Grabando micrófono (máx. 60 s)…';
+      timerMic=setTimeout(()=>{if(recMic===rec)pararGrabacion(false);},60000);
+    }catch{
+      pararGrabacion(true);
+      pistaInfo.textContent='Permiso de micrófono denegado o no disponible.';
+    }
+  });
   const quitar=boton(medios,'Quitar voz',()=>{
     detener();turno++;delete r.voz;buffer=pista=null;t=0;actualizar();
   });
@@ -98,7 +136,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
     }catch{detener();mensaje.textContent='No se pudo reproducir el audio.'}
   }
   function ocupado(si){
-    for(const n of [guardar,play,cargar,quitar,cursor,texto])n.disabled=si;
+    for(const n of [guardar,play,cargar,grabarBtn,quitar,cursor,texto])n.disabled=si;
   }
   async function abrirVoz(blob){
     detener();const id=++turno;ocupado(true);
@@ -115,7 +153,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
   cursor.oninput=()=>{detener();t=Number(cursor.value);pintar()};
   texto.oninput=()=>{a.texto=texto.value;if(buffer)pista=sincronizar(pista,a.texto);actualizar()};
   archivo.onchange=()=>{const f=archivo.files[0];archivo.value='';if(f)abrirVoz(f)};
-  d.onclose=()=>{cerrado=true;turno++;detener();audio?.close();imagenes.clear();d.replaceChildren();d.onclose=null};
+  d.onclose=()=>{cerrado=true;turno++;pararGrabacion(true);detener();audio?.close();imagenes.clear();d.replaceChildren();d.onclose=null};
   ocupado(true);d.showModal();
   async function imagen(id){
     if(imagenes.has(id))return;

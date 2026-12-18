@@ -27,6 +27,11 @@ export function editarEscenas(obra,fotos,guardar){
   const biblioteca=fila(),titulo=fila(),nombre=crear(titulo,'input');
   nombre.maxLength=70;nombre.setAttribute('aria-label','Nombre del escenario');
   nombre.oninput=()=>{e.nombre=nombre.value;biblioteca.children[lista.indexOf(e)].textContent=e.nombre};
+  const subFila=fila(),subtituloInput=crear(subFila,'input');
+  subtituloInput.maxLength=160;
+  subtituloInput.placeholder='Subtítulo opcional de la escena…';
+  subtituloInput.setAttribute('aria-label','Subtítulo de la escena');
+  subtituloInput.oninput=()=>{const v=subtituloInput.value.trim();if(v)e.subtitulo=v;else delete e.subtitulo;pintar();};
   const formato=btn(titulo,'',()=>{
     recordar();const opciones=Object.keys(formatos);e.formato=opciones[(opciones.indexOf(e.formato)+1)%opciones.length];tamano();pintar();
   });
@@ -201,6 +206,17 @@ export function editarEscenas(obra,fotos,guardar){
         btn(ajuste,c.visible?'Ocultar':'Mostrar',()=>{recordar();c.visible=!c.visible;controles();cargar()});
         btn(ajuste,'Adelantar en plano',()=>{recordar();e.capas.splice(e.capas.indexOf(c),1);e.capas.push(c);controles();pintar()});
         btn(ajuste,'Centrar',()=>{recordar();c.x=c.y=0;pintar()});
+        if(c.actor){
+          const pasoVoz=delta=>{
+            recordar();
+            const v=Math.round(limitar((Number(c.vozInicio)||0)+delta,0,Math.max(0,(Number(e.duracion)||6)-.5))*10)/10;
+            if(v>0)c.vozInicio=v;else delete c.vozInicio;
+            controles();cargar();
+          };
+          btn(ajuste,'Voz −',()=>pasoVoz(-.5));
+          crear(ajuste,'small','Voz '+(Number(c.vozInicio)||0).toFixed(1)+'s');
+          btn(ajuste,'Voz +',()=>pasoVoz(.5));
+        }
         btn(ajuste,'Quitar',()=>{recordar();e.capas.splice(e.capas.indexOf(c),1);c=e.capas.at(-1);controles();cargar()});
       }
     }
@@ -226,7 +242,7 @@ export function editarEscenas(obra,fotos,guardar){
     if(lista.length>1)btn(biblioteca,'Quitar',()=>{
       lista.splice(idxE,1);seleccionar(lista[Math.max(0,idxE-1)]);
     });
-    nombre.value=e.nombre;tamano();controles();cargar();
+    nombre.value=e.nombre;subtituloInput.value=e.subtitulo||'';tamano();controles();cargar();
   }
   cv.onpointerdown=ev=>{
     if(ocupado||!ev.isPrimary||!recursos||fuente||modo==='Capas'&&!c?.visible)return;

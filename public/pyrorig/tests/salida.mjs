@@ -1,5 +1,7 @@
-import {nuevaEscena,capa} from '../core/escenas.mjs';
+import {nuevaEscena,capa,validarEscenas} from '../core/escenas.mjs';
 import {nuevo} from '../factory/personajes.mjs';
+import {interpretar} from '../render/actuacion.mjs';
+import {componerEscena} from '../render/escenas.mjs';
 import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
@@ -90,6 +92,29 @@ export async function probarSalida(ok){
     try{await exportarMasterCorto({obra:{id:'local_1'},escenas:[{...e,duracion:35},{...e2,duracion:35}],elenco:[actor],fotos:[],canvas:cv,prepararFn:prepMock});}
     catch{cortoLargo=true;}
     ok(cortoLargo);
+    const actor2={...nuevo(),nombre:'Bruma',vistas:[{
+      k:'tres_cuartos',pieza:'a'.repeat(64),w:16,h:16,puntos:[],
+      rostro:{zonas:{},anclas:{},capas:{},actuacion:{emocion:'neutra',mirada:'auto',parpadeo:true,texto:'hola'},voz:wav}
+    }]};
+    const cActorB={...capa({actor:actor2.id,vista:'tres_cuartos'},3),vozInicio:0.5};
+    const eDialogo={...nuevaEscena(3),duracion:1,subtitulo:'Hola mundo',capas:[cActor,cActorB]};
+    const v2=await prepararVocesEscena(eDialogo,[actor,actor2]);
+    ok(v2.clips.length===2&&v2.clips[0].inicio_ms===0&&v2.clips[1].inicio_ms===500&&v2.clips[1].duracion_ms===500);
+    const p2=v2.pistas.get(cActorB),capas2={ojos_abiertos:1,cejas:1,boca_mbp:1,boca_aa:1,boca_ee:1,boca_oh:1};
+    const act2={emocion:'neutra',mirada:'centro',parpadeo:false,texto:'hola'};
+    ok(interpretar(act2,capas2,0.2,p2).boca==='boca_mbp'&&interpretar(act2,capas2,0.75,p2).boca!=='boca_mbp');
+    ok(validarEscenas([eDialogo],[actor,actor2]).length===1);
+    let subErr=false,vozErr=false;
+    try{validarEscenas([{...eDialogo,subtitulo:'x'.repeat(161)}],[actor,actor2]);}catch{subErr=true;}
+    try{validarEscenas([{...eDialogo,capas:[{...cActorB,vozInicio:-1}]}],[actor,actor2]);}catch{vozErr=true;}
+    ok(subErr&&vozErr);
+    const textos=[];
+    const ctxSub={fillStyle:'',strokeStyle:'',lineWidth:0,lineJoin:'',font:'',textAlign:'',textBaseline:'',
+      fillRect(){},save(){},restore(){},translate(){},scale(){},beginPath(){},roundRect(){},fill(){},
+      measureText:s=>({width:s.length*10}),strokeText(){},fillText:s=>textos.push(s)
+    };
+    componerEscena(ctxSub,eDialogo,new Map(),0);
+    ok(textos.includes('Hola mundo'));
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

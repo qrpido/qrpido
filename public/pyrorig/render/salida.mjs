@@ -34,10 +34,14 @@ export async function prepararVocesEscena(e,elenco){
       const buf=await decodificarBlob(voz);
       if(!buf)continue;
       const texto=v.rostro?.actuacion?.texto||'';
-      pistas.set(c,analizar(buf,texto));
-      buffers.push({id,buffer:buf,inicio:0,durSec:durMaxMs/1000});
-      const durMs=Math.min(durMaxMs,Math.max(1,Math.round(buf.duration*1000)));
-      clips.push({pista:'dialogo',recurso_id:id,inicio_ms:0,duracion_ms:durMs,ganancia:1,mute:false,offset_ms:0});
+      const inicioMs=Math.round(Math.max(0,Math.min(durMaxMs,(Number(c.vozInicio)||0)*1000)));
+      const inicioSec=inicioMs/1000;
+      if(inicioMs<durMaxMs){
+        const durMs=Math.min(durMaxMs-inicioMs,Math.max(1,Math.round(buf.duration*1000)));
+        pistas.set(c,{...analizar(buf,texto),inicio:inicioSec});
+        buffers.push({id,buffer:buf,inicio:inicioSec,durSec:durMs/1000});
+        clips.push({pista:'dialogo',recurso_id:id,inicio_ms:inicioMs,duracion_ms:durMs,ganancia:1,mute:false,offset_ms:0});
+      }
     }catch{
       avisos.push('No se pudo decodificar la voz de '+(f?.nombre||c.actor)+'.');
     }
@@ -52,12 +56,18 @@ export function reproducirVoces(buffers,offsetSec=0){
   try{
     ctx=new AC();
     if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    const base=ctx.currentTime;
     for(const item of buffers){
-      if(!item?.buffer||offsetSec>=item.buffer.duration)continue;
+      if(!item?.buffer)continue;
+      const ini=Number(item.inicio)||0;
+      const dur=Math.min(item.buffer.duration,Number(item.durSec)||item.buffer.duration);
+      const off=Math.max(0,offsetSec);
+      if(off>=ini+dur)continue;
       const src=ctx.createBufferSource();
       src.buffer=item.buffer;
       src.connect(ctx.destination);
-      src.start(0,Math.max(0,offsetSec));
+      if(off<=ini)src.start(base+(ini-off),0,Math.max(0.01,dur));
+      else src.start(base,off-ini,Math.max(0.01,dur-(off-ini)));
       fuentes.push(src);
     }
   }catch{return()=>{};}
@@ -171,13 +181,18 @@ async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEscena,sign
     const vDatos=await prepararVocesEscena(sc,elenco);
     const rec=await prepararFn(sc,elenco,fotos,()=>!signal?.aborted,vDatos.pistas);
     for(const cl of vDatos.clips){
+      const durClip=Math.min(durMs-cl.inicio_ms,cl.duracion_ms);
+      if(durClip<=0)continue;
       const uid='sc'+i+'_'+cl.recurso_id;
       const b=vDatos.blobs.get(cl.recurso_id);
       if(b)blobs.set(uid,b);
-      clips.push({...cl,recurso_id:uid,inicio_ms:acumMs+cl.inicio_ms,duracion_ms:Math.min(durMs-cl.inicio_ms,cl.duracion_ms)});
+      clips.push({...cl,recurso_id:uid,inicio_ms:acumMs+cl.inicio_ms,duracion_ms:durClip});
     }
     for(const it of vDatos.buffers){
-      buffers.push({buffer:it.buffer,inicio:acumMs/1000,durSec:durMs/1000});
+      const iniLoc=Number(it.inicio)||0;
+      const disp=durMs/1000-iniLoc;
+      if(disp<=0)continue;
+      buffers.push({buffer:it.buffer,inicio:acumMs/1000+iniLoc,durSec:Math.min(disp,Number(it.durSec)||it.buffer.duration)});
     }
     tramos.push({escena:{...sc,formato},recursos:rec,inicioMs:acumMs,finMs:acumMs+durMs,durSec:durMs/1000});
     acumMs+=durMs;

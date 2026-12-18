@@ -68,3 +68,35 @@ export function componerEscena(ctx,e,recursos,t){
     }finally{ctx.restore()}
   }
 }
+
+function dibujarSubtitulo(ctx,texto,w,h){
+  const t=String(texto||'').trim();
+  if(!t||typeof ctx.fillText!=='function'||typeof ctx.measureText!=='function')return;
+  ctx.save();
+  try{
+    const sz=Math.round(Math.max(22,Math.min(34,w*.038)));
+    ctx.font='700 '+sz+'px EDTInter,system-ui,sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    const maxW=w*.86,palabras=t.split(/\s+/),lineas=[];
+    let act='';
+    for(const pal of palabras){
+      const cand=act?act+' '+pal:pal;
+      if(ctx.measureText(cand).width>maxW&&act){lineas.push(act);act=pal;}
+      else act=cand;
+    }
+    if(act)lineas.push(act);
+    const vis=lineas.slice(0,2),lh=Math.round(sz*1.28);
+    let maxL=0;
+    for(const l of vis)maxL=Math.max(maxL,ctx.measureText(l).width);
+    const px=Math.round(sz*.65),py=Math.round(sz*.38);
+    const bw=Math.min(w-24,Math.round(maxL+px*2)),bh=vis.length*lh+py*2;
+    const cy=Math.round(h*(h>w?.84:.88)),bx=Math.round((w-bw)/2),by=Math.round(cy-bh/2);
+    ctx.fillStyle='rgba(7,9,14,.78)';
+    if(typeof ctx.roundRect==='function'){ctx.beginPath();ctx.roundRect(bx,by,bw,bh,12);ctx.fill();}
+    else ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle='#f8fafc';
+    ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=Math.max(3,Math.round(sz*.16));ctx.lineJoin='round';
+    const y0=cy-((vis.length-1)*lh)/2;
+    vis.forEach((l,i)=>{const ly=Math.round(y0+i*lh);ctx.strokeText(l,w/2,ly);ctx.fillText(l,w/2,ly);});
+  }finally{ctx.restore();}
+}
