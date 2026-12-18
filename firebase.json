@@ -44,8 +44,24 @@
       "**/node_modules/**"
     ],
     "headers": [
-      {"source":"/edt","headers":[{"key":"Cross-Origin-Opener-Policy","value":"same-origin-allow-popups"}]},
-      {"source":"/edt.html","headers":[{"key":"Cross-Origin-Opener-Policy","value":"same-origin-allow-popups"}]},
+      {
+        "source": "/edt",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
+        "source": "/edt.html",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
       {
         "source": "**",
         "headers": [
@@ -163,6 +179,19 @@
           {
             "key": "Cache-Control",
             "value": "public, max-age=86400, stale-while-revalidate=43200"
+          }
+        ]
+      },
+      {
+        "source": "/edt/sw-edt.js",
+        "headers": [
+          {
+            "key": "Service-Worker-Allowed",
+            "value": "/edt"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
           }
         ]
       }

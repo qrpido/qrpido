@@ -13,6 +13,8 @@ import { cacheKeyForProjects, cacheKeyForProject, saveScopedCache, readScopedCac
 import { collectProjectTypes, createTicketTypeForm, renderMetaCards } from './ficha-tipo-ui.mjs?v=tt2';
 import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline-deltas.mjs?v=gk60b';
 import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60b';
+import { createLocalStore } from './boveda-local.mjs?v=gk80r2';
+import { createPatternPad, createPinPad } from './lock-ui.mjs?v=gk80r2';
 
 let dictionary = {
   "es": {
@@ -1296,8 +1298,9 @@ const $ = id => document.getElementById(id);
 const EST = { pendiente: L('state.pending'), activo: L('state.active'), revision: L('state.review'), bloqueado: L('state.blocked'), aprobado: L('state.approved') };
 const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
+const localStore = createLocalStore({ fallbackStorage: localStorage });
 const S = {
-  user: null, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false, refTab: 'list',
+  user: null, localMode: false, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false, refTab: 'list',
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null, pendingLocate: null,
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
@@ -1399,8 +1402,9 @@ function micButton(targetEl) {
 function openModal(title, bodyNode, opts = {}) {
   const root = $('modal-root');
   const opener = opts.opener || document.activeElement;
+  const canDismiss = opts.dismissible !== false;
   let closed = false;
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  const onKey = e => { if (canDismiss && e.key === 'Escape') close(); };
   const close = () => {
     if (closed) return;
     closed = true;
@@ -1411,16 +1415,16 @@ function openModal(title, bodyNode, opts = {}) {
       try { opener.focus(); } catch {}
     }
   };
-  const closeBtn = el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close'));
+  const closeBtn = canDismiss ? el('button', { cls: 'btn sm ghost', type: 'button', on: { click: close } }, L('common.close')) : false;
   const sheet = el('div', { cls: 'modal-sheet stack', role: 'dialog', 'aria-modal': 'true' },
     el('div', { cls: 'row-between' }, el('h2', { style: 'margin:0' }, title), closeBtn),
     bodyNode
   );
-  root.onclick = e => { if (e.target === root) close(); };
+  root.onclick = e => { if (canDismiss && e.target === root) close(); };
   document.addEventListener('keydown', onKey);
   root.replaceChildren(sheet);
   root.hidden = false;
-  try { closeBtn.focus(); } catch {}
+  try { if (closeBtn) closeBtn.focus(); } catch {}
   return close;
 }
 async function buildDeliveryV2(html, verNum) {
@@ -1827,7 +1831,7 @@ function modalNuevoProyecto() {
     if (!goal.value.trim()) return toast(L('project.required'));
     btn.disabled = true;
     try {
-      const r = await syncApi({ action: 'crearProyectoEdt', draft: { draftId: crypto.randomUUID(), activity: cat, goal: goal.value.trim(), success: succ.value.trim() } });
+      const r = S.localMode ? await localStore.createProject({ activity: cat, goal: goal.value.trim(), success: succ.value.trim() }) : await syncApi({ action: 'crearProyectoEdt', draft: { draftId: crypto.randomUUID(), activity: cat, goal: goal.value.trim(), success: succ.value.trim() } });
       close(); toast(L('project.created')); await cargarEntrada(r.projectId);
     } catch (e) { toast(issue(e,'error.generic')); btn.disabled = false; }
   } } }, L('project.create'));
@@ -1838,8 +1842,7 @@ function modalNuevoProyecto() {
 async function exportarProyectoActual() {
   if (!S.proj) return;
   try {
-    const r = await syncApi({ action: 'exportarProyectoEdt', projectId: spaceId() });
-    const plan = r.plan;
+    const plan = S.localMode ? await localStore.exportPlan(S.proj.project.id) : (await syncApi({ action: 'exportarProyectoEdt', projectId: spaceId() })).plan;
     const slug = String(plan.name || plan.projectId || 'proyecto').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'proyecto';
     const blob = new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1870,7 +1873,26 @@ function modalImportarLote() {
     if (!parsed || !parsed.valid) return;
     confirmBtn.disabled = true;
     try {
-      const r = await syncApi({ action: 'importarLoteEdt', projectId: spaceId(), tickets: parsed.tickets, onDuplicate });
+      let r;
+      if (S.localMode) {
+        let created = 0, updated = 0, skipped = 0;
+        const map = new Map((S.proj.tickets || []).map(t => [t.id, t]));
+        for (const x of parsed.tickets) {
+          const tid = String(x.id).trim();
+          if (map.has(tid)) {
+            if (onDuplicate === 'update') { map.set(tid, { ...map.get(tid), ...x, id: tid }); updated++; }
+            else skipped++;
+          } else {
+            map.set(tid, { state: 'pendiente', revision: 1, criteria: [], checks: [], deps: [], ...x, id: tid });
+            created++;
+          }
+        }
+        S.proj = { ...S.proj, tickets: [...map.values()] };
+        await localStore.saveProject(S.proj);
+        r = { created, updated, skipped };
+      } else {
+        r = await syncApi({ action: 'importarLoteEdt', projectId: spaceId(), tickets: parsed.tickets, onDuplicate });
+      }
       close();
       toast(L('batch.done', { created: r.created, updated: r.updated, skipped: r.skipped }));
       await abrirProyecto(S.proj.project.id, true);
@@ -1955,7 +1977,7 @@ function modalImportarPlan() {
     btn.disabled = true;
     try {
       const plan = JSON.parse(area.value);
-      const r = await syncApi({ action: 'importarPlanEdt', plan });
+      const r = S.localMode ? await localStore.importPlan(plan) : await syncApi({ action: 'importarPlanEdt', plan });
       close(); toast(L(r.count===1?'import.one':'import.done',{count:r.count})); await cargarEntrada(r.projectId);
     } catch (e) { toast(issue(e,'error.import')); btn.disabled = false; }
   } } }, L('import.confirm'));
@@ -2027,6 +2049,30 @@ function modalNuevoTicket(preset = null) {
         layer: layerSel.value || 'interfaz',
         kind: kindSel.value || 'observado'
       }));
+      if (S.localMode) {
+        const tv = typeForm.getValue();
+        const tkId = idIn.value.trim() || ('LOC-' + Date.now().toString(36).toUpperCase().slice(-5));
+        const ev = evForm.build();
+        const newTk = {
+          id: tkId, title: tit.value.trim(), goal: goal.value.trim(),
+          mission: modIn.value.trim() || 'General', state: 'pendiente', revision: 1,
+          criteria, checks: criteria.map(() => false), deps,
+          ...(linkedRefs.length ? { refs: linkedRefs } : {}),
+          ...(classifiedLinks.length ? { visualLinks: classifiedLinks } : {}),
+          ...(ev ? { evidences: [ev] } : {}),
+          ...(tv.ticketType !== 'general' ? { ticketType: tv.ticketType } : {}),
+          ...(Object.keys(tv.meta).length ? { meta: tv.meta } : {})
+        };
+        S.proj = {
+          ...S.proj,
+          tickets: [...(S.proj.tickets || []), newTk],
+          events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tkId, event: 'Tarea creada en local: ' + newTk.title }, ...(S.proj.events || [])]
+        };
+        await localStore.saveProject(S.proj);
+        if (pre.clearManualRefs) S.refs = [];
+        close(); S.tid = tkId; toast(L('task.created', { id: tkId })); render();
+        return;
+      }
       if (pre.fromVisor === true && firstLink && !cachedSelectionRefId) {
         const selRes = await syncApi({
           action: 'crearReferenciaSeleccionEdt',
@@ -2174,9 +2220,13 @@ function modalDesplegarVivo(cur) {
 const offlineUid = () => S.user?.uid || 'local';
 function applyLocalProjectUpdate(nextProj) {
   if (!nextProj?.project?.id) return;
-  S.proj = nextProj; saveLocalCache('project', nextProj, nextProj.project.id); render({ resetScroll: false });
+  S.proj = nextProj;
+  if (S.localMode) void localStore.saveProject(nextProj);
+  else saveLocalCache('project', nextProj, nextProj.project.id);
+  render({ resetScroll: false });
 }
 async function sincronizarPendientesOffline(silent = false) {
+  if (S.localMode) { if (!silent) toast(lang === 'en' ? '100% local mode: share via Export JSON or EDT-DELTA/1' : 'Modo 100 % local: comparte vía Exportar JSON o paquetes EDT-DELTA/1'); return; }
   if (!S.proj || navigator.onLine === false) return;
   const res = await flushOfflineQueue({ storage: localStorage, uid: offlineUid(), projectId: S.proj.project.id, spaceId: spaceId(), syncApi });
   if (res.synced > 0) { if (!silent) toast((lang === 'en' ? 'Synced offline changes: ' : 'Sincronizados offline: ') + res.synced); await abrirProyecto(S.proj.project.id, true); }
@@ -2188,6 +2238,21 @@ function abrirModalDeltaOffline() {
   openOfflineDeltaModal({ el, openModal, toast, lang, project: S.proj, uid: offlineUid(), author: S.user?.displayName || S.user?.email || 'Propietario', storage: localStorage, onLocalProject: applyLocalProjectUpdate, onSyncNow: () => sincronizarPendientesOffline(false) });
 }
 async function guardarTicket(tid, patch, msg = L('common.updated')) {
+  if (S.localMode && S.proj) {
+    const { comment, ...rest } = patch || {};
+    const nextTks = (S.proj.tickets || []).map(t => t.id === tid ? { ...t, ...rest, revision: Number(t.revision || 1) + 1 } : t);
+    const evText = comment || (patch?.state ? 'Estado · ' + patch.state : 'Tarea actualizada en local');
+    const nextProj = {
+      ...S.proj,
+      tickets: nextTks,
+      events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tid, event: evText }, ...(S.proj.events || [])]
+    };
+    S.proj = nextProj;
+    await localStore.saveProject(nextProj);
+    toast(msg);
+    render({ resetScroll: false });
+    return true;
+  }
   const saveOff = () => {
     const cur = (S.proj?.tickets || []).find(t => t.id === tid);
     const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'update_ticket', ticketId: tid, baseRev: cur?.revision || 1, author: S.user?.displayName || S.user?.email || 'Local', patch });
@@ -3040,11 +3105,108 @@ function modalFaq() {
   )));
 }
 
+async function pedirDesbloqueoLocal() {
+  const prof = await localStore.getProfile();
+  if (!prof?.lock) return true;
+  return new Promise(resolve => {
+    const statusMsg = el('p', { cls: 'status-msg', style: 'text-align:center;margin:0' },
+      prof.lock.kind === 'pattern'
+        ? (lang === 'en' ? 'Draw your 3×3 unlock pattern' : 'Dibuja tu patrón 3×3 para desbloquear')
+        : (lang === 'en' ? 'Enter your local PIN' : 'Ingresa tu PIN local')
+    );
+    const onAttempt = async secret => {
+      const r = await localStore.verifyLock(secret);
+      if (r.ok) { close(); resolve(true); return; }
+      pad.reset();
+      statusMsg.textContent = r.error === 'BLOQUEADO_TEMPORAL'
+        ? (lang === 'en' ? 'Locked for ' + Math.ceil((r.retryAfterMs || 30000) / 1000) + 's' : 'Bloqueado por ' + Math.ceil((r.retryAfterMs || 30000) / 1000) + 's')
+        : (lang === 'en' ? 'Wrong code (' + (r.remainingAttempts ?? 0) + ' left)' : 'Clave incorrecta (' + (r.remainingAttempts ?? 0) + ' intentos)');
+    };
+    const pad = prof.lock.kind === 'pattern'
+      ? createPatternPad({ onComplete: seq => { if (seq.length >= 4) void onAttempt(seq); else { pad.reset(); statusMsg.textContent = lang === 'en' ? 'Connect at least 4 dots' : 'Conecta al menos 4 puntos'; } } })
+      : createPinPad({ el, lang, minLen: 4, maxLen: 6, onSubmit: pin => void onAttempt(pin) });
+    const backBtn = el('button', { cls: 'btn link full', type: 'button', on: { click: () => { close(); resolve(false); } } },
+      lang === 'en' ? 'Back to sign in' : 'Volver al inicio'
+    );
+    const close = openModal(
+      lang === 'en' ? 'Local Vault · Unlock' : 'Bóveda local · Desbloquear',
+      el('div', { cls: 'stack' }, statusMsg, pad.node, backBtn),
+      { dismissible: false }
+    );
+  });
+}
+
+async function modalConfigurarCandado() {
+  const prof = await localStore.getProfile();
+  let kind = prof?.lock?.kind || 'pin';
+  let firstSecret = null;
+  let confirmRemove = false;
+  const aliasIn = el('input', { type: 'text', value: prof?.alias || 'Usuario Local', placeholder: lang === 'en' ? 'Local profile name' : 'Nombre de perfil local' });
+  const hint = el('p', { cls: 'status-msg', style: 'text-align:center;margin:0' }, '');
+  const padHost = el('div', { cls: 'stack' });
+  const kindBar = el('div', { cls: 'seg two' });
+
+  const paintKind = () => {
+    firstSecret = null;
+    kindBar.replaceChildren(
+      el('button', { type: 'button', 'aria-pressed': kind === 'pin', on: { click: () => { kind = 'pin'; paintKind(); } } }, 'PIN (4–6)'),
+      el('button', { type: 'button', 'aria-pressed': kind === 'pattern', on: { click: () => { kind = 'pattern'; paintKind(); } } }, lang === 'en' ? '3×3 Pattern' : 'Patrón 3×3')
+    );
+    hint.textContent = kind === 'pattern'
+      ? (lang === 'en' ? 'Step 1/2: Draw a 3×3 pattern (min 4 dots)' : 'Paso 1/2: Dibuja tu patrón 3×3 (mín. 4 puntos)')
+      : (lang === 'en' ? 'Step 1/2: Enter a 4–6 digit PIN and press OK' : 'Paso 1/2: Escribe tu PIN (4–6 dígitos) y pulsa OK');
+    const handleStep = async val => {
+      if (!firstSecret) {
+        firstSecret = val;
+        pad.reset();
+        hint.textContent = lang === 'en' ? 'Step 2/2: Confirm to save locally' : 'Paso 2/2: Repítelo para confirmar';
+        return;
+      }
+      const same = Array.isArray(firstSecret) ? firstSecret.join('-') === val.join('-') : firstSecret === val;
+      if (!same) {
+        firstSecret = null;
+        pad.reset();
+        hint.textContent = lang === 'en' ? 'Does not match. Try step 1 again.' : 'No coincide. Intenta el paso 1 de nuevo.';
+        return;
+      }
+      await localStore.setLock({ kind, secret: val, alias: aliasIn.value.trim() || 'Usuario Local' });
+      close();
+      toast(lang === 'en' ? 'Local lock enabled (PBKDF2)' : 'Bloqueo local activado (PBKDF2)');
+    };
+    const pad = kind === 'pattern'
+      ? createPatternPad({ onComplete: seq => { if (seq.length >= 4) void handleStep(seq); else { pad.reset(); hint.textContent = lang === 'en' ? 'Connect at least 4 dots' : 'Conecta al menos 4 puntos'; } } })
+      : createPinPad({ el, lang, minLen: 4, maxLen: 6, onSubmit: pin => void handleStep(pin) });
+    padHost.replaceChildren(pad.node);
+  };
+
+  const removeBtn = prof?.lock ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => {
+    if (!confirmRemove) { confirmRemove = true; removeBtn.textContent = lang === 'en' ? 'Tap again to remove lock' : 'Pulsa de nuevo para quitar bloqueo'; return; }
+    await localStore.clearLock();
+    close();
+    toast(lang === 'en' ? 'Local lock removed' : 'Bloqueo local eliminado');
+  } } }, lang === 'en' ? 'Remove local lock' : 'Quitar bloqueo local') : false;
+
+  const close = openModal(
+    lang === 'en' ? 'Local security (PIN / Pattern)' : 'Seguridad local (PIN / Patrón)',
+    el('div', { cls: 'stack' },
+      el('p', { cls: 'muted', style: 'margin:0' }, lang === 'en' ? 'Stored only on this device with PBKDF2-SHA256. Works 100% offline.' : 'Se guarda solo en este dispositivo con PBKDF2-SHA256. Funciona 100 % sin internet.'),
+      aliasIn,
+      kindBar,
+      hint,
+      padHost,
+      removeBtn
+    )
+  );
+  paintKind();
+}
+
 function modalCuenta() {
   const setTheme = th => { S.theme = th; try { localStorage.setItem('edt_theme', th); } catch {} document.documentElement.dataset.theme = th; close(); modalCuenta(); };
   const setKatu = on => { S.katuOn = on; try { localStorage.setItem('edt_katu', on ? 'on' : 'off'); } catch {} toast(on ? L('account.katuOn') : L('account.katuOff')); syncKatu(); close(); modalCuenta(); };
+  const lockNowBtn = el('button', { cls: 'btn ghost full', type: 'button', hidden: true, on: { click: async () => { close(); const ok = await pedirDesbloqueoLocal(); if (!ok) salirModoLocal(); } } }, lang === 'en' ? 'Lock now' : 'Bloquear ahora');
+  void localStore.getProfile().then(p => { if (p?.lock) lockNowBtn.hidden = false; }).catch(() => {});
   const close = openModal(L('account.title'), el('div', { cls: 'stack' },
-    el('p', { cls: 'eyebrow', style: 'margin:0' }, L('account.active')),
+    el('p', { cls: 'eyebrow', style: 'margin:0' }, S.localMode ? (lang === 'en' ? '100% Offline Sovereign Mode' : 'Modo 100 % Local (Sin internet)') : L('account.active')),
     el('strong', {}, S.user?.email || L('account.default')),
     el('h3', {}, L('account.theme')),
     el('div', { cls: 'seg two' },
@@ -3056,9 +3218,11 @@ function modalCuenta() {
       el('button', { type: 'button', 'aria-pressed': S.katuOn, on: { click: () => setKatu(true) } }, L('account.on')),
       el('button', { type: 'button', 'aria-pressed': !S.katuOn, on: { click: () => setKatu(false) } }, L('account.off'))
     ),
+    el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { close(); void modalConfigurarCandado(); } } }, lang === 'en' ? 'Local lock (PIN / 3×3 Pattern)' : 'Seguridad local (PIN / Patrón 3×3)'),
+    lockNowBtn,
     el('button', { cls: 'btn ghost full', type: 'button', on: { click: () => { close(); modalFaq(); } } }, L('account.faq')),
-    (!S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast(L('account.resent')); } catch (e) { toast(issue(e)); } } } }, L('account.resend')) : false),
-    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); logout(); } } }, L('account.logout'))
+    (!S.localMode && !S.user?.emailVerified ? el('button', { cls: 'btn ghost full', type: 'button', on: { click: async () => { try { await resendVerification(); toast(L('account.resent')); } catch (e) { toast(issue(e)); } } } }, L('account.resend')) : false),
+    el('button', { cls: 'btn primary full', type: 'button', on: { click: () => { close(); if (S.localMode) salirModoLocal(); else logout(); } } }, S.localMode ? (lang === 'en' ? 'Exit local mode / Sign in' : 'Salir de modo local / Ir a nube') : L('account.logout'))
   ));
 }
 
@@ -3652,6 +3816,12 @@ function applyOpenedProject(data, silent) {
 }
 
 async function abrirProyecto(id, silent = false) {
+  if (S.localMode) {
+    const localData = await localStore.getProject(id);
+    if (localData) { applyOpenedProject(localData, silent); return; }
+    toast(L('error.project'));
+    return;
+  }
   if (!silent) toast(L('project.opening'));
   try {
     const data = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
@@ -3669,6 +3839,12 @@ async function abrirProyecto(id, silent = false) {
 }
 
 async function cargarEntrada(openId = null) {
+  if (S.localMode) {
+    S.projects = await localStore.listProjects();
+    $('auth-view').hidden = true; $('app-shell').hidden = false;
+    if (openId) await abrirProyecto(openId); else render();
+    return;
+  }
   bind($('auth-msg'), 'text', L('auth.loading'));
   try {
     const d = await syncApi({ action: 'abrirEntradaEdt' });
@@ -3693,24 +3869,78 @@ async function cargarEntrada(openId = null) {
 
 $('btn-back').onclick = () => go('inicio');
 for (const b of $('dock').querySelectorAll('button')) b.onclick = () => go(b.dataset.nav);
-$('btn-google').onclick = async () => { bind($('auth-msg'),'text',L('auth.googleWait')); try { await loginGoogle(); } catch (e) { bind($('auth-msg'),'text',issue(e,'error.google')); } };
-$('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; bind($('btn-email-go'),'text',S.regMode ? L('auth.create') : L('auth.signin')); bind($('btn-toggle-reg'),'text',S.regMode ? L('auth.existing') : L('auth.register')); };
-$('form-email').onsubmit = async e => { e.preventDefault(); bind($('auth-msg'),'text',L('auth.wait')); try { if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); bind($('auth-msg'),'text',L('auth.created')); } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { bind($('auth-msg'),'text',issue(err,'error.auth')); } };
-$('btn-retry').onclick = () => cargarEntrada();
-$('btn-auth-out').onclick = () => logout();
+let cloudBootPromise = null;
+function ensureCloudBoot() {
+  if (cloudBootPromise) return cloudBootPromise;
+  cloudBootPromise = bootFirebase(u => {
+    if (S.localMode) return;
+    const prevUid = S.user?.uid || '';
+    clearLegacyUnscopedCache(localStorage);
+    if (!u || (prevUid && prevUid !== u.uid)) {
+      if (prevUid) clearAccountCache(localStorage, prevUid);
+      S.projects = []; S.proj = null; S.tid = null; S.mapPage = 1; S.mapSearch = ''; S.refTab = 'list'; lienzoStore.clear();
+    }
+    S.user = u;
+    if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); syncKatu(); return; }
+    if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; bind($('auth-msg'),'text',L('auth.verify')); return; }
+    cargarEntrada();
+  }).catch(e => {
+    cloudBootPromise = null;
+    if (S.localMode) return;
+    $('auth-actions').hidden = false;
+    $('auth-err-box').hidden = true;
+    bind($('auth-msg'), 'text', navigator.onLine === false
+      ? (lang === 'en' ? 'Offline · Use 100% local mode or retry when back online.' : 'Sin conexión · Usa el modo 100 % local o reintenta cuando vuelva internet.')
+      : issue(e, 'error.boot'));
+  });
+  return cloudBootPromise;
+}
 
-bootFirebase(u => {
-  const prevUid = S.user?.uid || '';
-  clearLegacyUnscopedCache(localStorage);
-  if (!u || (prevUid && prevUid !== u.uid)) {
-    if (prevUid) clearAccountCache(localStorage, prevUid);
-    S.projects = []; S.proj = null; S.tid = null; S.mapPage = 1; S.mapSearch = ''; S.refTab = 'list'; lienzoStore.clear();
+async function entrarModoLocal() {
+  const ok = await pedirDesbloqueoLocal();
+  if (!ok) {
+    $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false;
+    return;
   }
-  S.user = u;
-  if (!u) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true; bind($('auth-msg'),'text',''); syncKatu(); return; }
-  if (!u.emailVerified) { $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = true; $('auth-err-box').hidden = false; bind($('auth-msg'),'text',L('auth.verify')); return; }
-  cargarEntrada();
-}).catch(e => { bind($('auth-msg'),'text',issue(e,'error.boot')); });
+  const prof = await localStore.saveProfile({});
+  S.localMode = true;
+  try { localStorage.setItem('edt.mode', 'local'); } catch {}
+  S.projects = []; S.proj = null; S.tid = null; S.view = 'inicio';
+  S.user = { uid: prof.uid || 'local-sovereign', email: prof.alias || 'Modo 100 % Local', displayName: prof.alias || 'Usuario Local', emailVerified: true, isLocal: true };
+  await cargarEntrada();
+}
+
+function salirModoLocal() {
+  S.localMode = false;
+  try { localStorage.removeItem('edt.mode'); } catch {}
+  S.projects = []; S.proj = null; S.tid = null; S.user = null;
+  $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true;
+  bind($('auth-msg'), 'text', '');
+  syncKatu();
+  if (navigator.onLine !== false) void ensureCloudBoot();
+}
+
+$('btn-offline-enter')?.addEventListener('click', () => { void entrarModoLocal(); });
+$('btn-google').onclick = async () => { bind($('auth-msg'),'text',L('auth.googleWait')); try { await ensureCloudBoot(); await loginGoogle(); } catch (e) { bind($('auth-msg'),'text',issue(e,'error.google')); } };
+$('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; bind($('btn-email-go'),'text',S.regMode ? L('auth.create') : L('auth.signin')); bind($('btn-toggle-reg'),'text',S.regMode ? L('auth.existing') : L('auth.register')); };
+$('form-email').onsubmit = async e => { e.preventDefault(); bind($('auth-msg'),'text',L('auth.wait')); try { await ensureCloudBoot(); if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); bind($('auth-msg'),'text',L('auth.created')); } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { bind($('auth-msg'),'text',issue(err,'error.auth')); } };
+$('btn-retry').onclick = () => { if (S.localMode) void cargarEntrada(); else void ensureCloudBoot().then(() => cargarEntrada()); };
+$('btn-auth-out').onclick = () => { if (S.localMode) salirModoLocal(); else logout(); };
+
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('/edt/sw-edt.js', { scope: '/edt' }).catch(() => {});
+}
+
+let savedMode = '';
+try { savedMode = localStorage.getItem('edt.mode') || ''; } catch {}
+if (savedMode === 'local') {
+  void entrarModoLocal();
+} else if (navigator.onLine === false) {
+  $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true;
+  bind($('auth-msg'), 'text', lang === 'en' ? 'Offline · Use 100% local mode or retry when back online.' : 'Sin conexión · Usa el modo 100 % local o reintenta cuando vuelva internet.');
+} else {
+  void ensureCloudBoot();
+}
 
 $('btn-reset-pass')?.addEventListener('click', async () => {
   const em = $('in-email')?.value?.trim();
