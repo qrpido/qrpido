@@ -17,13 +17,13 @@ document.querySelectorAll('[data-i]').forEach(b=>b.prepend(icono(b.dataset.i)));
 const botones=[...document.querySelectorAll('[data-v]')];
 let vista='home',obras=[],pagina=0;
 function ver(v){
-  if(!actual&&(v==='story'||v==='assets'))v='home';
+  if(!actual&&(v==='story'||v==='assets')){aviso('Crea o abre una obra para entrar a '+(v==='story'?'Historia':'Piezas')+'.');$('#creation').showModal();v='home';}
   vista=v;
   for(const b of botones){
     const x=b.dataset.v;
     $('#'+x).hidden=x!==v;
     b.setAttribute('aria-current',String(x===v));
-    b.disabled=!actual&&(x==='story'||x==='assets');
+    b.disabled=false;
   }
   $('main').scrollTop=0;
 }
@@ -181,3 +181,35 @@ $('#abrirEscena').onclick=()=>encolar(async()=>{
     aviso('Escenarios guardados · revisión '+actual.rev);
   }));
 });
+
+const acceso=$('#acceso'),entrarLocal=$('#entrarLocal'),irEdt=$('#irEdt'),inicioBtn=$('#inicioBtn');
+const langBtn=$('#langBtn'),langBtnGate=$('#langBtnGate');
+let idioma='es';
+function aplicarIdioma(l){
+  idioma=l==='en'?'en':'es';
+  const en=idioma==='en';
+  if(langBtn)langBtn.textContent=en?'ES':'EN';
+  if(langBtnGate)langBtnGate.textContent=en?'ES':'EN';
+  if(inicioBtn)inicioBtn.textContent=en?'Home':'Inicio';
+  if($('#gateEyebrow'))$('#gateEyebrow').textContent=en?'2D Animation Studio':'Estudio de animación 2D';
+  if($('#gateTitle'))$('#gateTitle').textContent=en?'From idea to character.':'De la idea al personaje.';
+  if($('#gateIntro'))$('#gateIntro').textContent=en?'Build works, rig characters, test voice and direct 2.5D scenes from your phone.':'Crea obras, arma personajes articulados, ensaya voz y dirige escenas 2.5D desde el teléfono.';
+  if(entrarLocal)entrarLocal.textContent=en?'Enter 100% offline (Local)':'Entrar 100 % sin internet (Local)';
+  if(irEdt)irEdt.textContent=en?'Open EDT Studio (Google / Cloud)':'Abrir EDT Studio (Google / Nube)';
+  if($('#gateNote'))$('#gateNote').textContent=en?'Includes Factory, Characters, Face, Body, Voice & 2.5D Scenes locally.':'Incluye Fábrica, Personajes, Rostro, Cuerpo, Voz y Escenarios 2.5D en local.';
+}
+const toggleIdioma=()=>aplicarIdioma(idioma==='es'?'en':'es');
+if(langBtn)langBtn.onclick=toggleIdioma;
+if(langBtnGate)langBtnGate.onclick=toggleIdioma;
+if(inicioBtn)inicioBtn.onclick=()=>{if(acceso)acceso.hidden=false;};
+if(entrarLocal)entrarLocal.onclick=()=>{try{localStorage.setItem('pyrorig_modo','local');}catch{}if(acceso)acceso.hidden=true;};
+if(irEdt)irEdt.onclick=()=>{if(typeof location!=='undefined')location.href='/edt';};
+if(typeof localStorage!=='undefined'&&acceso&&!localStorage.getItem('pyrorig_modo'))acceso.hidden=false;
+const abrirModulo=idBtn=>{
+  if(!actual){aviso('Primero crea una obra para abrir el estudio.');$('#creation').showModal();return;}
+  ver('assets');
+  const b=$(idBtn);
+  if(b&&typeof b.onclick==='function')b.onclick();
+};
+if($('#atajoPersonajes'))$('#atajoPersonajes').onclick=()=>abrirModulo('#abrirElenco');
+if($('#atajoEscenas'))$('#atajoEscenas').onclick=()=>abrirModulo('#abrirEscena');

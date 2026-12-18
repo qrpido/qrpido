@@ -1,10 +1,10 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v21-pwa-geokatu
+ * Versión: geokatu-cache-v22-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v21-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v22-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
@@ -86,6 +86,7 @@ self.addEventListener('fetch', event => {
         url.pathname.startsWith('/api/') ||
                 url.pathname.startsWith('/pasarelas') ||
         url.pathname.startsWith('/piro-') ||
+        url.pathname.startsWith('/pyrorig') ||
         url.href.includes('boveda_pasarelas_evidencia') ||
         url.href.includes('pirobonianos') ||
         (url.hostname.includes('firebasestorage.googleapis.com') && url.searchParams.get('alt') !== 'media')
