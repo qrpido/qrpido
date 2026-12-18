@@ -203,21 +203,27 @@ if(langBtn)langBtn.onclick=toggleIdioma;
 if(langBtnGate)langBtnGate.onclick=toggleIdioma;
 if(inicioBtn)inicioBtn.onclick=()=>{if(acceso)acceso.hidden=false;};
 if(entrarLocal)entrarLocal.onclick=()=>{try{localStorage.setItem('pyrorig_modo','local');}catch{}if(acceso)acceso.hidden=true;};
+const notaGate=msg=>{if($('#gateNote'))$('#gateNote').textContent=msg;aviso(msg);};
 if(irEdt)irEdt.onclick=async()=>{
-  if(!navigator?.onLine){aviso('Sin conexión. Usa Entrar 100 % sin internet (Local).',true);return;}
+  if(!navigator?.onLine){notaGate('Sin conexión. Usa Entrar 100 % sin internet (Local).');return;}
   irEdt.disabled=true;
   const txtPrev=irEdt.textContent;
   irEdt.textContent='Conectando con Google…';
+  notaGate('Abriendo acceso con Google…');
   try{
     const {entrarConGoogle}=await import('./connectors/nube.mjs');
     const u=await entrarConGoogle();
     if(u){
-      try{localStorage.setItem('pyrorig_modo','google');}catch{}
+      try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
       if(acceso)acceso.hidden=true;
       aviso('Sesión Google activa · '+(u.email||u.displayName||'Conectado'));
+    }else{
+      notaGate('Redirigiendo a Google…');
     }
   }catch(e){
-    aviso('No se pudo iniciar con Google: '+(e?.message||e),true);
+    const msg='Error Google: '+(e?.code||e?.message||e);
+    if($('#gateNote'))$('#gateNote').textContent=msg;
+    aviso(msg,true);
   }finally{irEdt.disabled=false;irEdt.textContent=txtPrev;}
 };
 if(typeof localStorage!=='undefined'&&acceso&&!localStorage.getItem('pyrorig_modo'))acceso.hidden=false;
@@ -258,8 +264,21 @@ if(syncNube)syncNube.onclick=async()=>{
     if(nubeInfo)nubeInfo.textContent='Error nube: '+(e?.message||e);
   }finally{syncNube.disabled=false;}
 };
-if(typeof localStorage!=='undefined'&&localStorage.getItem('pyrorig_modo')==='google'&&navigator?.onLine){
-  import('./connectors/nube.mjs').then(m=>m.recuperarSesionGoogle()).then(u=>{
-    if(u){if(acceso)acceso.hidden=true;aviso('Sesión Google activa · '+(u.email||'Conectado'));}
+if(typeof localStorage!=='undefined'&&navigator?.onLine){
+  const pendiente=localStorage.getItem('pyrorig_auth_pending')==='1';
+  const modoG=localStorage.getItem('pyrorig_modo')==='google';
+  import('./connectors/nube.mjs').then(async m=>{
+    if(acceso&&!acceso.hidden)m.asegurarFirebase().catch(()=>{});
+    if(modoG||pendiente){
+      const u=await m.recuperarSesionGoogle();
+      if(u){
+        try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
+        if(acceso)acceso.hidden=true;
+        aviso('Sesión Google activa · '+(u.email||'Conectado'));
+      }else if(pendiente){
+        try{localStorage.removeItem('pyrorig_auth_pending');}catch{}
+        if($('#gateNote'))$('#gateNote').textContent='Vuelve a tocar Continuar con Google para completar el acceso.';
+      }
+    }
   }).catch(()=>{});
 }
