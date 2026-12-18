@@ -1,3 +1,4 @@
+import {esLegadoPiro,importarLegadoPiro} from './legado.mjs';
 import {validarEscenas} from "../core/escenas.mjs";
 import {variantes,limite} from '../factory/actuacion.mjs';
 import {enlazar,fichaValida} from '../factory/personajes.mjs';
@@ -64,8 +65,12 @@ async function leerCopia(f){
   const head=new Uint8Array(await f.slice(0,12).arrayBuffer());
   if(head[0]===137||head[0]===255||String.fromCharCode(...head.slice(8))==='WEBP'||f.type?.startsWith('image/'))
     throw Error('Es una imagen. Abre una obra y pulsa + Imágenes.');
-  if(f.size<=1200000&&(await f.slice(0,64).text()).trimStart().startsWith('{'))
-    {const o=await importar(await f.text());enlazar(o.elenco,[]);validarEscenas(o.escenas,o.elenco,[]);return {o,items:[]}}
+  if(f.size<=4000000&&(await f.slice(0,64).text()).trimStart().startsWith('{')){
+    const txt=await f.text();
+    const parsed=JSON.parse(txt);
+    const o=esLegadoPiro(parsed)?importarLegadoPiro(parsed):await importar(txt);
+    enlazar(o.elenco,[]);validarEscenas(o.escenas,o.elenco,[]);return {o,items:[]};
+  }
   exigir(f.size>=4&&head[0]===0,'Este archivo no es una copia de PYRORIG.');
   return desempaquetar(f);
 }

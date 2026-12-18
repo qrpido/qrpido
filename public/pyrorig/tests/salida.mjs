@@ -1,4 +1,5 @@
 import {nuevaEscena,capa,validarEscenas} from '../core/escenas.mjs';
+import {leerCopia} from '../storage/copias.mjs';
 import {nuevo} from '../factory/personajes.mjs';
 import {interpretar} from '../render/actuacion.mjs';
 import {componerEscena} from '../render/escenas.mjs';
@@ -115,6 +116,13 @@ export async function probarSalida(ok){
     };
     componerEscena(ctxSub,eDialogo,new Map(),0);
     ok(textos.includes('Hola mundo'));
+    const encLeg={tipo:'piro_encuesta_arquitecto_v2',encuesta_60_campos:{nombre_personaje:'Vera Ríos',especie:'Perro antropomorfo',prenda_superior:'Camiseta corta'}};
+    const imp1=await leerCopia(new Blob([JSON.stringify(encLeg)],{type:'application/json'}));
+    ok(imp1.o.nombre==='Vera Ríos'&&imp1.o.elenco.length===1&&imp1.o.elenco[0].boca==='hocico');
+    const bibLeg={tipo_doc:'biblioteca',meta_proyecto:{nombre:'Pirobonianos'},personajes:[{nombre:'Iria',modo_boca:'hocico',raza:'Zorro'},{nombre:'Lina',modo_boca:'calcomania',raza:'Humana'}]};
+    const imp2=await leerCopia(new Blob([JSON.stringify(bibLeg)],{type:'application/json'}));
+    ok(imp2.o.nombre==='Pirobonianos'&&imp2.o.elenco.length===2&&imp2.o.elenco[0].boca==='hocico'&&imp2.o.elenco[1].boca==='plana');
+    ok(imp2.items.length===0&&Array.isArray(imp2.o.escenas));
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

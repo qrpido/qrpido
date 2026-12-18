@@ -14,7 +14,7 @@ function listar(dir){
 const files=['public/pyrorig.html',...listar('public/pyrorig'),...listar('scripts/pyrorig')].sort();
 const lote={};
 for(const p of files){
-  if(!/^(public\/pyrorig\.html|(?:public|scripts)\/pyrorig\/(?:[a-z]+\/)*[a-z]+\.(css|mjs|md))$/.test(p))throw Error(p);
+  if(!/^(public\/pyrorig\.html|(?:public|scripts)\/pyrorig\/(?:[a-z]+\/)*[a-z0-9-]+\.(css|mjs|js|json|svg|md))$/.test(p))throw Error(p);
   const bytes=readFileSync(resolve(root,p));
   lote[p]={base64:bytes.toString('base64'),sha256:sha(bytes)};
 }
