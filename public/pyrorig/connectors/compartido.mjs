@@ -12,20 +12,6 @@ async function getCallableAgente(){
   return fnMod.httpsCallable(fnMod.getFunctions(app),'gestionarAgentePyrorig');
 }
 
-async function getCallableAgente(){
-  const {app,auth}=await asegurarFirebase();
-  if(!auth.currentUser)throw Error('Inicia sesión con Google primero.');
-  if(!fnMod)fnMod=await import(FB+'functions.js');
-  return fnMod.httpsCallable(fnMod.getFunctions(app),'gestionarAgentePyrorig');
-}
-
-async function getCallableAgente(){
-  const {app,auth}=await asegurarFirebase();
-  if(!auth.currentUser)throw Error('Inicia sesión con Google primero.');
-  if(!fnMod)fnMod=await import(FB+'functions.js');
-  return fnMod.httpsCallable(fnMod.getFunctions(app),'gestionarAgentePyrorig');
-}
-
 async function getStorageMod(){
   const fb=await asegurarFirebase();
   if(!stMod)stMod=await import(FB+'storage.js');
