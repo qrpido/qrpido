@@ -2,13 +2,14 @@ import {$,descargar} from './dom.mjs';
 import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.mjs';
 import {camara,proyectar,prepararEscena,componerEscena,escala} from '../render/escenas.mjs';
 import {clave} from '../factory/rostro.mjs';
+import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar){
   const d=$('#escena'),lista=structuredClone(obra.escenas||[]),elenco=obra.elenco||[];
   const indice=new Map(fotos.map(p=>[clave(p),p])),urls=new Map();
   if(!lista.length)lista.push(nuevaEscena(1));
   let e=lista[0],c=e.capas.at(-1),modo='Capas',extremo='inicio',tiempo=0,raf=0,origen=0;
-  let turno=0,recursos,drag,ocupado=false,fuente='',historial=[];
+  let turno=0,recursos,voces=null,audioStop=null,exportCtrl=null,drag,ocupado=false,fuente='',historial=[];
   d.replaceChildren();
   function crear(p,k,t=''){const n=document.createElement(k);n.textContent=t;p.append(n);return n}
   const fila=(cls='')=>{const n=crear(d,'div');n.className=cls;return n};
@@ -35,6 +36,7 @@ export function editarEscenas(obra,fotos,guardar){
     if(raf)return detener();
     if(!recursos)return;
     if(tiempo>=e.duracion)tiempo=0;
+    audioStop=reproducirVoces(voces?.buffers||[],tiempo);
     origen=performance.now()-tiempo*1000;play.textContent='Pausa';
     function paso(ms){
       tiempo=limitar((ms-origen)/1000,0,e.duracion);pintar();
@@ -49,6 +51,39 @@ export function editarEscenas(obra,fotos,guardar){
   const png=btn(pie,'Foto PNG',()=>{
     detener();pintar();cv.toBlob(b=>b?descargar(b,'pyrorig-'+e.id+'.png'):aviso.textContent='No se pudo guardar el cuadro.');
   });
+  const bloquearSalida=si=>{ocupado=si;for(const b of [play,png,webmBtn,tarBtn,salvar])b.disabled=si;};
+  const webmBtn=btn(pie,'Video WebM',async()=>{
+    if(!recursos||ocupado)return;
+    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    aviso.textContent='Grabando Video WebM…';
+    try{
+      const r=await exportarVideoWebm({
+        canvas:cv,escena:e,recursos,buffers:voces?.buffers||[],signal:exportCtrl.signal,
+        onProgreso:(t,d)=>{aviso.textContent='Grabando WebM · '+t.toFixed(1)+' / '+d+' s';}
+      });
+      descargar(r.blob,'pyrorig-'+e.id+'.webm');
+      aviso.textContent='Video WebM listo ('+Math.max(1,Math.round(r.blob.size/1024))+' KB).';
+    }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
+    finally{exportCtrl=null;bloquearSalida(false);pintar();}
+  });
+  const tarBtn=btn(pie,'Máster TAR',async()=>{
+    if(!recursos||ocupado)return;
+    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    aviso.textContent='Preparando Máster TAR (24 fps + WAV)…';
+    try{
+      const r=await exportarMasterEscena({
+        obra,escena:e,recursos,voces,canvas:cv,fps:24,signal:exportCtrl.signal,
+        onProgreso:p=>{
+          if(p.fase==='audio')aviso.textContent='Máster TAR · mezclando audio WAV…';
+          else if(p.fase==='video')aviso.textContent='Máster TAR · cuadro '+p.cuadros+'/'+p.total;
+          else if(p.fase==='verificar')aviso.textContent='Máster TAR · verificando SHA-256…';
+        }
+      });
+      descargar(r.blob,'pyrorig-master-'+e.id+'.tar');
+      aviso.textContent='Máster TAR listo ('+r.manifiesto.total_frames+' f · '+r.sha256.slice(0,8)+').';
+    }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
+    finally{exportCtrl=null;bloquearSalida(false);pintar();}
+  });
   const salvar=btn(pie,'Guardar',async()=>{
     ocupado=true;salvar.disabled=true;
     try{await guardar(structuredClone(lista));d.close()}
@@ -58,7 +93,7 @@ export function editarEscenas(obra,fotos,guardar){
   function recordar(){
     detener();historial.push(structuredClone(e));if(historial.length>25)historial.shift();deshacer.disabled=false;
   }
-  function detener(){cancelAnimationFrame(raf);raf=0;play.textContent='▶ Ver'}
+  function detener(){cancelAnimationFrame(raf);raf=0;audioStop?.();audioStop=null;play.textContent='▶ Ver'}
   function tamano(){
     [cv.width,cv.height]=formatos[e.formato];formato.textContent=e.formato;cursor.max=e.duracion;
   }
@@ -67,12 +102,15 @@ export function editarEscenas(obra,fotos,guardar){
     if(recursos)componerEscena(ctx,e,recursos,tiempo);
   }
   async function cargar(){
-    detener();const n=++turno;recursos=null;png.disabled=play.disabled=true;
+    detener();const n=++turno;recursos=null;voces=null;png.disabled=play.disabled=webmBtn.disabled=tarBtn.disabled=true;
     ctx.clearRect(0,0,cv.width,cv.height);aviso.textContent='Preparando capas…';
     try{
-      const datos=await prepararEscena(e,elenco,fotos,()=>n===turno);
+      const vDatos=await prepararVocesEscena(e,elenco);
       if(n!==turno)return;
-      recursos=datos;pintar();play.disabled=png.disabled=false;ayuda();
+      const datos=await prepararEscena(e,elenco,fotos,()=>n===turno,vDatos.pistas);
+      if(n!==turno)return;
+      voces=vDatos;recursos=datos;pintar();play.disabled=png.disabled=webmBtn.disabled=tarBtn.disabled=false;
+      if(vDatos.avisos.length)aviso.textContent=vDatos.avisos.join(' ');else ayuda();
     }catch(error){if(n===turno)aviso.textContent=error.message}
   }
   function ayuda(){
@@ -164,6 +202,6 @@ export function editarEscenas(obra,fotos,guardar){
   };
   cv.onlostpointercapture=()=>{drag=null};
   d.oncancel=ev=>{if(ocupado)ev.preventDefault()};
-  d.onclose=()=>{turno++;detener();for(const u of urls.values())URL.revokeObjectURL(u);recursos=null;d.replaceChildren();d.onclose=d.oncancel=null};
+  d.onclose=()=>{turno++;exportCtrl?.abort();exportCtrl=null;detener();for(const u of urls.values())URL.revokeObjectURL(u);recursos=null;voces=null;d.replaceChildren();d.onclose=d.oncancel=null};
   d.showModal();seleccionar(e);
 }

@@ -18,7 +18,7 @@ export function proyectar(c,p,w,h){
 export function escala(c,w,h,im){
   return c.s*(c.actor?h*.75/im.h:c.plano<=1?Math.max(w/im.w,h/im.h):.62*Math.min(w/im.w,h/im.h));
 }
-export async function prepararEscena(e,elenco,fotos,vigente=()=>true){
+export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=null){
   const idx=new Map(fotos.map(f=>[f.clave||f.sha,f])),imgs=new Map(),recursos=new Map();
   async function cargar(id){
     if(!vigente())throw Error('Cambio de escena');
@@ -46,7 +46,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true){
       motor=prepararMarcha(v,v.cuerpo,suelas);
     }
     recursos.set(c,{w:v.w,h:v.h,dibujar(ctx,t){
-      const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t),hocico:f.boca==='hocico'};
+      const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
       else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas);
       else ctx.drawImage(img,0,0,v.w,v.h);
