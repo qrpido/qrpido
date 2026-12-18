@@ -67,3 +67,22 @@ export async function leerBibliotecaPiroNube(){
   }
   return {uid:user.uid,email:user.email||'',totalDocs:snap.size,personajes};
 }
+
+export async function cerrarSesionGoogle(){
+  const {auth,authMod}=await asegurarFirebase();
+  await authMod.signOut(auth);
+  try{localStorage.removeItem('pyrorig_modo');localStorage.removeItem('pyrorig_auth_pending');}catch{}
+}
+
+export async function obtenerEstadoCuentaNube(){
+  if(!globalThis.navigator?.onLine)return {conectado:false,offline:true,email:'',nombre:'',uid:'',rol:''};
+  const {auth,db,fsMod}=await asegurarFirebase();
+  const u=auth.currentUser||(await recuperarSesionGoogle().catch(()=>null));
+  if(!u)return {conectado:false,offline:false,email:'',nombre:'',uid:'',rol:''};
+  let rol='usuario';
+  try{
+    const s=await fsMod.getDoc(fsMod.doc(db,'Usuarios_Admin',u.uid));
+    if(s.exists()&&s.data()?.rol)rol=String(s.data().rol);
+  }catch{}
+  return {conectado:true,offline:false,email:u.email||'',nombre:u.displayName||'',uid:u.uid,rol};
+}

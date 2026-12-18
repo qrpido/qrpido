@@ -283,3 +283,77 @@ if(typeof localStorage!=='undefined'&&navigator?.onLine){
     }
   }).catch(()=>{});
 }
+
+const cuentaBtn=$('#cuentaBtn'),cuentaDlg=$('#cuenta'),cuentaCerrar=$('#cuentaCerrar');
+const cuentaEmail=$('#cuentaEmail'),cuentaMeta=$('#cuentaMeta'),cuentaNota=$('#cuentaNota');
+const cuentaLoginBtn=$('#cuentaLoginBtn'),cuentaSyncBtn=$('#cuentaSyncBtn'),cuentaShellBtn=$('#cuentaShellBtn'),cuentaLogoutBtn=$('#cuentaLogoutBtn');
+function pintarCuentaEstado(est){
+  if(est&&est.conectado){
+    if(cuentaBtn){cuentaBtn.dataset.activo='1';cuentaBtn.textContent=(est.email||'Google').split('@')[0].slice(0,12);}
+    if(cuentaEmail)cuentaEmail.textContent=est.email||'Cuenta Google activa';
+    if(cuentaMeta)cuentaMeta.textContent='Rol: '+(est.rol||'usuario')+' · UID: '+String(est.uid||'').slice(0,10)+'…';
+    if(cuentaLogoutBtn)cuentaLogoutBtn.hidden=false;
+  }else{
+    if(cuentaBtn){cuentaBtn.dataset.activo='0';cuentaBtn.textContent=idioma==='en'?'Account':'Cuenta';}
+    if(cuentaEmail)cuentaEmail.textContent=est?.offline?'Modo sin conexión (Local)':'Modo local (sin sesión Google)';
+    if(cuentaMeta)cuentaMeta.textContent='Tus obras locales siguen seguras en IndexedDB. Conecta Google para sincronizar.';
+    if(cuentaLogoutBtn)cuentaLogoutBtn.hidden=true;
+  }
+}
+async function refrescarCuentaNube(){
+  if(!navigator?.onLine){pintarCuentaEstado({conectado:false,offline:true});return;}
+  if(cuentaNota)cuentaNota.textContent='Consultando sesión…';
+  try{
+    const {obtenerEstadoCuentaNube}=await import('./connectors/nube.mjs');
+    const est=await obtenerEstadoCuentaNube();
+    pintarCuentaEstado(est);
+    if(cuentaNota)cuentaNota.textContent=est.conectado?'Conectado a geo-katu.':'Sin sesión Google activa.';
+  }catch(e){
+    pintarCuentaEstado({conectado:false,offline:false});
+    if(cuentaNota)cuentaNota.textContent='Error cuenta: '+(e?.code||e?.message||e);
+  }
+}
+if(cuentaBtn&&cuentaDlg)cuentaBtn.onclick=()=>{cuentaDlg.showModal();refrescarCuentaNube();};
+if(cuentaCerrar&&cuentaDlg)cuentaCerrar.onclick=()=>cuentaDlg.close();
+if(cuentaLoginBtn)cuentaLoginBtn.onclick=async()=>{
+  if(!navigator?.onLine){if(cuentaNota)cuentaNota.textContent='Sin conexión a internet.';return;}
+  cuentaLoginBtn.disabled=true;
+  if(cuentaNota)cuentaNota.textContent='Abriendo selector de Google…';
+  try{
+    const {entrarConGoogle,cerrarSesionGoogle}=await import('./connectors/nube.mjs');
+    if(cuentaBtn?.dataset?.activo==='1'){await cerrarSesionGoogle().catch(()=>{});}
+    const u=await entrarConGoogle();
+    if(u){
+      try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
+      if(acceso)acceso.hidden=true;
+      await refrescarCuentaNube();
+      aviso('Sesión Google activa · '+(u.email||'Conectado'));
+    }else if(cuentaNota){cuentaNota.textContent='Redirigiendo a Google…';}
+  }catch(e){
+    if(cuentaNota)cuentaNota.textContent='Error Google: '+([e?.code,e?.message].filter(Boolean).join(' · ')||e);
+  }finally{cuentaLoginBtn.disabled=false;}
+};
+if(cuentaSyncBtn)cuentaSyncBtn.onclick=()=>{if(cuentaDlg)cuentaDlg.close();ver('copies');if(syncNube)syncNube.click();};
+if(cuentaShellBtn)cuentaShellBtn.onclick=()=>{
+  if(typeof window==='undefined')return;
+  const w=typeof window.open==='function'?window.open('/piro-shell','_blank','noopener'):null;
+  if(!w&&typeof location!=='undefined')location.href='/piro-shell';
+};
+if(cuentaLogoutBtn)cuentaLogoutBtn.onclick=async()=>{
+  cuentaLogoutBtn.disabled=true;
+  if(cuentaNota)cuentaNota.textContent='Cerrando sesión…';
+  try{
+    const {cerrarSesionGoogle}=await import('./connectors/nube.mjs');
+    await cerrarSesionGoogle();
+    pintarCuentaEstado({conectado:false,offline:false});
+    if(cuentaNota)cuentaNota.textContent='Sesión cerrada.';
+    if(cuentaDlg)cuentaDlg.close();
+    if(acceso)acceso.hidden=false;
+    aviso('Sesión Google cerrada.');
+  }catch(e){
+    if(cuentaNota)cuentaNota.textContent='Error al cerrar: '+(e?.message||e);
+  }finally{cuentaLogoutBtn.disabled=false;}
+};
+if(typeof localStorage!=='undefined'&&localStorage.getItem('pyrorig_modo')==='google'&&navigator?.onLine){
+  refrescarCuentaNube().catch(()=>{});
+}

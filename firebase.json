@@ -325,17 +325,6 @@
         }
       }
     ],
-    "redirects": [
-      {
-        "source": "/piro-shell",
-        "destination": "/pyrorig",
-        "type": 302
-      },
-      {
-        "source": "/piro-shell.html",
-        "destination": "/pyrorig",
-        "type": 302
-      }
-    ]
+    "redirects": []
   }
 }
