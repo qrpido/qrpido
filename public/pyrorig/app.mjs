@@ -201,7 +201,7 @@ function aplicarIdioma(l){
 const toggleIdioma=()=>aplicarIdioma(idioma==='es'?'en':'es');
 if(langBtn)langBtn.onclick=toggleIdioma;
 if(langBtnGate)langBtnGate.onclick=toggleIdioma;
-if(inicioBtn)inicioBtn.onclick=()=>{if(acceso)acceso.hidden=false;};
+if(inicioBtn)inicioBtn.onclick=()=>{if(acceso)acceso.hidden=false;if(navigator?.onLine)import('./connectors/nube.mjs').then(m=>m.asegurarFirebase()).catch(()=>{});};
 if(entrarLocal)entrarLocal.onclick=()=>{try{localStorage.setItem('pyrorig_modo','local');}catch{}if(acceso)acceso.hidden=true;};
 const notaGate=msg=>{if($('#gateNote'))$('#gateNote').textContent=msg;aviso(msg);};
 if(irEdt)irEdt.onclick=async()=>{
@@ -221,7 +221,7 @@ if(irEdt)irEdt.onclick=async()=>{
       notaGate('Redirigiendo a Google…');
     }
   }catch(e){
-    const msg='Error Google: '+(e?.code||e?.message||e);
+    const msg='Error Google: '+([e?.code,e?.message].filter(Boolean).join(' · ')||e);
     if($('#gateNote'))$('#gateNote').textContent=msg;
     aviso(msg,true);
   }finally{irEdt.disabled=false;irEdt.textContent=txtPrev;}
@@ -249,10 +249,11 @@ if(syncNube)syncNube.onclick=async()=>{
       import('./connectors/nube.mjs'),
       import('./storage/legado.mjs')
     ]);
-    await entrarConGoogle();
+    const u=await entrarConGoogle();
+    if(!u){if(nubeInfo)nubeInfo.textContent='Redirigiendo a Google…';return;}
     const res=await leerBibliotecaPiroNube();
     if(!res.personajes.length){
-      if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), pero no se encontraron fichas en bib_pirobonianos.';
+      if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), sin fichas en Pirobonianos_EDT.';
       return;
     }
     const o=importarLegadoPiro({tipo_doc:'biblioteca',meta_proyecto:{nombre:'PIRO Nube ('+res.personajes.length+')'},personajes:res.personajes});
@@ -270,14 +271,14 @@ if(typeof localStorage!=='undefined'&&navigator?.onLine){
   import('./connectors/nube.mjs').then(async m=>{
     if(acceso&&!acceso.hidden)m.asegurarFirebase().catch(()=>{});
     if(modoG||pendiente){
-      const u=await m.recuperarSesionGoogle();
+      let errR='';const u=await m.recuperarSesionGoogle().catch(e=>{errR=e?.code||e?.message||String(e);return null;});
       if(u){
         try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
         if(acceso)acceso.hidden=true;
         aviso('Sesión Google activa · '+(u.email||'Conectado'));
       }else if(pendiente){
         try{localStorage.removeItem('pyrorig_auth_pending');}catch{}
-        if($('#gateNote'))$('#gateNote').textContent='Vuelve a tocar Continuar con Google para completar el acceso.';
+        if($('#gateNote'))$('#gateNote').textContent=errR?'Error redirect: '+errR:'Vuelve a tocar Continuar con Google para completar el acceso.';
       }
     }
   }).catch(()=>{});

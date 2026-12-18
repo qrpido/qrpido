@@ -38,7 +38,7 @@ export async function recuperarSesionGoogle(){
   if(!globalThis.navigator?.onLine)return null;
   try{
     const {auth,authMod}=await asegurarFirebase();
-    const redir=await authMod.getRedirectResult(auth).catch(()=>null);
+    const redir=await authMod.getRedirectResult(auth);
     if(redir?.user)return redir.user;
     if(auth.currentUser)return auth.currentUser;
     return await new Promise(ok=>{
@@ -47,23 +47,23 @@ export async function recuperarSesionGoogle(){
       off=authMod.onAuthStateChanged(auth,u=>fin(u));
       setTimeout(()=>fin(auth.currentUser),2500);
     });
-  }catch{return null;}
+  }catch(e){if(e?.code)throw e;return null;}
 }
 
 export async function leerBibliotecaPiroNube(){
   const {db,auth,fsMod}=await asegurarFirebase();
   const user=auth.currentUser;
   if(!user)throw Error('Inicia sesión con Google primero.');
-  const q=fsMod.query(fsMod.collection(db,'bib_pirobonianos'),fsMod.limit(60));
-  const snap=await fsMod.getDocs(q);
+  const snap=await fsMod.getDocs(fsMod.query(fsMod.collection(db,'Pirobonianos_EDT'),fsMod.limit(60)));
   const personajes=[];
-  snap.forEach(doc=>{
-    const d=doc.data()||{};
+  for(const doc of snap.docs){
+    let d=doc.data()||{};
+    if(d._storage_overflow&&d._storage_url){const res=await fetch(d._storage_url);if(res.ok)d=await res.json();}
     if(Array.isArray(d.personajes)){
       for(const p of d.personajes)personajes.push({...p,_docId:doc.id});
     }else if(d.nombre||d.encuesta_60_campos||d.encuesta_v2||d.blueprint_v2){
       personajes.push({...d,nombre:d.nombre||d.encuesta_60_campos?.nombre_personaje||doc.id,_docId:doc.id});
     }
-  });
+  }
   return {uid:user.uid,email:user.email||'',totalDocs:snap.size,personajes};
 }
