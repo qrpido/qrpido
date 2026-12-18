@@ -122,3 +122,16 @@ export function guardarEscenas(db,actual,escenas){
     });
   });
 }
+
+export async function guardarObraNube(db,o,items=[]){
+  await new Promise((fin,err)=>{
+    const tx=db.transaction(['obras'],'readwrite');
+    tx.onerror=()=>err(tx.error||Error('No se pudo guardar obra de la nube.'));
+    tx.objectStore('obras').put(o,o.id);
+    tx.oncomplete=()=>fin();
+  });
+  for(const p of items){
+    if(p)await agregar(db,o.id,p);
+  }
+  return o;
+}

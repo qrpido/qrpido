@@ -88,7 +88,7 @@ const manPwa=JSON.parse(fs.readFileSync(new URL('pyrorig/manifest.json',base),'u
 assert.equal(manPwa.start_url,'/pyrorig');assert.equal(manPwa.scope,'/pyrorig');
 assert.match(html,/manifest-src 'self'/);
 const swSrc=fs.readFileSync(new URL('pyrorig/sw-pyrorig.js',base),'utf8');
-assert.match(swSrc,/pyrorig-offline-v9/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
+assert.match(swSrc,/pyrorig-offline-v10/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
 const fbCfg=JSON.parse(fs.readFileSync(new URL('../firebase.json',base),'utf8'));
 assert(fbCfg.hosting.headers.some(h=>h.source==='/pyrorig/sw-pyrorig.js'&&h.headers.some(x=>x.key==='Service-Worker-Allowed'&&x.value==='/pyrorig')));
 console.log('PWA_OK');
@@ -103,3 +103,10 @@ assert(fs.existsSync(new URL('pyrorig/storage/proyecto.mjs',base)));
 assert(fs.existsSync(new URL('pyrorig/connectors/buzon-drive.mjs',base)));
 assert(fs.existsSync(new URL('pyrorig/ui/buzon.mjs',base)));
 console.log('PROYECTO_MULTI_OK');
+
+assert(html.includes('id="compartir"')&&html.includes('id="nubeListaDlg"')&&html.includes('storage.googleapis.com'));
+assert(fs.existsSync(new URL('pyrorig/connectors/compartido.mjs',base)));
+assert(fs.existsSync(new URL('pyrorig/ui/compartir.mjs',base)));
+assert(fs.readFileSync(new URL('../firestore.rules',base),'utf8').includes('match /pyrorig_proyectos/{proyectoId}'));
+assert(fs.readFileSync(new URL('../storage.rules',base),'utf8').includes('match /pyrorig/{proyectoId}/{allPaths=**}'));
+console.log('COMPARTIDO_CORTE_A_OK');

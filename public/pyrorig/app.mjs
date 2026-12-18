@@ -5,7 +5,7 @@ import {montarElenco} from './ui/personajes.mjs';
 import {guardarElenco} from './storage/local.mjs';
 import { montarRegistro } from './ui/registro.mjs';
 import { obra, filtrar } from './core/obras.mjs';
-import { conectar, abrir, guardar, listar, agregar } from './storage/local.mjs';
+import { conectar, abrir, guardar, listar, agregar, guardarObraNube } from './storage/local.mjs';
 import { preparar } from './factory/imagen.mjs';
 import { $, icono, descargar } from './ui/dom.mjs';
 import { montarFabrica } from './ui/fabrica.mjs';
@@ -492,3 +492,50 @@ if(genImgBtn)genImgBtn.onclick=()=>{
   };
   dlg.showModal();
 };
+
+const abrirCompartir=async()=>{
+  if(!actual){aviso('Abre o crea una obra para compartirla.');$('#creation')?.showModal();return;}
+  const dlg=$('#compartir');
+  if(!dlg)return;
+  let itemsAct=await listar(db,actual.id);
+  try{
+    const {abrirModalCompartir}=await import('./ui/compartir.mjs');
+    abrirModalCompartir(dlg,{
+      obtenerContexto:()=>({obraActual:actual,items:itemsAct}),
+      onSincronizado:async(nube)=>{
+        actual={...actual,nube};
+        await guardarObraNube(db,actual,[]);
+        itemsAct=await listar(db,actual.id);
+        obras=obras.map(x=>x.id===actual.id?actual:x);
+        pintar();
+      },
+      onTraerRemoto:async(pack)=>{
+        await guardarObraNube(db,pack.o,pack.items);
+        if(actual)nota.value=actual.idea;
+        await navegar(pack.o.id);
+        itemsAct=await listar(db,actual.id);
+      },
+      aviso
+    });
+  }catch(e){aviso('Error Compartir: '+(e?.message||e),true);}
+};
+if($('#compartirBtn'))$('#compartirBtn').onclick=abrirCompartir;
+
+const abrirNubeCompartida=async()=>{
+  const dlg=$('#nubeListaDlg');
+  if(!dlg)return;
+  if(cuentaDlg?.open)cuentaDlg.close();
+  try{
+    const {abrirExploradorCompartidos}=await import('./ui/compartir.mjs');
+    abrirExploradorCompartidos(dlg,{
+      onAbrirProyecto:async(pack)=>{
+        await guardarObraNube(db,pack.o,pack.items);
+        if(actual)nota.value=actual.idea;
+        await navegar(pack.o.id);
+      },
+      aviso
+    });
+  }catch(e){aviso('Error Nube compartida: '+(e?.message||e),true);}
+};
+if($('#homeCompartidos'))$('#homeCompartidos').onclick=abrirNubeCompartida;
+if($('#cuentaCompartidosBtn'))$('#cuentaCompartidosBtn').onclick=abrirNubeCompartida;
