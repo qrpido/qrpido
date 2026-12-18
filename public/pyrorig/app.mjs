@@ -427,10 +427,7 @@ if(genGuionBtn)genGuionBtn.onclick=async()=>{
   try{
     const {generarGuionIA}=await import('./connectors/boveda-ia.mjs');
     const r=await generarGuionIA({titulo:actual.nombre,meta:actual.meta,idea:nota.value,elenco:actual.elenco||[]});
-    nota.value=(nota.value.trim()?nota.value.trim()+'
-
---- GUION IA ('+r.proveedor+') ---
-':'')+r.texto;
+    nota.value=(nota.value.trim()?nota.value.trim()+'\n\n--- GUION IA ('+r.proveedor+') ---\n':'')+r.texto;
     nota.oninput();
     aviso('Guion IA generado ('+r.proveedor+').');
   }catch(e){aviso('Guion IA: '+(e?.message||e),true);}
@@ -484,7 +481,7 @@ if(genImgBtn)genImgBtn.onclick=()=>{
     try{
       const {generarImagenIA}=await import('./connectors/boveda-ia.mjs');
       const r=await generarImagenIA({prompt:pInp.value,formato:actual.meta?.formato||'9:16',estilo:usarEst?(actual.meta?.estilo||''):''});
-      const nomArc=(nInp.value.trim()||'ia_'+Date.now().toString(36)).replace(/.png$/i,'')+'.png';
+      const nomArc=(nInp.value.trim()||'ia_'+Date.now().toString(36)).replace(/\.png$/i,'')+'.png';
       const p=await preparar(r.blob,nomArc);
       await agregar(db,actual.id,p);
       await mostrarPiezas();
