@@ -37,7 +37,7 @@
 <section id="story" hidden>
 <small class="tag">Historia</small><h1 id="title"></h1><small class="tag" id="proyMetaTag"></small>
 <label>Idea de la historia<textarea maxlength="150000" placeholder="¿Qué ocurre en la primera escena?"></textarea></label>
-<div class="row"><button id="undo">Recuperar anterior</button><button type="button" id="genGuionIa">Guion IA</button><button type="button" id="compartirBtn">Compartir</button><button class="primary" id="goAssets">Ver piezas ›</button></div>
+<div class="row"><button id="undo">Recuperar anterior</button><button type="button" id="genGuionIa">Guion IA</button><button type="button" id="promptIaBtn" class="primary">Prompt IA</button><button type="button" id="traerCambiosBtn" hidden>Traer cambios IA</button><button type="button" id="compartirBtn">Compartir</button><button class="primary" id="goAssets">Ver piezas ›</button></div>
 </section>
 <section id="assets" hidden>
 <small class="tag" id="work"></small>
@@ -137,5 +137,6 @@
 <dialog id="imgIaDlg" aria-label="Generar imagen IA"></dialog>
 <dialog id="compartir" aria-label="Compartir proyecto"></dialog>
 <dialog id="nubeListaDlg" aria-label="Proyectos compartidos"></dialog>
+<dialog id="promptMaestroDlg" aria-label="Prompt Maestro para Agente IA"></dialog>
 </body>
 </html>

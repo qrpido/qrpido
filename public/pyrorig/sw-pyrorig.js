@@ -1,5 +1,5 @@
 // PYRORIG · Service Worker 100% Offline-First (alcance aislado /pyrorig)
-const CACHE = 'pyrorig-offline-v12';
+const CACHE = 'pyrorig-offline-v13';
 const ASSETS = [
   "/pyrorig",
   "/pyrorig.html",
@@ -72,6 +72,7 @@ const ASSETS = [
   "/pyrorig/ui/llama.css",
   "/pyrorig/ui/personajes.css",
   "/pyrorig/ui/personajes.mjs",
+  "/pyrorig/ui/prompt-maestro.mjs",
   "/pyrorig/ui/registro.css",
   "/pyrorig/ui/registro.mjs",
   "/pyrorig/ui/rostro.css",

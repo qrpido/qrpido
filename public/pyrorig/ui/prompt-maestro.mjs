@@ -1,0 +1,155 @@
+import {publicarProyectoNube,gestionarAgenteProyectoNube} from '../connectors/compartido.mjs';
+import {entrarConGoogle,usuarioActualNube} from '../connectors/nube.mjs';
+
+export function construirPromptMaestro({obra,credencial}){
+  const meta=obra?.meta||{};
+  const formato=meta.formato||'9:16';
+  const tipo=meta.tipo||'prueba';
+  const estilo=meta.estilo||'Estilo 2D limpio, líneas nítidas y colores definidos.';
+  const idea=(obra?.idea||'').trim()||'Crea un piloto corto de 1 a 3 escenas listo para reproducir y exportar.';
+  const credJson=JSON.stringify({
+    endpoint:credencial.endpoint||'https://www.geokatu.com/pyrorig-api/agente',
+    proyectoId:credencial.proyectoId,
+    agenteId:credencial.agenteId,
+    secret:credencial.secret,
+    scopes:credencial.scopes||['guion','piezas','personajes','escenas']
+  },null,2);
+
+  return [
+    'MISIÓN AGENTE IA — PRODUCCIÓN DIRECTA EN PYRORIG',
+    '',
+    'Trabaja directamente sobre este proyecto en la nube. El usuario NO debe copiar archivos ni tocar configuraciones.',
+    '',
+    '=== FICHA DEL PROYECTO ===',
+    'Nombre: '+(obra?.nombre||'Proyecto PYRORIG'),
+    'Tipo: '+tipo+' | Formato: '+formato+(meta.bilingue?' | Bilingüe: ES/EN':''),
+    'Estilo visual maestro: '+estilo,
+    'Lo que pidió el usuario:',
+    idea,
+    '',
+    '=== ACCESO AL PUENTE (POST https://www.geokatu.com/pyrorig-api/agente) ===',
+    credJson,
+    '',
+    '=== PROTOCOLO OBLIGATORIO ===',
+    '- Content-Type: application/json',
+    '- Headers en cada petición:',
+    '  * x-pyrorig-agente: <agenteId>',
+    '  * x-pyrorig-ts: <Date.now() en ms, ventana ±5 min>',
+    '  * x-pyrorig-nonce: <string único 8-64 car. alfanuméricos, 1 solo uso>',
+    '  * x-pyrorig-firma: HMAC-SHA256 hex de `${ts}.${nonce}.${rawJsonBody}` con <secret>',
+    '',
+    '=== SECUENCIA DE TRABAJO ===',
+    '1. Leer estado: {"proyectoId":"<proyectoId>","op":"leer_proyecto"} -> guarda `rev`.',
+    '2. Reservar áreas: {"proyectoId":"<proyectoId>","op":"reservar","recurso":"guion"} (y "personajes", "escenas").',
+    '3. Subir piezas PNG/WAV deduplicadas: {"proyectoId":"<proyectoId>","op":"subir_pieza","nombre":"fondo.png","mime":"image/png","dataBase64":"...","w":1080,"h":1920,"expectedRev":<rev>}.',
+    '4. Guardar cambios atómicos: {"proyectoId":"<proyectoId>","op":"aplicar_cambios","expectedRev":<rev>,"idea":"...","elenco":[...],"escenas":[...],"liberarRecursos":["guion","personajes","escenas"]}.',
+    '   - Si recibes HTTP 409 (CONFLICTO_REV), ejecuta `leer_proyecto` antes de reintentar.',
+    '',
+    'Al terminar, dime solo: "Listo, toca Traer cambios IA en PYRORIG" junto con el número de revisión final.'
+  ].join('\n');
+}
+
+export function abrirPromptMaestro(d,{obtenerContexto,onSincronizado,aviso}={}){
+  if(!d)return;
+  let cerrado=false,promptListo='',ocupado=false;
+
+  d.replaceChildren();
+  const el=(p,t,txt,cls)=>{const n=document.createElement(t);if(txt)n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
+  const btn=(p,txt,fn,cls)=>{const b=el(p,'button',txt,cls);b.type='button';b.onclick=fn;return b;};
+
+  const cab=el(d,'div','','row');
+  const tw=el(cab,'div','');
+  el(tw,'h2','Conectar con tu Agente IA');
+  el(tw,'small','Un solo copiar y pegar · sin configurar nada más','bv-sub');
+  btn(cab,'Cerrar',()=>d.close());
+
+  const body=el(d,'div','','bv-body');
+  const stat=el(d,'output','','bv-stat');
+  const setStat=(m,tipo='')=>{stat.textContent=m;stat.dataset.tipo=tipo;};
+
+  async function preparar(){
+    if(ocupado||cerrado)return;
+    const {obraActual,items}=obtenerContexto();
+    if(!obraActual){setStat('Abre o crea un proyecto primero.','warn');return;}
+    body.replaceChildren();
+
+    if(!navigator?.onLine){
+      setStat('Sin conexión a internet. Tu proyecto ya está guardado en modo local.','warn');
+      btn(body,'Ir a mi proyecto',()=>d.close(),'primary wide');
+      return;
+    }
+
+    const u=await usuarioActualNube().catch(()=>null);
+    if(!u){
+      setStat('Inicia sesión con Google una sola vez para generar el enlace directo a tu agente IA.','warn');
+      btn(body,'Conectar con Google y generar Prompt',async()=>{
+        try{
+          const nu=await entrarConGoogle();
+          if(nu)await preparar();
+        }catch(e){setStat('Error Google: '+(e?.message||e),'err');}
+      },'primary wide');
+      btn(body,'Seguir sin conectar (modo local)',()=>d.close(),'wide');
+      return;
+    }
+
+    ocupado=true;
+    setStat('Preparando proyecto en la nube y llave del agente…');
+    try{
+      let obraCur=obraActual;
+      if(!obraCur.nube?.id){
+        const pub=await publicarProyectoNube({
+          obraActual:obraCur,
+          items:items||[],
+          onEstado:m=>{if(!cerrado)setStat(m);}
+        });
+        await onSincronizado(pub.nube);
+        obraCur={...obraCur,nube:pub.nube};
+      }
+      if(cerrado)return;
+      setStat('Autorizando agente IA…');
+      const ag=await gestionarAgenteProyectoNube({
+        cloudId:obraCur.nube.id,
+        nombre:'Agente IA',
+        scopes:['guion','piezas','personajes','escenas'],
+        accion:'agregar'
+      });
+      if(cerrado)return;
+      await onSincronizado({...obraCur.nube,rev:ag.rev});
+      promptListo=construirPromptMaestro({obra:obraCur,credencial:ag});
+
+      body.replaceChildren();
+      const box=el(body,'div','','acct-box');
+      el(box,'strong','¡Listo! Tu proyecto "'+obraCur.nombre+'" ya está conectado');
+      el(box,'small','Copia este bloque y pégalo en tu agente IA (Ini, ChatGPT, Claude, etc.). Cuando termine, toca "Traer cambios IA" en tu proyecto.');
+
+      const copyBtn=btn(body,'Copiar para mi agente IA',()=>{
+        if(!navigator.clipboard?.writeText){
+          setStat('Tu navegador bloqueó el portapapeles; abre "Ver texto" abajo y cópialo.','warn');
+          return;
+        }
+        navigator.clipboard.writeText(promptListo).then(()=>{
+          copyBtn.textContent='¡Copiado! Pégalo en tu agente IA';
+          setStat('Prompt Maestro copiado al portapapeles.','ok');
+          aviso?.('Prompt Maestro copiado.');
+        }).catch(()=>setStat('No se pudo copiar automáticamente; usa "Ver texto".','warn'));
+      },'primary wide');
+
+      const det=el(body,'details','');
+      el(det,'summary','Ver texto del Prompt Maestro');
+      const ta=el(det,'textarea');ta.readOnly=true;ta.value=promptListo;ta.style.minHeight='140px';ta.style.marginTop='6px';
+
+      btn(body,'Ir a mi proyecto',()=>d.close(),'wide');
+      setStat('Todo listo · revisión '+(ag.rev||obraCur.nube.rev)+'.','ok');
+    }catch(e){
+      if(!cerrado){
+        setStat('No se pudo conectar automáticamente: '+(e?.message||e),'err');
+        btn(body,'Reintentar',()=>preparar(),'primary wide');
+        btn(body,'Ir a mi proyecto',()=>d.close(),'wide');
+      }
+    }finally{ocupado=false;}
+  }
+
+  d.onclose=()=>{cerrado=true;promptListo='';d.replaceChildren();d.onclose=null;};
+  d.showModal();
+  preparar();
+}

@@ -88,7 +88,7 @@ const manPwa=JSON.parse(fs.readFileSync(new URL('pyrorig/manifest.json',base),'u
 assert.equal(manPwa.start_url,'/pyrorig');assert.equal(manPwa.scope,'/pyrorig');
 assert.match(html,/manifest-src 'self'/);
 const swSrc=fs.readFileSync(new URL('pyrorig/sw-pyrorig.js',base),'utf8');
-assert.match(swSrc,/pyrorig-offline-v12/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
+assert.match(swSrc,/pyrorig-offline-v13/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
 const fbCfg=JSON.parse(fs.readFileSync(new URL('../firebase.json',base),'utf8'));
 assert(fbCfg.hosting.headers.some(h=>h.source==='/pyrorig/sw-pyrorig.js'&&h.headers.some(x=>x.key==='Service-Worker-Allowed'&&x.value==='/pyrorig')));
 console.log('PWA_OK');
@@ -115,3 +115,7 @@ assert(fs.existsSync(new URL('../functions/pyrorig-puente.cjs',base)));
 assert(fs.readFileSync(new URL('../firebase.json',base),'utf8').includes('/pyrorig-api/agente'));
 assert(fs.readFileSync(new URL('../firestore.rules',base),'utf8').includes('match /pyrorig_agentes_vault/{agenteId}'));
 console.log('PUENTE_AGENTE_CORTE_C_OK');
+
+assert(html.includes('id="promptMaestroDlg"')&&html.includes('id="promptIaBtn"')&&html.includes('id="traerCambiosBtn"'));
+assert(fs.existsSync(new URL('pyrorig/ui/prompt-maestro.mjs',base)));
+console.log('PROMPT_MAESTRO_OK');

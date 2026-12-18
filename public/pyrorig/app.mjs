@@ -68,6 +68,7 @@ function navegar(id,nueva,items=[]){
       actual=r.actual;prev=r.prev;
       $('#title').textContent=actual?.nombre||'Mis obras';
       if($('#proyMetaTag'))$('#proyMetaTag').textContent=actual?.meta?((PLANTILLAS_PROYECTO.find(x=>x.id===actual.meta.tipo)?.nombre||actual.meta.tipo)+' · '+actual.meta.formato+(actual.meta.bilingue?' · ES/EN':'')):'';
+      if($('#traerCambiosBtn'))$('#traerCambiosBtn').hidden=!actual?.nube?.id;
       $('#saveCard').hidden=!actual;
       $('#saveName').textContent=$('#work').textContent=actual?.nombre||'';
       nota.value=actual?.idea||'';
@@ -99,7 +100,7 @@ $('#undo').onclick=()=>{
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const nombre=$('form input').value.trim();
-  if(nombre){const o=obra(nombre);o.meta=leerMetaCreacion();navegar(o.id,o)}
+  if(nombre){const o=obra(nombre,metaBrief.trim());o.meta=leerMetaCreacion();metaBrief='';pintarOpcionesProyecto();navegar(o.id,o).then(()=>{if(navigator?.onLine)abrirPromptIa();});}
 };
 $('#close').onclick=()=>$('#photo').close();
 const configurarRegistro=montarRegistro({contexto:()=>({db,actual}),mostrarPiezas});
@@ -386,7 +387,7 @@ const abrirBoveda=()=>{
 if($('#cuentaApisBtn'))$('#cuentaApisBtn').onclick=abrirBoveda;
 if($('#homeApis'))$('#homeApis').onclick=abrirBoveda;
 
-let metaTipo='prueba',metaFmt='9:16',metaBil=false,metaEstilo=PLANTILLAS_PROYECTO[0].estilo;
+let metaTipo='prueba',metaFmt='9:16',metaBil=false,metaEstilo=PLANTILLAS_PROYECTO[0].estilo,metaBrief='';
 function pintarOpcionesProyecto(){
   const cont=$('#proyOpciones');
   if(!cont)return;
@@ -412,6 +413,9 @@ function pintarOpcionesProyecto(){
   mk(cont,'small','ESTILO VISUAL MAESTRO (PARA IA)','bv-lbl');
   const ta=mk(cont,'textarea');ta.value=metaEstilo;ta.placeholder='Describe el estilo visual para mantener coherencia…';
   ta.oninput=()=>{metaEstilo=ta.value;};
+  mk(cont,'small','¿QUÉ QUIERES CONSTRUIR? (IDEA, PERSONAJES Y ESCENARIOS)','bv-lbl');
+  const tb=mk(cont,'textarea');tb.value=metaBrief;tb.placeholder='Ej: Una serie de comedia con 3 personajes y 2 escenarios, primer corto de 15 segundos…';
+  tb.oninput=()=>{metaBrief=tb.value;};
 }
 function leerMetaCreacion(){
   return {tipo:metaTipo,formato:metaFmt,bilingue:metaBil,estilo:String(metaEstilo||'').trim().slice(0,800)};
@@ -539,3 +543,41 @@ const abrirNubeCompartida=async()=>{
 };
 if($('#homeCompartidos'))$('#homeCompartidos').onclick=abrirNubeCompartida;
 if($('#cuentaCompartidosBtn'))$('#cuentaCompartidosBtn').onclick=abrirNubeCompartida;
+
+const abrirPromptIa=async()=>{
+  if(!actual){aviso('Primero crea o abre un proyecto.');$('#creation')?.showModal();return;}
+  const dlg=$('#promptMaestroDlg');
+  if(!dlg)return;
+  let itemsAct=await listar(db,actual.id);
+  try{
+    const {abrirPromptMaestro}=await import('./ui/prompt-maestro.mjs');
+    abrirPromptMaestro(dlg,{
+      obtenerContexto:()=>({obraActual:actual,items:itemsAct}),
+      onSincronizado:async(nube)=>{
+        actual={...actual,nube};
+        await guardarObraNube(db,actual,[]);
+        if($('#traerCambiosBtn'))$('#traerCambiosBtn').hidden=!actual?.nube?.id;
+        obras=obras.map(x=>x.id===actual.id?actual:x);
+        pintar();
+      },
+      aviso
+    });
+  }catch(e){aviso('Error Prompt IA: '+(e?.message||e),true);}
+};
+if($('#promptIaBtn'))$('#promptIaBtn').onclick=abrirPromptIa;
+
+const traerBtn=$('#traerCambiosBtn');
+if(traerBtn)traerBtn.onclick=async()=>{
+  if(!actual?.nube?.id)return;
+  if(!navigator?.onLine){aviso('Sin conexión a internet.',true);return;}
+  traerBtn.disabled=true;aviso('Trayendo cambios de tu agente IA…');
+  try{
+    const {abrirProyectoCompartidoNube}=await import('./connectors/compartido.mjs');
+    const pack=await abrirProyectoCompartidoNube(actual.nube.id,{localId:actual.id,onEstado:m=>aviso(m)});
+    await guardarObraNube(db,pack.o,pack.items);
+    nota.value=actual.idea;
+    await navegar(pack.o.id);
+    aviso('Actualizado desde nube · rev '+pack.nube.rev+' ('+pack.items.length+' piezas).');
+  }catch(e){aviso('Error trayendo cambios: '+(e?.message||e),true);}
+  finally{traerBtn.disabled=false;}
+};

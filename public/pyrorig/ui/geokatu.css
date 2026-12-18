@@ -122,3 +122,8 @@ button[aria-pressed=true]{background:rgba(255,107,0,.20)!important;color:#ffd5b5
 #compartir,#nubeListaDlg{width:min(96vw,470px);max-height:92dvh;overflow:auto;background:var(--surface2);color:var(--ink);border:1px solid rgba(34,197,94,.42);border-radius:18px;padding:15px}
 #compartir h2,#nubeListaDlg h2{margin:0;font-size:1.05rem}
 .acct-box.row{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+
+#promptMaestroDlg{width:min(96vw,470px);max-height:92dvh;overflow:auto;background:var(--surface2);color:var(--ink);border:1px solid rgba(255,107,0,.48);border-radius:18px;padding:15px}
+#promptMaestroDlg h2{margin:0;font-size:1.05rem}
+#promptMaestroDlg details{font-size:.78rem;color:var(--sub)}
+#promptMaestroDlg summary{cursor:pointer;padding:4px 0}
