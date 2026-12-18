@@ -213,3 +213,7 @@ const abrirModulo=idBtn=>{
 };
 if($('#atajoPersonajes'))$('#atajoPersonajes').onclick=()=>abrirModulo('#abrirElenco');
 if($('#atajoEscenas'))$('#atajoEscenas').onclick=()=>abrirModulo('#abrirEscena');
+
+if(typeof navigator!=='undefined'&&navigator.serviceWorker&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register('./pyrorig/sw-pyrorig.js',{scope:'/pyrorig'}).catch(()=>{});
+}

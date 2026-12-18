@@ -1,0 +1,20 @@
+{
+  "id": "/pyrorig",
+  "name": "PYRORIG · por GEOKATU",
+  "short_name": "PYRORIG",
+  "description": "Estudio de animación 2D offline-first con rig, rostro, voz y escenarios 2.5D.",
+  "start_url": "/pyrorig",
+  "scope": "/pyrorig",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
+  "icons": [
+    {
+      "src": "/pyrorig/icono.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

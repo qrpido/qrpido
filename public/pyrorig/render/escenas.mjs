@@ -67,6 +67,7 @@ export function componerEscena(ctx,e,recursos,t){
       im.dibujar(ctx,t);
     }finally{ctx.restore()}
   }
+  if(e.subtitulo)dibujarSubtitulo(ctx,e.subtitulo,w,h);
 }
 
 function dibujarSubtitulo(ctx,texto,w,h){
