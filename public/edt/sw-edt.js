@@ -1,15 +1,16 @@
 // Service Worker soberano exclusivo de /edt (GK-80). No interfiere con POS, PIRO ni APIs.
-const CACHE_NAME = 'edt-sovereign-gk80r2';
+const CACHE_NAME = 'edt-sovereign-gk80r3';
 const PRECACHE = [
   '/edt',
   '/edt.html',
   '/edt/v-edt-vivo-1/manifest-edt.json',
   '/edt/v-edt-vivo-1/marca-geokatu.svg',
-  '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r2',
-  '/edt/v-edt-vivo-1/app.mjs?v=gk80r2',
+  '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r3',
+  '/edt/v-edt-vivo-1/app.mjs?v=gk80r3',
   '/edt/v-edt-vivo-1/api.mjs',
   '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2',
   '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',
+  '/edt/v-edt-vivo-1/p2p-sync.mjs?v=gk80r3',
   '/edt/v-edt-vivo-1/drive61.mjs?v=gk62c3',
   '/edt/v-edt-vivo-1/centro-visual.mjs?v=gk59c2',
   '/edt/v-edt-vivo-1/centro-informacion.mjs',

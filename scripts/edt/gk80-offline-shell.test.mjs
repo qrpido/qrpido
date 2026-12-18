@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 test('GK80 sw-edt.js precachea /edt y excluye /edt-api y origenes externos', () => {
   const sw = fs.readFileSync('public/edt/sw-edt.js', 'utf8');
-  assert.match(sw, /edt-sovereign-gk80r2/);
+  assert.match(sw, /edt-sovereign-gk80r3/);
   assert.match(sw, /\/edt\/v-edt-vivo-1\/boveda-local\.mjs\?v=gk80r2/);
   assert.match(sw, /\/edt\/v-edt-vivo-1\/lock-ui\.mjs\?v=gk80r2/);
   assert.match(sw, /url\.pathname\.startsWith\('\/edt-api'\)/);
@@ -22,7 +22,7 @@ test('GK80 firebase.json expone Service-Worker-Allowed /edt solo para /edt/sw-ed
 test('GK80 edt.html y app.mjs cablean modo 100% local, candado PIN/Patron y SW', () => {
   const html = fs.readFileSync('public/edt.html', 'utf8');
   assert.match(html, /id="btn-offline-enter"/);
-  assert.match(html, /app\.mjs\?v=gk80r2/);
+  assert.match(html, /app\.mjs\?v=gk80r3/);
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
   assert.match(app, /from '\.\/boveda-local\.mjs\?v=gk80r2'/);
   assert.match(app, /from '\.\/lock-ui\.mjs\?v=gk80r2'/);

@@ -15,6 +15,7 @@ import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline
 import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60b';
 import { createLocalStore } from './boveda-local.mjs?v=gk80r2';
 import { createPatternPad, createPinPad } from './lock-ui.mjs?v=gk80r2';
+import { openP2pSyncModal, bindNativeNearbyListener, mergeP2pPacket } from './p2p-sync.mjs?v=gk80r3';
 
 let dictionary = {
   "es": {
@@ -1981,7 +1982,20 @@ function modalImportarPlan() {
       close(); toast(L(r.count===1?'import.one':'import.done',{count:r.count})); await cargarEntrada(r.projectId);
     } catch (e) { toast(issue(e,'error.import')); btn.disabled = false; }
   } } }, L('import.confirm'));
-  const close = openModal(L('import.title'), el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, L('import.help')), fileIn, el('button',{type:'button',cls:'btn ghost',on:{click:()=>fileIn.click()}},L('file.choose')),fileInfo, area, btn));
+  const localVaultBox = el('div', { cls: 'stack' });
+  if (!S.localMode) {
+    void localStore.listProjects().then(list => {
+      if (!Array.isArray(list) || !list.length) return;
+      localVaultBox.replaceChildren(
+        el('small', { cls: 'muted' }, lang === 'en' ? 'Upload from Local Sovereign Vault:' : 'Subir proyecto desde Bóveda Local (offline):'),
+        el('div', { cls: 'chips' }, ...list.slice(0, 8).map(p => el('button', {
+          cls: 'chip', type: 'button',
+          on: { click: async () => { try { const pl = await localStore.exportPlan(p.id); area.value = JSON.stringify(pl, null, 2); toast(lang === 'en' ? 'Local board loaded. Tap Import plan.' : 'Tablero local cargado. Pulsa Importar plan.'); } catch { toast(L('error.import')); } } }
+        }, p.nombre || p.id)))
+      );
+    }).catch(() => {});
+  }
+  const close = openModal(L('import.title'), el('div', { cls: 'stack' }, el('p', { cls: 'muted' }, L('import.help')), localVaultBox, fileIn, el('button',{type:'button',cls:'btn ghost',on:{click:()=>fileIn.click()}},L('file.choose')),fileInfo, area, btn));
 }
 function modalNuevoTicket(preset = null) {
   if (!S.proj) return;
@@ -2237,6 +2251,34 @@ function abrirModalDeltaOffline() {
   if (!S.proj) return;
   openOfflineDeltaModal({ el, openModal, toast, lang, project: S.proj, uid: offlineUid(), author: S.user?.displayName || S.user?.email || 'Propietario', storage: localStorage, onLocalProject: applyLocalProjectUpdate, onSyncNow: () => sincronizarPendientesOffline(false) });
 }
+function abrirModalP2p() {
+  if (!S.proj) return;
+  openP2pSyncModal({
+    el, openModal, toast, lang, project: S.proj,
+    sender: S.user?.displayName || S.user?.email || 'Local',
+    onMerged: async res => {
+      if (!S.localMode && Array.isArray(res.appliedOps) && res.appliedOps.length) {
+        for (const op of res.appliedOps) enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, op);
+      }
+      applyLocalProjectUpdate(res.project);
+    }
+  });
+}
+if (!window.__KATU_NEARBY_BOUND__) {
+  window.__KATU_NEARBY_BOUND__ = true;
+  bindNativeNearbyListener({
+    onPacket: async (raw, peer) => {
+      if (!S.proj) return toast((lang === 'en' ? 'Open a project to receive P2P packet from ' : 'Abre un proyecto para recibir paquete P2P de ') + peer);
+      const res = await mergeP2pPacket(S.proj, raw);
+      if (!res.ok) return toast((lang === 'en' ? 'P2P rejected: ' : 'P2P rechazado: ') + res.error);
+      if (!S.localMode && Array.isArray(res.appliedOps) && res.appliedOps.length) {
+        for (const op of res.appliedOps) enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, op);
+      }
+      applyLocalProjectUpdate(res.project);
+      toast((lang === 'en' ? 'Nearby P2P merged: +' : 'P2P Nearby conciliado: +') + res.created + ' / ~' + res.updated);
+    }
+  });
+}
 async function guardarTicket(tid, patch, msg = L('common.updated')) {
   if (S.localMode && S.proj) {
     const { comment, ...rest } = patch || {};
@@ -2374,6 +2416,7 @@ function renderProyecto(vp) {
       el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'export', on: { click: exportarProyectoActual } }, L('batch.export')),
       el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'import', on: { click: modalImportarLote } }, L('batch.open')),
       el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'offline-delta', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta' + (readOfflineQueue(localStorage, offlineUid(), project.id).length ? ' (' + readOfflineQueue(localStorage, offlineUid(), project.id).length + ')' : '')),
+      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'p2p-sync', on: { click: abrirModalP2p } }, 'P2P / BT'),
       project.goal ? el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'goal', on: { click: openGoalModal } }, L('task.target')) : false
     )
   );
