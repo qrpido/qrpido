@@ -195,7 +195,7 @@ function aplicarIdioma(l){
   if($('#gateTitle'))$('#gateTitle').textContent=en?'From idea to character.':'De la idea al personaje.';
   if($('#gateIntro'))$('#gateIntro').textContent=en?'Build works, rig characters, test voice and direct 2.5D scenes from your phone.':'Crea obras, arma personajes articulados, ensaya voz y dirige escenas 2.5D desde el teléfono.';
   if(entrarLocal)entrarLocal.textContent=en?'Enter 100% offline (Local)':'Entrar 100 % sin internet (Local)';
-  if(irEdt)irEdt.textContent=en?'Open EDT Studio (Google / Cloud)':'Abrir EDT Studio (Google / Nube)';
+  if(irEdt)irEdt.textContent=en?'Continue with Google':'Continuar con Google';
   if($('#gateNote'))$('#gateNote').textContent=en?'Includes Factory, Characters, Face, Body, Voice & 2.5D Scenes locally.':'Incluye Fábrica, Personajes, Rostro, Cuerpo, Voz y Escenarios 2.5D en local.';
 }
 const toggleIdioma=()=>aplicarIdioma(idioma==='es'?'en':'es');
@@ -203,7 +203,23 @@ if(langBtn)langBtn.onclick=toggleIdioma;
 if(langBtnGate)langBtnGate.onclick=toggleIdioma;
 if(inicioBtn)inicioBtn.onclick=()=>{if(acceso)acceso.hidden=false;};
 if(entrarLocal)entrarLocal.onclick=()=>{try{localStorage.setItem('pyrorig_modo','local');}catch{}if(acceso)acceso.hidden=true;};
-if(irEdt)irEdt.onclick=()=>{if(typeof location!=='undefined')location.href='/edt';};
+if(irEdt)irEdt.onclick=async()=>{
+  if(!navigator?.onLine){aviso('Sin conexión. Usa Entrar 100 % sin internet (Local).',true);return;}
+  irEdt.disabled=true;
+  const txtPrev=irEdt.textContent;
+  irEdt.textContent='Conectando con Google…';
+  try{
+    const {entrarConGoogle}=await import('./connectors/nube.mjs');
+    const u=await entrarConGoogle();
+    if(u){
+      try{localStorage.setItem('pyrorig_modo','google');}catch{}
+      if(acceso)acceso.hidden=true;
+      aviso('Sesión Google activa · '+(u.email||u.displayName||'Conectado'));
+    }
+  }catch(e){
+    aviso('No se pudo iniciar con Google: '+(e?.message||e),true);
+  }finally{irEdt.disabled=false;irEdt.textContent=txtPrev;}
+};
 if(typeof localStorage!=='undefined'&&acceso&&!localStorage.getItem('pyrorig_modo'))acceso.hidden=false;
 const abrirModulo=idBtn=>{
   if(!actual){aviso('Primero crea una obra para abrir el estudio.');$('#creation').showModal();return;}
@@ -216,4 +232,34 @@ if($('#atajoEscenas'))$('#atajoEscenas').onclick=()=>abrirModulo('#abrirEscena')
 
 if(typeof navigator!=='undefined'&&navigator.serviceWorker&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
   navigator.serviceWorker.register('./pyrorig/sw-pyrorig.js',{scope:'/pyrorig'}).catch(()=>{});
+}
+
+const syncNube=$('#syncNube'),nubeInfo=$('#nubeInfo');
+if(syncNube)syncNube.onclick=async()=>{
+  syncNube.disabled=true;
+  if(nubeInfo)nubeInfo.textContent='Conectando con Google y leyendo Firestore…';
+  try{
+    const [{entrarConGoogle,leerBibliotecaPiroNube},{importarLegadoPiro}]=await Promise.all([
+      import('./connectors/nube.mjs'),
+      import('./storage/legado.mjs')
+    ]);
+    await entrarConGoogle();
+    const res=await leerBibliotecaPiroNube();
+    if(!res.personajes.length){
+      if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), pero no se encontraron fichas en bib_pirobonianos.';
+      return;
+    }
+    const o=importarLegadoPiro({tipo_doc:'biblioteca',meta_proyecto:{nombre:'PIRO Nube ('+res.personajes.length+')'},personajes:res.personajes});
+    await navegar(o.id,o,[]);
+    ver('copies');
+    if(nubeInfo)nubeInfo.textContent='Importados '+o.elenco.length+' personaje(s) desde la nube ('+res.email+').';
+    aviso('Nube PIRO sincronizada · '+o.elenco.length+' personaje(s)');
+  }catch(e){
+    if(nubeInfo)nubeInfo.textContent='Error nube: '+(e?.message||e);
+  }finally{syncNube.disabled=false;}
+};
+if(typeof localStorage!=='undefined'&&localStorage.getItem('pyrorig_modo')==='google'&&navigator?.onLine){
+  import('./connectors/nube.mjs').then(m=>m.recuperarSesionGoogle()).then(u=>{
+    if(u){if(acceso)acceso.hidden=true;aviso('Sesión Google activa · '+(u.email||'Conectado'));}
+  }).catch(()=>{});
 }
