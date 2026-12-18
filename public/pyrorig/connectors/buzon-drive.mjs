@@ -52,10 +52,12 @@ async function postBuzon(payload){
 export async function listarEntregasBuzon(proyectoNombre=''){
   const pSlug=slug(proyectoNombre)||'pirobonianos';
   const res=await postBuzon({accion:'resumen',proyecto:pSlug,proyectoId:pSlug,incluir_hidratados:true,dispositivo_id:devId()});
-  const lista=Array.isArray(res.entregas)?res.entregas
+  const lista=Array.isArray(res.vigentes)?res.vigentes
+    :(Array.isArray(res.listasParaHtml)?res.listasParaHtml
+    :(Array.isArray(res.entregas)?res.entregas
     :(Array.isArray(res.items)?res.items
     :(Array.isArray(res.archivos)?res.archivos
-    :(Array.isArray(res.data)?res.data:[])));
+    :(Array.isArray(res.data)?res.data:[])))));
   return {lista,total:lista.length,proyecto:pSlug};
 }
 
@@ -71,12 +73,13 @@ export async function descargarEntregaBuzon(item,proyectoNombre=''){
     vista:item.vista||'',
     nombre:item.nombre||'',
     id:item.id||'',
-    entrega_id:item.id||item.entrega_id||'',
+    id_entrega:item.id_entrega||item.entrega_id||item.id||'',
+    entrega_id:item.id_entrega||item.entrega_id||item.id||'',
     driveFileId:item.driveFileId||item.fileId||'',
     archivo_id:item.driveFileId||item.fileId||item.id||'',
     fileId:item.driveFileId||item.fileId||item.id||''
   });
-  const b64=res.base64||res.b64||res.dataBase64||res.contenido_base64||'';
+  const b64=res.dataUrl||res.data_url||res.base64||res.b64||res.dataBase64||res.contenido_base64||'';
   if(!b64)throw Error('La entrega no devolvió datos base64.');
   const mime=res.mime||res.mimeType||'image/png';
   const bin=atob(String(b64).replace(/^data:[^,]+,/,'').replace(/\s+/g,''));
