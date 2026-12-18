@@ -3086,3 +3086,11 @@ exports.obtenerComprobantePublico = functions.https.onRequest(async (req, res) =
 
 
 
+
+// ============================================================================
+// PYRORIG · PUENTE MULTI-AGENTE (CORTE C)
+// ============================================================================
+const { crearEndpointsPuentePyrorig } = require('./pyrorig-puente.cjs');
+const _pyrorigPuente = crearEndpointsPuentePyrorig({ admin, onCall, onRequest: require('firebase-functions/v2/https').onRequest, HttpsError });
+exports.gestionarAgentePyrorig = _pyrorigPuente.gestionarAgentePyrorig;
+exports.pyrorigPuenteAgente = _pyrorigPuente.pyrorigPuenteAgente;

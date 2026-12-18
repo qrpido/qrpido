@@ -3,7 +3,14 @@ import {preparar} from '../factory/imagen.mjs';
 
 const FB='https://www.gstatic.com/firebasejs/10.8.0/firebase-';
 const COL='pyrorig_proyectos';
-let stMod=null;
+let stMod=null,fnMod=null;
+
+async function getCallableAgente(){
+  const {app,auth}=await asegurarFirebase();
+  if(!auth.currentUser)throw Error('Inicia sesión con Google primero.');
+  if(!fnMod)fnMod=await import(FB+'functions.js');
+  return fnMod.httpsCallable(fnMod.getFunctions(app),'gestionarAgentePyrorig');
+}
 
 async function getStorageMod(){
   const fb=await asegurarFirebase();
@@ -117,7 +124,7 @@ export async function listarProyectosCompartidosNube(){
         ownerEmail:d.ownerEmail||'',
         rol,
         miembros:d.miembros||{},
-        agentes:d.agentes||{},
+        agentes:d.agentes||{},reservas:d.reservas||{},reservas:d.reservas||{},
         totalPiezas:Array.isArray(d.piezasRef)?d.piezasRef.length:0,
         totalEscenas:Array.isArray(d.escenas)?d.escenas.length:0,
         actualizadoEn:Number(d.actualizadoEn)||0,
@@ -354,36 +361,10 @@ export async function gestionarMiembroProyectoNube({cloudId,correo,rol='editor',
 }
 
 export async function gestionarAgenteProyectoNube({cloudId,nombre,scopes=['piezas'],accion='agregar',agenteId}={}){
-  const {db,auth,fsMod}=await asegurarFirebase();
-  const user=auth.currentUser;
-  if(!user)throw Error('Inicia sesión con Google primero.');
-  const refDoc=fsMod.doc(db,COL,cloudId);
-  const validos=['guion','piezas','personajes','escenas'];
-
-  return await fsMod.runTransaction(db,async tx=>{
-    const s=await tx.get(refDoc);
-    if(!s.exists())throw Error('Proyecto no encontrado.');
-    const cur=s.data()||{};
-    if(cur.ownerUid!==user.uid)throw Error('Solo el dueño puede administrar agentes IA.');
-    const agentes={...(cur.agentes||{})};
-    if(accion==='revocar'){
-      if(!agenteId||!agentes[agenteId])throw Error('Agente no encontrado.');
-      delete agentes[agenteId];
-    }else{
-      const nom=String(nombre||'').trim().slice(0,40);
-      if(!nom)throw Error('Escribe el nombre del agente (ej. Ini, Dot, Astra).');
-      const sc=[...new Set((Array.isArray(scopes)?scopes:[]).filter(x=>validos.includes(x)))];
-      if(!sc.length)throw Error('Selecciona al menos un permiso para el agente.');
-      const id='ag_'+nom.toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,18)+'_'+Date.now().toString(36).slice(-4);
-      agentes[id]={nombre:nom,scopes:sc,activo:true,creadoEn:Date.now()};
-    }
-    const nextRev=(Number(cur.rev)||1)+1;
-    tx.update(refDoc,{
-      agentes,
-      rev:nextRev,
-      actualizadoEn:Date.now(),
-      actualizadoPor:normalizarCorreo(cur.ownerEmail)||user.uid
-    });
-    return {agentes,rev:nextRev};
-  });
+  const fn=await getCallableAgente();
+  const op=accion==='revocar'?'revocar':'crear';
+  const res=await fn({proyectoId:cloudId,accion:op,nombre,scopes,agenteId});
+  const d=res?.data||{};
+  if(!d.success)throw Error(d.error||'No se pudo actualizar el agente.');
+  return d;
 }

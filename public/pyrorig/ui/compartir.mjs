@@ -6,7 +6,7 @@ import {entrarConGoogle} from '../connectors/nube.mjs';
 
 export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRemoto,aviso}={}){
   if(!d)return;
-  let metaRemota=null,rolInv='editor',agScopes=new Set(['guion','piezas']),revArmado='',revTimer=0,cerrado=false;
+  let metaRemota=null,rolInv='editor',agScopes=new Set(['guion','piezas']),credencialNueva=null,revArmado='',revTimer=0,cerrado=false;
 
   d.replaceChildren();
   const el=(p,t,txt,cls)=>{const n=document.createElement(t);if(txt)n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
@@ -152,8 +152,9 @@ export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRem
           const r=await gestionarAgenteProyectoNube({cloudId:nube.id,nombre:agInp.value,scopes:[...agScopes],accion:'agregar'});
           await onSincronizado({...nube,rev:r.rev});
           agInp.value='';
+          credencialNueva=r.secret?{endpoint:r.endpoint||'https://www.geokatu.com/pyrorig-api/agente',proyectoId:nube.id,agenteId:r.agenteId,secret:r.secret,nombre:r.nombre,scopes:r.scopes}:null;
           await cargarRemoto();
-          setStat('Agente autorizado en el proyecto.','ok');
+          setStat('Agente autorizado. Copia el secreto ahora: solo se muestra una vez.','ok');
         }catch(e){setStat('Error: '+(e?.message||e),'err');}
         finally{bAg.disabled=false;}
       });
@@ -161,6 +162,26 @@ export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRem
       for(const [sid,slbl] of [['guion','Guion'],['piezas','Piezas'],['personajes','Personajes'],['escenas','Escenas']]){
         const bs=btn(rSc,slbl,()=>{if(agScopes.has(sid))agScopes.delete(sid);else agScopes.add(sid);pintar();},'bv-chip');
         bs.setAttribute('aria-pressed',String(agScopes.has(sid)));
+      }
+    }
+    if(credencialNueva){
+      const cBox=el(body,'div','','acct-box');
+      el(cBox,'strong','Credencial de un solo uso · '+credencialNueva.nombre);
+      const bloque=JSON.stringify(credencialNueva,null,2);
+      const pre=el(cBox,'small',bloque);pre.style.whiteSpace='pre-wrap';pre.style.wordBreak='break-all';
+      const rCp=el(cBox,'div','','row bv-act');
+      btn(rCp,'Copiar bloque para agente',()=>{
+        navigator.clipboard?.writeText(bloque).then(()=>setStat('Credencial copiada al portapapeles.','ok')).catch(()=>setStat('Copia manualmente el texto mostrado.','warn'));
+      },'primary');
+      btn(rCp,'Ocultar',()=>{credencialNueva=null;pintar();});
+    }
+    const resAct=Object.entries(metaRemota?.reservas||{}).filter(([,v])=>v&&Number(v.expiraEn)>Date.now());
+    if(resAct.length){
+      el(body,'small','RESERVAS ACTIVAS DE AGENTES ('+resAct.length+')','bv-lbl');
+      for(const [rk,rv] of resAct){
+        const rBox=el(body,'div','','acct-box');
+        el(rBox,'strong',rk+' · '+(rv.nombre||rv.agenteId));
+        el(rBox,'small','Expira en '+Math.max(1,Math.ceil((Number(rv.expiraEn)-Date.now())/60000))+' min');
       }
     }
     const ags=metaRemota?.agentes||{};
@@ -199,7 +220,7 @@ export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRem
     pintar();
   }
 
-  d.onclose=()=>{cerrado=true;clearTimeout(revTimer);d.replaceChildren();d.onclose=null;};
+  d.onclose=()=>{cerrado=true;credencialNueva=null;clearTimeout(revTimer);d.replaceChildren();d.onclose=null;};
   pintar();
   d.showModal();
   cargarRemoto();

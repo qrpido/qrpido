@@ -323,6 +323,13 @@
           "functionId": "waPlaybookGenerarApi",
           "region": "us-central1"
         }
+      },
+      {
+        "source": "/pyrorig-api/agente",
+        "function": {
+          "functionId": "pyrorigPuenteAgente",
+          "region": "us-central1"
+        }
       }
     ],
     "redirects": []

@@ -758,9 +758,17 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
             && request.resource.data.correosAcceso.size() <= 50)
           ||
           (pyroRol(resource.data) == 'editor'
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'ownerEmail', 'miembros', 'correosAcceso', 'agentes']))
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'ownerEmail', 'miembros', 'correosAcceso', 'agentes', 'reservas']))
         );
       allow delete: if pyroEsDueno(resource.data) || isSuperAdmin();
+    }
+
+    match /pyrorig_agentes_vault/{agenteId} {
+      allow read, write: if false;
+    }
+
+    match /pyrorig_agentes_nonces/{nonceId} {
+      allow read, write: if false;
     }
 }
 }
