@@ -1,0 +1,157 @@
+import {$} from './dom.mjs';
+import {emociones,miradas,inicial,limite} from '../factory/actuacion.mjs';
+import {clave,revisarCara} from '../factory/rostro.mjs';
+import {analizar,interpretar,sincronizar} from '../render/actuacion.mjs';
+import {componer} from '../render/rostro.mjs';
+import {prepararMarcha} from '../render/marcha.mjs';
+import {medirSuela} from '../factory/cuerpo.mjs';
+import {dibujarCuerpo} from '../render/cuerpo.mjs';
+
+export async function actuar(v,fotos,hocico,aplicar,aviso){
+  if(!v.rostro||!Object.keys(v.rostro.capas).length){
+    aviso.textContent='Asigna primero las piezas en Editar rostro.';return;
+  }
+  const d=$('#actuar'),r=structuredClone(v.rostro),a=r.actuacion??=inicial();
+  const index=new Map(fotos.map(p=>[clave(p),p])),imagenes=new Map();
+  const vista={...v,rostro:r};
+  let audio,buffer,fuente,pista,inicio=0,t=0,raf,marcha,completo=false,cerrado=false,turno=0;
+  d.replaceChildren();
+  function crear(p,tag,texto=''){
+    const n=document.createElement(tag);n.textContent=texto;p.append(n);return n;
+  }
+  function boton(p,texto,fn){
+    const b=crear(p,'button',texto);b.onclick=fn;return b;
+  }
+  const fila=()=>crear(d,'div'),cab=fila();
+  crear(cab,'h2','Expresión y voz');boton(cab,'Cerrar',()=>d.close());
+  const cv=crear(d,'canvas'),ctx=cv.getContext('2d');
+  const mensaje=crear(d,'output','Preparando imágenes…');
+  const herramientas=fila(),emocion=fila(),mirada=fila();
+  const texto=crear(d,'input');texto.type='text';texto.maxLength=1200;texto.value=a.texto;
+  texto.placeholder='Diálogo opcional para ajustar la boca';texto.setAttribute('aria-label',texto.placeholder);
+  const medios=fila(),archivo=crear(medios,'input');archivo.type='file';archivo.hidden=true;archivo.accept='audio/*';
+  const cargar=boton(medios,'+ Audio',()=>archivo.click());
+  const quitar=boton(medios,'Quitar voz',()=>{
+    detener();turno++;delete r.voz;buffer=pista=null;t=0;actualizar();
+  });
+  const pistaInfo=crear(d,'small');
+  const linea=fila(),play=boton(linea,'Reproducir',reproducir);
+  const cursor=crear(linea,'input');cursor.type='range';cursor.min=0;cursor.step=.01;cursor.value=0;
+  cursor.setAttribute('aria-label','Posición del ensayo');
+  const reloj=crear(linea,'small');
+  const guardar=boton(fila(),'Aplicar a la ficha',()=>{
+    try{revisarCara(v,r,hocico,index);v.rostro=r;aplicar();d.close()}
+    catch(e){mensaje.textContent=e.message}
+  });guardar.className='primary';
+  function botones(f,lista,k){
+    f.replaceChildren();
+    for(const valor of lista){
+      const b=boton(f,valor[0].toUpperCase()+valor.slice(1),()=>{a[k]=valor;botones(f,lista,k);pintar()});
+      b.setAttribute('aria-pressed',String(a[k]===valor));
+    }
+  }
+  function pintar(){
+    if(cerrado)return;
+    const cara=interpretar(a,r.capas,t,pista);
+    cursor.value=t;reloj.textContent=t.toFixed(2)+' s';
+    ctx.setTransform(1,0,0,1,0,0);
+    if(completo)dibujarCuerpo(ctx,vista,v.cuerpo,marcha,t,imagenes,false,{...cara,hocico});
+    else{
+      ctx.clearRect(0,0,cv.width,cv.height);
+      ctx.scale(cv.width/v.w,cv.height/v.h);
+      componer(ctx,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas);
+    }
+    const faltan=[];
+    if(!r.capas.ojos_cerrados&&a.parpadeo)faltan.push('ojos cerrados');
+    if(a.mirada==='auto'&&(!r.capas.ojos_izquierda||!r.capas.ojos_derecha))faltan.push('miradas laterales');
+    if(!['auto','centro'].includes(a.mirada)&&!r.capas['ojos_'+a.mirada])faltan.push('mirada '+a.mirada);
+    if(a.emocion!=='neutra'&&!r.capas['cejas_'+a.emocion]&&!r.capas['boca_'+a.emocion])faltan.push('expresión '+a.emocion);
+    if(!r.capas.boca_mbp)faltan.push('boca MBP');
+    if(pista&&!['aa','ee','oh','oo','fv','sh'].some(k=>r.capas['boca_'+k]))faltan.push('boca abierta');
+    mensaje.textContent=faltan.length?'En Editar rostro agrega '+faltan.join(', ')+'.':'Vista local · '+cara.boca.slice(5).toUpperCase();
+  }
+  function actualizar(){
+    cursor.max=buffer?.duration||7;quitar.hidden=!r.voz;
+    pistaInfo.textContent=buffer?buffer.duration.toFixed(1)+' s · '+(a.texto.trim()?'Voz y diálogo':'Por volumen y pausas'):'Audio local · máximo 12 MB y 90 segundos';
+    pintar();
+  }
+  function detener(){
+    cancelAnimationFrame(raf);play.textContent='Reproducir';
+    if(fuente){fuente.onended=null;fuente.stop();fuente.disconnect();fuente=null}
+  }
+  function cuadro(){
+    t=(fuente?audio.currentTime:performance.now()/1000)-inicio;
+    if(t>=Number(cursor.max)){detener();t=0}
+    else raf=requestAnimationFrame(cuadro);
+    pintar();
+  }
+  async function reproducir(){
+    if(play.textContent==='Pausa'){detener();return}
+    try{
+      if(t>=Number(cursor.max))t=0;
+      if(buffer){
+        await audio.resume();if(cerrado||fuente||!buffer)return;
+        fuente=audio.createBufferSource();fuente.buffer=buffer;fuente.connect(audio.destination);
+        inicio=audio.currentTime-t;fuente.start(0,t);
+      }else inicio=performance.now()/1000-t;
+      play.textContent='Pausa';cuadro();
+    }catch{detener();mensaje.textContent='No se pudo reproducir el audio.'}
+  }
+  function ocupado(si){
+    for(const n of [guardar,play,cargar,quitar,cursor,texto])n.disabled=si;
+  }
+  async function abrirVoz(blob){
+    detener();const id=++turno;ocupado(true);
+    try{
+      if(!blob.size||blob.size>limite)throw Error('Elige una grabación de hasta 12 MB.');
+      audio??=new AudioContext({sampleRate:24000});
+      const nuevo=await audio.decodeAudioData(await blob.arrayBuffer());
+      if(id!==turno)return;
+      if(nuevo.duration>90)throw Error('Usa una toma de hasta 90 segundos.');
+      pista=analizar(nuevo,a.texto);buffer=nuevo;r.voz=blob.slice();t=0;actualizar();
+    }catch(e){if(!cerrado)pistaInfo.textContent=e.name==='Error'?e.message:'No pude leer la toma. Prueba WAV o MP3.'}
+    finally{if(id===turno){ocupado(false);quitar.hidden=!r.voz}}
+  }
+  cursor.oninput=()=>{detener();t=Number(cursor.value);pintar()};
+  texto.oninput=()=>{a.texto=texto.value;if(buffer)pista=sincronizar(pista,a.texto);actualizar()};
+  archivo.onchange=()=>{const f=archivo.files[0];archivo.value='';if(f)abrirVoz(f)};
+  d.onclose=()=>{cerrado=true;turno++;detener();audio?.close();imagenes.clear();d.replaceChildren();d.onclose=null};
+  ocupado(true);d.showModal();
+  async function imagen(id){
+    if(imagenes.has(id))return;
+    const p=index.get(id),img=new Image();img.src=URL.createObjectURL(p.original);
+    try{await img.decode();imagenes.set(id,{img,p,piv:p.rig?.pivote})}
+    finally{URL.revokeObjectURL(img.src)}
+  }
+  try{
+    revisarCara(v,r,hocico,index);
+    await imagen(v.pieza);
+    for(const c of Object.values(r.capas)){if(cerrado)return;await imagen(c.pieza)}
+    if(cerrado)return;
+    const tam=()=>{const s=Math.min(1,1200/Math.max(v.w,v.h));cv.width=completo?800:Math.max(1,v.w*s);cv.height=completo?600:Math.max(1,v.h*s)};
+    tam();
+    const cuerpo=boton(herramientas,'Ver cuerpo',async()=>{
+      try{
+        cuerpo.disabled=true;
+        if(!marcha){
+          if(!v.cuerpo?.capas.cabeza||!v.puntos.some(p=>p.k==='cabeza_pivote'))throw Error('Asigna la cabeza limpia y su pivote en Cuerpo.');
+          const suelas={};
+          for(const [k,c] of Object.entries(v.cuerpo.capas)){
+            if(cerrado)return;
+            await imagen(c.pieza);
+            if(['pieDel','pieTras'].includes(k)){
+              const f=imagenes.get(c.pieza);suelas[k.slice(3)]=medirSuela(f.img,f.p)*c.s;
+            }
+          }
+          marcha=prepararMarcha(v,v.cuerpo,suelas);marcha.evaluar(t);
+        }
+        completo=!completo;cuerpo.textContent=completo?'Ver rostro':'Ver cuerpo';tam();pintar();
+      }catch(e){pistaInfo.textContent=e.message}
+      finally{cuerpo.disabled=false}
+    });
+    const blink=boton(herramientas,'Parpadear',()=>{a.parpadeo=!a.parpadeo;blink.setAttribute('aria-pressed',String(a.parpadeo));pintar()});
+    blink.setAttribute('aria-pressed',String(a.parpadeo));
+    botones(emocion,emociones,'emocion');botones(mirada,miradas,'mirada');
+    actualizar();if(r.voz)await abrirVoz(r.voz);else ocupado(false);
+  }catch(e){mensaje.textContent=e.message}
+}

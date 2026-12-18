@@ -1,0 +1,37 @@
+import {nuevaEscena,capa,validarEscenas} from '../core/escenas.mjs';
+import {camara,proyectar,componerEscena} from '../render/escenas.mjs';
+import {guardarEscenas,guardarElenco,abrir,reemplazar} from '../storage/local.mjs';
+import {paquete,desempaquetar} from '../storage/copias.mjs';
+import {obra} from '../core/obras.mjs';
+import {preparar} from '../factory/imagen.mjs';
+import {nuevo} from '../factory/personajes.mjs';
+export async function probarEscenas(db,ok){
+  const cv=document.createElement('canvas');cv.width=7;cv.height=5;
+  const p=await preparar(await new Promise(r=>cv.toBlob(r,'image/png')),'fondo.png');
+  const f={...nuevo(),nombre:'Actor',vistas:[{k:'perfil',pieza:p.sha,w:7,h:5,puntos:[]}]};
+  const o={...obra('Escena'),elenco:[f]};
+  await abrir(db,o.id,o,[p]);
+  const e=nuevaEscena(1),fondo=capa({pieza:p.sha},1),actor=capa({actor:f.id,vista:'perfil'},3),frente=capa({pieza:p.sha},4);
+  e.capas=[actor,frente,fondo];e.fin={x:.2,y:.1,z:2};
+  const a=camara(e,-1),b=camara(e,10),m=camara(e,3);
+  ok(a.z===1&&b.z===2&&m.z===1.5);
+  ok(m.x===.1&&m.y===.05);
+  const pos=c=>proyectar(c,m,720,1280);
+  ok(pos(frente).x<pos(actor).x&&pos(actor).x<pos(fondo).x);
+  ok(pos(frente).z>pos(fondo).z);
+  const ctx={save(){},restore(){},translate(){},scale(){},fillRect(){}};
+  const orden=[],mapa=new Map(e.capas.map(c=>[c,{w:7,h:5,dibujar(){orden.push(c.plano)}}]));
+  componerEscena(ctx,e,mapa,1);ok(orden.join()==='1,3,4');
+  frente.visible=false;orden.length=0;componerEscena(ctx,e,mapa,1);ok(orden.join()==='1,3');
+  const falla=async fn=>{try{await fn();return false}catch{return true}};
+  ok(await falla(()=>validarEscenas([e],[],[p])));
+  ok(await falla(()=>validarEscenas([e],[f],[])));
+  ok(await falla(()=>validarEscenas([{...e,duracion:0}],[f],[p])));
+  const guardada=await guardarEscenas(db,o,[e]);ok(guardada.rev===1);
+  ok(await falla(()=>guardarEscenas(db,o,[])));
+  ok(await falla(()=>guardarElenco(db,guardada,[])));
+  ok(await falla(()=>reemplazar(db,o.id,p,p)));
+  const copia=await desempaquetar(await paquete(guardada,[p]));
+  ok(JSON.stringify(copia.o.escenas)===JSON.stringify([e]));
+  ok((await abrir(db,o.id)).actual.escenas[0].capas.length===3);
+}

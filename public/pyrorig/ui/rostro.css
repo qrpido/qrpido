@@ -1,0 +1,12 @@
+#rostro{padding:14px;max-height:96dvh;width:min(96%,660px)}
+#rostro h2{margin:0}
+#rostro button{padding:7px 10px;white-space:nowrap}
+#rostro .tira{display:flex;gap:6px;overflow:auto;margin:8px 0;padding:2px;align-items:center}
+#rostro .tira>*{flex:none}
+#rostro .tira input{flex:1;min-width:100px}
+#rostro button[aria-pressed=true],#caraAbrir{background:#173d67;border-color:#399aff;color:#b7deff}
+#rostro canvas{display:block;max-width:100%;max-height:40dvh;margin:auto;touch-action:none;background:#0a1526;border-radius:8px}
+#rostro #recursosCara button{width:96px;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+#recursosCara img{display:block;object-fit:contain;width:74px;height:56px}
+#caraAviso{font-size:13px;margin:6px 0;color:#bbdfff}
+#caraPie{justify-content:space-between}

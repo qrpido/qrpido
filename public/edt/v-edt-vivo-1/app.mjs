@@ -3562,7 +3562,7 @@ function renderVivo(vp) {
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => loadPath(urlIn.value.trim() || '/') } }, L('preview.go')),
         inspectButton()
       ),
-      el('div', { cls: 'chips', style: 'margin:0' }, ...['/pos', '/mapatienda', '/inventario', '/piro-shell', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
+      el('div', { cls: 'chips', style: 'margin:0' }, ...['/pos', '/mapatienda', '/inventario', '/pyrorig', '/edt'].map(r => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.liveUrl === r, on: { click: () => loadPath(r) } }, r)))
     );
   }
 

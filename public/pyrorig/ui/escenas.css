@@ -1,0 +1,14 @@
+#escena{width:min(96%,820px);max-height:95dvh;overflow:auto;padding:14px}
+#escena h2{margin:0 auto 0 0;font-size:22px}
+#escena div{display:flex;align-items:center;overflow-x:auto;gap:6px;padding:4px 0}
+#escena div:empty{display:none}
+#escena button{flex:none;padding:9px 11px;min-height:42px;font-size:13px;max-width:155px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#escena button[aria-pressed=true]{background:#183f68;color:#b5dfff;border-color:#55acff}
+#escena canvas{display:block;margin:6px auto;max-width:100%;max-height:39dvh;touch-action:none;cursor:grab;outline:1px solid #476485;border-radius:7px}
+#escena input{min-width:0;flex:1;padding:8px;font-size:15px;accent-color:#58acff}
+#escena output{font-size:13px;margin:5px 0;color:#bcdafa}
+#escena img{height:42px;width:66px;object-fit:contain;display:block;margin:auto}
+#escena .primary{margin-left:auto}
+#escena .fuentes button{max-width:102px}
+#escena .fuentes{background:#0d1829;border-radius:12px}
+#escena .modos button{flex:1}

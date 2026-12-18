@@ -195,6 +195,41 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/pyrorig",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/pyrorig.html",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "**/pyrorig/**/*.@(mjs|css)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
       }
     ],
     "rewrites": [
@@ -275,6 +310,18 @@
           "functionId": "waPlaybookGenerarApi",
           "region": "us-central1"
         }
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/piro-shell",
+        "destination": "/pyrorig",
+        "type": 302
+      },
+      {
+        "source": "/piro-shell.html",
+        "destination": "/pyrorig",
+        "type": 302
       }
     ]
   }
