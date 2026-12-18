@@ -279,7 +279,8 @@ export function openP2pSyncModal({ el, openModal, toast, lang = 'es', project, s
     ? el('div', { cls: 'row-gap' },
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { window.KatuNearby.startAdvertising?.(project?.project?.name || 'KATU'); toast(tr('Anunciando dispositivo por BT/Wi-Fi…', 'Advertising via BT/Wi-Fi…')); } } }, tr('Anunciar (Host)', 'Advertise (Host)')),
         el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { window.KatuNearby.startDiscovery?.(); toast(tr('Buscando dispositivos KATU cercanos…', 'Searching nearby KATU devices…')); } } }, tr('Buscar pares', 'Find peers')),
-        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { window.KatuNearby.stopAll?.(); toast(tr('Conexión cercana detenida.', 'Nearby session stopped.')); } } }, tr('Detener', 'Stop'))
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => { window.KatuNearby.stopAll?.(); toast(tr('Conexión cercana detenida.', 'Nearby session stopped.')); } } }, tr('Detener', 'Stop')),
+        (typeof window.KatuNearby?.shareApk === 'function' ? el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => window.KatuNearby.shareApk() } }, tr('Compartir APK', 'Share APK')) : false)
       )
     : false;
 

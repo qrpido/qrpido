@@ -67,3 +67,14 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# Android EDT (GK-70 / GK-80)
+android-edt/app/google-services.json
+android-edt/app/src/*/google-services.json
+android-edt/app/src/main/assets/
+android-edt/local.properties
+android-edt/.gradle/
+android-edt/build/
+android-edt/app/build/
+*.jks
+*.keystore

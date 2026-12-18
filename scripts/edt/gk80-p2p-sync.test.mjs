@@ -92,9 +92,9 @@ test('GK80 P2P cableado en app.mjs y precacheado en sw-edt.js sin select nativos
   const p2p = fs.readFileSync('public/edt/v-edt-vivo-1/p2p-sync.mjs', 'utf8');
   assert.doesNotMatch(p2p, /el\('select'/);
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
-  assert.match(app, /from '\.\/p2p-sync\.mjs\?v=gk80r3'/);
+  assert.match(app, /from '\.\/p2p-sync\.mjs\?v=gk80r4'/);
   assert.match(app, /'data-proj-action': 'p2p-sync'/);
   assert.match(app, /bindNativeNearbyListener/);
   const sw = fs.readFileSync('public/edt/sw-edt.js', 'utf8');
-  assert.match(sw, /p2p-sync\.mjs\?v=gk80r3/);
+  assert.match(sw, /p2p-sync\.mjs\?v=gk80r4/);
 });

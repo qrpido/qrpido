@@ -15,7 +15,7 @@ import { readOfflineQueue, enqueueOfflineOp, applyOpsToProject } from './offline
 import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from './offline-ui.mjs?v=gk60b';
 import { createLocalStore } from './boveda-local.mjs?v=gk80r2';
 import { createPatternPad, createPinPad } from './lock-ui.mjs?v=gk80r2';
-import { openP2pSyncModal, bindNativeNearbyListener, mergeP2pPacket } from './p2p-sync.mjs?v=gk80r3';
+import { openP2pSyncModal, bindNativeNearbyListener, mergeP2pPacket } from './p2p-sync.mjs?v=gk80r4';
 
 let dictionary = {
   "es": {
@@ -3964,7 +3964,7 @@ function salirModoLocal() {
 }
 
 $('btn-offline-enter')?.addEventListener('click', () => { void entrarModoLocal(); });
-$('btn-google').onclick = async () => { bind($('auth-msg'),'text',L('auth.googleWait')); try { await ensureCloudBoot(); await loginGoogle(); } catch (e) { bind($('auth-msg'),'text',issue(e,'error.google')); } };
+$('btn-google').onclick = async () => { if (location.hostname === 'edt.local.geokatu.com' && typeof window.KatuNearby?.openCloudMode === 'function') { window.KatuNearby.openCloudMode(); return; } bind($('auth-msg'),'text',L('auth.googleWait')); try { await ensureCloudBoot(); await loginGoogle(); } catch (e) { bind($('auth-msg'),'text',issue(e,'error.google')); } };
 $('btn-toggle-reg').onclick = () => { S.regMode = !S.regMode; bind($('btn-email-go'),'text',S.regMode ? L('auth.create') : L('auth.signin')); bind($('btn-toggle-reg'),'text',S.regMode ? L('auth.existing') : L('auth.register')); };
 $('form-email').onsubmit = async e => { e.preventDefault(); bind($('auth-msg'),'text',L('auth.wait')); try { await ensureCloudBoot(); if (S.regMode) { await registerEmail($('in-email').value, $('in-pass').value); bind($('auth-msg'),'text',L('auth.created')); } else await loginEmail($('in-email').value, $('in-pass').value); } catch (err) { bind($('auth-msg'),'text',issue(err,'error.auth')); } };
 $('btn-retry').onclick = () => { if (S.localMode) void cargarEntrada(); else void ensureCloudBoot().then(() => cargarEntrada()); };
@@ -3976,7 +3976,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 
 let savedMode = '';
 try { savedMode = localStorage.getItem('edt.mode') || ''; } catch {}
-if (savedMode === 'local') {
+if (savedMode === 'local' || location.hostname === 'edt.local.geokatu.com') {
   void entrarModoLocal();
 } else if (navigator.onLine === false) {
   $('app-shell').hidden = true; $('auth-view').hidden = false; $('auth-actions').hidden = false; $('auth-err-box').hidden = true;

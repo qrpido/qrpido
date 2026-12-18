@@ -1,0 +1,84 @@
+name: Compilar APK/AAB · KATU EDT (GK-70 / GK-80)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Variante a compilar (debug o release)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node 22 y empaquetar frontend /edt offline
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sincronizar assets offline y correr pruebas EDT
+        run: |
+          node scripts/edt/sync-android-assets.mjs
+          node --test scripts/edt/*.test.mjs
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Inyectar google-services.json desde Secret (si existe)
+        env:
+          GS_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GS_B64" ]; then
+            printf '%s' "$GS_B64" | base64 -d > android-edt/app/google-services.json
+            echo "google-services.json inyectado desde Secret."
+          else
+            echo "Compilando sin google-services.json (modo 100% offline/P2P)."
+          fi
+
+      - name: Inyectar Keystore Release desde Secret (si aplica)
+        if: inputs.build_type == 'release'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > /tmp/katu-release.jks
+            echo "KEYSTORE_PATH=/tmp/katu-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar APK / AAB e imprimir huellas SHA-1 y SHA-256
+        working-directory: android-edt
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            gradle assembleRelease bundleRelease signingReport
+          else
+            gradle assembleDebug signingReport
+          fi
+
+      - name: Subir artefacto APK/AAB descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: katu-edt-${{ inputs.build_type }}
+          path: |
+            android-edt/app/build/outputs/apk/**/*.apk
+            android-edt/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
