@@ -39,7 +39,7 @@ win.parent=win
 globalThis.indexedDB=indexedDB;
 const {prueba}=await import('../../public/pyrorig/tests/diagnostico.mjs');
 const result=await prueba();
-assert.equal(result,'LOTE07_OK 155/155');
+assert.equal(result,'LOTE07_OK 159/159');
 console.log('SIM',result);
 globalThis.document=doc;globalThis.window=win;
 await import('../../public/pyrorig/app.mjs');

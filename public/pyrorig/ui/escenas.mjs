@@ -2,7 +2,7 @@ import {$,descargar} from './dom.mjs';
 import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.mjs';
 import {camara,proyectar,prepararEscena,componerEscena,escala} from '../render/escenas.mjs';
 import {clave} from '../factory/rostro.mjs';
-import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm} from '../render/salida.mjs';
+import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar){
   const d=$('#escena'),lista=structuredClone(obra.escenas||[]),elenco=obra.elenco||[];
@@ -51,7 +51,7 @@ export function editarEscenas(obra,fotos,guardar){
   const png=btn(pie,'Foto PNG',()=>{
     detener();pintar();cv.toBlob(b=>b?descargar(b,'pyrorig-'+e.id+'.png'):aviso.textContent='No se pudo guardar el cuadro.');
   });
-  const bloquearSalida=si=>{ocupado=si;for(const b of [play,png,webmBtn,tarBtn,salvar])b.disabled=si;};
+  const bloquearSalida=si=>{ocupado=si;for(const b of [play,png,webmBtn,tarBtn,cortoWebmBtn,cortoTarBtn,salvar])b.disabled=si;};
   const webmBtn=btn(pie,'Video WebM',async()=>{
     if(!recursos||ocupado)return;
     detener();bloquearSalida(true);exportCtrl=new AbortController();
@@ -65,6 +65,38 @@ export function editarEscenas(obra,fotos,guardar){
       aviso.textContent='Video WebM listo ('+Math.max(1,Math.round(r.blob.size/1024))+' KB).';
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;bloquearSalida(false);pintar();}
+  });
+  const cortoWebmBtn=btn(pie,'Corto WebM',async()=>{
+    if(!lista.length||ocupado)return;
+    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    aviso.textContent='Preparando corto ('+lista.length+' escenas)…';
+    try{
+      const r=await exportarCortoWebm({
+        escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
+        onProgreso:(t,d,i,n)=>{aviso.textContent='Corto WebM · toma '+i+'/'+n+' · '+t.toFixed(1)+'/'+d.toFixed(1)+' s';}
+      });
+      descargar(r.blob,'pyrorig-corto-'+(obra?.id||'obra')+'.webm');
+      aviso.textContent='Corto WebM listo ('+r.tramos+' tomas · '+Math.max(1,Math.round(r.blob.size/1024))+' KB).';
+    }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
+    finally{exportCtrl=null;tamano();bloquearSalida(false);pintar();}
+  });
+  const cortoTarBtn=btn(pie,'Corto TAR',async()=>{
+    if(!lista.length||ocupado)return;
+    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    aviso.textContent='Preparando Corto TAR ('+lista.length+' escenas)…';
+    try{
+      const r=await exportarMasterCorto({
+        obra,escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
+        onProgreso:p=>{
+          if(p.fase==='audio')aviso.textContent='Corto TAR · mezclando audio WAV…';
+          else if(p.fase==='video')aviso.textContent='Corto TAR · cuadro '+p.cuadros+'/'+p.total;
+          else if(p.fase==='verificar')aviso.textContent='Corto TAR · verificando SHA-256…';
+        }
+      });
+      descargar(r.blob,'pyrorig-corto-'+(obra?.id||'obra')+'.tar');
+      aviso.textContent='Corto TAR listo ('+r.tramos+' tomas · '+r.manifiesto.total_frames+' f · '+r.sha256.slice(0,8)+').';
+    }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
+    finally{exportCtrl=null;tamano();bloquearSalida(false);pintar();}
   });
   const tarBtn=btn(pie,'Máster TAR',async()=>{
     if(!recursos||ocupado)return;
@@ -102,14 +134,14 @@ export function editarEscenas(obra,fotos,guardar){
     if(recursos)componerEscena(ctx,e,recursos,tiempo);
   }
   async function cargar(){
-    detener();const n=++turno;recursos=null;voces=null;png.disabled=play.disabled=webmBtn.disabled=tarBtn.disabled=true;
+    detener();const n=++turno;recursos=null;voces=null;png.disabled=play.disabled=webmBtn.disabled=tarBtn.disabled=cortoWebmBtn.disabled=cortoTarBtn.disabled=true;
     ctx.clearRect(0,0,cv.width,cv.height);aviso.textContent='Preparando capas…';
     try{
       const vDatos=await prepararVocesEscena(e,elenco);
       if(n!==turno)return;
       const datos=await prepararEscena(e,elenco,fotos,()=>n===turno,vDatos.pistas);
       if(n!==turno)return;
-      voces=vDatos;recursos=datos;pintar();play.disabled=png.disabled=webmBtn.disabled=tarBtn.disabled=false;
+      voces=vDatos;recursos=datos;pintar();play.disabled=png.disabled=webmBtn.disabled=tarBtn.disabled=cortoWebmBtn.disabled=cortoTarBtn.disabled=false;
       if(vDatos.avisos.length)aviso.textContent=vDatos.avisos.join(' ');else ayuda();
     }catch(error){if(n===turno)aviso.textContent=error.message}
   }
@@ -182,6 +214,17 @@ export function editarEscenas(obra,fotos,guardar){
     btn(biblioteca,'+ Nuevo',()=>{
       if(lista.length>=40){aviso.textContent='Máximo 40 escenarios.';return}
       lista.push(nuevaEscena(lista.length+1));seleccionar(lista.at(-1));
+    });
+    const idxE=lista.indexOf(e);
+    if(idxE>0)btn(biblioteca,'◀',()=>{[lista[idxE-1],lista[idxE]]=[lista[idxE],lista[idxE-1]];seleccionar(e,false);});
+    if(idxE<lista.length-1)btn(biblioteca,'▶',()=>{[lista[idxE],lista[idxE+1]]=[lista[idxE+1],lista[idxE]];seleccionar(e,false);});
+    btn(biblioteca,'Duplicar',()=>{
+      if(lista.length>=40){aviso.textContent='Máximo 40 escenarios.';return}
+      const cl={...structuredClone(e),id:nuevaEscena(lista.length+1).id,nombre:(e.nombre+' copia').slice(0,70)};
+      lista.splice(idxE+1,0,cl);seleccionar(cl);
+    });
+    if(lista.length>1)btn(biblioteca,'Quitar',()=>{
+      lista.splice(idxE,1);seleccionar(lista[Math.max(0,idxE-1)]);
     });
     nombre.value=e.nombre;tamano();controles();cargar();
   }

@@ -1,6 +1,6 @@
 import {nuevaEscena,capa} from '../core/escenas.mjs';
 import {nuevo} from '../factory/personajes.mjs';
-import {prepararVocesEscena,exportarMasterEscena} from '../render/salida.mjs';
+import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
   const n=Math.round(sr*seg),bytes=n*2,b=new Uint8Array(44+bytes),d=new DataView(b.buffer);
@@ -78,6 +78,18 @@ export async function probarSalida(ok){
     try{await exportarMasterEscena({obra:{id:'local_1'},escena:e,recursos:mapa,voces:v,canvas:cv,signal:ac.signal});}
     catch(err){abortErr=err?.name==='AbortError';}
     ok(abortErr);
+    const e2={...nuevaEscena(2),duracion:1,formato:'16:9'};
+    const cActor2=capa({actor:actor.id,vista:'tres_cuartos'},3);
+    e2.capas=[cActor2];
+    const prepMock=async sc=>new Map(sc.capas.map(c=>[c,{w:16,h:16,dibujar(){}}]));
+    const corto=await exportarMasterCorto({obra:{id:'local_1'},escenas:[e,e2],elenco:[actor],fotos:[],canvas:cv,fps:24,prepararFn:prepMock});
+    ok(corto.tramos===2&&corto.clips===2&&corto.manifiesto.total_frames===48&&corto.manifiesto.duracion_ms===2000);
+    ok(corto.manifiesto.formato==='piro_master_v1'&&/^[a-f0-9]{64}$/.test(corto.sha256));
+    ok(corto.blob.type==='application/x-tar'&&corto.blob.size>2048);
+    let cortoLargo=false;
+    try{await exportarMasterCorto({obra:{id:'local_1'},escenas:[{...e,duracion:35},{...e2,duracion:35}],elenco:[actor],fotos:[],canvas:cv,prepararFn:prepMock});}
+    catch{cortoLargo=true;}
+    ok(cortoLargo);
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

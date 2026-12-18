@@ -1,6 +1,7 @@
 import {firma} from '../core/base.mjs';
+import {formatos} from '../core/escenas.mjs';
 import {analizar} from './actuacion.mjs';
-import {componerEscena} from './escenas.mjs';
+import {prepararEscena,componerEscena} from './escenas.mjs';
 import {exportarMasterPiro} from './master.mjs';
 
 async function decodificarBlob(blob){
@@ -34,7 +35,7 @@ export async function prepararVocesEscena(e,elenco){
       if(!buf)continue;
       const texto=v.rostro?.actuacion?.texto||'';
       pistas.set(c,analizar(buf,texto));
-      buffers.push({id,buffer:buf,inicio:0});
+      buffers.push({id,buffer:buf,inicio:0,durSec:durMaxMs/1000});
       const durMs=Math.min(durMaxMs,Math.max(1,Math.round(buf.duration*1000)));
       clips.push({pista:'dialogo',recurso_id:id,inicio_ms:0,duracion_ms:durMs,ganancia:1,mute:false,offset_ms:0});
     }catch{
@@ -108,7 +109,7 @@ export function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onPr
           const src=aCtx.createBufferSource();
           src.buffer=item.buffer;
           src.connect(dest);
-          fuentes.push(src);
+          fuentes.push({src,inicio:Number(item.inicio)||0,durSec:Number(item.durSec)||item.buffer.duration});
         }
         tracks.push(...dest.stream.getAudioTracks());
       }catch{}
@@ -119,7 +120,7 @@ export function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onPr
     let raf=0,fin=false;
     const limpiar=()=>{
       cancelAnimationFrame(raf);
-      for(const s of fuentes){try{s.stop();s.disconnect();}catch{}}
+      for(const f of fuentes){try{f.src.stop();f.src.disconnect();}catch{}}
       fuentes=[];
       for(const t of tracks){try{t.stop();}catch{}}
       try{aCtx?.close();}catch{}
@@ -143,13 +144,142 @@ export function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onPr
     };
     componerEscena(ctx,escena,recursos,0);
     rec.start(250);
-    for(const s of fuentes){try{s.start(0);}catch{}}
+    const aBase=aCtx?aCtx.currentTime:0;
+    for(const f of fuentes){try{f.src.start(aBase+f.inicio,0,Math.max(0.01,f.durSec));}catch{}}
     const t0=performance.now(),dur=Number(escena.duracion)||6;
     const paso=now=>{
       if(fin)return;
       const t=Math.min(dur,(now-t0)/1000);
       componerEscena(ctx,escena,recursos,t);
       onProgreso?.(t,dur);
+      if(t>=dur){try{rec.stop();}catch{}}
+      else raf=requestAnimationFrame(paso);
+    };
+    raf=requestAnimationFrame(paso);
+  });
+}
+
+async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEscena,signal){
+  if(!Array.isArray(escenas)||!escenas.length)throw Error('Añade al menos un escenario para exportar el corto.');
+  const formato=formatos[escenas[0].formato]?escenas[0].formato:'9:16';
+  const [w,h]=formatos[formato];
+  const tramos=[],clips=[],blobs=new Map(),buffers=[];
+  let acumMs=0;
+  for(let i=0;i<escenas.length;i++){
+    if(signal?.aborted)throw new DOMException('Exportación cancelada','AbortError');
+    const sc=escenas[i],durMs=Math.max(1000,Math.round((Number(sc.duracion)||6)*1000));
+    const vDatos=await prepararVocesEscena(sc,elenco);
+    const rec=await prepararFn(sc,elenco,fotos,()=>!signal?.aborted,vDatos.pistas);
+    for(const cl of vDatos.clips){
+      const uid='sc'+i+'_'+cl.recurso_id;
+      const b=vDatos.blobs.get(cl.recurso_id);
+      if(b)blobs.set(uid,b);
+      clips.push({...cl,recurso_id:uid,inicio_ms:acumMs+cl.inicio_ms,duracion_ms:Math.min(durMs-cl.inicio_ms,cl.duracion_ms)});
+    }
+    for(const it of vDatos.buffers){
+      buffers.push({buffer:it.buffer,inicio:acumMs/1000,durSec:durMs/1000});
+    }
+    tramos.push({escena:{...sc,formato},recursos:rec,inicioMs:acumMs,finMs:acumMs+durMs,durSec:durMs/1000});
+    acumMs+=durMs;
+  }
+  return {formato,w,h,tramos,durTotalMs:acumMs,clips,blobs,buffers};
+}
+
+export async function exportarMasterCorto({obra,escenas,elenco,fotos,canvas,fps=24,onProgreso,signal,prepararFn}){
+  const corto=await prepararCorto(escenas,elenco,fotos,prepararFn,signal);
+  if(corto.durTotalMs>60000)throw Error('El Corto TAR admite hasta 60 s en total (usa Corto WebM para duraciones mayores).');
+  canvas.width=corto.w;canvas.height=corto.h;
+  const ctx=canvas.getContext('2d');
+  const sha256_canonico=await firma({obra:obra?.id||'',escenas});
+  const renderFrame=async frame=>{
+    const tr=corto.tramos.find(x=>frame.tiempo_ms<x.finMs)||corto.tramos[corto.tramos.length-1];
+    componerEscena(ctx,tr.escena,tr.recursos,Math.max(0,(frame.tiempo_ms-tr.inicioMs)/1000));
+    return await new Promise((ok,no)=>{
+      canvas.toBlob(b=>b?ok(b):no(Error('No se pudo codificar el cuadro PNG.')),'image/png');
+    });
+  };
+  const out=await exportarMasterPiro({
+    proyecto:{sha256_canonico,fps,duracion_ms:corto.durTotalMs},
+    audio:corto.clips,
+    leerAudio:clip=>corto.blobs.get(clip.recurso_id),
+    renderFrame,onProgreso,signal
+  });
+  return {...out,tramos:corto.tramos.length,clips:corto.clips.length};
+}
+
+export async function exportarCortoWebm({escenas,elenco,fotos,canvas,fps=24,onProgreso,signal}){
+  if(typeof globalThis.MediaRecorder!=='function'||typeof canvas?.captureStream!=='function'){
+    throw Error('Este navegador no soporta grabación WebM. Usa Corto TAR.');
+  }
+  const corto=await prepararCorto(escenas,elenco,fotos,prepararEscena,signal);
+  canvas.width=corto.w;canvas.height=corto.h;
+  const mimes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mime=mimes.find(m=>MediaRecorder.isTypeSupported?.(m))||'';
+  return await new Promise((resolve,reject)=>{
+    const ctx=canvas.getContext('2d');
+    const vStream=canvas.captureStream(fps);
+    const tracks=[...vStream.getVideoTracks()];
+    let aCtx=null,fuentes=[];
+    const AC=globalThis.AudioContext||globalThis.webkitAudioContext;
+    if(corto.buffers.length&&typeof AC==='function'){
+      try{
+        aCtx=new AC();
+        const dest=aCtx.createMediaStreamDestination();
+        for(const item of corto.buffers){
+          if(!item?.buffer)continue;
+          const src=aCtx.createBufferSource();
+          src.buffer=item.buffer;
+          src.connect(dest);
+          fuentes.push({src,inicio:item.inicio,durSec:item.durSec});
+        }
+        tracks.push(...dest.stream.getAudioTracks());
+      }catch{}
+    }
+    const stream=new MediaStream(tracks);
+    const rec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
+    const trozos=[];
+    let raf=0,fin=false;
+    const limpiar=()=>{
+      cancelAnimationFrame(raf);
+      for(const f of fuentes){try{f.src.stop();f.src.disconnect();}catch{}}
+      fuentes=[];
+      for(const t of tracks){try{t.stop();}catch{}}
+      try{aCtx?.close();}catch{}
+    };
+    const abortar=()=>{
+      if(fin)return;fin=true;
+      try{if(rec.state!=='inactive')rec.stop();}catch{}
+      limpiar();
+      reject(new DOMException('Exportación cancelada','AbortError'));
+    };
+    if(signal?.aborted)return abortar();
+    signal?.addEventListener('abort',abortar,{once:true});
+    rec.ondataavailable=ev=>{if(ev.data?.size)trozos.push(ev.data);};
+    rec.onerror=()=>{if(!fin){fin=true;limpiar();reject(Error('Error grabando el corto WebM.'));}};
+    rec.onstop=()=>{
+      if(fin)return;fin=true;
+      limpiar();
+      const blob=new Blob(trozos,{type:rec.mimeType||mime||'video/webm'});
+      if(!blob.size)reject(Error('El corto WebM resultó vacío.'));
+      else resolve({blob,mime:blob.type,tramos:corto.tramos.length});
+    };
+    const pintarEn=tSec=>{
+      const ms=tSec*1000;
+      const idx=corto.tramos.findIndex(x=>ms<x.finMs);
+      const tr=idx>=0?corto.tramos[idx]:corto.tramos[corto.tramos.length-1];
+      componerEscena(ctx,tr.escena,tr.recursos,Math.max(0,(ms-tr.inicioMs)/1000));
+      return idx>=0?idx+1:corto.tramos.length;
+    };
+    pintarEn(0);
+    rec.start(250);
+    const aBase=aCtx?aCtx.currentTime:0;
+    for(const f of fuentes){try{f.src.start(aBase+f.inicio,0,Math.max(0.01,f.durSec));}catch{}}
+    const t0=performance.now(),dur=corto.durTotalMs/1000;
+    const paso=now=>{
+      if(fin)return;
+      const t=Math.min(dur,(now-t0)/1000);
+      const nEsc=pintarEn(t);
+      onProgreso?.(t,dur,nEsc,corto.tramos.length);
       if(t>=dur){try{rec.stop();}catch{}}
       else raf=requestAnimationFrame(paso);
     };
