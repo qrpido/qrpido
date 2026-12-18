@@ -83,6 +83,43 @@ service firebase.storage {
       allow write: if false; 
     }
 
+    // 6B. PYRORIG · ACTIVOS COMPARTIDOS POR PROYECTO (SHA-256)
+    match /pyrorig/{proyectoId}/{allPaths=**} {
+      function pyroExiste() {
+        return firestore.exists(/databases/(default)/documents/pyrorig_proyectos/$(proyectoId));
+      }
+      function pyroDoc() {
+        return firestore.get(/databases/(default)/documents/pyrorig_proyectos/$(proyectoId)).data;
+      }
+      function pyroMail() {
+        return isAuthenticated()
+          && 'email_verified' in request.auth.token
+          && request.auth.token.email_verified == true
+          && 'email' in request.auth.token
+          ? request.auth.token.email.lower()
+          : '';
+      }
+      function pyroEsMiembro() {
+        return isAuthenticated() && pyroExiste() && (
+          pyroDoc().ownerUid == request.auth.uid ||
+          ('correosAcceso' in pyroDoc() && pyroMail() != '' && pyroMail() in pyroDoc().correosAcceso) ||
+          isSuperadmin()
+        );
+      }
+      function pyroPuedeEscribir() {
+        return isAuthenticated() && pyroExiste() && (
+          pyroDoc().ownerUid == request.auth.uid ||
+          ('miembros' in pyroDoc() && pyroMail() != '' && pyroMail() in pyroDoc().miembros && pyroDoc().miembros[pyroMail()].rol == 'editor') ||
+          isSuperadmin()
+        );
+      }
+      allow read: if pyroEsMiembro();
+      allow create, update: if pyroPuedeEscribir()
+                            && request.resource.size < 15 * 1024 * 1024
+                            && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('audio/.*'));
+      allow delete: if isAuthenticated() && pyroExiste() && (pyroDoc().ownerUid == request.auth.uid || isSuperadmin());
+    }
+
     // 7. CIERRE ZERO-TRUST
     match /{allPaths=**} {
       allow read, write: if false; 

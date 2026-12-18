@@ -717,5 +717,50 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
     match /wa_credenciales_vault/{scopeId} {
       allow read, write: if false;
     }
+
+    // ==========================================================
+    // PYRORIG · PROYECTOS COMPARTIDOS MULTI-CUENTA (ZERO-TRUST)
+    // ==========================================================
+    match /pyrorig_proyectos/{proyectoId} {
+      function pyroEmail() {
+        return isAuthenticated() && request.auth.token.get('email_verified', false) == true
+          ? request.auth.token.get('email', '').lower()
+          : '';
+      }
+      function pyroEsDueno(d) {
+        return isAuthenticated() && d.get('ownerUid', '') == request.auth.uid;
+      }
+      function pyroRol(d) {
+        return pyroEsDueno(d) ? 'owner'
+          : (pyroEmail() != '' && d.get('miembros', {}) is map && pyroEmail() in d.get('miembros', {})
+            ? d.miembros[pyroEmail()].get('rol', '') : '');
+      }
+      allow read: if isAuthenticated() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isSuperAdmin() ||
+        (pyroEmail() != '' && pyroEmail() in resource.data.correosAcceso)
+      );
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.rev == 1
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() >= 1
+        && request.resource.data.nombre.size() <= 100
+        && request.resource.data.correosAcceso is list
+        && request.resource.data.correosAcceso.size() <= 50;
+      allow update: if isAuthenticated()
+        && request.resource.data.rev is int
+        && request.resource.data.rev == resource.data.get('rev', 0) + 1
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && (
+          (pyroEsDueno(resource.data)
+            && request.resource.data.correosAcceso is list
+            && request.resource.data.correosAcceso.size() <= 50)
+          ||
+          (pyroRol(resource.data) == 'editor'
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'ownerEmail', 'miembros', 'correosAcceso', 'agentes']))
+        );
+      allow delete: if pyroEsDueno(resource.data) || isSuperAdmin();
+    }
 }
 }
