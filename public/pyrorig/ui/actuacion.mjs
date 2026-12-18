@@ -69,6 +69,19 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
       pistaInfo.textContent='Permiso de micrófono denegado o no disponible.';
     }
   });
+  const vozIaBtn=boton(medios,'Voz IA',async()=>{
+    const txtV=String(a.texto||'').trim();
+    if(!txtV){pistaInfo.textContent='Escribe primero el diálogo arriba para sintetizar la voz IA.';return;}
+    if(!navigator?.onLine){pistaInfo.textContent='Sin conexión. Usa Grabar o + Audio en modo local.';return;}
+    detener();ocupado(true);pistaInfo.textContent='Sintetizando voz IA en servidor…';
+    try{
+      const {generarVozIA}=await import('../connectors/boveda-ia.mjs');
+      const res=await generarVozIA({texto:txtV});
+      if(!cerrado)await abrirVoz(res.blob);
+    }catch(e){
+      if(!cerrado)pistaInfo.textContent='Voz IA: '+(e?.message||e);
+    }finally{if(!cerrado)ocupado(false);}
+  });
   const quitar=boton(medios,'Quitar voz',()=>{
     detener();turno++;delete r.voz;buffer=pista=null;t=0;actualizar();
   });
@@ -136,7 +149,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
     }catch{detener();mensaje.textContent='No se pudo reproducir el audio.'}
   }
   function ocupado(si){
-    for(const n of [guardar,play,cargar,grabarBtn,quitar,cursor,texto])n.disabled=si;
+    for(const n of [guardar,play,cargar,grabarBtn,vozIaBtn,quitar,cursor,texto])n.disabled=si;
   }
   async function abrirVoz(blob){
     detener();const id=++turno;ocupado(true);

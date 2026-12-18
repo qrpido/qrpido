@@ -39,7 +39,7 @@ win.parent=win
 globalThis.indexedDB=indexedDB;
 const {prueba}=await import('../../public/pyrorig/tests/diagnostico.mjs');
 const result=await prueba();
-assert.equal(result,'LOTE07_OK 167/167');
+assert.equal(result,'LOTE07_OK 171/171');
 console.log('SIM',result);
 globalThis.document=doc;globalThis.window=win;
 await import('../../public/pyrorig/app.mjs');
@@ -88,7 +88,18 @@ const manPwa=JSON.parse(fs.readFileSync(new URL('pyrorig/manifest.json',base),'u
 assert.equal(manPwa.start_url,'/pyrorig');assert.equal(manPwa.scope,'/pyrorig');
 assert.match(html,/manifest-src 'self'/);
 const swSrc=fs.readFileSync(new URL('pyrorig/sw-pyrorig.js',base),'utf8');
-assert.match(swSrc,/pyrorig-offline-v5/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
+assert.match(swSrc,/pyrorig-offline-v8/);assert.match(swSrc,/\/pyrorig\/render\/salida\.mjs/);
 const fbCfg=JSON.parse(fs.readFileSync(new URL('../firebase.json',base),'utf8'));
 assert(fbCfg.hosting.headers.some(h=>h.source==='/pyrorig/sw-pyrorig.js'&&h.headers.some(x=>x.key==='Service-Worker-Allowed'&&x.value==='/pyrorig')));
 console.log('PWA_OK');
+
+assert.match(html,/cloudfunctions\.net/);assert.match(html,/id="boveda"/);
+assert(fs.existsSync(new URL('pyrorig/connectors/boveda-ia.mjs',base)));
+assert(fs.existsSync(new URL('pyrorig/ui/boveda.mjs',base)));
+console.log('BOVEDA_IA_OK');
+
+assert.match(html,/script\.google\.com/);assert.match(html,/id="buzon"/);assert.match(html,/id="genGuionIa"/);
+assert(fs.existsSync(new URL('pyrorig/storage/proyecto.mjs',base)));
+assert(fs.existsSync(new URL('pyrorig/connectors/buzon-drive.mjs',base)));
+assert(fs.existsSync(new URL('pyrorig/ui/buzon.mjs',base)));
+console.log('PROYECTO_MULTI_OK');

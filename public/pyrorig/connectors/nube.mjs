@@ -1,3 +1,21 @@
+
+function extraerUrlsImagen(obj,out,vistos){
+  if(!obj||out.length>=12)return;
+  if(typeof obj==='string'){
+    const s=obj.trim();
+    if((s.startsWith('https://firebasestorage.googleapis.com/')||s.startsWith('data:image/'))&&!vistos.has(s)){
+      vistos.add(s);out.push(s);
+    }
+    return;
+  }
+  if(Array.isArray(obj)){for(const x of obj)extraerUrlsImagen(x,out,vistos);return;}
+  if(typeof obj==='object'){
+    for(const [k,v] of Object.entries(obj)){
+      if(k==='_storage_url')continue;
+      extraerUrlsImagen(v,out,vistos);
+    }
+  }
+}
 const FB='https://www.gstatic.com/firebasejs/10.8.0/firebase-';
 let carga=null;
 
@@ -60,9 +78,9 @@ export async function leerBibliotecaPiroNube(){
     let d=doc.data()||{};
     if(d._storage_overflow&&d._storage_url){const res=await fetch(d._storage_url);if(res.ok)d=await res.json();}
     if(Array.isArray(d.personajes)){
-      for(const p of d.personajes)personajes.push({...p,_docId:doc.id});
+      for(const p of d.personajes){const imgs=[];extraerUrlsImagen(p,imgs,new Set());personajes.push({...p,_docId:doc.id,_imgs:imgs});}
     }else if(d.nombre||d.encuesta_60_campos||d.encuesta_v2||d.blueprint_v2){
-      personajes.push({...d,nombre:d.nombre||d.encuesta_60_campos?.nombre_personaje||doc.id,_docId:doc.id});
+      const imgs=[];extraerUrlsImagen(d,imgs,new Set());personajes.push({...d,nombre:d.nombre||d.encuesta_60_campos?.nombre_personaje||doc.id,_docId:doc.id,_imgs:imgs});
     }
   }
   return {uid:user.uid,email:user.email||'',totalDocs:snap.size,personajes};

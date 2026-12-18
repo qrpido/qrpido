@@ -1,5 +1,5 @@
 import {nuevaEscena,capa,validarEscenas} from '../core/escenas.mjs';
-import {leerCopia} from '../storage/copias.mjs';
+import {leerCopia,paquete,desempaquetar} from '../storage/copias.mjs';
 import {nuevo} from '../factory/personajes.mjs';
 import {interpretar} from '../render/actuacion.mjs';
 import {componerEscena} from '../render/escenas.mjs';
@@ -123,6 +123,23 @@ export async function probarSalida(ok){
     const imp2=await leerCopia(new Blob([JSON.stringify(bibLeg)],{type:'application/json'}));
     ok(imp2.o.nombre==='Pirobonianos'&&imp2.o.elenco.length===2&&imp2.o.elenco[0].boca==='hocico'&&imp2.o.elenco[1].boca==='plana');
     ok(imp2.items.length===0&&Array.isArray(imp2.o.escenas));
+    const b64=u8=>{let s='';for(const x of u8)s+=String.fromCharCode(x);return btoa(s);};
+    const wavB64='data:audio/wav;base64,'+b64(new Uint8Array(await wav.arrayBuffer()));
+    const png1='data:image/png;base64,'+b64(mini);
+    const mini2=new Uint8Array(mini);mini2[20]=17;
+    const png2='data:image/png;base64,'+b64(mini2);
+    const epIni={
+      formato:'PYRORIG/proyecto/1',tipo:'prueba',nombre:'Proyecto Prueba Ini',idea:'Escena de prueba',formato_video:'9:16',bilingue:true,estilo_visual:'Estilo 2D limpio',
+      piezas:[{alias:'fondo',nombre:'fondo.png',dataUrl:png1},{alias:'iria_img',nombre:'iria.png',dataUrl:png2}],
+      personajes:[{alias:'iria',nombre:'Iria',boca:'hocico',rasgos:'Perro antropomorfo',vistas:[{k:'tres_cuartos',pieza:'iria_img',emocion:'alegre',texto:'Hola desde Ini',voz_dataUrl:wavB64}]}],
+      escenas:[{nombre:'Toma 1',duracion:4,subtitulo:'Hola desde Ini',capas:[{pieza:'fondo',plano:0},{actor:'iria',vista:'tres_cuartos',plano:3,vozInicio:0.5}]}]
+    };
+    const impEp=await leerCopia(new Blob([JSON.stringify(epIni)],{type:'application/json'}));
+    ok(impEp.o.nombre==='Proyecto Prueba Ini'&&impEp.o.meta?.tipo==='prueba'&&impEp.o.meta?.bilingue===true&&impEp.items.length===2&&impEp.o.elenco.length===1);
+    ok(impEp.o.elenco[0].vistas.length===1&&impEp.o.elenco[0].vistas[0].rostro?.voz instanceof Blob);
+    ok(impEp.o.escenas.length===1&&impEp.o.escenas[0].subtitulo==='Hola desde Ini'&&impEp.o.escenas[0].capas.length===2&&impEp.o.escenas[0].capas[1].vozInicio===0.5);
+    const rePack=await desempaquetar(await paquete(impEp.o,impEp.items));
+    ok(rePack.o.escenas.length===1&&rePack.items.length===2&&rePack.o.meta?.tipo==='prueba');
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

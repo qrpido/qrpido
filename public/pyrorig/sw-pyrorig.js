@@ -1,11 +1,13 @@
 // PYRORIG · Service Worker 100% Offline-First (alcance aislado /pyrorig)
-const CACHE = 'pyrorig-offline-v5';
+const CACHE = 'pyrorig-offline-v8';
 const ASSETS = [
   "/pyrorig",
   "/pyrorig.html",
   "/edt/v-edt-vivo-1/inter-400-latino.woff",
   "/edt/v-edt-vivo-1/inter-700-latino.woff",
   "/pyrorig/app.mjs",
+  "/pyrorig/connectors/boveda-ia.mjs",
+  "/pyrorig/connectors/buzon-drive.mjs",
   "/pyrorig/connectors/katu.mjs",
   "/pyrorig/connectors/nube.mjs",
   "/pyrorig/core/base.mjs",
@@ -36,7 +38,9 @@ const ASSETS = [
   "/pyrorig/render/salida.mjs",
   "/pyrorig/render/visemas.mjs",
   "/pyrorig/storage/copias.mjs",
+  "/pyrorig/storage/legado.mjs",
   "/pyrorig/storage/local.mjs",
+  "/pyrorig/storage/proyecto.mjs",
   "/pyrorig/tests/actuacion.mjs",
   "/pyrorig/tests/diagnostico.mjs",
   "/pyrorig/tests/escenas.mjs",
@@ -49,6 +53,8 @@ const ASSETS = [
   "/pyrorig/tests/salida.mjs",
   "/pyrorig/ui/actuacion.css",
   "/pyrorig/ui/actuacion.mjs",
+  "/pyrorig/ui/boveda.mjs",
+  "/pyrorig/ui/buzon.mjs",
   "/pyrorig/ui/copias.mjs",
   "/pyrorig/ui/cuerpo.css",
   "/pyrorig/ui/cuerpo.mjs",

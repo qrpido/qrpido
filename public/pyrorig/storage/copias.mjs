@@ -1,3 +1,4 @@
+import {esProyectoIni,importarProyectoIni} from './proyecto.mjs';
 import {esLegadoPiro,importarLegadoPiro} from './legado.mjs';
 import {validarEscenas} from "../core/escenas.mjs";
 import {variantes,limite} from '../factory/actuacion.mjs';
@@ -9,14 +10,14 @@ import { vincular } from '../factory/geometria.mjs';
 
 async function empaquetar(o){
   revisar(o);
-  const datos={version:1,nombre:o.nombre,idea:o.idea,...(o.escenas?.length?{escenas:validarEscenas(o.escenas,o.elenco)}:{}),...(o.elenco?.length?{elenco:fichaValida(o.elenco)}:{})};
+  const datos={version:1,nombre:o.nombre,idea:o.idea,...(o.meta?{meta:o.meta}:{}),...(o.escenas?.length?{escenas:validarEscenas(o.escenas,o.elenco)}:{}),...(o.elenco?.length?{elenco:fichaValida(o.elenco)}:{})};
   return JSON.stringify({formato:'PYRORIG/obra/1',datos,sha256:await firma(datos)});
 }
 async function importar(raw){
   const c=JSON.parse(raw);
   if(c?.formato!=='PYRORIG/obra/1'||c.sha256!==await firma(c.datos))throw Error('Copia dañada o incompatible');
   const d=revisar(c.datos);
-  return {...obra(d.nombre,d.idea),elenco:fichaValida(d.elenco??[]),escenas:validarEscenas(d.escenas??[],d.elenco)};
+  return {...obra(d.nombre,d.idea),...(d.meta?{meta:d.meta}:{}),elenco:fichaValida(d.elenco??[]),escenas:validarEscenas(d.escenas??[],d.elenco)};
 }
 // Cabecera JSON precedida por su longitud en bytes. Los originales se copian sin recodificar.
 async function paquete(o,lista){
@@ -65,9 +66,10 @@ async function leerCopia(f){
   const head=new Uint8Array(await f.slice(0,12).arrayBuffer());
   if(head[0]===137||head[0]===255||String.fromCharCode(...head.slice(8))==='WEBP'||f.type?.startsWith('image/'))
     throw Error('Es una imagen. Abre una obra y pulsa + Imágenes.');
-  if(f.size<=4000000&&(await f.slice(0,64).text()).trimStart().startsWith('{')){
+  if(f.size<=25000000&&(await f.slice(0,64).text()).trimStart().startsWith('{')){
     const txt=await f.text();
     const parsed=JSON.parse(txt);
+    if(esProyectoIni(parsed))return await importarProyectoIni(parsed);
     const o=esLegadoPiro(parsed)?importarLegadoPiro(parsed):await importar(txt);
     enlazar(o.elenco,[]);validarEscenas(o.escenas,o.elenco,[]);return {o,items:[]};
   }

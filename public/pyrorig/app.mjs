@@ -1,3 +1,4 @@
+import {PLANTILLAS_PROYECTO} from './storage/proyecto.mjs';
 import {editarEscenas} from "./ui/escenas.mjs";
 import {guardarEscenas} from "./storage/local.mjs";
 import {montarElenco} from './ui/personajes.mjs';
@@ -66,6 +67,7 @@ function navegar(id,nueva,items=[]){
       const r=await abrir(db,id,nueva,items);
       actual=r.actual;prev=r.prev;
       $('#title').textContent=actual?.nombre||'Mis obras';
+      if($('#proyMetaTag'))$('#proyMetaTag').textContent=actual?.meta?((PLANTILLAS_PROYECTO.find(x=>x.id===actual.meta.tipo)?.nombre||actual.meta.tipo)+' · '+actual.meta.formato+(actual.meta.bilingue?' · ES/EN':'')):'';
       $('#saveCard').hidden=!actual;
       $('#saveName').textContent=$('#work').textContent=actual?.nombre||'';
       nota.value=actual?.idea||'';
@@ -97,7 +99,7 @@ $('#undo').onclick=()=>{
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const nombre=$('form input').value.trim();
-  if(nombre){const o=obra(nombre);navegar(o.id,o)}
+  if(nombre){const o=obra(nombre);o.meta=leerMetaCreacion();navegar(o.id,o)}
 };
 $('#close').onclick=()=>$('#photo').close();
 const configurarRegistro=montarRegistro({contexto:()=>({db,actual}),mostrarPiezas});
@@ -256,11 +258,28 @@ if(syncNube)syncNube.onclick=async()=>{
       if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), sin fichas en Pirobonianos_EDT.';
       return;
     }
+    const {cargarBlobRecurso}=await import('./storage/proyecto.mjs');
     const o=importarLegadoPiro({tipo_doc:'biblioteca',meta_proyecto:{nombre:'PIRO Nube ('+res.personajes.length+')'},personajes:res.personajes});
-    await navegar(o.id,o,[]);
+    const items=[];
+    let nImgs=0;
+    for(let i=0;i<Math.min(res.personajes.length,o.elenco.length);i++){
+      const urls=res.personajes[i]._imgs||[];
+      for(let j=0;j<Math.min(urls.length,4)&&items.length<40;j++){
+        if(nubeInfo)nubeInfo.textContent='Descargando imagen '+(nImgs+1)+' ('+o.elenco[i].nombre+')…';
+        try{
+          const b=await cargarBlobRecurso(urls[j],'image/png');
+          if(!b||!b.size)continue;
+          const p=await preparar(b,o.elenco[i].nombre+'_'+(j+1)+'.png');
+          if(!items.some(x=>x.sha===p.sha))items.push(p);
+          if(!o.elenco[i].vistas.length)o.elenco[i].vistas.push({k:'tres_cuartos',pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});
+          nImgs++;
+        }catch{}
+      }
+    }
+    await navegar(o.id,o,items);
     ver('copies');
-    if(nubeInfo)nubeInfo.textContent='Importados '+o.elenco.length+' personaje(s) desde la nube ('+res.email+').';
-    aviso('Nube PIRO sincronizada · '+o.elenco.length+' personaje(s)');
+    if(nubeInfo)nubeInfo.textContent='Importados '+o.elenco.length+' personaje(s) y '+nImgs+' imagen(es) desde Pirobonianos_EDT ('+res.email+').';
+    aviso('Nube PIRO sincronizada · '+o.elenco.length+' personajes · '+nImgs+' PNG');
   }catch(e){
     if(nubeInfo)nubeInfo.textContent='Error nube: '+(e?.message||e);
   }finally{syncNube.disabled=false;}
@@ -357,3 +376,122 @@ if(cuentaLogoutBtn)cuentaLogoutBtn.onclick=async()=>{
 if(typeof localStorage!=='undefined'&&localStorage.getItem('pyrorig_modo')==='google'&&navigator?.onLine){
   refrescarCuentaNube().catch(()=>{});
 }
+
+const abrirBoveda=()=>{
+  const dlg=$('#boveda');
+  if(!dlg)return;
+  if(cuentaDlg?.open)cuentaDlg.close();
+  import('./ui/boveda.mjs').then(m=>m.abrirBovedaIA(dlg,{aviso})).catch(e=>aviso('Error Bóveda IA: '+(e?.message||e),true));
+};
+if($('#cuentaApisBtn'))$('#cuentaApisBtn').onclick=abrirBoveda;
+if($('#homeApis'))$('#homeApis').onclick=abrirBoveda;
+
+let metaTipo='prueba',metaFmt='9:16',metaBil=false,metaEstilo=PLANTILLAS_PROYECTO[0].estilo;
+function pintarOpcionesProyecto(){
+  const cont=$('#proyOpciones');
+  if(!cont)return;
+  cont.replaceChildren();
+  const mk=(p,t,txt,cls)=>{const n=document.createElement(t);if(txt)n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
+  mk(cont,'small','TIPO DE PROYECTO AUDIOVISUAL','bv-lbl');
+  const rT=mk(cont,'div','','bv-chips');
+  for(const pl of PLANTILLAS_PROYECTO){
+    const b=mk(rT,'button',pl.nombre,'bv-chip');b.type='button';
+    b.setAttribute('aria-pressed',String(metaTipo===pl.id));
+    b.onclick=()=>{metaTipo=pl.id;metaFmt=pl.formato;metaBil=pl.bilingue;metaEstilo=pl.estilo;pintarOpcionesProyecto();};
+  }
+  mk(cont,'small','FORMATO Y SALIDA','bv-lbl');
+  const rF=mk(cont,'div','','bv-chips');
+  for(const f of ['9:16','16:9','1:1']){
+    const b=mk(rF,'button',f,'bv-chip');b.type='button';
+    b.setAttribute('aria-pressed',String(metaFmt===f));
+    b.onclick=()=>{metaFmt=f;pintarOpcionesProyecto();};
+  }
+  const bBil=mk(rF,'button','Bilingüe ES/EN','bv-chip');bBil.type='button';
+  bBil.setAttribute('aria-pressed',String(metaBil));
+  bBil.onclick=()=>{metaBil=!metaBil;pintarOpcionesProyecto();};
+  mk(cont,'small','ESTILO VISUAL MAESTRO (PARA IA)','bv-lbl');
+  const ta=mk(cont,'textarea');ta.value=metaEstilo;ta.placeholder='Describe el estilo visual para mantener coherencia…';
+  ta.oninput=()=>{metaEstilo=ta.value;};
+}
+function leerMetaCreacion(){
+  return {tipo:metaTipo,formato:metaFmt,bilingue:metaBil,estilo:String(metaEstilo||'').trim().slice(0,800)};
+}
+pintarOpcionesProyecto();
+
+const genGuionBtn=$('#genGuionIa');
+if(genGuionBtn)genGuionBtn.onclick=async()=>{
+  if(!actual)return;
+  if(!navigator?.onLine){aviso('Sin conexión para generar guion IA.',true);return;}
+  genGuionBtn.disabled=true;
+  aviso('Generando guion IA en servidor…');
+  try{
+    const {generarGuionIA}=await import('./connectors/boveda-ia.mjs');
+    const r=await generarGuionIA({titulo:actual.nombre,meta:actual.meta,idea:nota.value,elenco:actual.elenco||[]});
+    nota.value=(nota.value.trim()?nota.value.trim()+'
+
+--- GUION IA ('+r.proveedor+') ---
+':'')+r.texto;
+    nota.oninput();
+    aviso('Guion IA generado ('+r.proveedor+').');
+  }catch(e){aviso('Guion IA: '+(e?.message||e),true);}
+  finally{genGuionBtn.disabled=false;}
+};
+
+const abrirBuzon=async()=>{
+  if(!actual){aviso('Primero crea o abre un proyecto para hidratar PNGs.');$('#creation')?.showModal();return;}
+  const dlg=$('#buzon');
+  if(!dlg)return;
+  if(cuentaDlg?.open)cuentaDlg.close();
+  try{
+    const {abrirBuzonDrive}=await import('./ui/buzon.mjs');
+    abrirBuzonDrive(dlg,{
+      obraActual:actual,aviso,
+      importarBlob:async(blob,nombre)=>{
+        const p=await preparar(blob,nombre);
+        await agregar(db,actual.id,p);
+        await mostrarPiezas();
+      }
+    });
+  }catch(e){aviso('Error Buzón Drive: '+(e?.message||e),true);}
+};
+if($('#abrirBuzonBtn'))$('#abrirBuzonBtn').onclick=abrirBuzon;
+if($('#cuentaBuzonBtn'))$('#cuentaBuzonBtn').onclick=abrirBuzon;
+if($('#homeBuzon'))$('#homeBuzon').onclick=abrirBuzon;
+
+const genImgBtn=$('#genImgIa');
+if(genImgBtn)genImgBtn.onclick=()=>{
+  if(!actual)return;
+  const dlg=$('#imgIaDlg');
+  if(!dlg)return;
+  dlg.replaceChildren();
+  const mk=(p,t,txt,cls)=>{const n=document.createElement(t);if(txt)n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
+  const cab=mk(dlg,'div','','row');
+  mk(cab,'h2','Generar Imagen IA');
+  const xB=mk(cab,'button','Cerrar');xB.type='button';xB.onclick=()=>dlg.close();
+  const body=mk(dlg,'div','','bv-body');
+  mk(body,'small','DESCRIPCIÓN DE LA PIEZA O FONDO','bv-lbl');
+  const pInp=mk(body,'textarea');pInp.placeholder='Ej: Fondo de oficina futurista de noche, plano general…';
+  const nInp=mk(body,'input');nInp.placeholder='Nombre de la pieza (ej. fondo_oficina.png)';
+  let usarEst=Boolean(actual.meta?.estilo);
+  const bEst=mk(body,'button','Aplicar Estilo Visual del proyecto','bv-chip');bEst.type='button';
+  bEst.setAttribute('aria-pressed',String(usarEst));
+  bEst.onclick=()=>{usarEst=!usarEst;bEst.setAttribute('aria-pressed',String(usarEst));};
+  const st=mk(body,'output','','bv-stat');
+  const go=mk(body,'button','Generar y guardar en Piezas','primary wide');go.type='button';
+  go.onclick=async()=>{
+    if(!navigator?.onLine){st.textContent='Sin conexión a internet.';return;}
+    go.disabled=true;st.textContent='Generando imagen IA en servidor…';
+    try{
+      const {generarImagenIA}=await import('./connectors/boveda-ia.mjs');
+      const r=await generarImagenIA({prompt:pInp.value,formato:actual.meta?.formato||'9:16',estilo:usarEst?(actual.meta?.estilo||''):''});
+      const nomArc=(nInp.value.trim()||'ia_'+Date.now().toString(36)).replace(/.png$/i,'')+'.png';
+      const p=await preparar(r.blob,nomArc);
+      await agregar(db,actual.id,p);
+      await mostrarPiezas();
+      aviso('Imagen IA guardada en Piezas ('+r.proveedor+').');
+      dlg.close();
+    }catch(e){st.textContent='Error imagen IA: '+(e?.message||e);}
+    finally{go.disabled=false;}
+  };
+  dlg.showModal();
+};
