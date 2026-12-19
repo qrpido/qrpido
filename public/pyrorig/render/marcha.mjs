@@ -68,9 +68,15 @@ export function prepararMarcha(v,r,suelas={}){
           let dif=(a2-a1)*180/Math.PI;
           while(dif>180)dif-=360;while(dif<-180)dif+=360;
           const crudo=ang('rotAntebrazo'+suf);
+          const gestoLibre=(r.gestos?.[l]??'libre')==='libre';
+          let relaja=0;
+          if(gestoLibre){
+            if(!corre&&Math.abs(dif)>28)relaja=-(dif-Math.sign(dif)*18)*0.72;
+            else if(corre&&Math.abs(dif)>75)relaja=-(dif-Math.sign(dif)*60)*0.5;
+          }
           const antBase=(!corre&&Math.abs(dif)>10)?(crudo+10)*0.65:crudo;
           const orientB=frente?d*0.26:(flex.orientacion||1);
-          q[w]=llevar(p[w],p[b],q[b],brazo+antBase*orientB);
+          q[w]=llevar(p[w],p[b],q[b],brazo+relaja+antBase*orientB);
         }
       }
     }

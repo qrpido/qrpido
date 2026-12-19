@@ -1,5 +1,6 @@
 import {crearCuerpo,distancia,bordeSuela,comprobarCuerpo,puntos as mapaPuntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
+import {defringeRgba,analizarUnionRgba} from '../render/uniones.mjs';
 import {vistas} from '../factory/catalogo.mjs';
 export function probarMarcha(ok){
   const puntos=[{k:'pelvis',x:100,y:90}];
@@ -72,4 +73,31 @@ export function probarMarcha(ok){
       ok(ladosOk&&pieSueloOk&&pieAire&&deriva<1e-7);
     }
   }
+
+  // Regresión 3: Defringe elimina halo claro en borde semitransparente y analizarUnion muestrea relleno interior
+  const W=24,H=24,buf=new Uint8ClampedArray(W*H*4);
+  for(let y=2;y<=20;y++){
+    for(let x=6;x<=18;x++){const i=(y*W+x)*4;buf[i]=46;buf[i+1]=56;buf[i+2]=68;buf[i+3]=255;}
+    for(const x of [5,19]){const i=(y*W+x)*4;buf[i]=12;buf[i+1]=14;buf[i+2]=18;buf[i+3]=255;}
+    const f=(y*W+4)*4;buf[f]=255;buf[f+1]=255;buf[f+2]=255;buf[f+3]=120;
+  }
+  defringeRgba(buf,W,H);
+  const uTest=analizarUnionRgba(buf,W,H,{x:12,y:4},{x:0,y:1});
+  ok(buf[(10*W+4)*4]<80&&buf[(10*W+4)*4+3]===120&&uTest&&uTest.radio>=6&&uTest.rgb[0]===46&&uTest.rgb[2]===68);
+
+  // Regresión 4: Relajación anatómica abre codo muy doblado (>60°) en caminar sin alterar Quieto ni gesto manual
+  const rigCodo=[
+    ...rigIzq,
+    {k:'hombroDel',x:520,y:680},{k:'codoDel',x:540,y:860},{k:'munecaDel',x:380,y:890},
+    {k:'hombroTras',x:410,y:680},{k:'codoTras',x:405,y:860},{k:'munecaTras',x:405,y:1020}
+  ];
+  const bend=(q,l='Del')=>{
+    const a1=Math.atan2(q['codo'+l].y-q['hombro'+l].y,q['codo'+l].x-q['hombro'+l].x);
+    const a2=Math.atan2(q['muneca'+l].y-q['codo'+l].y,q['muneca'+l].x-q['codo'+l].x);
+    let d=(a2-a1)*180/Math.PI;while(d>180)d-=360;while(d<-180)d+=360;return Math.abs(d);
+  };
+  const qQuieto=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'quieto'},{Del:12,Tras:12}).evaluar(0).q;
+  const qCamina=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1},{Del:12,Tras:12}).evaluar(0.25).q;
+  const qSaludo=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,gestos:{Del:'saludo'}},{Del:12,Tras:12}).evaluar(0.25).q;
+  ok(bend(qQuieto,'Del')-bend(qCamina,'Del')>30&&Math.abs(bend(qCamina,'Tras')-bend(qQuieto,'Tras'))<20&&distancia(qSaludo.munecaDel,qCamina.munecaDel)>5);
 }

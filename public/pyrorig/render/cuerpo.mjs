@@ -2,6 +2,7 @@ import {evaluarRigUniversal} from '../factory/rig-universal.mjs';
 import {componer} from './rostro.mjs';
 import {acoplar} from './gestos.mjs';
 import {partes,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
+import {prepararCapaUniones} from './uniones.mjs';
 import {segmentos} from '../factory/esqueleto.mjs';
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
@@ -21,10 +22,14 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     for(let i=Math.floor(ini/salto);i*salto<ini+w/sc;i++)ctx.fillRect(i*salto,piso,2/sc,8/sc);
   }
   if(esp){ctx.save();ctx.translate(v.w,0);ctx.scale(-1,1);}
-  function capa({x,y,s,giro,f,piv}){
+  function capa({x,y,s,giro,f,piv,img,puente}){
     const pv=piv||f.piv||{x:0,y:0};
     ctx.save();ctx.translate(x,y);ctx.rotate(giro);ctx.scale(s,s);
-    ctx.drawImage(f.img,-pv.x,-pv.y);ctx.restore();
+    if(puente&&typeof ctx.arc==='function'){
+      ctx.fillStyle=puente.color;
+      ctx.beginPath();ctx.arc(puente.cx,puente.cy,puente.r,0,Math.PI*2);ctx.fill();
+    }
+    ctx.drawImage(img||f.img,-pv.x,-pv.y);ctx.restore();
   }
   let visibles=0;
   for(const [id,a,b] of partes){
@@ -44,7 +49,22 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     if(b&&q[b]&&p[kA]&&p[b])giro+=ang(q[kA],q[b])-ang(p[kA],p[b]);
     if(id==='cabeza')giro+=cabeza*Math.PI/180;
     if(id==='pieDel'||id==='pieTras')giro+=((pies?.[id.slice(3)]||0)*Math.PI/180);
-    capa({...q[kA],s:c.s,giro,f,piv:anc.piv});visibles++;
+    const dirRest=(b&&p[kA]&&p[b])?{x:p[b].x-p[kA].x,y:p[b].y-p[kA].y}:null;
+    const prep=prepararCapaUniones(f,id,anc.piv,dirRest);
+    const u=prep.union;
+    if(u&&(id==='musloDel'||id==='musloTras')&&q.pelvis&&typeof ctx.lineTo==='function'){
+      ctx.save();
+      const ox=(u.cN*u.nx*Math.cos(giro)-u.cN*u.ny*Math.sin(giro))*c.s;
+      const oy=(u.cN*u.nx*Math.sin(giro)+u.cN*u.ny*Math.cos(giro))*c.s;
+      const hx=q[kA].x+ox,hy=q[kA].y+oy;
+      const tx=hx+(q.pelvis.x-hx)*0.45,ty=hy-Math.max(u.radio*0.35*c.s,Math.max(0,hy-q.pelvis.y)*0.55);
+      ctx.strokeStyle=u.color;ctx.lineCap='round';ctx.lineWidth=u.radio*1.86*c.s;
+      ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(hx,hy);ctx.stroke();
+      ctx.restore();
+    }
+    const puente=u&&['piernaDel','piernaTras','antebrazoDel','antebrazoTras'].includes(id)
+      ?{cx:u.cN*u.nx,cy:u.cN*u.ny,r:u.radio*(id.startsWith('pierna')?0.91:0.88),color:u.color}:null;
+    capa({...q[kA],s:c.s,giro,f,img:prep.img,piv:anc.piv,puente});visibles++;
     if(id==='cabeza'&&cara){
       ctx.save();ctx.translate(q[kA].x,q[kA].y);ctx.rotate(giro);ctx.translate(-p[kA].x,-p[kA].y);
       componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
