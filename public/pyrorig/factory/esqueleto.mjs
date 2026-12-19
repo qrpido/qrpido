@@ -1,3 +1,4 @@
+import {segmentosRigUniversal} from './rig-universal.mjs';
 const cadenas=[
   ['pelvis','torso','cuello_base','cabeza_pivote','mandibula_bisagra'],
   ...['Del','Tras'].flatMap(lado=>[
@@ -13,5 +14,6 @@ export function segmentos(v){
     const a=puntos.get(cadena[i-1]),b=puntos.get(cadena[i]);
     if(a&&b)resultado.push({a,b,longitud:Math.hypot(b.x-a.x,b.y-a.y)});
   }
+  if(v?.rigUniversal?.huesos)resultado.push(...segmentosRigUniversal(v.rigUniversal,v.w||1,v.h||1));
   return resultado;
 }
