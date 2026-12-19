@@ -104,3 +104,8 @@ export async function obtenerEstadoCuentaNube(){
   }catch{}
   return {conectado:true,offline:false,email:u.email||'',nombre:u.displayName||'',uid:u.uid,rol};
 }
+
+export async function usuarioActualNube(){
+  const {auth}=await asegurarFirebase();
+  return auth.currentUser||null;
+}
