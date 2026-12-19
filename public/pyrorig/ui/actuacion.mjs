@@ -1,5 +1,6 @@
 import {$} from './dom.mjs';
 import {emociones,miradas,inicial,limite} from '../factory/actuacion.mjs';
+import {EXPRESIONES_MEME,CLAVES_EXPRESIONES_MEME} from '../factory/expresiones-meme.mjs';
 import {clave,revisarCara} from '../factory/rostro.mjs';
 import {analizar,interpretar,sincronizar} from '../render/actuacion.mjs';
 import {componer} from '../render/rostro.mjs';
@@ -26,7 +27,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
   crear(cab,'h2','Expresión y voz');boton(cab,'Cerrar',()=>d.close());
   const cv=crear(d,'canvas'),ctx=cv.getContext('2d');
   const mensaje=crear(d,'output','Preparando imágenes…');
-  const herramientas=fila(),emocion=fila(),mirada=fila();
+  const herramientas=fila(),emocion=fila(),mirada=fila(),memes=fila();memes.setAttribute('aria-label','Expresiones Meme');
   const texto=crear(d,'input');texto.type='text';texto.maxLength=1200;texto.value=a.texto;
   texto.placeholder='Diálogo opcional para ajustar la boca';texto.setAttribute('aria-label',texto.placeholder);
   const medios=fila(),archivo=crear(medios,'input');archivo.type='file';archivo.hidden=true;archivo.accept='audio/*';
@@ -110,7 +111,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
     else{
       ctx.clearRect(0,0,cv.width,cv.height);
       ctx.scale(cv.width/v.w,cv.height/v.h);
-      componer(ctx,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas);
+      componer(ctx,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,true,cara.pose);
     }
     const faltan=[];
     if(!r.capas.ojos_cerrados&&a.parpadeo)faltan.push('ojos cerrados');
@@ -202,7 +203,14 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
     });
     const blink=boton(herramientas,'Parpadear',()=>{a.parpadeo=!a.parpadeo;blink.setAttribute('aria-pressed',String(a.parpadeo));pintar()});
     blink.setAttribute('aria-pressed',String(a.parpadeo));
-    botones(emocion,emociones,'emocion');botones(mirada,miradas,'mirada');
+    function pintarMemes(){
+      memes.replaceChildren();
+      for(const k of CLAVES_EXPRESIONES_MEME){
+        const b=boton(memes,EXPRESIONES_MEME[k].etiqueta,()=>{a.expresion=k;pintarMemes();pintar()});
+        b.setAttribute('aria-pressed',String((a.expresion||'neutra')===k));
+      }
+    }
+    botones(emocion,emociones,'emocion');botones(mirada,miradas,'mirada');pintarMemes();
     actualizar();if(r.voz)await abrirVoz(r.voz);else ocupado(false);
   }catch(e){mensaje.textContent=e.message}
 }

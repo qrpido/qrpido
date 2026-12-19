@@ -5,6 +5,7 @@ import {esqueleto} from './esqueleto.mjs';
 import {$} from './dom.mjs';
 import {nuevo,marcar} from '../factory/personajes.mjs';
 import {pivotes,vistas} from '../factory/catalogo.mjs';
+import {PLANTILLAS_RIG,crearRigUniversal} from '../factory/rig-universal.mjs';
 
 function boton(t,accion){
   const b=document.createElement('button');
@@ -50,11 +51,53 @@ export function montarElenco({leer,guardar}){
   }
   $('#datosFicha').onclick=()=>pestana(false);
   $('#mapaFicha').onclick=()=>pestana(true);
+  const camposRig=[['cabezas','Cabezas',1,8],['brazos','Brazos',0,12],['piernas','Piernas',0,12],['colas','Colas',0,8],['tentaculos','Tentáculos',0,12],['alas','Alas',0,8],['cuernos','Cuernos',0,8]];
+  const nombresPlantilla={humano:'Humano',antropomorfico:'Antropomórfico',cuadrupedo:'Cuadrúpedo',angel_demonio:'Ángel / Demonio'};
+  let rigBox=null;
+  const sty=(el,s)=>{if(el&&el.style)el.style.cssText=s;};
+  function pintarConstructorRig(){
+    const idHost=$('#identidad');if(!idHost||!f||typeof idHost.append!=='function')return;
+    let box=rigBox||(typeof idHost.querySelector==='function'?idHost.querySelector('#rigUniversalBox'):null);
+    if(!box){
+      box=document.createElement('section');box.id='rigUniversalBox';
+      sty(box,'margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:12px;display:grid;gap:8px');
+      idHost.append(box);rigBox=box;
+    }
+    const rig=f.rigUniversal||crearRigUniversal('humano');
+    const r=rig.receta;
+    const head=document.createElement('div');
+    sty(head,'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap');
+    const tit=document.createElement('strong');tit.textContent='Esqueleto Universal';
+    const res=document.createElement('small');
+    res.textContent=rig.huesos.length+' huesos · '+Object.keys(rig.cabezasFaciales).length+' cabeza(s)';
+    head.append(tit,res);
+
+    const filaPl=document.createElement('div');
+    sty(filaPl,'display:flex;gap:6px;flex-wrap:wrap');
+    for(const [k,lbl] of Object.entries(nombresPlantilla)){
+      const b=boton(lbl,()=>{f.rigUniversal=crearRigUniversal(k);pintarConstructorRig()});
+      seleccionar(b,r.plantilla===k);filaPl.append(b);
+    }
+
+    const grid=document.createElement('div');
+    sty(grid,'display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px');
+    for(const [k,lbl,min,max] of camposRig){
+      const row=document.createElement('div');
+      sty(row,'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.04)');
+      const s=document.createElement('span');s.textContent=lbl+': '+r[k];
+      const ctl=document.createElement('span');sty(ctl,'display:flex;gap:4px');
+      const bM=boton('−',()=>{const n=Math.max(min,r[k]-1);f.rigUniversal=crearRigUniversal({...r,plantilla:'personalizado',[k]:n});pintarConstructorRig()});
+      const bP=boton('+',()=>{const n=Math.min(max,r[k]+1);f.rigUniversal=crearRigUniversal({...r,plantilla:'personalizado',[k]:n});pintarConstructorRig()});
+      bM.disabled=r[k]<=min;bP.disabled=r[k]>=max;
+      ctl.append(bM,bP);row.append(s,ctl);grid.append(row);
+    }
+    box.replaceChildren(head,filaPl,grid);
+  }
   function editar(p){
     f=p;angulo=f.vistas[0]?.k||vistas[0];indice=0;
     $('#actorNombre').value=f.nombre;$('#rasgos').value=f.rasgos;
     $('#reparto').hidden=true;$('#ficha').hidden=false;
-    boca(f.boca);pestana(false);
+    boca(f.boca);pintarConstructorRig();pestana(false);
   }
   function dibujar(){
     liberar();
