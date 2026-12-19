@@ -474,9 +474,11 @@ service cloud.firestore {
     // 12. BÓVEDA PRIVADA EDT PIROBONIANOS (SOLO SUPERADMIN)
     // ==========================================================
     match /Pirobonianos_EDT/{proyectoId} {
-        allow read, write: if isSuperAdmin();
+        allow read: if isAuthenticated();
+        allow write: if isSuperAdmin();
         match /{subPath=**} {
-            allow read, write: if isSuperAdmin();
+            allow read: if isAuthenticated();
+            allow write: if isSuperAdmin();
         }
     }
 

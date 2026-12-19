@@ -21,13 +21,22 @@ let carga=null;
 
 export async function asegurarFirebase(){
   if(!carga)carga=(async()=>{
-    const [authMod,fsMod]=await Promise.all([
+    const [authMod,fsMod,checkMod]=await Promise.all([
       import(FB+'auth.js'),
-      import(FB+'firestore.js')
+      import(FB+'firestore.js'),
+      import(FB+'app-check.js').catch(()=>null)
     ]);
     const cfg=await import('/firebase-config.js');
     const app=cfg?.app||cfg?.db?.app;
     if(!app||!cfg?.db)throw Error('Configuración de Firebase no disponible.');
+    if(checkMod&&!globalThis.__PYRO_APPCHECK__){
+      try{
+        globalThis.__PYRO_APPCHECK__=checkMod.initializeAppCheck(app,{
+          provider:new checkMod.ReCaptchaV3Provider('6LdAZJItAAAAAARScdcSbAMVHuxp8JXuF6WRu-18'),
+          isTokenAutoRefreshEnabled:true
+        });
+      }catch{}
+    }
     const auth=authMod.getAuth(app);
     if(typeof auth.authStateReady==='function')await auth.authStateReady();
     return {app,db:cfg.db,auth,authMod,fsMod};
@@ -76,16 +85,34 @@ export async function leerBibliotecaPiroNube(){
   if(!user)throw Error('Inicia sesión con Google primero.');
   const snap=await fsMod.getDocs(fsMod.query(fsMod.collection(db,'Pirobonianos_EDT'),fsMod.limit(60)));
   const personajes=[];
+  const proyectos=[];
+  const sueltos=[];
   for(const doc of snap.docs){
     let d=doc.data()||{};
     if(d._storage_overflow&&d._storage_url){const res=await fetch(d._storage_url);if(res.ok)d=await res.json();}
     if(Array.isArray(d.personajes)){
-      for(const p of d.personajes){const imgs=[];extraerUrlsImagen(p,imgs,new Set());personajes.push({...p,_docId:doc.id,_imgs:imgs});}
+      const lista=[];
+      for(const p of d.personajes){
+        const imgs=[];extraerUrlsImagen(p,imgs,new Set());
+        const item={...p,_docId:doc.id,_imgs:imgs};
+        lista.push(item);personajes.push(item);
+      }
+      const nom=String(d.meta_proyecto?.nombre||d.titulo||d.nombre_proyecto||d.nombre||doc.id).trim().slice(0,100);
+      const resumen=String(d.resumen||d.sinopsis||d.descripcion||d.meta_proyecto?.descripcion||'').trim();
+      if(lista.length||nom){
+        proyectos.push({docId:doc.id,nombre:nom,resumen,personajes:lista,escenas:Array.isArray(d.escenas)?d.escenas:[]});
+      }
     }else if(d.nombre||d.encuesta_60_campos||d.encuesta_v2||d.blueprint_v2){
-      const imgs=[];extraerUrlsImagen(d,imgs,new Set());personajes.push({...d,nombre:d.nombre||d.encuesta_60_campos?.nombre_personaje||doc.id,_docId:doc.id,_imgs:imgs});
+      const imgs=[];extraerUrlsImagen(d,imgs,new Set());
+      const item={...d,nombre:d.nombre||d.encuesta_60_campos?.nombre_personaje||doc.id,_docId:doc.id,_imgs:imgs};
+      personajes.push(item);
+      sueltos.push(item);
     }
   }
-  return {uid:user.uid,email:user.email||'',totalDocs:snap.size,personajes};
+  if(sueltos.length){
+    proyectos.push({docId:'sueltos',nombre:'PIRO Nube · Fichas ('+sueltos.length+')',resumen:'',personajes:sueltos,escenas:[]});
+  }
+  return {uid:user.uid,email:user.email||'',totalDocs:snap.size,personajes,proyectos};
 }
 
 export async function cerrarSesionGoogle(){

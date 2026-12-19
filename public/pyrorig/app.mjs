@@ -255,32 +255,42 @@ if(syncNube)syncNube.onclick=async()=>{
     const u=await entrarConGoogle();
     if(!u){if(nubeInfo)nubeInfo.textContent='Redirigiendo a Google…';return;}
     const res=await leerBibliotecaPiroNube();
-    if(!res.personajes.length){
-      if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), sin fichas en Pirobonianos_EDT.';
+    const proys=Array.isArray(res.proyectos)&&res.proyectos.length
+      ? res.proyectos
+      : (res.personajes.length?[{docId:'nube',nombre:'PIRO Nube ('+res.personajes.length+')',resumen:'',personajes:res.personajes,escenas:[]}]:[]);
+    if(!proys.length){
+      if(nubeInfo)nubeInfo.textContent='Conectado ('+res.email+'), sin proyectos en Pirobonianos_EDT.';
       return;
     }
     const {cargarBlobRecurso}=await import('./storage/proyecto.mjs');
-    const o=importarLegadoPiro({tipo_doc:'biblioteca',meta_proyecto:{nombre:'PIRO Nube ('+res.personajes.length+')'},personajes:res.personajes});
-    const items=[];
-    let nImgs=0;
-    for(let i=0;i<Math.min(res.personajes.length,o.elenco.length);i++){
-      const urls=res.personajes[i]._imgs||[];
-      for(let j=0;j<Math.min(urls.length,4)&&items.length<40;j++){
-        if(nubeInfo)nubeInfo.textContent='Descargando imagen '+(nImgs+1)+' ('+o.elenco[i].nombre+')…';
-        try{
-          const b=await cargarBlobRecurso(urls[j],'image/png');
-          if(!b||!b.size)continue;
-          const p=await preparar(b,o.elenco[i].nombre+'_'+(j+1)+'.png');
-          if(!items.some(x=>x.sha===p.sha))items.push(p);
-          if(!o.elenco[i].vistas.length)o.elenco[i].vistas.push({k:'tres_cuartos',pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});
-          nImgs++;
-        }catch{}
+    let totalPers=0,totalImgs=0;
+    for(let k=0;k<proys.length;k++){
+      const pr=proys[k];
+      if(nubeInfo)nubeInfo.textContent='Importando obra '+(k+1)+'/'+proys.length+': '+pr.nombre+'…';
+      const o=importarLegadoPiro({tipo_doc:'biblioteca',meta_proyecto:{nombre:pr.nombre},personajes:pr.personajes});
+      if(pr.resumen)o.historia=pr.resumen+'\n\n'+(o.historia||'');
+      if(Array.isArray(pr.escenas)&&pr.escenas.length)o.escenas=pr.escenas;
+      const items=[];
+      for(let i=0;i<Math.min(pr.personajes.length,o.elenco.length);i++){
+        const urls=pr.personajes[i]._imgs||[];
+        for(let j=0;j<Math.min(urls.length,6)&&items.length<40;j++){
+          if(nubeInfo)nubeInfo.textContent='Obra '+(k+1)+'/'+proys.length+' · PNG '+(totalImgs+1)+' ('+o.elenco[i].nombre+')…';
+          try{
+            const b=await cargarBlobRecurso(urls[j],'image/png');
+            if(!b||!b.size)continue;
+            const p=await preparar(b,o.elenco[i].nombre+'_'+(j+1)+'.png');
+            if(!items.some(x=>x.sha===p.sha))items.push(p);
+            if(!o.elenco[i].vistas.length)o.elenco[i].vistas.push({k:'tres_cuartos',pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});
+            totalImgs++;
+          }catch{}
+        }
       }
+      totalPers+=o.elenco.length;
+      await navegar(o.id,o,items);
     }
-    await navegar(o.id,o,items);
-    ver('copies');
-    if(nubeInfo)nubeInfo.textContent='Importados '+o.elenco.length+' personaje(s) y '+nImgs+' imagen(es) desde Pirobonianos_EDT ('+res.email+').';
-    aviso('Nube PIRO sincronizada · '+o.elenco.length+' personajes · '+nImgs+' PNG');
+    ver('works');
+    if(nubeInfo)nubeInfo.textContent='Importadas '+proys.length+' obra(s), '+totalPers+' personaje(s) y '+totalImgs+' PNG desde Pirobonianos_EDT ('+res.email+').';
+    aviso('Nube PIRO: '+proys.length+' obras · '+totalPers+' personajes · '+totalImgs+' PNG');
   }catch(e){
     if(nubeInfo)nubeInfo.textContent='Error nube: '+(e?.message||e);
   }finally{syncNube.disabled=false;}
