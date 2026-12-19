@@ -3,6 +3,7 @@ import {formatos} from '../core/escenas.mjs';
 import {analizar} from './actuacion.mjs';
 import {prepararEscena,componerEscena} from './escenas.mjs';
 import {exportarMasterPiro} from './master.mjs';
+import {exportarWebmDeterminista} from './webm-muxer.mjs';
 
 async function decodificarBlob(blob){
   const ab=await blob.arrayBuffer();
@@ -98,13 +99,28 @@ export async function exportarMasterEscena({obra,escena,recursos,voces,canvas,fp
   });
 }
 
-export function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onProgreso,signal}){
-  if(typeof globalThis.MediaRecorder!=='function'||typeof canvas?.captureStream!=='function'){
-    return Promise.reject(Error('Este navegador no soporta grabación WebM. Usa Máster TAR.'));
+export async function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onProgreso,signal}){
+  const dur=Number(escena.duracion)||6;
+  try{
+    const ctxD=canvas.getContext('2d');
+    const det=await exportarWebmDeterminista({
+      canvas,durSec:dur,fps,buffers,signal,
+      pintar:t=>componerEscena(ctxD,escena,recursos,t),
+      onProgreso:(t,tot)=>onProgreso?.(t,tot)
+    });
+    if(det?.blob?.size)return det;
+  }catch(e){
+    if(e?.name==='AbortError')throw e;
   }
-  const mimes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  if(typeof globalThis.MediaRecorder!=='function'||typeof canvas?.captureStream!=='function'){
+    throw Error('Este navegador no soporta grabación WebM. Usa Máster TAR.');
+  }
+  const mimes=['video/webm;codecs=vp8,opus','video/webm;codecs=vp8','video/webm;codecs=vp9,opus','video/webm'];
+  if(typeof globalThis.MediaRecorder!=='function'||typeof canvas?.captureStream!=='function'){
+    throw Error('Este navegador no soporta grabación WebM. Usa Corto TAR.');
+  }
   const mime=mimes.find(m=>MediaRecorder.isTypeSupported?.(m))||'';
-  return new Promise((resolve,reject)=>{
+  return await new Promise((resolve,reject)=>{
     const ctx=canvas.getContext('2d');
     const vStream=canvas.captureStream(fps);
     const tracks=[...vStream.getVideoTracks()];
@@ -156,7 +172,7 @@ export function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=24,onPr
     rec.start(250);
     const aBase=aCtx?aCtx.currentTime:0;
     for(const f of fuentes){try{f.src.start(aBase+f.inicio,0,Math.max(0.01,f.durSec));}catch{}}
-    const t0=performance.now(),dur=Number(escena.duracion)||6;
+    const t0=performance.now();
     const paso=now=>{
       if(fin)return;
       const t=Math.min(dur,(now-t0)/1000);
@@ -223,12 +239,27 @@ export async function exportarMasterCorto({obra,escenas,elenco,fotos,canvas,fps=
 }
 
 export async function exportarCortoWebm({escenas,elenco,fotos,canvas,fps=24,onProgreso,signal}){
-  if(typeof globalThis.MediaRecorder!=='function'||typeof canvas?.captureStream!=='function'){
-    throw Error('Este navegador no soporta grabación WebM. Usa Corto TAR.');
-  }
   const corto=await prepararCorto(escenas,elenco,fotos,prepararEscena,signal);
   canvas.width=corto.w;canvas.height=corto.h;
-  const mimes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const ctxC=canvas.getContext('2d');
+  const pintarCorto=tSec=>{
+    const ms=tSec*1000;
+    const idx=corto.tramos.findIndex(x=>ms<x.finMs);
+    const tr=idx>=0?corto.tramos[idx]:corto.tramos[corto.tramos.length-1];
+    componerEscena(ctxC,tr.escena,tr.recursos,Math.max(0,(ms-tr.inicioMs)/1000));
+    return idx>=0?idx+1:corto.tramos.length;
+  };
+  try{
+    const det=await exportarWebmDeterminista({
+      canvas,durSec:corto.durTotalMs/1000,fps,buffers:corto.buffers,signal,
+      pintar:pintarCorto,
+      onProgreso:(t,tot,nEsc)=>onProgreso?.(t,tot,nEsc,corto.tramos.length)
+    });
+    if(det?.blob?.size)return {...det,tramos:corto.tramos.length};
+  }catch(e){
+    if(e?.name==='AbortError')throw e;
+  }
+  const mimes=['video/webm;codecs=vp8,opus','video/webm;codecs=vp8','video/webm;codecs=vp9,opus','video/webm'];
   const mime=mimes.find(m=>MediaRecorder.isTypeSupported?.(m))||'';
   return await new Promise((resolve,reject)=>{
     const ctx=canvas.getContext('2d');

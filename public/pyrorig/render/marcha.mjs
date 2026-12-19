@@ -59,10 +59,19 @@ export function prepararMarcha(v,r,suelas={}){
       q['tobillo'+l]=sumar(obj,dx,0);contactos[l]=obj.apoyo;pies[l]=obj.giroPie;
       const s='hombro'+l,b='codo'+l,w='muneca'+l,suf=i?'Tras':'';
       if(p[s]&&p[b]){
-        const brazo=ang('rotBrazo'+suf)*d*(frente ? 0.26:1);
+        const escB=frente ? 0.26 : 1;
+        const brazo=ang('rotBrazo'+suf)*d*escB;
         const llevar=(pt,origen,dest,grados)=>sumar(rotar(pt,origen,grados),dest.x-origen.x,dest.y-origen.y);
         q[b]=llevar(p[b],p[s],q[s],brazo);
-        if(p[w])q[w]=llevar(p[w],p[b],q[b],brazo+ang('rotAntebrazo'+suf)*d*(frente ? 0.26:1));
+        if(p[w]){
+          const a1=Math.atan2(p[b].y-p[s].y,p[b].x-p[s].x),a2=Math.atan2(p[w].y-p[b].y,p[w].x-p[b].x);
+          let dif=(a2-a1)*180/Math.PI;
+          while(dif>180)dif-=360;while(dif<-180)dif+=360;
+          const crudo=ang('rotAntebrazo'+suf);
+          const antBase=(!corre&&Math.abs(dif)>10)?(crudo+10)*0.65:crudo;
+          const orientB=frente?d*0.26:(flex.orientacion||1);
+          q[w]=llevar(p[w],p[b],q[b],brazo+antBase*orientB);
+        }
       }
     }
     const cabeza=ang('rotCab')*d;
