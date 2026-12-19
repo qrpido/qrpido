@@ -1,7 +1,7 @@
 import {elegirGesto,editarAgarre} from './gestos.mjs';
 import {modo,mano,extras} from '../factory/gestos.mjs';
 import {$} from './dom.mjs';
-import {crearCuerpo,partes,medirSuela,comprobarCuerpo,puntos} from '../factory/cuerpo.mjs';
+import {crearCuerpo,partes,medirSuela,comprobarCuerpo,puntos,inferirFlexionPiernas,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
 import {dibujarCuerpo} from '../render/cuerpo.mjs';
 
@@ -53,11 +53,11 @@ export function editarCuerpo(v,fotos,aplicado){
         if(!imagenes.has(c.pieza)){
           const img=new Image();img.src=url(f.original);await img.decode();
           if(n!==turno)return;
-          imagenes.set(c.pieza,{img,piv:f.rig.pivote});
+          imagenes.set(c.pieza,{img,p:f,piv:f.rig.pivote,rig:f.rig});
         }
         if(['pieDel','pieTras'].includes(k)){
           const a=imagenes.get(c.pieza);
-          a.suela??=medirSuela(a.img,f);suelas[k.slice(3)]=a.suela*c.s;
+          const ancPie=resolverAnclajeCapa(v,p,k,'tobillo'+k.slice(3),c,a);suelas[k.slice(3)]=medirSuela(a.img,f,ancPie.piv.y)*c.s;
         }
       }
       const plan=prepararMarcha(v,r,suelas);
@@ -75,6 +75,14 @@ export function editarCuerpo(v,fotos,aplicado){
     if(r.accion!=='quieto')for(const [k,t,val] of [['paso','Paso',[.65,1,1.2]],['ritmo','Ritmo',[.75,1,1.25]]])
       boton(op,t+' '+Math.round(r[k]*100)+'%',()=>{r[k]=val[(val.indexOf(r[k])+1)%val.length];opciones()});
     boton(op,r.direccion===1?'Hacia →':'Hacia ←',()=>{r.direccion*=-1;opciones()});
+    const fl=inferirFlexionPiernas(v,r);
+    if(!['frente','espalda'].includes(v.k)){
+      const sRod=fl.Del<0?-1:1;
+      boton(op,(sRod===1?'Rodillas →':'Rodillas ←')+(fl.inestables.length?'*':''),()=>{
+        const nv=sRod*-1;r.flexion={Del:nv,Tras:nv};r.orientacion=nv;opciones();
+      },Boolean(r.flexion));
+      boton(op,'Espejar',()=>{r.espejar=!r.espejar;opciones()},Boolean(r.espejar));
+    }
     actualizar();
   }
   function asignar(inicial=false){
@@ -113,6 +121,12 @@ export function editarCuerpo(v,fotos,aplicado){
         if(k.startsWith('mano'))continue;
         const btn=boton(slots,t,()=>{parte=k;asignar()});btn.value=k;
         btn.disabled=(!p[a]||!!b&&!p[b])&&!r.capas[k];
+      }
+      if(v.rigUniversal?.huesos){
+        const extrasRig=v.rigUniversal.huesos.filter(h=>['cola','ala','tentaculo','cuerno'].includes(h.grupo)||(h.grupo==='cabeza'&&h.id!=='cabeza_1'&&h.id.startsWith('cabeza_')));
+        for(const h of extrasRig){
+          const btn=boton(slots,h.id.replace(/_/g,' '),()=>{parte=h.id;asignar()});btn.value=h.id;
+        }
       }
     }else{
       parte=mano(r,l);

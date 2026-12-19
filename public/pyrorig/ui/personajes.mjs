@@ -21,7 +21,7 @@ export function montarElenco({leer,guardar}){
   const vista=()=>f.vistas.find(v=>v.k===angulo);
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
-  $("#cuerpoAbrir").onclick=()=>editarCuerpo(vista(),datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});
+  $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};
   function liberar(){for(const url of urls)URL.revokeObjectURL(url);urls=[]}
   function imagen(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
   d.onclose=()=>{liberar();datos=f=null};

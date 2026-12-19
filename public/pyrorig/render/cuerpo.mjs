@@ -1,27 +1,30 @@
 import {evaluarRigUniversal} from '../factory/rig-universal.mjs';
 import {componer} from './rostro.mjs';
 import {acoplar} from './gestos.mjs';
-import {partes} from '../factory/cuerpo.mjs';
+import {partes,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {segmentos} from '../factory/esqueleto.mjs';
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
-  const {q,dx,piso,cabeza,giros}=m.evaluar(t),p=m.p;
+  const {q,dx,piso,cabeza,giros,pies}=m.evaluar(t),p=m.p;
+  const esp=Boolean(r?.espejar),dxMundo=esp?-dx:dx;
   const {width:w,height:h}=ctx.canvas;
   const margen=Object.values(r.gestos||{}).some(g=>g!=="libre")?m.L*1.4:m.L*.6;
   const sc=Math.min(w/(v.w+margen),h/(Math.max(v.h,piso)+margen*.65));
   if(!escena){
-  ctx.clearRect(0,0,w,h);
-  ctx.save();
-  ctx.translate(w/2-(v.w/2+dx)*sc,h*.88-piso*sc);
-  ctx.scale(sc,sc);
-  ctx.fillStyle='#577798';
-  const ini=v.w/2+dx-w/(2*sc),salto=m.L/4;
-  ctx.fillRect(ini,piso,w/sc,2/sc);
-  for(let i=Math.floor(ini/salto);i*salto<ini+w/sc;i++)ctx.fillRect(i*salto,piso,2/sc,8/sc);
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.translate(w/2-(v.w/2+dxMundo)*sc,h*.88-piso*sc);
+    ctx.scale(sc,sc);
+    ctx.fillStyle='#577798';
+    const ini=v.w/2+dxMundo-w/(2*sc),salto=m.L/4;
+    ctx.fillRect(ini,piso,w/sc,2/sc);
+    for(let i=Math.floor(ini/salto);i*salto<ini+w/sc;i++)ctx.fillRect(i*salto,piso,2/sc,8/sc);
   }
-  function capa({x,y,s,giro,f}){
+  if(esp){ctx.save();ctx.translate(v.w,0);ctx.scale(-1,1);}
+  function capa({x,y,s,giro,f,piv}){
+    const pv=piv||f.piv||{x:0,y:0};
     ctx.save();ctx.translate(x,y);ctx.rotate(giro);ctx.scale(s,s);
-    ctx.drawImage(f.img,-f.piv.x,-f.piv.y);ctx.restore();
+    ctx.drawImage(f.img,-pv.x,-pv.y);ctx.restore();
   }
   let visibles=0;
   for(const [id,a,b] of partes){
@@ -33,13 +36,17 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
       continue;
     }
     const c=r.capas[id],f=imagenes.get(c?.pieza);
-    if(!f||!q[a])continue;
+    if(!f)continue;
+    const anc=resolverAnclajeCapa(v,p,id,a,c,f);
+    const kA=q[anc.socket]?anc.socket:a;
+    if(!q[kA])continue;
     let giro=c.giro*Math.PI/180;
-    if(b&&q[b])giro+=ang(q[a],q[b])-ang(p[a],p[b]);
+    if(b&&q[b]&&p[kA]&&p[b])giro+=ang(q[kA],q[b])-ang(p[kA],p[b]);
     if(id==='cabeza')giro+=cabeza*Math.PI/180;
-    capa({...q[a],s:c.s,giro,f});visibles++;
+    if(id==='pieDel'||id==='pieTras')giro+=((pies?.[id.slice(3)]||0)*Math.PI/180);
+    capa({...q[kA],s:c.s,giro,f,piv:anc.piv});visibles++;
     if(id==='cabeza'&&cara){
-      ctx.save();ctx.translate(q[a].x,q[a].y);ctx.rotate(giro);ctx.translate(-p[a].x,-p[a].y);
+      ctx.save();ctx.translate(q[kA].x,q[kA].y);ctx.rotate(giro);ctx.translate(-p[kA].x,-p[kA].y);
       componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
       ctx.restore();
     }
@@ -48,6 +55,7 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     ctx.lineWidth=3/sc;
     for(const {a,b} of segmentos(v)){
       const u=q[a.k],z=q[b.k];
+      if(!u||!z)continue;
       ctx.strokeStyle=b.k.endsWith('Tras')?'#688ec3':'#56baff';
       ctx.beginPath();ctx.moveTo(u.x,u.y);ctx.lineTo(z.x,z.y);ctx.stroke();
     }
@@ -58,6 +66,7 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
   if(v?.rigUniversal?.huesos){
     dibujarRigUniversal(ctx,v.rigUniversal,v.w,v.h,t,{accion:r?.accion||'caminar',ritmo:r?.ritmo||1,capas:r?.capas,imagenes,guia:guia||!escena});
   }
+  if(esp)ctx.restore();
   if(!escena)ctx.restore();
 }
 

@@ -1,6 +1,6 @@
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
-import {medirSuela} from '../factory/cuerpo.mjs';
+import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {interpretar} from './actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
 import {dibujarCuerpo,dibujarRigUniversal} from './cuerpo.mjs';
@@ -25,7 +25,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
     if(imgs.has(id))return imgs.get(id);
     const p=idx.get(id),img=new Image(),url=URL.createObjectURL(p.original);
     try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
-    const f={p,img,piv:p.rig?.pivote};imgs.set(id,f);return f;
+    const f={p,img,piv:p.rig?.pivote,rig:p.rig};imgs.set(id,f);return f;
   }
   for(const c of e.capas){
     if(!c.visible)continue;
@@ -41,7 +41,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       const suelas={};
       for(const [k,a] of Object.entries(v.cuerpo.capas)){
         const pieza=await cargar(a.pieza);
-        if(['pieDel','pieTras'].includes(k))suelas[k.slice(3)]=medirSuela(pieza.img,pieza.p)*a.s;
+        if(['pieDel','pieTras'].includes(k)){const anc=resolverAnclajeCapa(v,puntos(v),k,'tobillo'+k.slice(3),a,pieza);suelas[k.slice(3)]=medirSuela(pieza.img,pieza.p,anc.piv.y)*a.s;}
       }
       motor=prepararMarcha(v,v.cuerpo,suelas);
     }

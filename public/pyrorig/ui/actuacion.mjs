@@ -5,7 +5,7 @@ import {clave,revisarCara} from '../factory/rostro.mjs';
 import {analizar,interpretar,sincronizar} from '../render/actuacion.mjs';
 import {componer} from '../render/rostro.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
-import {medirSuela} from '../factory/cuerpo.mjs';
+import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {dibujarCuerpo} from '../render/cuerpo.mjs';
 
 export async function actuar(v,fotos,hocico,aplicar,aviso){
@@ -192,7 +192,7 @@ export async function actuar(v,fotos,hocico,aplicar,aviso){
             if(cerrado)return;
             await imagen(c.pieza);
             if(['pieDel','pieTras'].includes(k)){
-              const f=imagenes.get(c.pieza);suelas[k.slice(3)]=medirSuela(f.img,f.p)*c.s;
+              const f=imagenes.get(c.pieza),anc=resolverAnclajeCapa(v,puntos(v),k,'tobillo'+k.slice(3),c,f);suelas[k.slice(3)]=medirSuela(f.img,f.p,anc.piv.y)*c.s;
             }
           }
           marcha=prepararMarcha(v,v.cuerpo,suelas);marcha.evaluar(t);
