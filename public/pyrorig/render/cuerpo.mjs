@@ -1,3 +1,4 @@
+import {evaluarRigUniversal} from '../factory/rig-universal.mjs';
 import {componer} from './rostro.mjs';
 import {acoplar} from './gestos.mjs';
 import {partes} from '../factory/cuerpo.mjs';
@@ -39,7 +40,7 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     capa({...q[a],s:c.s,giro,f});visibles++;
     if(id==='cabeza'&&cara){
       ctx.save();ctx.translate(q[a].x,q[a].y);ctx.rotate(giro);ctx.translate(-p[a].x,-p[a].y);
-      componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false);
+      componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
       ctx.restore();
     }
   }
@@ -54,5 +55,48 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
       ctx.fillStyle='#d3f5ff';ctx.beginPath();ctx.arc(a.x,a.y,4/sc,0,2*Math.PI);ctx.fill();
     }
   }
+  if(v?.rigUniversal?.huesos){
+    dibujarRigUniversal(ctx,v.rigUniversal,v.w,v.h,t,{accion:r?.accion||'caminar',ritmo:r?.ritmo||1,capas:r?.capas,imagenes,guia:guia||!escena});
+  }
   if(!escena)ctx.restore();
+}
+
+const COLOR_GRUPO={tronco:'#93c5fd',cabeza:'#fde68a',brazo:'#56baff',pierna:'#688ec3',cola:'#f472b6',tentaculo:'#a78bfa',ala:'#34d399',cuerno:'#fbbf24'};
+export function dibujarRigUniversal(ctx,rig,w,h,t=0,{accion='caminar',ritmo=1,capas=null,imagenes=null,guia=true}={}){
+  if(!rig?.huesos?.length)return 0;
+  const pose=evaluarRigUniversal(rig,t,{accion,ritmo});
+  const orden=[...rig.huesos].sort((a,b)=>(a.z||0)-(b.z||0));
+  let dibujadas=0;
+  for(const b of orden){
+    const pt=pose[b.id];if(!pt)continue;
+    const c=capas?.[b.id],f=c&&imagenes?.get?.(c.pieza);
+    if(f){
+      ctx.save();
+      ctx.translate(pt.x*w,pt.y*h);
+      ctx.rotate((pt.rot||0)+((c.giro||0)*Math.PI/180));
+      const sc=c.s||1;ctx.scale(sc,sc);
+      ctx.drawImage(f.img,-(f.piv?.x||f.img.width/2),-(f.piv?.y||f.img.height/2));
+      ctx.restore();
+      dibujadas++;
+    }
+  }
+  if(guia||!dibujadas){
+    ctx.save();
+    ctx.lineCap='round';ctx.lineWidth=Math.max(2,Math.min(w,h)*0.008);
+    for(const b of orden){
+      if(!b.padre)continue;
+      const a=pose[b.padre],z=pose[b.id];
+      if(!a||!z)continue;
+      ctx.strokeStyle=COLOR_GRUPO[b.grupo]||'#56baff';
+      ctx.beginPath();ctx.moveTo(a.x*w,a.y*h);ctx.lineTo(z.x*w,z.y*h);ctx.stroke();
+    }
+    const rad=Math.max(3,Math.min(w,h)*0.011);
+    for(const b of orden){
+      const z=pose[b.id];if(!z)continue;
+      ctx.fillStyle=b.tipo==='cabeza'?'#fef08a':'#d3f5ff';
+      ctx.beginPath();ctx.arc(z.x*w,z.y*h,rad,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  return dibujadas;
 }

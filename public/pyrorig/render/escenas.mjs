@@ -3,7 +3,7 @@ import {prepararMarcha} from './marcha.mjs';
 import {medirSuela} from '../factory/cuerpo.mjs';
 import {interpretar} from './actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
-import {dibujarCuerpo} from './cuerpo.mjs';
+import {dibujarCuerpo,dibujarRigUniversal} from './cuerpo.mjs';
 import {componer} from './rostro.mjs';
 
 export function camara(e,t){
@@ -48,8 +48,14 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
     recursos.set(c,{w:v.w,h:v.h,dibujar(ctx,t){
       const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
-      else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas);
+      else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,true,cara.pose||null);
       else ctx.drawImage(img,0,0,v.w,v.h);
+      const rigU=v.rigUniversal||f.rigUniversal;
+      if(rigU?.huesos&&!motor){
+        const rec=rigU.receta||{};
+        const esCriatura=rec.plantilla!=='humano'||rec.cabezas>1||rec.colas>0||rec.alas>0||rec.tentaculos>0||rec.brazos!==2||rec.piernas!==2;
+        if(esCriatura)dibujarRigUniversal(ctx,rigU,v.w,v.h,t,{accion:v.cuerpo?.accion||'caminar',ritmo:v.cuerpo?.ritmo||1,capas:v.cuerpo?.capas,imagenes:imgs,guia:true});
+      }
     }});
   }
   return recursos;
