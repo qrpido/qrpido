@@ -1,3 +1,4 @@
+import {verificarIntersticialSesion} from './ui/anuncio.mjs';
 import {PLANTILLAS_PROYECTO} from './storage/proyecto.mjs';
 import {editarEscenas} from "./ui/escenas.mjs";
 import {guardarEscenas} from "./storage/local.mjs";
@@ -591,3 +592,5 @@ if(traerBtn)traerBtn.onclick=async()=>{
   }catch(e){aviso('Error trayendo cambios: '+(e?.message||e),true);}
   finally{traerBtn.disabled=false;}
 };
+
+if(typeof window!=='undefined'&&typeof document!=='undefined'){setTimeout(()=>verificarIntersticialSesion().catch(()=>{}),1800);}

@@ -1,3 +1,4 @@
+import {mostrarAnuncioRecompensado} from './anuncio.mjs';
 import {$,descargar} from './dom.mjs';
 import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.mjs';
 import {camara,proyectar,prepararEscena,componerEscena,escala} from '../render/escenas.mjs';
@@ -62,7 +63,8 @@ export function editarEscenas(obra,fotos,guardar){
     detener();bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Grabando Video WebM…';
     try{
-      const r=await exportarVideoWebm({
+      const ad=await mostrarAnuncioRecompensado({motivo:"Exportar escena en WebM"});if(!ad.ok)return;
+    const r=await exportarVideoWebm({
         canvas:cv,escena:e,recursos,buffers:voces?.buffers||[],signal:exportCtrl.signal,
         onProgreso:(t,d)=>{aviso.textContent='Grabando WebM · '+t.toFixed(1)+' / '+d+' s';}
       });
@@ -76,7 +78,8 @@ export function editarEscenas(obra,fotos,guardar){
     detener();bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Preparando corto ('+lista.length+' escenas)…';
     try{
-      const r=await exportarCortoWebm({
+      const ad=await mostrarAnuncioRecompensado({motivo:"Exportar corto completo en WebM"});if(!ad.ok)return;
+    const r=await exportarCortoWebm({
         escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
         onProgreso:(t,d,i,n)=>{aviso.textContent='Corto WebM · toma '+i+'/'+n+' · '+t.toFixed(1)+'/'+d.toFixed(1)+' s';}
       });
