@@ -1,3 +1,4 @@
+import {extraerEtiquetasExpr,evaluarExpresionMeme} from '../factory/expresiones-meme.mjs';
 import {palabraAVisemasPiro} from './visemas.mjs';
 // Ventanas de 40 ms. La frase se distribuye solo sobre las ventanas con voz.
 export function analizar(buffer,texto=''){
@@ -16,7 +17,7 @@ export function analizar(buffer,texto=''){
 }
 export function sincronizar({energia,alto,umbral,dt},texto){
   const activos=energia.filter(e=>e>umbral).length;
-  const sec=texto.trim().split(/\s+/).flatMap(palabraAVisemasPiro);
+  const sec=extraerEtiquetasExpr(texto).textoLimpio.split(/\s+/).filter(Boolean).flatMap(palabraAVisemasPiro);
   let i=0;
   const cuadros=energia.map(e=>{
     if(e<=umbral)return null;
@@ -36,5 +37,9 @@ export function interpretar(a,c,t,pista){
   const pedido=(pista&&tP>=0)?pista.cuadros[Math.floor(tP/pista.dt)]:null;
   const boca=!pedido?reposo:pedido==='boca_mbp'?(c.boca_mbp?pedido:reposo):c[pedido]?pedido:
     ['boca_ee','boca_aa','boca_oh','boca_oo','boca_fv','boca_sh'].find(k=>c[k])||reposo;
-  return {boca,ojos,cejas};
+  const {eventos}=extraerEtiquetasExpr(a.texto||'');
+  const claveExpr=eventos.length?eventos[eventos.length-1].clave:(a.expresion||'neutra');
+  const intensidadExpr=eventos.length?eventos[eventos.length-1].intensidad:1;
+  const pose=evaluarExpresionMeme(claveExpr,t,{intensidad:intensidadExpr,parpadeo:a.parpadeo!==false});
+  return {boca,ojos,cejas,pose};
 }
