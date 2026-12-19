@@ -127,3 +127,10 @@ button[aria-pressed=true]{background:rgba(255,107,0,.20)!important;color:#ffd5b5
 #promptMaestroDlg h2{margin:0;font-size:1.05rem}
 #promptMaestroDlg details{font-size:.78rem;color:var(--sub)}
 #promptMaestroDlg summary{cursor:pointer;padding:4px 0}
+
+/* FIX_HEADER_V14 */
+html,body{max-width:100vw;overflow-x:hidden}
+header,header>div,header nav{max-width:100%;box-sizing:border-box}
+header{flex-wrap:wrap;gap:8px;align-items:center}
+header .brand,header h1,header small{white-space:nowrap;flex-shrink:0}
+header .quick-card,header button{max-width:100%;flex-shrink:0}

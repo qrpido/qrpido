@@ -80,7 +80,7 @@ function navegar(id,nueva,items=[]){
       $('#progress').textContent='PNG, JPEG o WebP · Hasta 24 MB por imagen';
       await mostrarPiezas();
       if(nueva)$('form input').value='';
-      $('form button').disabled=$('#file').disabled=false;
+      ($('#crearObraBtn')||$('#creation button.primary')).disabled=$('#file').disabled=false;
       aviso(actual?'Obra abierta · revisión '+(actual.rev??0):'Crea tu primera obra');
     }finally{bloqueado=nota.disabled=false}
   });
