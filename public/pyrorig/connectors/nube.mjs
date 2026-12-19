@@ -21,14 +21,16 @@ let carga=null;
 
 export async function asegurarFirebase(){
   if(!carga)carga=(async()=>{
-    const [cfg,authMod,fsMod]=await Promise.all([
-      import('/firebase-config.js'),
+    const [authMod,fsMod]=await Promise.all([
       import(FB+'auth.js'),
       import(FB+'firestore.js')
     ]);
-    if(!cfg?.app||!cfg?.db)throw Error('Configuración de Firebase no disponible.');
-    const auth=authMod.getAuth(cfg.app);
-    return {app:cfg.app,db:cfg.db,auth,authMod,fsMod};
+    const cfg=await import('/firebase-config.js');
+    const app=cfg?.app||cfg?.db?.app;
+    if(!app||!cfg?.db)throw Error('Configuración de Firebase no disponible.');
+    const auth=authMod.getAuth(app);
+    if(typeof auth.authStateReady==='function')await auth.authStateReady();
+    return {app,db:cfg.db,auth,authMod,fsMod};
   })().catch(e=>{carga=null;throw e;});
   return carga;
 }

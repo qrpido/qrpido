@@ -101,6 +101,7 @@ export async function listarProyectosCompartidosNube(){
   const {db,auth,fsMod}=await asegurarFirebase();
   const user=auth.currentUser;
   if(!user)throw Error('Inicia sesión con Google primero.');
+  await user.getIdToken();
   const email=normalizarCorreo(user.email);
   const mapa=new Map();
 
