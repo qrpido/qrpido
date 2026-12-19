@@ -3,6 +3,7 @@ import {modo,mano,extras} from '../factory/gestos.mjs';
 import {$} from './dom.mjs';
 import {crearCuerpo,partes,medirSuela,comprobarCuerpo,puntos,inferirFlexionPiernas,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
+import {MARCHAS,CLAVES_MARCHA} from '../render/marchas/index.mjs';
 import {dibujarCuerpo} from '../render/cuerpo.mjs';
 
 export function editarCuerpo(v,fotos,aplicado){
@@ -72,6 +73,13 @@ export function editarCuerpo(v,fotos,aplicado){
     for(const a of ['quieto','caminar','correr'])boton(barra,{quieto:'Quieto',caminar:'Caminar',correr:'Correr'}[a],()=>{r.accion=a;tiempo=0;opciones()},a===r.accion);
     boton(barra,animar?'Pausa':'Reproducir',()=>{animar=!animar;opciones()});
     boton(barra,'Guía',()=>{guia=!guia;opciones()},guia);
+    if(r.accion==='caminar'){
+      const est=MARCHAS[r.estilo]?r.estilo:'normal';
+      boton(op,'Estilo: '+MARCHAS[est].nombre,()=>{
+        r.estilo=CLAVES_MARCHA[(CLAVES_MARCHA.indexOf(est)+1)%CLAVES_MARCHA.length];
+        tiempo=0;opciones();
+      },est!=='normal');
+    }
     if(r.accion!=='quieto')for(const [k,t,val] of [['paso','Paso',[.65,1,1.2]],['ritmo','Ritmo',[.75,1,1.25]]])
       boton(op,t+' '+Math.round(r[k]*100)+'%',()=>{r[k]=val[(val.indexOf(r[k])+1)%val.length];opciones()});
     boton(op,r.direccion===1?'Hacia →':'Hacia ←',()=>{r.direccion*=-1;opciones()});

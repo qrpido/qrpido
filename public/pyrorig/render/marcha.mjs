@@ -2,6 +2,7 @@ import {actuar} from "./gestos.mjs";
 import {ciclos} from './ciclos.mjs';
 import {rotar,resolverIkPierna2HuesosPiro} from './cinematica.mjs';
 import {faltantes,puntos,distancia,inferirFlexionPiernas} from '../factory/cuerpo.mjs';
+import {obtenerMarcha} from './marchas/index.mjs';
 
 const lados=['Del','Tras'];
 const sumar=(p,x,y)=>({x:p.x+x,y:p.y+y});
@@ -14,6 +15,7 @@ function pose(c,t){
 export function prepararMarcha(v,r,suelas={}){
   if(faltantes(v).length)throw Error('Marca primero '+faltantes(v).join(', '));
   const p=puntos(v),c=ciclos[r.accion]||ciclos.caminar,corre=r.accion==='correr';
+  const perfil=corre?obtenerMarcha('normal'):obtenerMarcha(r.estilo);
   const flex=inferirFlexionPiernas(v,r),espejar=Boolean(r.espejar);
   const piernas=lados.map(l=>{
     const h=p['cadera'+l],k=p['rodilla'+l],a=p['tobillo'+l];
@@ -21,23 +23,31 @@ export function prepararMarcha(v,r,suelas={}){
     if(Math.min(m,n)<1||a.y<=h.y)throw Error('Revisa la cadera, rodilla y tobillo '+l+'.');
     return {l,h,k,a,largo:m+n,suela:suelas[l]??0};
   });
-  const L=Math.min(...piernas.map(q=>q.largo)),duracion=c.durCiclo/r.ritmo;
+  const L=Math.min(...piernas.map(q=>q.largo)),duracion=(c.durCiclo*(corre?1:(perfil.multDuracion||1)))/r.ritmo;
   const piso=Math.max(...piernas.map(q=>q.a.y+q.suela));
   const frente=['frente','espalda'].includes(v.k);
   const dLocal=espejar?-r.direccion:r.direccion;
-  const avance=(r.accion==="quieto"||frente?0:v.k==='perfil'?1:.7)*dLocal*L*r.paso*(corre?1.43:.85);
-  const apoyo=corre ? 0.36:.59;
+  const multAv=corre?1:(perfil.multAvance||1);
+  const avance=(r.accion==="quieto"||frente?0:v.k==='perfil'?1:.7)*dLocal*L*r.paso*(corre?1.43:.85)*multAv;
   function evaluar(seg){
     if(r.accion==="quieto"){
       const q=Object.fromEntries(Object.entries(p).map(([k,a])=>[k,{x:a.x,y:a.y}]));
-      return {q,dx:0,dy:0,piso,cabeza:0,contactos:{Del:true,Tras:true},pies:{Del:0,Tras:0},espejar,flexion:flex,giros:actuar(p,q,r,seg)};
+      return {q,dx:0,dy:0,piso,cabeza:0,contactos:{Del:true,Tras:true},pies:{Del:0,Tras:0},espejar,flexion:flex,estilo:perfil.id,giros:actuar(p,q,r,seg)};
     }
     const t=seg/duracion,f=fase(t),dx=t*avance;
-    const ang=pose(c,f),d=dLocal,tronco=-ang('rotCuerpo')*d*(frente?0:1);
+    const ang=pose(c,f),d=dLocal;
+    const troncoBase=(!corre&&!frente)?((perfil.troncoBase||0)+(perfil.troncoAsim?.(f)||0)):0;
+    const tronco=-(ang('rotCuerpo')+troncoBase)*d*(frente?0:1);
     const objetivos=piernas.map(({h,a,suela,l,largo})=>{
-      const u=fase(t+(l==='Del'?0:.5)),z=Math.max(0,(u-apoyo)/(1-apoyo));
-      const altura=L*(corre ? 0.235:.12)*Math.sin(Math.PI*z)**2;
-      const x=a.x+avance*(apoyo/2-u+z*z*(3-2*z));
+      const desfase=corre?(l==='Del'?0:.5):(perfil.desfase?.[l]??(l==='Del'?0:.5));
+      const apoyo=corre?0.36:(perfil.apoyo?.[l]??0.59);
+      const altMult=corre?1:(perfil.altura?.[l]??1);
+      const centrar=!corre&&!frente&&perfil.centrarCadera!==false;
+      const sesgo=(!corre&&!frente)?(perfil.sesgoX?.[l]||0)*L*(d>=0?1:-1):0;
+      const baseX=centrar?(h.x+sesgo):a.x;
+      const u=fase(t+desfase),z=Math.max(0,(u-apoyo)/(1-apoyo));
+      const altura=L*(corre ? 0.235:.12)*altMult*Math.sin(Math.PI*z)**2;
+      const x=baseX+avance*(apoyo/2-u+z*z*(3-2*z));
       const y=piso-suela-altura;
       const radio=largo*.998;
       if(Math.abs(x-h.x)>=radio)throw Error('Acorta el paso o revisa la posición de los tobillos.');
@@ -46,7 +56,8 @@ export function prepararMarcha(v,r,suelas={}){
       return {x,y,apoyo:u<apoyo,giroPie,min:y-h.y-Math.sqrt(radio**2-(x-h.x)**2)};
     });
     const ondula=Math.sin(2*Math.PI*f)**2;
-    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:.062-.048*ondula));
+    const pelvisExtra=(!corre&&perfil.pelvisExtra)?perfil.pelvisExtra(f,L):0;
+    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:.062-.048*ondula)+pelvisExtra);
     const q={},contactos={},pies={};
     for(const [k,pt] of Object.entries(p))q[k]=sumar(rotar(pt,p.pelvis,tronco),dx,dy);
     for(const [i,{l,h,k,a}] of piernas.entries()){
@@ -59,7 +70,7 @@ export function prepararMarcha(v,r,suelas={}){
       q['tobillo'+l]=sumar(obj,dx,0);contactos[l]=obj.apoyo;pies[l]=obj.giroPie;
       const s='hombro'+l,b='codo'+l,w='muneca'+l,suf=i?'Tras':'';
       if(p[s]&&p[b]){
-        const escB=frente ? 0.26 : 1;
+        const escB=(frente ? 0.26 : 1)*(corre?1:(perfil.brazoMult?.[l]??1));
         const brazo=ang('rotBrazo'+suf)*d*escB;
         const llevar=(pt,origen,dest,grados)=>sumar(rotar(pt,origen,grados),dest.x-origen.x,dest.y-origen.y);
         q[b]=llevar(p[b],p[s],q[s],brazo);
@@ -82,7 +93,7 @@ export function prepararMarcha(v,r,suelas={}){
     }
     const cabeza=ang('rotCab')*d;
     if(q.cabeza_pivote&&q.mandibula_bisagra)q.mandibula_bisagra=rotar(q.mandibula_bisagra,q.cabeza_pivote,cabeza);
-    return {q,dx,dy,contactos,pies,espejar,flexion:flex,piso,giros:actuar(p,q,r,seg),cabeza:cabeza+tronco};
+    return {q,dx,dy,contactos,pies,espejar,flexion:flex,estilo:perfil.id,piso,giros:actuar(p,q,r,seg),cabeza:cabeza+tronco};
   }
-  return {evaluar,duracion,avance,piso,L,p,espejar,flexion:flex};
+  return {evaluar,duracion,avance,piso,L,p,espejar,flexion:flex,estilo:perfil.id};
 }

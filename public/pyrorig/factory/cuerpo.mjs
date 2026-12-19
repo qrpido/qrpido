@@ -88,6 +88,7 @@ export function comprobarCuerpo(v,index){
     &&[1,-1].includes(r.direccion)&&r.capas&&typeof r.capas==='object'&&!Array.isArray(r.capas),'Movimiento incompatible.');
   if(r.orientacion!==undefined)exigir([1,-1].includes(r.orientacion),'Orientación inválida.');
   if(r.espejar!==undefined)exigir(typeof r.espejar==='boolean','Espejado inválido.');
+  if(r.estilo!==undefined)exigir(['normal','cojeo'].includes(r.estilo),'Estilo de marcha inválido.');
   if(r.flexion!==undefined){
     exigir(r.flexion&&typeof r.flexion==='object'&&!Array.isArray(r.flexion)&&
       Object.entries(r.flexion).every(([k,val])=>['Del','Tras'].includes(k)&&[1,-1].includes(val)),'Flexión de rodilla inválida.');

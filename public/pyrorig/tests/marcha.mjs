@@ -1,6 +1,7 @@
 import {crearCuerpo,distancia,bordeSuela,comprobarCuerpo,puntos as mapaPuntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {prepararMarcha} from '../render/marcha.mjs';
 import {defringeRgba,analizarUnionRgba} from '../render/uniones.mjs';
+import {CLAVES_MARCHA} from '../render/marchas/index.mjs';
 import {vistas} from '../factory/catalogo.mjs';
 export function probarMarcha(ok){
   const puntos=[{k:'pelvis',x:100,y:90}];
@@ -100,4 +101,26 @@ export function probarMarcha(ok){
   const qCamina=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1},{Del:12,Tras:12}).evaluar(0.25).q;
   const qSaludo=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,gestos:{Del:'saludo'}},{Del:12,Tras:12}).evaluar(0.25).q;
   ok(bend(qQuieto,'Del')-bend(qCamina,'Del')>30&&Math.abs(bend(qCamina,'Tras')-bend(qQuieto,'Tras'))<20&&distancia(qSaludo.munecaDel,qCamina.munecaDel)>5);
+
+  // Regresión 5: Biblioteca de marchas (normal simétrica vs cojeo antálgico con deriva nula)
+  const medirEstilo=estilo=>{
+    const pl=prepararMarcha({puntos:rigIzq,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,estilo},{Del:12,Tras:12});
+    let apDel=0,apTras=0,deriva=0,prev=null;
+    for(let i=0;i<48;i++){
+      const a=pl.evaluar(i*pl.duracion/48);
+      if(a.contactos.Del)apDel++;
+      if(a.contactos.Tras)apTras++;
+      for(const l of ['Del','Tras']){
+        if(a.contactos[l]&&prev?.contactos[l])deriva=Math.max(deriva,Math.abs(a.q['tobillo'+l].x-prev.q['tobillo'+l].x));
+      }
+      prev=a;
+    }
+    return {apDel,apTras,deriva};
+  };
+  const mNorm=medirEstilo('normal'),mCoj=medirEstilo('cojeo');
+  let falloEst=false;
+  try{comprobarCuerpo({cuerpo:{...crearCuerpo(),estilo:'volar'}})}catch{falloEst=true}
+  ok(CLAVES_MARCHA.includes('normal')&&CLAVES_MARCHA.includes('cojeo')
+    &&Math.abs(mNorm.apDel-mNorm.apTras)<=1&&mNorm.deriva<1e-7
+    &&(mCoj.apTras-mCoj.apDel)>=6&&mCoj.deriva<1e-7&&falloEst);
 }
