@@ -5,6 +5,8 @@ import {camara,proyectar,prepararEscena,componerEscena,auditarEscenaSalida,escal
 import {clave} from '../factory/rostro.mjs';
 import {listarBibliotecaCalibres} from '../factory/calibres.mjs';
 import {ETIQUETAS_INTERACCION} from '../factory/interacciones.mjs';
+import {PLANOS_CINE,PRESETS_LUZ,crearCine} from '../factory/cine.mjs';
+import {supervisarEscena} from '../factory/supervisor.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar,formatoInicial){
@@ -22,6 +24,34 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     return b;
   }
   const cab=fila('sceneHead');crear(cab,'h2','Escenarios');
+  btn(cab,'Cine',()=>{
+    const cur=crearCine(e.cine||{});
+    const ops=[
+      ...PLANOS_CINE.map(pl=>['pl:'+pl.id,'Plano: '+pl.nombre]),
+      ...Object.values(PRESETS_LUZ).map(lz=>['lz:'+lz.id,'Luz: '+lz.nombre]),
+      ['fps:12','Actuación 12 FPS (anime/cut-out)'],
+      ['fps:24','Actuación 24 FPS (fluido)'],
+      ['som:'+(cur.sombras?'0':'1'),cur.sombras?'Ocultar sombras de contacto':'Mostrar sombras de contacto']
+    ];
+    elegir('Dirección cinematográfica',ops,'',sel=>{
+      e.cine=crearCine(e.cine||{});
+      if(sel.startsWith('pl:'))e.cine.plano=sel.slice(3);
+      else if(sel.startsWith('lz:'))e.cine.luz=sel.slice(3);
+      else if(sel.startsWith('fps:'))e.cine.fpsActuacion=Number(sel.slice(4));
+      else if(sel.startsWith('som:'))e.cine.sombras=sel.slice(4)==='1';
+      pintar();
+    });
+  });
+  btn(cab,'Revisar',()=>{
+    if(!recursos){aviso.textContent='Espera a que cargue la escena.';return;}
+    const rep=supervisarEscena(e,recursos);
+    if(!rep.problemas.length){aviso.textContent='Supervisor OK · 0 problemas detectados.';return;}
+    aviso.textContent='Supervisor: '+rep.criticos+' crítico(s), '+rep.avisos+' aviso(s).';
+    elegir('Informe del Supervisor',rep.problemas.slice(0,12).map((pr,i)=>[String(i),'(c'+pr.cuadro+') '+pr.mensaje]),'',idx=>{
+      const pr=rep.problemas[Number(idx)];
+      if(pr){tiempo=pr.t;pintar();}
+    });
+  });
   const deshacer=btn(cab,'Deshacer',()=>{
     const previo=historial.pop();if(!previo)return;
     lista[lista.indexOf(e)]=e=previo;c=e.capas.at(-1);seleccionar(e,false);

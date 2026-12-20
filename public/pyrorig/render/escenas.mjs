@@ -1,6 +1,7 @@
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
 import {resolverInteraccionesEscena} from '../factory/interacciones.mjs';
+import {resolverCamaraCine,tiempoCuantizado,dibujarSombraContacto,aplicarIluminacionEscena} from '../factory/cine.mjs';
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
 import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
@@ -178,7 +179,8 @@ export function auditarEscenaSalida(e,recursos,voces=null){
   return {ok:avisos.length===0,avisos,rigFaltantes,avisosCara,tieneVoz};
 }
 export function componerEscena(ctx,e,recursos,t,opts={}){
-  const [w,h]=formatos[e.formato],p=camara(e,t);
+  const [w,h]=formatos[e.formato],p=resolverCamaraCine(e,t,camara(e,t));
+  const tAct=tiempoCuantizado(t,e.cine?.fpsActuacion||24);
   ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
   const orden=[...e.capas].filter(c=>c.visible&&recursos.has(c)).sort((a,b)=>a.plano-b.plano);
   const transforms=new Map();
@@ -187,17 +189,21 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
     const pt=proyectar(c,p,w,h),s=escala(c,w,h,im)*pt.z;
     transforms.set(c,{im,pt,s});
   }
-  const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,t):null;
+  const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,tAct):null;
   for(const c of orden){
     const {im,pt,s}=transforms.get(c);
     const inter=porCapa?.get(c)||null;
     const dx=inter?.propOffset?.dx||0,dy=inter?.propOffset?.dy||0;
+    if(c.actor&&e.cine?.sombras!==false&&im.w&&im.h)dibujarSombraContacto(ctx,pt,w,h,s,im);
     ctx.save();
     try{
+      const blur=c.plano<=1?Number(e.cine?.desenfoque)||0:0;
+      if(blur>0&&'filter' in ctx)ctx.filter='blur('+blur+'px)';
       ctx.translate(pt.x+dx,pt.y+dy);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
-      im.dibujar(ctx,t,inter?{...opts,interaccion:inter}:opts);
+      im.dibujar(ctx,c.actor?tAct:t,inter?{...opts,interaccion:inter}:opts);
     }finally{ctx.restore()}
   }
+  aplicarIluminacionEscena(ctx,e,w,h);
   if(e.subtitulo)dibujarSubtitulo(ctx,e.subtitulo,w,h);
 }
 

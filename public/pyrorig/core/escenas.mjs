@@ -14,6 +14,12 @@ export function validarEscenas(lista,elenco=[],fotos){
     ids.add(e.id);
     exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
     if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
+    if(e.cine!==undefined){
+      exigir(e.cine&&typeof e.cine==='object'&&!Array.isArray(e.cine),'Dirección de cámara inválida.');
+      if(e.cine.fpsActuacion!==undefined)exigir([12,24].includes(e.cine.fpsActuacion),'FPS de actuación debe ser 12 o 24.');
+      if(e.cine.desenfoque!==undefined)exigir(rango(e.cine.desenfoque,0,10),'Desenfoque fuera de rango.');
+      if(e.cine.sombras!==undefined)exigir(typeof e.cine.sombras==='boolean','Sombras inválidas.');
+    }
     if(e.interacciones!==undefined){
       exigir(Array.isArray(e.interacciones)&&e.interacciones.length<=24,'Máximo 24 interacciones por escena.');
       const tiposInt=['mirarse','dar_mano','abrazarse','entregar_objeto','empujar','sentarse','beber_vaso','levantar_objeto'];
