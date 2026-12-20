@@ -622,7 +622,9 @@ if(traerBtn)traerBtn.onclick=async()=>{
 let syncOff=null,syncUid='',syncCola=Promise.resolve(),obraPendienteLive=null;
 const DIALOGOS_EDICION=['#elenco','#escena','#fab','#rostro','#cuerpo','#actuar','#escultor3d','#calibrador'];
 function dialogoEdicionAbierto(){
-  return DIALOGOS_EDICION.map(s=>$(s)).find(d=>d&&d.open)||null;
+  const directo=DIALOGOS_EDICION.map(s=>$(s)).find(d=>d&&d.open);
+  if(directo)return directo;
+  return typeof document!=='undefined'&&typeof document.querySelector==='function'?document.querySelector('dialog[open]'):null;
 }
 function extraerMapaVoces(elenco){
   const m=new Map();
@@ -722,4 +724,34 @@ async function iniciarSincronizacionViva(u){
   }
 }
 
-if(typeof window!=='undefined'&&typeof document!=='undefined'){setTimeout(()=>verificarIntersticialSesion().catch(()=>{}),1800);}
+function programarIntersticialSeguro(){
+  if(typeof window==='undefined'||typeof document==='undefined')return;
+  const intentar=()=>{
+    const abierto=typeof document.querySelector==='function'?document.querySelector('dialog[open]'):null;
+    const gateVisible=Boolean($('#acceso')&&!$('#acceso').hidden);
+    if(abierto){
+      abierto.addEventListener('close',()=>setTimeout(intentar,900),{once:true});
+      return;
+    }
+    if(gateVisible){setTimeout(intentar,2500);return;}
+    verificarIntersticialSesion().catch(()=>{});
+  };
+  setTimeout(intentar,2200);
+}
+if(typeof window!=='undefined'&&typeof document!=='undefined'){
+  window.addEventListener('pyrorig:nube-eliminada',async ev=>{
+    const cid=ev?.detail?.cloudId;
+    if(!cid||!db)return;
+    const afectadas=obras.filter(o=>o?.nube?.id===cid);
+    for(const ob of afectadas){
+      const limpia={...ob};delete limpia.nube;
+      await guardarObraNube(db,limpia,[]).catch(()=>{});
+      if(actual?.id===ob.id){
+        actual=limpia;
+        if($('#traerCambiosBtn'))$('#traerCambiosBtn').hidden=true;
+      }
+    }
+    obras=await listarObras(db);pintar();
+  });
+  programarIntersticialSeguro();
+}

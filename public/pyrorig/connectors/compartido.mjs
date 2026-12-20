@@ -478,3 +478,167 @@ export async function gestionarAgenteProyectoNube({cloudId,nombre,scopes=['pieza
   if(!d.success)throw Error(d.error||'No se pudo actualizar el agente.');
   return d;
 }
+
+function extraerRutasStorageDoc(d){
+  const rutas=[];
+  for(const r of (Array.isArray(d?.piezasRef)?d.piezasRef:[])){
+    if(typeof r?.path==='string'&&r.path.trim())rutas.push(r.path.trim());
+  }
+  for(const act of (Array.isArray(d?.elenco)?d.elenco:[])){
+    for(const v of (Array.isArray(act?.vistas)?act.vistas:[])){
+      const p=v?.rostro?.vozRef?.path;
+      if(typeof p==='string'&&p.trim())rutas.push(p.trim());
+    }
+  }
+  return [...new Set(rutas)];
+}
+
+export function planearBorradoProyectoNube({cloudId,docObjetivo,uidActual,otrosDocs=[],rutasStorageExtra=[]}={}){
+  const id=String(cloudId||'').trim();
+  if(!id||!/^[A-Za-z0-9_-]{4,80}$/.test(id))throw Error('ID de proyecto inválido.');
+  if(!docObjetivo||typeof docObjetivo!=='object')throw Error('Proyecto no encontrado en la nube.');
+  if(!uidActual||docObjetivo.ownerUid!==uidActual){
+    throw Error('Solo el propietario puede eliminar este proyecto de la nube.');
+  }
+  const prefijo='pyrorig/'+id+'/';
+  const usadasPorOtros=new Set();
+  for(const otro of (Array.isArray(otrosDocs)?otrosDocs:[])){
+    if(!otro||otro.id===id)continue;
+    for(const r of extraerRutasStorageDoc(otro.data||otro))usadasPorOtros.add(r);
+  }
+  const candidatas=[...new Set([...extraerRutasStorageDoc(docObjetivo),...(Array.isArray(rutasStorageExtra)?rutasStorageExtra:[])])];
+  const rutasEliminar=[],protegidasCompartidas=[],excluidasOtroModulo=[];
+  for(const ruta of candidatas){
+    if(!ruta.startsWith(prefijo)){
+      excluidasOtroModulo.push(ruta);
+      continue;
+    }
+    if(usadasPorOtros.has(ruta)){
+      protegidasCompartidas.push(ruta);
+      continue;
+    }
+    rutasEliminar.push(ruta);
+  }
+  const miembros=Object.keys(docObjetivo.miembros||{});
+  const agentes=Object.keys(docObjetivo.agentes||{});
+  const totalVoces=extraerRutasStorageDoc(docObjetivo).filter(r=>r.includes('/voces/')).length;
+  return {
+    cloudId:id,
+    nombre:String(docObjetivo.nombre||'Sin título'),
+    rev:Number(docObjetivo.rev)||1,
+    ownerEmail:String(docObjetivo.ownerEmail||''),
+    totalPiezas:Array.isArray(docObjetivo.piezasRef)?docObjetivo.piezasRef.length:0,
+    totalVoces,
+    totalEscenas:Array.isArray(docObjetivo.escenas)?docObjetivo.escenas.length:0,
+    colaboradores:miembros,
+    agentes,
+    rutasEliminar,
+    protegidasCompartidas,
+    excluidasOtroModulo
+  };
+}
+
+async function listarRutasCarpetaProyecto(stCtx,cloudId){
+  const out=[];
+  if(typeof stCtx?.stMod?.listAll!=='function')return out;
+  for(const sub of ['piezas','voces']){
+    try{
+      const r=stCtx.stMod.ref(stCtx.storage,'pyrorig/'+cloudId+'/'+sub);
+      const res=await stCtx.stMod.listAll(r);
+      for(const item of (res?.items||[])){
+        if(item?.fullPath)out.push(item.fullPath);
+      }
+    }catch{}
+  }
+  return out;
+}
+
+export async function inspeccionarBorradoProyectoNube(cloudId,{deps}={}){
+  const stCtx=deps?.stCtx||(await getStorageMod());
+  const {db,auth,fsMod}=stCtx;
+  const user=auth.currentUser;
+  if(!user)throw Error('Inicia sesión con Google primero.');
+  const snap=await fsMod.getDoc(fsMod.doc(db,COL,cloudId));
+  if(!snap.exists())throw Error('Proyecto no encontrado en la nube ('+cloudId+').');
+  const d=snap.data()||{};
+  const otrosSnap=await fsMod.getDocs(fsMod.query(fsMod.collection(db,COL),fsMod.where('ownerUid','==',user.uid),fsMod.limit(40)));
+  const otrosDocs=[];
+  otrosSnap.forEach(doc=>{if(doc.id!==cloudId)otrosDocs.push({id:doc.id,data:doc.data()||{}});});
+  const rutasExtra=deps?.listarRutas?(await deps.listarRutas(cloudId)):(await listarRutasCarpetaProyecto(stCtx,cloudId));
+  return planearBorradoProyectoNube({cloudId,docObjetivo:d,uidActual:user.uid,otrosDocs,rutasStorageExtra:rutasExtra});
+}
+
+export async function eliminarProyectoNube(cloudId,{onEstado,deps}={}){
+  const stCtx=deps?.stCtx||(await getStorageMod());
+  const {db,auth,fsMod,stMod,storage}=stCtx;
+  const user=auth.currentUser;
+  if(!user)throw Error('Inicia sesión con Google primero.');
+  onEstado?.('Verificando propietario y referencias…');
+  const refDoc=fsMod.doc(db,COL,cloudId);
+  const snap=await fsMod.getDoc(refDoc);
+  if(!snap.exists()){
+    const post=deps?.listarPost?(await deps.listarPost()):(await listarProyectosCompartidosNube());
+    return {
+      eliminado:true,yaNoExistia:true,
+      verificadoAusente:!post.proyectos.some(p=>p.id===cloudId),
+      cloudId,nombre:'',archivosEliminados:0,archivosOmitidos:0,agentesRevocados:0,
+      restantes:post.proyectos.length
+    };
+  }
+  const d=snap.data()||{};
+  const otrosSnap=await fsMod.getDocs(fsMod.query(fsMod.collection(db,COL),fsMod.where('ownerUid','==',user.uid),fsMod.limit(40)));
+  const otrosDocs=[];
+  otrosSnap.forEach(doc=>{if(doc.id!==cloudId)otrosDocs.push({id:doc.id,data:doc.data()||{}});});
+  const rutasExtra=deps?.listarRutas?(await deps.listarRutas(cloudId)):(await listarRutasCarpetaProyecto(stCtx,cloudId));
+  const plan=planearBorradoProyectoNube({cloudId,docObjetivo:d,uidActual:user.uid,otrosDocs,rutasStorageExtra:rutasExtra});
+
+  // 1. Revocar agentes vinculados (reanudable)
+  let agentesRevocados=0;
+  const revocarAg=deps?.revocarAgente||(aid=>gestionarAgenteProyectoNube({cloudId,agenteId:aid,accion:'revocar'}));
+  for(const aid of plan.agentes){
+    onEstado?.('Revocando agente '+aid+'…');
+    try{await revocarAg(aid);agentesRevocados++;}catch{}
+  }
+
+  // 2. Limpiar piezas y voces estrictamente bajo pyrorig/{cloudId}/ mientras el doc existe (pyroExiste() en storage.rules)
+  let archivosEliminados=0,archivosYaAusentes=0;
+  for(let i=0;i<plan.rutasEliminar.length;i++){
+    const ruta=plan.rutasEliminar[i];
+    onEstado?.('Eliminando archivo '+(i+1)+'/'+plan.rutasEliminar.length+'…');
+    try{
+      await stMod.deleteObject(stMod.ref(storage,ruta));
+      archivosEliminados++;
+    }catch(e){
+      const code=String(e?.code||'');
+      if(code==='storage/object-not-found'||code==='object-not-found'){
+        archivosYaAusentes++;
+      }else{
+        const err=Error('Limpieza interrumpida en archivo '+(i+1)+'/'+plan.rutasEliminar.length+' ('+(e?.message||code||'red')+'). Vuelve a confirmar para reanudar sin perder progreso.');
+        err.code='BORRADO_PARCIAL';
+        err.progreso={archivosEliminados,archivosYaAusentes,restantes:plan.rutasEliminar.length-i};
+        throw err;
+      }
+    }
+  }
+
+  // 3. Eliminar el documento maestro en Firestore solo tras completar Storage
+  onEstado?.('Eliminando registro del proyecto en Firestore…');
+  await fsMod.deleteDoc(refDoc);
+
+  // 4. Re-listar nube para recibo verificable
+  onEstado?.('Comprobando desaparición en la nube…');
+  const post=deps?.listarPost?(await deps.listarPost()):(await listarProyectosCompartidosNube());
+  const verificadoAusente=!post.proyectos.some(p=>p.id===cloudId);
+  return {
+    eliminado:true,
+    yaNoExistia:false,
+    verificadoAusente,
+    cloudId,
+    nombre:plan.nombre,
+    archivosEliminados,
+    archivosYaAusentes,
+    archivosOmitidos:plan.protegidasCompartidas.length+plan.excluidasOtroModulo.length,
+    agentesRevocados,
+    restantes:post.proyectos.length
+  };
+}

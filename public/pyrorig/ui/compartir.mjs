@@ -1,6 +1,7 @@
 import {
   obtenerMetaProyectoNube,publicarProyectoNube,abrirProyectoCompartidoNube,
-  listarProyectosCompartidosNube,gestionarMiembroProyectoNube,gestionarAgenteProyectoNube
+  listarProyectosCompartidosNube,gestionarMiembroProyectoNube,gestionarAgenteProyectoNube,
+  inspeccionarBorradoProyectoNube,eliminarProyectoNube
 } from '../connectors/compartido.mjs';
 import {entrarConGoogle} from '../connectors/nube.mjs';
 
@@ -207,6 +208,36 @@ export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRem
         }
       }
     }
+    if(esDueno){
+      el(body,'small','BORRADO EN NUBE (SOLO PROPIETARIO)','bv-lbl');
+      const dBox=el(body,'div','','acct-box');
+      el(dBox,'small','Elimina únicamente esta obra de la nube PYRORIG (piezas propias, voces y accesos). Conserva tu copia local y no toca otros módulos.');
+      const bDel=btn(dBox,'Revisar borrado en nube…',async()=>{
+        bDel.disabled=true;setStat('Inspeccionando impacto del borrado…');
+        try{
+          const plan=await inspeccionarBorradoProyectoNube(nube.id);
+          dBox.replaceChildren();
+          el(dBox,'strong','Confirmar borrado · '+plan.nombre);
+          el(dBox,'small','ID exacto: '+plan.cloudId+' · rev '+plan.rev);
+          el(dBox,'small','Impacto: '+plan.rutasEliminar.length+' archivo(s) propios ('+plan.totalPiezas+' piezas, '+plan.totalVoces+' voces), '+plan.totalEscenas+' escenas, '+plan.colaboradores.length+' colaboradores y '+plan.agentes.length+' agentes.');
+          if(plan.protegidasCompartidas.length)el(dBox,'small','Protegidos (usados en otra obra): '+plan.protegidasCompartidas.length);
+          const rowC=el(dBox,'div','','row bv-act');
+          const bOk=btn(rowC,'Confirmar borrado definitivo',async()=>{
+            bOk.disabled=true;
+            try{
+              const rec=await eliminarProyectoNube(plan.cloudId,{onEstado:m=>setStat(m)});
+              window.dispatchEvent(new CustomEvent('pyrorig:nube-eliminada',{detail:{cloudId:plan.cloudId}}));
+              metaRemota=null;
+              setStat('Recibo: "'+rec.nombre+'" ('+rec.cloudId+') eliminado · '+rec.archivosEliminados+' archivo(s) borrados · '+(rec.verificadoAusente?'verificado ausente tras re-listar.':'pendiente re-listar.'),'ok');
+              aviso?.('Proyecto eliminado de nube · '+rec.cloudId);
+              pintar();
+            }catch(e){setStat(e?.message||String(e),'err');bOk.disabled=false;}
+          },'acct-danger');
+          btn(rowC,'Cancelar',()=>pintar());
+          setStat('Revisa el impacto antes de confirmar.','warn');
+        }catch(e){setStat('Error: '+(e?.message||e),'err');bDel.disabled=false;}
+      },'acct-danger');
+    }
   }
 
   async function cargarRemoto(){
@@ -261,7 +292,8 @@ export function abrirExploradorCompartidos(d,{onAbrirProyecto,aviso}={}){
         const card=el(lista,'div','','acct-box');
         el(card,'strong',p.nombre);
         el(card,'small','Rol: '+p.rol+' · rev '+p.rev+' · '+p.totalPiezas+' piezas · '+p.totalEscenas+' escenas'+(p.ownerEmail?' · Dueño: '+p.ownerEmail:''));
-        const b=btn(card,'Abrir en este dispositivo',async()=>{
+        const rowAcc=el(card,'div','','row bv-act');
+        const b=btn(rowAcc,'Abrir en este dispositivo',async()=>{
           b.disabled=true;
           try{
             const pack=await abrirProyectoCompartidoNube(p.id,{onEstado:m=>setStat(m)});
@@ -271,6 +303,32 @@ export function abrirExploradorCompartidos(d,{onAbrirProyecto,aviso}={}){
           }catch(e){setStat('Error abriendo: '+(e?.message||e),'err');}
           finally{b.disabled=false;}
         },'primary');
+        if(p.rol==='owner'){
+          const bDel=btn(rowAcc,'Borrar de nube…',async()=>{
+            bDel.disabled=true;setStat('Analizando impacto de '+p.id+'…');
+            try{
+              const plan=await inspeccionarBorradoProyectoNube(p.id);
+              const prevBox=el(card,'div','','acct-box');
+              el(prevBox,'strong','Vista previa de borrado · '+plan.cloudId);
+              el(prevBox,'small','Eliminará: '+plan.rutasEliminar.length+' archivo(s) en Storage ('+plan.totalPiezas+' piezas, '+plan.totalVoces+' voces), '+plan.colaboradores.length+' colaboradores y '+plan.agentes.length+' agentes. No toca otros módulos ni obras.');
+              if(plan.protegidasCompartidas.length)el(prevBox,'small','Se conservarán '+plan.protegidasCompartidas.length+' archivo(s) compartidos con otra obra.');
+              const rConf=el(prevBox,'div','','row bv-act');
+              const bConf=btn(rConf,'Confirmar borrado definitivo',async()=>{
+                bConf.disabled=true;
+                try{
+                  const rec=await eliminarProyectoNube(plan.cloudId,{onEstado:m=>setStat(m)});
+                  window.dispatchEvent(new CustomEvent('pyrorig:nube-eliminada',{detail:{cloudId:plan.cloudId}}));
+                  const msgRec='Recibo: "'+rec.nombre+'" ('+rec.cloudId+') eliminado · '+rec.archivosEliminados+' archivo(s) borrados · '+(rec.verificadoAusente?'verificado ausente tras re-listar ('+rec.restantes+' restantes).':'revisa la lista.');
+                  aviso?.(msgRec);
+                  await cargar();
+                  setStat(msgRec,'ok');
+                }catch(e){setStat(e?.message||String(e),'err');bConf.disabled=false;}
+              },'acct-danger');
+              btn(rConf,'Cancelar',()=>{prevBox.remove();bDel.disabled=false;setStat('Borrado cancelado.');});
+              setStat('Confirma el borrado definitivo de '+plan.nombre+' ('+plan.cloudId+').','warn');
+            }catch(e){setStat('No se pudo inspeccionar: '+(e?.message||e),'err');bDel.disabled=false;}
+          },'acct-danger');
+        }
       }
     }catch(e){
       setStat('Error nube compartida: '+(e?.message||e),'err');
