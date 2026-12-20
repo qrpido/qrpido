@@ -6,6 +6,7 @@ import {inicial} from '../factory/actuacion.mjs';
 import {dibujarCuerpo,dibujarRigUniversal} from './cuerpo.mjs';
 import {componer} from './rostro.mjs';
 import {renderizarMalla3D} from './malla3d.mjs';
+import {mezclarCalibres3D,evaluarSecuenciaCalibres3D,obtenerCalibrePorId} from '../factory/calibres.mjs';
 import {solapa} from '../factory/rostro.mjs';
 
 export function camara(e,t){
@@ -70,7 +71,18 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
     const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
     recursos.set(c,{w:v.w,h:v.h,auditoria,dibujar(ctx,t,opts={}){
       if(f.malla3d?.activo&&!motor){
-        renderizarMalla3D(ctx,f.malla3d,v.w,v.h,{yawDeg:f.malla3d.anguloY||0,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida)});
+        let mallaFrame=f.malla3d;
+        const act3d=f.actuacion3d;
+        if(act3d?.secuencia?.length){
+          mallaFrame=evaluarSecuenciaCalibres3D(f.malla3d,act3d.secuencia,t);
+        }else if(act3d?.calibreInline||act3d?.calibreId){
+          const capas=[];
+          if(act3d.capaBaseId){const cb=obtenerCalibrePorId(act3d.capaBaseId);if(cb)capas.push({calibre:cb,peso:1});}
+          const cPrin=act3d.calibreInline||obtenerCalibrePorId(act3d.calibreId);
+          if(cPrin)capas.push({calibre:cPrin,peso:1});
+          if(capas.length)mallaFrame=mezclarCalibres3D(f.malla3d,capas,t);
+        }
+        renderizarMalla3D(ctx,mallaFrame,v.w,v.h,{yawDeg:f.malla3d.anguloY||0,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida)});
         return;
       }
       const soloSalida=Boolean(opts?.salida);

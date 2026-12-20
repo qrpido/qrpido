@@ -8,6 +8,7 @@ import {limpiarChromaVerde,extraerContorno,detectarFondoVerde} from '../factory/
 import {construirPromptMaestro} from '../ui/prompt-maestro.mjs';
 import {crearMalla3D,elegirVistaPorAngulo} from '../factory/malla3d.mjs';
 import {renderizarMalla3D} from '../render/malla3d.mjs';
+import {CALIBRES_BASE,crearCalibre,espejarPose3D,mezclarCalibres3D,evaluarSecuenciaCalibres3D} from '../factory/calibres.mjs';
 import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto,construirReciboSalida} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
@@ -196,6 +197,27 @@ export async function probarSalida(ok){
     ok(ids3d.has('cintura')&&ids3d.has('dedosDel')&&ids3d.has('rostro_giro')&&m3d.triangulos.length>=100
       &&rB.modoUsado==='ps1_3d'&&trisDib>0&&guiasDib===0
       &&v0.k==='frente'&&v90.k==='perfil'&&!v90.espejar&&v180.k==='espalda'&&v270.k==='perfil'&&v270.espejar);
+
+    // Regresión v33: Calibrador Universal (espejado involutivo, mezcla por zonas caminar+saludar, secuencia con crossfade y retargeting proporcional)
+    const cCam=CALIBRES_BASE.find(c=>c.id==='caminar_seguro');
+    const cSal=CALIBRES_BASE.find(c=>c.id==='saludar_mano');
+    const cFre=CALIBRES_BASE.find(c=>c.id==='frenar_resorte');
+    const esp1=espejarPose3D({pieDel:{dx:0.05,dy:-0.04,dz:0.12}});
+    const esp2=espejarPose3D(esp1);
+    const mMix=mezclarCalibres3D(m3d,[{calibre:cCam,peso:1},{calibre:cSal,peso:1}],0.1);
+    const nPie=mMix.nodos.find(n=>n.id==='pieDel'),nMano=mMix.nodos.find(n=>n.id==='munecaDel');
+    const bPie=m3d.nodos.find(n=>n.id==='pieDel'),bMano=m3d.nodos.find(n=>n.id==='munecaDel');
+    const mSec=evaluarSecuenciaCalibres3D(m3d,[{calibre:cCam,inicio:0,fin:1},{calibre:cFre,inicio:1,fin:1.6}],1.1);
+    const mChibi=crearMalla3D({activo:true});
+    mChibi.nodos=mChibi.nodos.map(n=>({...n,y:n.y*0.6}));
+    const mChibiAnim=mezclarCalibres3D(mChibi,[{calibre:cSal,peso:1}],0);
+    const dAlto=Math.abs(mMix.nodos.find(n=>n.id==='dedosDel').y-m3d.nodos.find(n=>n.id==='dedosDel').y);
+    const dChibi=Math.abs(mChibiAnim.nodos.find(n=>n.id==='dedosDel').y-mChibi.nodos.find(n=>n.id==='dedosDel').y);
+    const cCustom=crearCalibre({nombre:'Saludo chulo',tipo:'ciclo',curva:'resorte',zonas:['brazoDel','dedos']});
+    ok(esp1.pieTras?.dx===-0.05&&esp2.pieDel?.dx===0.05
+      &&Math.abs(nPie.z-bPie.z)>0.05&&nMano.y<bMano.y-0.25
+      &&mSec.triangulos.length>=100&&dChibi>0.1&&dChibi<dAlto
+      &&cCustom.formato==='PYRORIG/calibre/1'&&cCustom.id==='saludo_chulo');
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

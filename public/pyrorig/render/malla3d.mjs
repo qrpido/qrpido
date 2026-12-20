@@ -61,6 +61,7 @@ export function renderizarMalla3D(ctx, malla, w, h, {
   mostrarMalla = false,
   mostrarNodos = false,
   nodoActivo = null,
+  pielCebollaMalla = null,
   salida = false
 } = {}) {
   if (!malla?.nodos?.length) return { modoUsado: 'none', triangulos: 0, vistaElegida: null };
@@ -125,6 +126,21 @@ export function renderizarMalla3D(ctx, malla, w, h, {
         ctx.restore();
       }
     }
+  }
+
+  // Piel de cebolla de la pose anterior (solo en edición, nunca en salida)
+  if (!salida && pielCebollaMalla?.nodos?.length) {
+    const prevProj = new Map(pielCebollaMalla.nodos.map(n => [n.id, proyectar3D(n, cam)]));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(147,197,253,0.34)';
+    ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.006);
+    for (const n of pielCebollaMalla.nodos) {
+      if (!n.padre) continue;
+      const a = prevProj.get(n.padre), b = prevProj.get(n.id);
+      if (!a || !b) continue;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Guías de esqueleto y nodos (NUNCA en exportación / salida: true)
