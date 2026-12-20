@@ -265,7 +265,7 @@ export async function publicarProyectoNube({obraActual,items=[],onEstado}={}){
   };
 }
 
-export async function abrirProyectoCompartidoNube(cloudId,{localId,onEstado}={}){
+export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,onEstado}={}){
   const {db,auth,fsMod}=await asegurarFirebase();
   const user=auth.currentUser;
   if(!user)throw Error('Inicia sesión con Google primero.');
@@ -281,15 +281,13 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,onEstado}={})
     const ref=refs[i];
     if(!ref?.url)continue;
     onEstado?.('Descargando pieza '+(i+1)+'/'+refs.length+'…');
-    try{
-      const r=await fetch(ref.url);
-      if(!r.ok)continue;
-      const blob=await r.blob();
-      const p=await preparar(blob,ref.nombre||'pieza.png');
-      if(ref.rig)p.rig=clonarJson(ref.rig);
-      if(ref.clave)p.clave=ref.clave;
-      items.push(p);
-    }catch{}
+    const r=await fetch(ref.url);
+    if(!r.ok)throw Error('No se pudo descargar la pieza '+(ref.nombre||i+1)+' (HTTP '+r.status+').');
+    const blob=await r.blob();
+    const p=await preparar(blob,ref.nombre||'pieza.png');
+    if(ref.rig)p.rig=clonarJson(ref.rig);
+    if(ref.clave)p.clave=ref.clave;
+    items.push(p);
   }
 
   const elenco=clonarJson(d.elenco||[]);
@@ -297,10 +295,9 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,onEstado}={})
     for(const v of (Array.isArray(act.vistas)?act.vistas:[])){
       const vr=v?.rostro?.vozRef;
       if(vr?.url){
-        try{
-          const r=await fetch(vr.url);
-          if(r.ok)v.rostro.voz=await r.blob();
-        }catch{}
+        const r=await fetch(vr.url);
+        if(!r.ok)throw Error('No se pudo descargar la voz de '+(act.nombre||'personaje')+' (HTTP '+r.status+').');
+        v.rostro.voz=await r.blob();
       }
     }
   }
@@ -320,7 +317,7 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,onEstado}={})
     idea:String(d.idea||''),
     version:1,
     creada:Number(d.creadoEn)||Date.now(),
-    rev:0,
+    rev:Math.max(0,Number(revLocal)||0),
     ...(d.meta?{meta:clonarJson(d.meta)}:{}),
     elenco,
     escenas:clonarJson(d.escenas||[]),

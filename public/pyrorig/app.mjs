@@ -152,7 +152,7 @@ $('#camera').onchange=$('#images').onchange=async e=>{
 };
 $('#test').onclick=async()=>{
   $('#test').disabled=true;$('#log').textContent='Probando…';
-  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE06_ERROR '+e.message}
+  try{$('#log').textContent=await (await import('./tests/diagnostico.mjs')).prueba()}catch(e){$('#log').textContent='LOTE07_ERROR '+e.message}
   finally{$('#test').disabled=false}
 };
 
@@ -526,7 +526,7 @@ const abrirCompartir=async()=>{
       },
       onTraerRemoto:async(pack)=>{
         await guardarObraNube(db,pack.o,pack.items);
-        if(actual)nota.value=actual.idea;
+        if(actual)nota.value=pack.o.idea;
         await navegar(pack.o.id);
         itemsAct=await listar(db,actual.id);
       },
@@ -584,7 +584,7 @@ if(traerBtn)traerBtn.onclick=async()=>{
   traerBtn.disabled=true;aviso('Trayendo cambios de tu agente IA…');
   try{
     const {abrirProyectoCompartidoNube}=await import('./connectors/compartido.mjs');
-    const pack=await abrirProyectoCompartidoNube(actual.nube.id,{localId:actual.id,onEstado:m=>aviso(m)});
+    const pack=await abrirProyectoCompartidoNube(actual.nube.id,{localId:actual.id,revLocal:(actual.rev??0)+1,onEstado:m=>aviso(m)});
     await guardarObraNube(db,pack.o,pack.items);
     nota.value=actual.idea;
     await navegar(pack.o.id);

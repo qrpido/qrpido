@@ -19,14 +19,12 @@ function crearWavPrueba(sr=8000,seg=1){
   return new Blob([b],{type:'audio/wav'});
 }
 
-function crearPngMinimo(){
-  const p=new Uint8Array(45),d=new DataView(p.buffer);
-  p.set([137,80,78,71,13,10,26,10],0);
-  d.setUint32(8,13);d.setUint32(12,0x49484452);d.setUint32(16,16);d.setUint32(20,16);
-  p.set([8,6,0,0,0],24);
-  d.setUint32(33,0);d.setUint32(37,0x49454e44);
-  p.set([174,66,96,130],41);
-  return p;
+const PNG1_B64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+const PNG2_B64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaPj/HwAEggJ/59habAAAAABJRU5ErkJggg==';
+function crearPngMinimo(b64=PNG1_B64){
+  const bin=atob(b64),u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return u;
 }
 
 class MockOfflineAudioContext{
@@ -125,9 +123,8 @@ export async function probarSalida(ok){
     ok(imp2.items.length===0&&Array.isArray(imp2.o.escenas));
     const b64=u8=>{let s='';for(const x of u8)s+=String.fromCharCode(x);return btoa(s);};
     const wavB64='data:audio/wav;base64,'+b64(new Uint8Array(await wav.arrayBuffer()));
-    const png1='data:image/png;base64,'+b64(mini);
-    const mini2=new Uint8Array(mini);mini2[20]=17;
-    const png2='data:image/png;base64,'+b64(mini2);
+    const png1='data:image/png;base64,'+PNG1_B64;
+    const png2='data:image/png;base64,'+PNG2_B64;
     const epIni={
       formato:'PYRORIG/proyecto/1',tipo:'prueba',nombre:'Proyecto Prueba Ini',idea:'Escena de prueba',formato_video:'9:16',bilingue:true,estilo_visual:'Estilo 2D limpio',
       piezas:[{alias:'fondo',nombre:'fondo.png',dataUrl:png1},{alias:'iria_img',nombre:'iria.png',dataUrl:png2}],

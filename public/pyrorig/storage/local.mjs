@@ -124,14 +124,21 @@ export function guardarEscenas(db,actual,escenas){
 }
 
 export async function guardarObraNube(db,o,items=[]){
-  await new Promise((fin,err)=>{
-    const tx=db.transaction(['obras'],'readwrite');
-    tx.onerror=()=>err(tx.error||Error('No se pudo guardar obra de la nube.'));
-    tx.objectStore('obras').put(o,o.id);
-    tx.oncomplete=()=>fin();
-  });
   for(const p of items){
     if(p)await agregar(db,o.id,p);
   }
-  return o;
+  return await new Promise((fin,err)=>{
+    const tx=db.transaction(['obras'],'readwrite');
+    const st=tx.objectStore('obras');
+    let guardada=o;
+    tx.onerror=()=>err(tx.error||Error('No se pudo guardar obra de la nube.'));
+    const req=st.get(o.id);
+    req.onsuccess=()=>{
+      const prev=req.result;
+      const revSig=prev?Math.max((Number(prev.rev)||0)+1,Number(o.rev)||0):(Number(o.rev)||0);
+      guardada={...o,rev:revSig};
+      st.put(guardada,guardada.id);
+    };
+    tx.oncomplete=()=>fin(guardada);
+  });
 }
