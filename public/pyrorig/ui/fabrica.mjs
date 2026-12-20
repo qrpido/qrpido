@@ -2,6 +2,7 @@ import { exigir } from '../core/base.mjs';
 import { agregar, reemplazar } from '../storage/local.mjs';
 import { preparar } from '../factory/imagen.mjs';
 import { dentro, relativo, limpiar, vincular, limitar, ajustar, detectar } from '../factory/geometria.mjs';
+import { limpiarChromaVerde, extraerContorno, detectarFondoVerde } from '../factory/chroma.mjs';
 import { $ } from './dom.mjs';
 
 function montarFabrica({contexto, mostrarPiezas}){
@@ -11,13 +12,13 @@ function montarFabrica({contexto, mostrarPiezas}){
     if(gesto)return;ed.modo=k;
     for(const b of ['crop','paper','axis'])$('#'+b).setAttribute('aria-pressed',String(k===b));
     $('#rango').hidden=k!=='paper';
-    hint.textContent={crop:'Arrastra esquinas o bordes. Mueve el marco desde el centro.',paper:'Toca el fondo y elige la tolerancia.',axis:'Toca o arrastra el punto de giro.'}[k];
+    hint.textContent={crop:'Arrastra esquinas o bordes. Mueve el marco desde el centro.',paper:ed.chroma?'Chroma verde activo: elimina todo el #00FF00 (incluidos huecos internos).':'Toca el fondo o activa Chroma verde para quitar huecos internos.',axis:'Toca o arrastra el punto de giro.'}[k];
     pintarFab();
   }
   function reiniciar(){
     const p=ed.p;
     ed.c={x:0,y:0,w:p.w,h:p.h};
-    ed.v=p.rig?{...p.rig.pivote}:null;ed.f=null;tol.value='36';msg.textContent='';
+    ed.v=p.rig?{...p.rig.pivote}:null;ed.f=null;ed.chroma=false;ed.bordePlano=true;ed.verSilueta=false;tol.value='36';msg.textContent='';
     modo('crop');
   }
   const separada=$('#separada');
@@ -36,6 +37,7 @@ function montarFabrica({contexto, mostrarPiezas}){
     art.width=Math.max(1,Math.round(p.w*sc));art.height=Math.max(1,Math.round(p.h*sc));
     $('#pieza').value=p.nombre.replace(/\.[^.]+$/,'').slice(0,100);
     elegirCopia(false);fab.showModal();reiniciar();
+    try{const tCtx=art.getContext('2d',{willReadFrequently:true});const det=detectarFondoVerde(tCtx.getImageData(0,0,art.width,art.height).data,art.width,art.height);if(det.esVerde)msg.textContent='Fondo verde detectado: ve a Fondo y activa Chroma verde.';}catch{}
   }
   function pintarFab(){
     const {p,c,img,f,v}=ed,W=art.width,H=art.height,sx=W/p.w,sy=H/p.h;
@@ -45,15 +47,26 @@ function montarFabrica({contexto, mostrarPiezas}){
     ed.t=+tol.value;
     $('#prevEd').disabled=!ed.prev.length;$('#nextEd').disabled=!ed.next.length;
     for(const b of document.querySelectorAll('[data-tol]'))b.setAttribute('aria-pressed',String(+b.dataset.tol===ed.t));
+    if($('#chromaVerde'))$('#chromaVerde').setAttribute('aria-pressed',String(Boolean(ed.chroma)));
+    if($('#bordePlano'))$('#bordePlano').setAttribute('aria-pressed',String(Boolean(ed.bordePlano)));
+    if($('#verSilueta'))$('#verSilueta').setAttribute('aria-pressed',String(Boolean(ed.verSilueta)));
     colocar();
-    if(dentro(c,f)&&!gesto?.lado){
+    let siluetaPrev=null;
+    if(!gesto?.lado&&(ed.chroma||dentro(c,f)||ed.verSilueta)){
       const d=ctx.getImageData(x,y,w,h);
-      limpiar(d.data,w,h,{x:Math.min(w-1,Math.floor(f.x*sx)-x),y:Math.min(h-1,Math.floor(f.y*sy)-y)},+tol.value);
-      ctx.putImageData(d,x,y);
+      if(ed.chroma){
+        limpiarChromaVerde(d.data,w,h,{tolerancia:+tol.value,bordePlano:ed.bordePlano});
+        ctx.putImageData(d,x,y);
+      }else if(dentro(c,f)){
+        limpiar(d.data,w,h,{x:Math.min(w-1,Math.floor(f.x*sx)-x),y:Math.min(h-1,Math.floor(f.y*sy)-y)},+tol.value);
+        ctx.putImageData(d,x,y);
+      }
+      if(ed.verSilueta)siluetaPrev=extraerContorno(d.data,w,h,{maxPuntos:48});
     }
     ctx.fillStyle='#020819ab';ctx.beginPath();ctx.rect(0,0,W,H);ctx.rect(x,y,w,h);ctx.fill('evenodd');
     const r=Math.max(0.5,Math.max(W,H)/130);
     ctx.lineWidth=r*.8;ctx.strokeStyle='#4cbcff';ctx.strokeRect(x,y,w,h);
+    if(siluetaPrev?.length>=3){ctx.save();ctx.beginPath();for(let i=0;i<siluetaPrev.length;i++){const px=x+siluetaPrev[i].x*w,py=y+siluetaPrev[i].y*h;if(!i)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.closePath();ctx.strokeStyle='#53cbff';ctx.lineWidth=Math.max(1.2,r*.7);ctx.stroke();ctx.restore();}
     for(const q of [v])if(dentro(c,q)){
       const u=(q.x+.5)*sx,z=(q.y+.5)*sy;
       ctx.beginPath();ctx.arc(u,z,2.8*r,0,2*Math.PI);ctx.moveTo(u-4*r,z);ctx.lineTo(u+4*r,z);ctx.moveTo(u,z-4*r);ctx.lineTo(u,z+4*r);
@@ -63,8 +76,8 @@ function montarFabrica({contexto, mostrarPiezas}){
   for(const k of ['crop','paper','axis'])$('#'+k).onclick=()=>modo(k);
   const pad=$('#pad'),marco=$('#marco');
   let gesto=null,frameFab=0;
-  function estadoEd(){return {c:ed.c,v:ed.v,f:ed.f,t:+tol.value}}
-  function aplicarEd(s){ed.c=s.c;ed.v=s.v;ed.f=s.f;tol.value=s.t;msg.textContent='';pintarFab()}
+  function estadoEd(){return {c:ed.c,v:ed.v,f:ed.f,t:+tol.value,chroma:Boolean(ed.chroma),bordePlano:Boolean(ed.bordePlano),verSilueta:Boolean(ed.verSilueta)}}
+  function aplicarEd(s){ed.c=s.c;ed.v=s.v;ed.f=s.f;tol.value=s.t;ed.chroma=Boolean(s.chroma);ed.bordePlano=s.bordePlano!==false;ed.verSilueta=Boolean(s.verSilueta);msg.textContent='';pintarFab()}
   function registrar(s){
     if(JSON.stringify(estadoEd())!==JSON.stringify(s)){
       ed.prev.push(s);if(ed.prev.length>32)ed.prev.shift();ed.next=[];
@@ -90,6 +103,9 @@ function montarFabrica({contexto, mostrarPiezas}){
   }
   tol.onkeydown=e=>{if(e.key==='Enter')tol.blur()};
   for(const b of document.querySelectorAll('[data-tol]'))b.onclick=()=>cambiarTol(+b.dataset.tol);
+  if($('#chromaVerde'))$('#chromaVerde').onclick=()=>{if(!ed||gesto)return;const s=estadoEd();ed.chroma=!ed.chroma;if(ed.chroma)ed.f=null;registrar(s);modo('paper');};
+  if($('#bordePlano'))$('#bordePlano').onclick=()=>{if(!ed||gesto)return;const s=estadoEd();ed.bordePlano=!ed.bordePlano;registrar(s);};
+  if($('#verSilueta'))$('#verSilueta').onclick=()=>{if(!ed||gesto)return;const s=estadoEd();ed.verSilueta=!ed.verSilueta;registrar(s);};
   function colocar(){
     const {p,c,v,f}=ed;
     const b=art.getBoundingClientRect(),r=pad.getBoundingClientRect();
@@ -149,7 +165,9 @@ function montarFabrica({contexto, mostrarPiezas}){
       const ctx=cv.getContext('2d',{willReadFrequently:true});
       ctx.drawImage(img,c.x,c.y,c.w,c.h,0,0,c.w,c.h);
       const d=ctx.getImageData(0,0,c.w,c.h);
-      if(f){limpiar(d.data,c.w,c.h,relativo(c,f),+tol.value);ctx.putImageData(d,0,0)}
+      if(ed.chroma){limpiarChromaVerde(d.data,c.w,c.h,{tolerancia:+tol.value,bordePlano:ed.bordePlano});ctx.putImageData(d,0,0)}
+      else if(f){limpiar(d.data,c.w,c.h,relativo(c,f),+tol.value);ctx.putImageData(d,0,0)}
+      const silueta=extraerContorno(d.data,c.w,c.h,{maxPuntos:48});
       exigir(d.data.some((n,i)=>i%4===3&&n>0),'Recorte vacío. Reduce la tolerancia o cambia la selección.');
       const png=await new Promise(ok=>cv.toBlob(ok,'image/png'));
       exigir(png,'No se pudo codificar el PNG.');
@@ -157,6 +175,7 @@ function montarFabrica({contexto, mostrarPiezas}){
       const anterior=copia?null:p.rig;
       const corte=anterior?{...c,x:c.x+anterior.corte.x,y:c.y+anterior.corte.y}:c;
       await vincular(pieza,{fuente:anterior?.fuente||p.sha,corte,pivote:relativo(c,v)});
+      if(silueta.length>=3&&pieza.rig)pieza.rig.silueta=silueta;
       if(copia)exigir(await agregar(contexto().db,id,pieza),'Ya existe una pieza idéntica.');
       else await reemplazar(contexto().db,id,p,pieza);
       guardada=true;

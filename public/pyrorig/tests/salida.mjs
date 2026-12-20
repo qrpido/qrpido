@@ -4,6 +4,8 @@ import {nuevo} from '../factory/personajes.mjs';
 import {interpretar} from '../render/actuacion.mjs';
 import {componerEscena,auditarEscenaSalida} from '../render/escenas.mjs';
 import {dibujarRigUniversal} from '../render/cuerpo.mjs';
+import {limpiarChromaVerde,extraerContorno,detectarFondoVerde} from '../factory/chroma.mjs';
+import {construirPromptMaestro} from '../ui/prompt-maestro.mjs';
 import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto,construirReciboSalida} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
@@ -169,6 +171,18 @@ export async function probarSalida(ok){
     const recFb=construirReciboSalida({ruta:'mediarecorder_tiempo_real',motivoFallback:'sin WebCodecs',duracionSec:6,fpsObjetivo:24,fpsMedidos:23.8,cuadros:143,conAudio:true,clipsAudio:1});
     ok(!audRes.ok&&audRes.rigFaltantes.length===1&&audRes.avisosCara.length===1&&audRes.avisos.length===3
       &&recFb.ruta==='mediarecorder_tiempo_real'&&recFb.resumen.includes('fallback: sin WebCodecs')&&recFb.resumen.includes('con voz (1)'));
+
+    // Regresión v31: Chroma verde global borra fondo exterior e isla verde interna, aplica despill, extrae silueta y el Prompt Maestro prohíbe #00FF00 en el personaje
+    const cw=40,ch=40,cd=new Uint8ClampedArray(cw*ch*4);
+    for(let i=0;i<cw*ch;i++){cd[i*4]=0;cd[i*4+1]=255;cd[i*4+2]=0;cd[i*4+3]=255;}
+    for(let y=8;y<32;y++)for(let x=10;x<30;x++){const k=(y*cw+x)*4;cd[k]=210;cd[k+1]=110;cd[k+2]=150;cd[k+3]=255;}
+    for(let y=15;y<25;y++)for(let x=16;x<22;x++){const k=(y*cw+x)*4;cd[k]=10;cd[k+1]=248;cd[k+2]=14;cd[k+3]=255;}
+    const detV=detectarFondoVerde(cd,cw,ch);
+    limpiarChromaVerde(cd,cw,ch,{tolerancia:36,bordePlano:true});
+    const contV=extraerContorno(cd,cw,ch,{maxPuntos:32});
+    const txtPm=construirPromptMaestro({obra:{nombre:'Test'},credencial:{proyectoId:'p',agenteId:'a',secret:'s'}});
+    ok(detV.esVerde&&cd[3]===0&&cd[(20*cw+18)*4+3]===0&&cd[(20*cw+26)*4+3]===255
+      &&contV.length>=12&&txtPm.includes('#00FF00')&&txtPm.includes('PROHIBIDO usar verde'));
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }
