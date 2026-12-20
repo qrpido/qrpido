@@ -102,25 +102,50 @@ export function probarMarcha(ok){
   const qSaludo=prepararMarcha({puntos:rigCodo,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,gestos:{Del:'saludo'}},{Del:12,Tras:12}).evaluar(0.25).q;
   ok(bend(qQuieto,'Del')-bend(qCamina,'Del')>30&&Math.abs(bend(qCamina,'Tras')-bend(qQuieto,'Tras'))<20&&distancia(qSaludo.munecaDel,qCamina.munecaDel)>5);
 
-  // Regresión 5: Biblioteca de marchas (normal simétrica vs cojeo antálgico con deriva nula)
-  const medirEstilo=estilo=>{
-    const pl=prepararMarcha({puntos:rigIzq,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,estilo},{Del:12,Tras:12});
-    let apDel=0,apTras=0,deriva=0,prev=null;
-    for(let i=0;i<48;i++){
-      const a=pl.evaluar(i*pl.duracion/48);
+  // Regresión 5: Normal alterna pasos 50/50 sobre línea media en 3/4 con caderas separadas; Cojeo tiene 0% vuelo y deriva nula
+  const rig34Ancho=[
+    {k:'pelvis',x:465,y:1062},
+    {k:'caderaDel',x:505,y:1070},{k:'rodillaDel',x:480,y:1260},{k:'tobilloDel',x:495,y:1450},
+    {k:'caderaTras',x:425,y:1070},{k:'rodillaTras',x:405,y:1260},{k:'tobilloTras',x:420,y:1450}
+  ];
+  const medirEstilo=(estilo,pts)=>{
+    const pl=prepararMarcha({puntos:pts,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,estilo},{Del:12,Tras:12});
+    let apDel=0,apTras=0,vuelo=0,deriva=0,prev=null;
+    const xDel0=pl.evaluar(0).q.tobilloDel.x;
+    const xTras0=pl.evaluar(pl.duracion*0.5).q.tobilloTras.x;
+    const xDel1=pl.evaluar(pl.duracion).q.tobilloDel.x;
+    for(let i=0;i<96;i++){
+      const a=pl.evaluar(i*pl.duracion/96);
       if(a.contactos.Del)apDel++;
       if(a.contactos.Tras)apTras++;
+      if(!a.contactos.Del&&!a.contactos.Tras)vuelo++;
       for(const l of ['Del','Tras']){
         if(a.contactos[l]&&prev?.contactos[l])deriva=Math.max(deriva,Math.abs(a.q['tobillo'+l].x-prev.q['tobillo'+l].x));
       }
       prev=a;
     }
-    return {apDel,apTras,deriva};
+    return {apDel,apTras,vuelo,deriva,paso1:xTras0-xDel0,paso2:xDel1-xTras0};
   };
-  const mNorm=medirEstilo('normal'),mCoj=medirEstilo('cojeo');
+  const mNorm=medirEstilo('normal',rig34Ancho),mCoj=medirEstilo('cojeo',rig34Ancho);
   let falloEst=false;
   try{comprobarCuerpo({cuerpo:{...crearCuerpo(),estilo:'volar'}})}catch{falloEst=true}
   ok(CLAVES_MARCHA.includes('normal')&&CLAVES_MARCHA.includes('cojeo')
-    &&Math.abs(mNorm.apDel-mNorm.apTras)<=1&&mNorm.deriva<1e-7
-    &&(mCoj.apTras-mCoj.apDel)>=6&&mCoj.deriva<1e-7&&falloEst);
+    &&Math.abs(mNorm.apDel-mNorm.apTras)<=1&&mNorm.vuelo===0&&mNorm.deriva<1e-7
+    &&Math.abs(mNorm.paso1-mNorm.paso2)<1e-5&&Math.abs(mNorm.paso1)>40
+    &&(mCoj.apTras-mCoj.apDel)>=12&&mCoj.vuelo===0&&mCoj.deriva<1e-7&&falloEst);
+
+  // Regresión 6: Defringe elimina halo blanco opaco de 4 px contra jean oscuro pero conserva pieza blanca sin contorno
+  const W2=60,H2=360,dark=new Uint8ClampedArray(W2*H2*4),white=new Uint8ClampedArray(W2*H2*4);
+  for(let y=10;y<350;y++){
+    for(let x=20;x<50;x++){const i=(y*W2+x)*4;dark[i]=46;dark[i+1]=56;dark[i+2]=68;dark[i+3]=255;}
+    for(const x of [17,18,19]){const i=(y*W2+x)*4;dark[i]=12;dark[i+1]=14;dark[i+2]=18;dark[i+3]=255;}
+    for(const x of [13,14,15,16]){const i=(y*W2+x)*4;dark[i]=238;dark[i+1]=240;dark[i+2]=242;dark[i+3]=255;}
+    const sf=(y*W2+12)*4;dark[sf]=255;dark[sf+1]=255;dark[sf+2]=255;dark[sf+3]=140;
+    for(let x=15;x<50;x++){const i=(y*W2+x)*4;white[i]=245;white[i+1]=245;white[i+2]=245;white[i+3]=255;}
+  }
+  defringeRgba(dark,W2,H2);
+  defringeRgba(white,W2,H2);
+  const rMid=180*W2;
+  ok(dark[(rMid+12)*4+3]===0&&dark[(rMid+13)*4+3]===0&&dark[(rMid+16)*4+3]===0
+    &&dark[(rMid+17)*4+3]===255&&white[(rMid+15)*4+3]===255&&white[(rMid+15)*4]===245);
 }

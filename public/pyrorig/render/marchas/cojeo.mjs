@@ -1,14 +1,14 @@
-// Marcha antálgica (cojeo): ritmo sincopado, descarga rápida en pierna delantera y caída pélvica unilateral
+// Marcha antálgica (cojeo): ritmo sincopado con 0% fase aérea, apoyo asimétrico y caída pélvica unilateral
 export const marchaCojeo = {
   id: 'cojeo',
   nombre: 'Cojeo',
   multDuracion: 1.18,
   multAvance: 0.78,
   centrarCadera: true,
-  desfase: { Del: 0, Tras: 0.36 },
-  apoyo: { Del: 0.44, Tras: 0.68 },
+  desfase: { Del: 0, Tras: 0.60 },
+  apoyo: { Del: 0.46, Tras: 0.68 },
   altura: { Del: 0.62, Tras: 1.08 },
-  sesgoX: { Del: 0.05, Tras: -0.04 },
+  sesgoX: { Del: -0.04, Tras: 0.04 },
   brazoMult: { Del: 0.55, Tras: 1.15 },
   troncoBase: -4,
   troncoAsim: f => -4.5 * Math.sin(2 * Math.PI * f),

@@ -1,4 +1,4 @@
-// Procesado de uniones articuladas y defringe zero-CDN (cacheado por imagen)
+// Procesado de uniones articuladas y defringe con guardia de contraste zero-CDN (cacheado por imagen)
 const REDONDEAR_PIVOTE = new Set([
   'musloDel', 'musloTras',
   'piernaDel', 'piernaTras',
@@ -8,48 +8,112 @@ const REDONDEAR_PIVOTE = new Set([
 const cacheImg = new WeakMap();
 
 export function defringeRgba(data, w, h) {
-  const src = new Uint8ClampedArray(data);
-  const dirs1 = [-1, 0, 1];
-  const dirs2 = [-2, -1, 0, 1, 2];
+  const nPx = w * h;
+  const maxD = Math.max(2, Math.min(5, Math.round(Math.max(w, h) / 90)));
+
+  // Paso 0: distancia Chebyshev al borde transparente (alpha < 180) hasta maxD + 1
+  let dist = new Uint8Array(nPx);
+  dist.fill(maxD + 1);
+  for (let idx = 0; idx < nPx; idx++) {
+    if (data[idx * 4 + 3] < 180) dist[idx] = 0;
+  }
+  for (let dCur = 0; dCur < maxD; dCur++) {
+    const nxt = new Uint8Array(dist);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+      for (let x = 0; x < w; x++) {
+        const idx = row + x;
+        if (dist[idx] <= dCur) continue;
+        let found = false;
+        const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1);
+        for (let ny = y0; ny <= y1 && !found; ny++) {
+          const nrow = ny * w;
+          for (let nx = x0; nx <= x1; nx++) {
+            if (dist[nrow + nx] === dCur) { found = true; break; }
+          }
+        }
+        if (found) nxt[idx] = dCur + 1;
+      }
+    }
+    dist = nxt;
+  }
+
+  // Paso 1: limpieza de halo blanco opaco en banda de borde (1..maxD) con guardia de contraste interior
+  const src1 = new Uint8ClampedArray(data);
+  const limR = maxD + 4;
   for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const y0 = Math.max(0, y - limR), y1 = Math.min(h - 1, y + limR);
     for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const a = src[i + 3];
-      if (a === 0 || a >= 242) continue;
-      let r = 0, g = 0, b = 0, n = 0;
-      for (const dy of dirs1) {
-        const ny = y + dy;
-        if (ny < 0 || ny >= h) continue;
-        for (const dx of dirs1) {
-          if (!dx && !dy) continue;
-          const nx = x + dx;
-          if (nx < 0 || nx >= w) continue;
-          const j = (ny * w + nx) * 4;
-          if (src[j + 3] >= 242) {
-            r += src[j]; g += src[j + 1]; b += src[j + 2]; n++;
+      const idx = row + x;
+      const d = dist[idx];
+      if (d === 0 || d > maxD) continue;
+      const i = idx * 4;
+      const r = src1[i], g = src1[i + 1], b = src1[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (lum < 150 || chroma > 48) continue;
+
+      let ir = 0, ig = 0, ib = 0, ilum = 0, n = 0;
+      const x0 = Math.max(0, x - limR), x1 = Math.min(w - 1, x + limR);
+      for (let ny = y0; ny <= y1; ny++) {
+        const nrow = ny * w;
+        for (let nx = x0; nx <= x1; nx++) {
+          const nidx = nrow + nx;
+          if (dist[nidx] <= maxD) continue;
+          const j = nidx * 4;
+          if (src1[j + 3] >= 242) {
+            const sr = src1[j], sg = src1[j + 1], sb = src1[j + 2];
+            ir += sr; ig += sg; ib += sb;
+            ilum += 0.299 * sr + 0.587 * sg + 0.114 * sb;
+            n++;
           }
         }
       }
-      if (!n) {
-        for (const dy of dirs2) {
-          const ny = y + dy;
-          if (ny < 0 || ny >= h) continue;
-          for (const dx of dirs2) {
-            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
-            const nx = x + dx;
-            if (nx < 0 || nx >= w) continue;
-            const j = (ny * w + nx) * 4;
-            if (src[j + 3] >= 242) {
-              r += src[j]; g += src[j + 1]; b += src[j + 2]; n++;
+      if (!n) continue;
+      const avgLum = ilum / n;
+      if (lum - avgLum >= 55 && avgLum <= 145) {
+        if (d <= maxD - 1 || lum >= 185) {
+          data[i + 3] = 0;
+        } else {
+          data[i] = Math.round(ir / n);
+          data[i + 1] = Math.round(ig / n);
+          data[i + 2] = Math.round(ib / n);
+        }
+      }
+    }
+  }
+
+  // Paso 2: defringe de píxeles semitransparentes usando solo vecinos opacos limpios
+  const src2 = new Uint8ClampedArray(data);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = (row + x) * 4;
+      const a = src2[i + 3];
+      if (a === 0 || a >= 242) continue;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (const rad of [1, 2]) {
+        const y0 = Math.max(0, y - rad), y1 = Math.min(h - 1, y + rad);
+        const x0 = Math.max(0, x - rad), x1 = Math.min(w - 1, x + rad);
+        for (let ny = y0; ny <= y1; ny++) {
+          const nrow = ny * w;
+          for (let nx = x0; nx <= x1; nx++) {
+            if (Math.max(Math.abs(nx - x), Math.abs(ny - y)) !== rad) continue;
+            const j = (nrow + nx) * 4;
+            if (src2[j + 3] >= 242) {
+              r += src2[j]; g += src2[j + 1]; b += src2[j + 2]; n++;
             }
           }
         }
+        if (n) break;
       }
       if (n) {
         data[i] = Math.round(r / n);
         data[i + 1] = Math.round(g / n);
         data[i + 2] = Math.round(b / n);
-      } else if (a < 24) {
+      } else {
         data[i + 3] = 0;
       }
     }
@@ -102,7 +166,6 @@ export function analizarUnionRgba(data, w, h, piv, dirUnit) {
   }
   if (!muestras.length) return null;
   muestras.sort((a, b) => a.lum - b.lum);
-  // Ignorar el 25% más oscuro (trazos de contorno) y promediar el relleno central
   const ini = Math.floor(muestras.length * 0.25);
   const fin = Math.max(ini + 1, Math.ceil(muestras.length * 0.85));
   let rr = 0, gg = 0, bb = 0, cnt = 0;

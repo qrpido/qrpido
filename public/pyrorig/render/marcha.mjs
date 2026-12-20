@@ -26,6 +26,7 @@ export function prepararMarcha(v,r,suelas={}){
   const L=Math.min(...piernas.map(q=>q.largo)),duracion=(c.durCiclo*(corre?1:(perfil.multDuracion||1)))/r.ritmo;
   const piso=Math.max(...piernas.map(q=>q.a.y+q.suela));
   const frente=['frente','espalda'].includes(v.k);
+  const xCentro=(p.caderaDel.x+p.caderaTras.x)/2;
   const dLocal=espejar?-r.direccion:r.direccion;
   const multAv=corre?1:(perfil.multAvance||1);
   const avance=(r.accion==="quieto"||frente?0:v.k==='perfil'?1:.7)*dLocal*L*r.paso*(corre?1.43:.85)*multAv;
@@ -44,7 +45,7 @@ export function prepararMarcha(v,r,suelas={}){
       const altMult=corre?1:(perfil.altura?.[l]??1);
       const centrar=!corre&&!frente&&perfil.centrarCadera!==false;
       const sesgo=(!corre&&!frente)?(perfil.sesgoX?.[l]||0)*L*(d>=0?1:-1):0;
-      const baseX=centrar?(h.x+sesgo):a.x;
+      const baseX=centrar?(xCentro+sesgo):a.x;
       const u=fase(t+desfase),z=Math.max(0,(u-apoyo)/(1-apoyo));
       const altura=L*(corre ? 0.235:.12)*altMult*Math.sin(Math.PI*z)**2;
       const x=baseX+avance*(apoyo/2-u+z*z*(3-2*z));
