@@ -6,6 +6,8 @@ import {componerEscena,auditarEscenaSalida} from '../render/escenas.mjs';
 import {dibujarRigUniversal} from '../render/cuerpo.mjs';
 import {limpiarChromaVerde,extraerContorno,detectarFondoVerde} from '../factory/chroma.mjs';
 import {construirPromptMaestro} from '../ui/prompt-maestro.mjs';
+import {crearMalla3D,elegirVistaPorAngulo} from '../factory/malla3d.mjs';
+import {renderizarMalla3D} from '../render/malla3d.mjs';
 import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto,construirReciboSalida} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
@@ -183,6 +185,17 @@ export async function probarSalida(ok){
     const txtPm=construirPromptMaestro({obra:{nombre:'Test'},credencial:{proyectoId:'p',agenteId:'a',secret:'s'}});
     ok(detV.esVerde&&cd[3]===0&&cd[(20*cw+18)*4+3]===0&&cd[(20*cw+26)*4+3]===255
       &&contV.length>=12&&txtPm.includes('#00FF00')&&txtPm.includes('PROHIBIDO usar verde'));
+
+    // Regresión v32: Malla 3D con cintura/dedos/giro facial, selector 360° (Modo A) y render PS1 3D (Modo B) sin guías al exportar
+    const m3d=crearMalla3D({activo:true,modoRender:'ps1_3d'});
+    const ids3d=new Set(m3d.nodos.map(n=>n.id));
+    let trisDib=0,guiasDib=0;
+    const ctx3d={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},clip(){},arc(){guiasDib++},stroke(){guiasDib++},fill(){trisDib++},drawImage(){}};
+    const rB=renderizarMalla3D(ctx3d,m3d,320,320,{yawDeg:45,modo:'ps1_3d',mostrarMalla:true,mostrarNodos:true,salida:true});
+    const v0=elegirVistaPorAngulo(0),v90=elegirVistaPorAngulo(90),v180=elegirVistaPorAngulo(180),v270=elegirVistaPorAngulo(270);
+    ok(ids3d.has('cintura')&&ids3d.has('dedosDel')&&ids3d.has('rostro_giro')&&m3d.triangulos.length>=100
+      &&rB.modoUsado==='ps1_3d'&&trisDib>0&&guiasDib===0
+      &&v0.k==='frente'&&v90.k==='perfil'&&!v90.espejar&&v180.k==='espalda'&&v270.k==='perfil'&&v270.espejar);
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

@@ -1,5 +1,6 @@
 import {actuar} from './actuacion.mjs';
 import {editarCuerpo} from "./cuerpo.mjs";
+import {abrirEscultor3D} from "./escultor3d.mjs";
 import {editarRostro} from './rostro.mjs';
 import {esqueleto} from './esqueleto.mjs';
 import {$} from './dom.mjs';
@@ -22,6 +23,7 @@ export function montarElenco({leer,guardar}){
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};
+  if($("#escultor3dAbrir"))$("#escultor3dAbrir").onclick=()=>abrirEscultor3D(f,datos.fotos,m=>{aviso.textContent="Malla 2.5D/3D aplicada ("+(m.modoRender==="ps1_3d"?"Modo B PS1 3D":"Modo A 2D limpio")+"). Guarda el personaje.";});
   function liberar(){for(const url of urls)URL.revokeObjectURL(url);urls=[]}
   function imagen(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
   d.onclose=()=>{liberar();datos=f=null};

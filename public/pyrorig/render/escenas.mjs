@@ -5,6 +5,7 @@ import {interpretar} from './actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
 import {dibujarCuerpo,dibujarRigUniversal} from './cuerpo.mjs';
 import {componer} from './rostro.mjs';
+import {renderizarMalla3D} from './malla3d.mjs';
 import {solapa} from '../factory/rostro.mjs';
 
 export function camara(e,t){
@@ -62,8 +63,16 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         if(!imC||imC.p.sha!==refC.sha)avisosCara.push(f.nombre+': capa facial ausente ('+kC+').');
       }
     }
+    const vistasImg3d=new Map();
+    if(f.malla3d?.activo){
+      for(const vv of (f.vistas||[])){try{const ld=await cargar(vv.pieza);vistasImg3d.set(vv.k,ld.img);}catch{}}
+    }
     const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
     recursos.set(c,{w:v.w,h:v.h,auditoria,dibujar(ctx,t,opts={}){
+      if(f.malla3d?.activo&&!motor){
+        renderizarMalla3D(ctx,f.malla3d,v.w,v.h,{yawDeg:f.malla3d.anguloY||0,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida)});
+        return;
+      }
       const soloSalida=Boolean(opts?.salida);
       const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
