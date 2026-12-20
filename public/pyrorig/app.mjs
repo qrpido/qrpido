@@ -6,7 +6,7 @@ import {montarElenco} from './ui/personajes.mjs';
 import {guardarElenco} from './storage/local.mjs';
 import { montarRegistro } from './ui/registro.mjs';
 import { obra, filtrar } from './core/obras.mjs';
-import { conectar, abrir, guardar, listar, agregar, guardarObraNube } from './storage/local.mjs';
+import { conectar, abrir, guardar, listar, listarObras, agregar, guardarObraNube } from './storage/local.mjs';
 import { preparar } from './factory/imagen.mjs';
 import { $, icono, descargar } from './ui/dom.mjs';
 import { montarFabrica } from './ui/fabrica.mjs';
@@ -179,7 +179,9 @@ const contexto=()=>({db,actual,bloqueado,vista});
 const iniciarFab=montarFabrica({contexto,mostrarPiezas});
 montarCopias({nota,contexto,ocupar:v=>{bloqueado=v},navegar,ver,error});
 montarTareas({nota,contexto});
-conectar('pyrorig-local').then(d=>{db=d;navegar()}).catch(error);
+let listoDbResolve;
+const dbListo=new Promise(r=>{listoDbResolve=r;});
+conectar('pyrorig-local').then(d=>{db=d;listoDbResolve(d);navegar()}).catch(error);
 
 montarElenco({
   leer:()=>encolar(async()=>{
@@ -241,6 +243,7 @@ if(irEdt)irEdt.onclick=async()=>{
       try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
       if(acceso)acceso.hidden=true;
       aviso('Sesión Google activa · '+(u.email||u.displayName||'Conectado'));
+      iniciarSincronizacionViva(u).catch(()=>{});
     }else{
       notaGate('Redirigiendo a Google…');
     }
@@ -327,6 +330,7 @@ if(typeof localStorage!=='undefined'&&navigator?.onLine){
         try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
         if(acceso)acceso.hidden=true;
         aviso('Sesión Google activa · '+(u.email||'Conectado'));
+        iniciarSincronizacionViva(u).catch(()=>{});
       }else if(pendiente){
         try{localStorage.removeItem('pyrorig_auth_pending');}catch{}
         if($('#gateNote'))$('#gateNote').textContent=errR?'Error redirect: '+errR:'Vuelve a tocar Continuar con Google para completar el acceso.';
@@ -359,6 +363,7 @@ async function refrescarCuentaNube(){
     const est=await obtenerEstadoCuentaNube();
     pintarCuentaEstado(est);
     if(cuentaNota)cuentaNota.textContent=est.conectado?'Conectado a geo-katu.':'Sin sesión Google activa.';
+    if(est.conectado)iniciarSincronizacionViva(est).catch(()=>{});
   }catch(e){
     pintarCuentaEstado({conectado:false,offline:false});
     if(cuentaNota)cuentaNota.textContent='Error cuenta: '+(e?.code||e?.message||e);
@@ -372,7 +377,7 @@ if(cuentaLoginBtn)cuentaLoginBtn.onclick=async()=>{
   if(cuentaNota)cuentaNota.textContent='Abriendo selector de Google…';
   try{
     const {entrarConGoogle,cerrarSesionGoogle}=await import('./connectors/nube.mjs');
-    if(cuentaBtn?.dataset?.activo==='1'){await cerrarSesionGoogle().catch(()=>{});}
+    if(cuentaBtn?.dataset?.activo==='1'){detenerSincronizacionViva();await cerrarSesionGoogle().catch(()=>{});}
     const u=await entrarConGoogle();
     if(u){
       try{localStorage.setItem('pyrorig_modo','google');localStorage.removeItem('pyrorig_auth_pending');}catch{}
@@ -395,6 +400,7 @@ if(cuentaLogoutBtn)cuentaLogoutBtn.onclick=async()=>{
   if(cuentaNota)cuentaNota.textContent='Cerrando sesión…';
   try{
     const {cerrarSesionGoogle}=await import('./connectors/nube.mjs');
+    detenerSincronizacionViva();
     await cerrarSesionGoogle();
     pintarCuentaEstado({conectado:false,offline:false});
     if(cuentaNota)cuentaNota.textContent='Sesión cerrada.';
@@ -546,7 +552,7 @@ const abrirCompartir=async()=>{
       },
       onTraerRemoto:async(pack)=>{
         await guardarObraNube(db,pack.o,pack.items);
-        if(actual)nota.value=pack.o.idea;
+        if(actual)nota.value=actual.idea;
         await navegar(pack.o.id);
         itemsAct=await listar(db,actual.id);
       },
@@ -612,5 +618,108 @@ if(traerBtn)traerBtn.onclick=async()=>{
   }catch(e){aviso('Error trayendo cambios: '+(e?.message||e),true);}
   finally{traerBtn.disabled=false;}
 };
+
+let syncOff=null,syncUid='',syncCola=Promise.resolve(),obraPendienteLive=null;
+const DIALOGOS_EDICION=['#elenco','#escena','#fab','#rostro','#cuerpo','#actuar','#escultor3d','#calibrador'];
+function dialogoEdicionAbierto(){
+  return DIALOGOS_EDICION.map(s=>$(s)).find(d=>d&&d.open)||null;
+}
+function extraerMapaVoces(elenco){
+  const m=new Map();
+  for(const act of (Array.isArray(elenco)?elenco:[])){
+    for(const v of (Array.isArray(act.vistas)?act.vistas:[])){
+      const sha=v?.rostro?.vozRef?.sha,voz=v?.rostro?.voz;
+      if(sha&&voz&&typeof voz.arrayBuffer==='function')m.set(sha,voz);
+    }
+  }
+  return m;
+}
+async function hidratarActualEnVivo(guardada,origenTxt='nube'){
+  const sinGuardar=Boolean(actual&&actual.idea!==nota.value);
+  const dlg=dialogoEdicionAbierto();
+  if(sinGuardar||dlg){
+    obraPendienteLive=guardada;
+    if(dlg&&!dlg.dataset.liveHook){
+      dlg.dataset.liveHook='1';
+      dlg.addEventListener('close',()=>{
+        delete dlg.dataset.liveHook;
+        const p=obraPendienteLive;obraPendienteLive=null;
+        if(p&&actual?.id===p.id)hidratarActualEnVivo(p,'nube').catch(()=>{});
+      },{once:true});
+    }
+    aviso('Cambios en la nube (rev '+(guardada.nube?.rev||1)+') · cierra el editor para reflejarlos.');
+    return;
+  }
+  actual=guardada;
+  $('#title').textContent=actual.nombre||'Mis obras';
+  if($('#proyMetaTag'))$('#proyMetaTag').textContent=actual.meta?((PLANTILLAS_PROYECTO.find(x=>x.id===actual.meta.tipo)?.nombre||actual.meta.tipo)+' · '+actual.meta.formato+(actual.meta.bilingue?' · ES/EN':'')):'';
+  if($('#traerCambiosBtn'))$('#traerCambiosBtn').hidden=!actual.nube?.id;
+  $('#saveCard').hidden=false;
+  $('#saveName').textContent=$('#work').textContent=actual.nombre||'';
+  for(const label of document.querySelectorAll('[data-obra]'))label.textContent=actual.nombre||'';
+  nota.value=actual.idea||'';
+  await mostrarPiezas();
+  aviso('Sincronizado en vivo ('+origenTxt+') · rev '+(actual.nube?.rev||1));
+}
+function detenerSincronizacionViva(){
+  if(syncOff){try{syncOff();}catch{}}
+  syncOff=null;syncUid='';obraPendienteLive=null;
+}
+async function iniciarSincronizacionViva(u){
+  if(!navigator?.onLine||typeof document==='undefined')return;
+  const uid=u?.uid||'';
+  if(uid&&syncUid===uid&&syncOff)return;
+  detenerSincronizacionViva();
+  const dbLocal=db||await dbListo;
+  if(!dbLocal)return;
+  try{
+    const {observarProyectosCuentaNube,planearSincronizacionCuenta,abrirProyectoCompartidoNube}=await import('./connectors/compartido.mjs');
+    syncUid=uid||'activo';
+    syncOff=await observarProyectosCuentaNube({
+      onProyectos:({uid:uidReal,proyectos})=>{
+        if(uidReal)syncUid=uidReal;
+        syncCola=syncCola.then(async()=>{
+          const locales=await listarObras(dbLocal);
+          const plan=planearSincronizacionCuenta({remotos:proyectos,locales});
+          const pendientes=plan.filter(x=>x.accion==='crear'||x.accion==='actualizar');
+          if(!pendientes.length)return;
+          let nuevos=0,actu=0;
+          for(let i=0;i<pendientes.length;i++){
+            const item=pendientes[i];
+            try{
+              aviso('Sincronizando cuenta ('+(i+1)+'/'+pendientes.length+'): '+item.remoto.nombre+'…');
+              const piezasLoc=item.local?await listar(dbLocal,item.localId):[];
+              const vocesLoc=item.local?extraerMapaVoces(item.local.elenco):null;
+              const pack=await abrirProyectoCompartidoNube(item.remoto.id,{
+                localId:item.localId,
+                revLocal:item.revLocal,
+                piezasLocales:piezasLoc,
+                vocesLocales:vocesLoc,
+                docData:item.remoto._data,
+                onEstado:m=>aviso('Sincronizando '+item.remoto.nombre+' · '+m)
+              });
+              const guardada=await guardarObraNube(dbLocal,pack.o,pack.items);
+              if(item.accion==='crear')nuevos++;else actu++;
+              const listaAct=await listarObras(dbLocal);
+              obras=listaAct.sort((a,b)=>Number(b.id===actual?.id)-Number(a.id===actual?.id)||(b.nube?.actualizadoEn||b.creada||0)-(a.nube?.actualizadoEn||a.creada||0));
+              pintar();
+              if(actual?.id===guardada.id){
+                await hidratarActualEnVivo(guardada,pack.nube?.actualizadoPor||'nube');
+              }
+            }catch(err){
+              aviso('Aviso sync ('+item.remoto.nombre+'): '+(err?.message||err),true);
+            }
+          }
+          if(!actual&&(nuevos||actu)){
+            aviso('Cuenta sincronizada · '+obras.length+' obra(s) disponibles.');
+          }
+        }).catch(err=>aviso('Error sincronización en vivo: '+(err?.message||err),true));
+      },
+      onError:err=>aviso('Error escuchando nube: '+(err?.message||err),true)
+    });
+  }catch(e){
+    syncOff=null;syncUid='';
+  }
+}
 
 if(typeof window!=='undefined'&&typeof document!=='undefined'){setTimeout(()=>verificarIntersticialSesion().catch(()=>{}),1800);}

@@ -123,22 +123,30 @@ export function guardarEscenas(db,actual,escenas){
   });
 }
 
+export function listarObras(db){
+  return transaccion(db,'readonly',(s,b,leer,fin)=>{
+    leer(s.getAll(),rows=>fin(rows.filter(x=>x?.id)));
+  });
+}
+
 export async function guardarObraNube(db,o,items=[]){
-  for(const p of items){
-    if(p)await agregar(db,o.id,p);
-  }
   return await new Promise((fin,err)=>{
-    const tx=db.transaction(['obras'],'readwrite');
+    const tx=db.transaction(['obras','piezas'],'readwrite');
     const st=tx.objectStore('obras');
+    const stP=tx.objectStore('piezas');
     let guardada=o;
     tx.onerror=()=>err(tx.error||Error('No se pudo guardar obra de la nube.'));
+    tx.onabort=()=>err(tx.error||Error('Guardado de obra de la nube abortado.'));
+    tx.oncomplete=()=>fin(guardada);
     const req=st.get(o.id);
     req.onsuccess=()=>{
       const prev=req.result;
       const revSig=prev?Math.max((Number(prev.rev)||0)+1,Number(o.rev)||0):(Number(o.rev)||0);
       guardada={...o,rev:revSig};
       st.put(guardada,guardada.id);
+      for(const p of (Array.isArray(items)?items:[])){
+        if(p)stP.put(p,guardada.id+':'+(p.clave||p.sha));
+      }
     };
-    tx.oncomplete=()=>fin(guardada);
   });
 }

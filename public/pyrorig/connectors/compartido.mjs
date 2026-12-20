@@ -126,7 +126,7 @@ export async function listarProyectosCompartidosNube(){
         ownerEmail:d.ownerEmail||'',
         rol,
         miembros:d.miembros||{},
-        agentes:d.agentes||{},reservas:d.reservas||{},reservas:d.reservas||{},
+        agentes:d.agentes||{},reservas:d.reservas||{},
         totalPiezas:Array.isArray(d.piezasRef)?d.piezasRef.length:0,
         totalEscenas:Array.isArray(d.escenas)?d.escenas.length:0,
         actualizadoEn:Number(d.actualizadoEn)||0,
@@ -136,6 +136,96 @@ export async function listarProyectosCompartidosNube(){
   }
   const proyectos=[...mapa.values()].sort((a,b)=>(b.actualizadoEn||0)-(a.actualizadoEn||0));
   return {uid:user.uid,email,proyectos};
+}
+
+export function planearSincronizacionCuenta({remotos=[],locales=[]}={}){
+  const porCloud=new Map();
+  for(const l of (Array.isArray(locales)?locales:[])){
+    if(l?.nube?.id)porCloud.set(l.nube.id,l);
+  }
+  const acciones=[];
+  const vistos=new Set();
+  for(const r of (Array.isArray(remotos)?remotos:[])){
+    if(!r?.id||vistos.has(r.id))continue;
+    vistos.add(r.id);
+    const loc=porCloud.get(r.id)||null;
+    if(!loc){
+      acciones.push({accion:'crear',remoto:r,local:null,localId:'nube_'+r.id,revLocal:0});
+      continue;
+    }
+    const revR=Number(r.rev)||1,revL=Number(loc.nube?.rev)||0;
+    const tsR=Number(r.actualizadoEn)||0,tsL=Number(loc.nube?.actualizadoEn)||0;
+    if(revR>revL||(revR===revL&&tsR>tsL)){
+      acciones.push({accion:'actualizar',remoto:r,local:loc,localId:loc.id,revLocal:(Number(loc.rev)||0)+1});
+    }else{
+      acciones.push({accion:'igual',remoto:r,local:loc,localId:loc.id,revLocal:Number(loc.rev)||0});
+    }
+  }
+  return acciones;
+}
+
+export async function observarProyectosCuentaNube({onProyectos,onError}={}){
+  const {db,auth,fsMod}=await asegurarFirebase();
+  const user=auth.currentUser;
+  if(!user)throw Error('Inicia sesión con Google primero.');
+  await user.getIdToken();
+  const email=normalizarCorreo(user.email);
+  const porDueno=new Map(),porCorreo=new Map();
+  let cerrado=false;
+
+  const mapDoc=doc=>{
+    const d=doc.data()||{};
+    const esDueno=d.ownerUid===user.uid;
+    const rol=esDueno?'owner':(d.miembros?.[email]?.rol||'lector');
+    return {
+      id:doc.id,
+      nombre:d.nombre||'Sin título',
+      meta:d.meta||null,
+      rev:Number(d.rev)||1,
+      ownerUid:d.ownerUid||'',
+      ownerEmail:d.ownerEmail||'',
+      rol,
+      miembros:d.miembros||{},
+      agentes:d.agentes||{},
+      reservas:d.reservas||{},
+      totalPiezas:Array.isArray(d.piezasRef)?d.piezasRef.length:0,
+      totalEscenas:Array.isArray(d.escenas)?d.escenas.length:0,
+      actualizadoEn:Number(d.actualizadoEn)||0,
+      actualizadoPor:d.actualizadoPor||'',
+      _data:d
+    };
+  };
+
+  const emitir=()=>{
+    if(cerrado)return;
+    const mapa=new Map();
+    for(const [k,v] of porCorreo)mapa.set(k,v);
+    for(const [k,v] of porDueno)mapa.set(k,v);
+    const proyectos=[...mapa.values()].sort((a,b)=>(b.actualizadoEn||0)-(a.actualizadoEn||0));
+    onProyectos?.({uid:user.uid,email,proyectos});
+  };
+
+  const offs=[];
+  const q1=fsMod.query(fsMod.collection(db,COL),fsMod.where('ownerUid','==',user.uid),fsMod.limit(40));
+  offs.push(fsMod.onSnapshot(q1,snap=>{
+    porDueno.clear();
+    snap.forEach(doc=>porDueno.set(doc.id,mapDoc(doc)));
+    emitir();
+  },err=>{if(!cerrado)onError?.(err);}));
+
+  if(email){
+    const q2=fsMod.query(fsMod.collection(db,COL),fsMod.where('correosAcceso','array-contains',email),fsMod.limit(40));
+    offs.push(fsMod.onSnapshot(q2,snap=>{
+      porCorreo.clear();
+      snap.forEach(doc=>porCorreo.set(doc.id,mapDoc(doc)));
+      emitir();
+    },err=>{if(!cerrado)onError?.(err);}));
+  }
+
+  return ()=>{
+    cerrado=true;
+    for(const off of offs){try{off();}catch{}}
+  };
 }
 
 export async function obtenerMetaProyectoNube(cloudId){
@@ -268,22 +358,37 @@ export async function publicarProyectoNube({obraActual,items=[],onEstado}={}){
   };
 }
 
-export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,onEstado}={}){
+export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,piezasLocales=[],vocesLocales=null,docData=null,onEstado}={}){
   const {db,auth,fsMod}=await asegurarFirebase();
   const user=auth.currentUser;
   if(!user)throw Error('Inicia sesión con Google primero.');
-  const snap=await fsMod.getDoc(fsMod.doc(db,COL,cloudId));
-  if(!snap.exists())throw Error('Proyecto compartido no encontrado.');
-  const d=snap.data()||{};
+  let d=docData;
+  if(!d){
+    const snap=await fsMod.getDoc(fsMod.doc(db,COL,cloudId));
+    if(!snap.exists())throw Error('Proyecto compartido no encontrado.');
+    d=snap.data()||{};
+  }
   if(Array.isArray(d.calibres)&&d.calibres.length)importarCalibresPersonalizados(d.calibres);
   const email=normalizarCorreo(user.email);
   const rol=d.ownerUid===user.uid?'owner':(d.miembros?.[email]?.rol||'lector');
 
+  const cachePiezas=new Map();
+  for(const pl of (Array.isArray(piezasLocales)?piezasLocales:[])){
+    if(pl?.sha&&pl?.original&&pl?.mini)cachePiezas.set(pl.sha,pl);
+  }
   const items=[];
   const refs=Array.isArray(d.piezasRef)?d.piezasRef:[];
   for(let i=0;i<refs.length;i++){
     const ref=refs[i];
     if(!ref?.url)continue;
+    const hit=ref.sha?cachePiezas.get(ref.sha):null;
+    if(hit){
+      const clon={...hit,nombre:ref.nombre||hit.nombre,clave:ref.clave||hit.clave||hit.sha};
+      if(ref.rig)clon.rig=clonarJson(ref.rig);
+      else delete clon.rig;
+      items.push(clon);
+      continue;
+    }
     onEstado?.('Descargando pieza '+(i+1)+'/'+refs.length+'…');
     const r=await fetch(ref.url);
     if(!r.ok)throw Error('No se pudo descargar la pieza '+(ref.nombre||i+1)+' (HTTP '+r.status+').');
@@ -299,6 +404,8 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,on
     for(const v of (Array.isArray(act.vistas)?act.vistas:[])){
       const vr=v?.rostro?.vozRef;
       if(vr?.url){
+        const hitV=vr.sha&&vocesLocales?.get?.(vr.sha);
+        if(hitV){v.rostro.voz=hitV;continue;}
         const r=await fetch(vr.url);
         if(!r.ok)throw Error('No se pudo descargar la voz de '+(act.nombre||'personaje')+' (HTTP '+r.status+').');
         v.rostro.voz=await r.blob();
@@ -323,6 +430,7 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,on
     creada:Number(d.creadoEn)||Date.now(),
     rev:Math.max(0,Number(revLocal)||0),
     ...(d.meta?{meta:clonarJson(d.meta)}:{}),
+    ...(Array.isArray(d.calibres)&&d.calibres.length?{calibres:clonarJson(d.calibres)}:{}),
     elenco,
     escenas:clonarJson(d.escenas||[]),
     nube

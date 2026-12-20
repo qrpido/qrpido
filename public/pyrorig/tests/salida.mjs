@@ -10,6 +10,8 @@ import {crearMalla3D,elegirVistaPorAngulo} from '../factory/malla3d.mjs';
 import {renderizarMalla3D} from '../render/malla3d.mjs';
 import {CALIBRES_BASE,crearCalibre,espejarPose3D,mezclarCalibres3D,evaluarSecuenciaCalibres3D,eliminarCalibrePersonalizado} from '../factory/calibres.mjs';
 import {ciclos as ciclosV34} from '../render/ciclos.mjs';
+import {planearSincronizacionCuenta} from '../connectors/compartido.mjs';
+import {conectar as conectarV35,guardarObraNube as guardarObraNubeV35,listar as listarV35,listarObras as listarObrasV35} from '../storage/local.mjs';
 import {validarEscenas as validarEscenasV34,nuevaEscena as nuevaEscenaV34,capa as capaV34} from '../core/escenas.mjs';
 import {ciclos} from '../render/ciclos.mjs';
 import {empaquetar,importar} from '../storage/copias.mjs';
@@ -239,6 +241,32 @@ export async function probarSalida(ok){
     const obRe=(await desempaquetar(await paquete({...impEp.o,calibres:[cCustom]},impEp.items))).o;
     ok(corOk&&visFrente===true&&visEspalda===false&&val3d[0].capas[0].giroFin===360
       &&obRe.calibres?.length===1&&obRe.calibres[0].id==='saludo_chulo');
+
+    // Regresión v35: guardarObraNube crea obra nueva con piezas en 1 transacción sin "Obra inexistente" y planearSincronizacionCuenta detecta altas/cambios en vivo
+    const dbSync=await conectarV35('pyrorig-v35-sync-'+Date.now());
+    try{
+      const oNueva={id:'nube_pry_live1',nombre:'Proyecto Vivo',idea:'v1',version:1,creada:1000,rev:0,elenco:[],escenas:[],nube:{id:'pry_live1',rev:1,actualizadoEn:1000}};
+      const g1=await guardarObraNubeV35(dbSync,oNueva,impEp.items);
+      const p1=await listarV35(dbSync,g1.id);
+      const oAct={...g1,idea:'v2 agente',nube:{id:'pry_live1',rev:2,actualizadoEn:2000}};
+      const g2=await guardarObraNubeV35(dbSync,oAct,impEp.items);
+      const todas=await listarObrasV35(dbSync);
+      const plan=planearSincronizacionCuenta({
+        remotos:[
+          {id:'pry_live1',nombre:'Proyecto Vivo',rev:3,actualizadoEn:3000},
+          {id:'pry_live2',nombre:'Proyecto Nuevo',rev:1,actualizadoEn:2500},
+          {id:'pry_igual',nombre:'Al día',rev:2,actualizadoEn:1500}
+        ],
+        locales:[
+          g2,
+          {id:'nube_pry_igual',nombre:'Al día',rev:1,nube:{id:'pry_igual',rev:2,actualizadoEn:1500}}
+        ]
+      });
+      ok(p1.length===impEp.items.length&&g2.rev===g1.rev+1&&todas.some(x=>x.id===g1.id)
+        &&plan.find(x=>x.remoto.id==='pry_live1')?.accion==='actualizar'
+        &&plan.find(x=>x.remoto.id==='pry_live2')?.accion==='crear'
+        &&plan.find(x=>x.remoto.id==='pry_igual')?.accion==='igual');
+    }finally{dbSync.close();}
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }
