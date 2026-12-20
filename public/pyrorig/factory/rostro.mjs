@@ -3,7 +3,9 @@ import {exigir} from '../core/base.mjs';
 import {sellarOjoPiro,proyectarOjoPiro} from './ojos.mjs';
 export const formas=['mbp','aa','ee','oh','oo','fv','sh'];
 export const canales=['ojos_abiertos','ojos_cerrados','cejas',...formas.map(x=>'boca_'+x),...variantes];
-export const grupo=k=>k.split('_')[0];
+export const canalesAvanzados=['boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der'];
+export const canalValido=k=>canales.includes(k)||canalesAvanzados.includes(k);
+export const grupo=k=>k.startsWith('parpado_')?'ojos':k.split('_')[0];
 export const clave=p=>p.clave||p.sha;
 export const nuevaCara=()=>({capas:{},anclas:{},zonas:{}});
 export function caja(a,b){
@@ -13,14 +15,14 @@ export function solapa(a,b){
   return !!(a&&b&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h);
 }
 export function situar(v,r,k,p){
-  exigir(canales.includes(k)&&p.rig?.pivote&&clave(p)!==v.pieza,'Selecciona una pieza preparada con pivote.');
+  exigir(canalValido(k)&&p.rig?.pivote&&clave(p)!==v.pieza,'Selecciona una pieza preparada con pivote.');
   const g=grupo(k),q=p.rig.pivote;
   const origen=p.rig.fuente===v.pieza;
   const bisagra=g==='boca'&&v.puntos.find(t=>t.k==='mandibula_bisagra');
   r.anclas[g]??={x:origen?p.rig.corte.x+q.x:bisagra?bisagra.x:Math.floor(v.w/2),
     y:origen?p.rig.corte.y+q.y:bisagra?bisagra.y:Math.floor(v.h/2),s:1};
   r.capas[k]={pieza:clave(p),sha:p.sha};
-  if(g==='ojos')r.capas[k].sello=sellarOjoPiro(k,p.sha,[]);
+  if(k.startsWith('ojos_'))r.capas[k].sello=sellarOjoPiro(k,p.sha,[]);
 }
 export function destino(r,k,p){
   const {x,y,s}=r.anclas[grupo(k)],q=p.rig.pivote;
@@ -38,8 +40,8 @@ export function revisarCara(v,r,hocico,index){
   for(const [g,t] of Object.entries(a))exigir(['boca','ojos','cejas'].includes(g)&&[t.x,t.y,t.s].every(Number.isFinite)
     &&t.x>=0&&t.x<v.w&&t.y>=0&&t.y<v.h&&t.s>=.01&&t.s<=20,'Anclaje fuera del molde.');
   for(const [k,l] of Object.entries(c)){
-    exigir(canales.includes(k)&&a[grupo(k)]&&l.pieza!==v.pieza&&/^[a-f0-9]{64}$/.test(l.pieza)&&/^[a-f0-9]{64}$/.test(l.sha),'Capa facial inválida.');
-    if(grupo(k)==='ojos')exigir(proyectarOjoPiro(k,l.sello).sha256===l.sha,'Cambió la imagen de ojos.');
+    exigir(canalValido(k)&&a[grupo(k)]&&l.pieza!==v.pieza&&/^[a-f0-9]{64}$/.test(l.pieza)&&/^[a-f0-9]{64}$/.test(l.sha),'Capa facial inválida.');
+    if(k.startsWith('ojos_'))exigir(proyectarOjoPiro(k,l.sello).sha256===l.sha,'Cambió la imagen de ojos.');
     if(hocico&&grupo(k)==='boca')exigir(z.trufa_fija&&z.mandibula_mascara,'Dibuja la trufa y la mandíbula antes de guardar el hocico.');
     if(index){
       const p=index.get(l.pieza);

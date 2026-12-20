@@ -14,6 +14,16 @@ export function validarEscenas(lista,elenco=[],fotos){
     ids.add(e.id);
     exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
     if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
+    if(e.interacciones!==undefined){
+      exigir(Array.isArray(e.interacciones)&&e.interacciones.length<=24,'Máximo 24 interacciones por escena.');
+      const tiposInt=['mirarse','dar_mano','abrazarse','entregar_objeto','empujar','sentarse','beber_vaso','levantar_objeto'];
+      for(const it of e.interacciones){
+        exigir(it&&tiposInt.includes(it.tipo)&&typeof it.a==='string'&&/^[0-9a-f]{32}$/.test(it.a)
+          &&typeof it.b==='string'&&(/^[0-9a-f]{32}$/.test(it.b)||/^[a-f0-9]{64}$/.test(it.b))
+          &&rango(it.inicio,0,e.duracion)&&rango(it.fin,it.inicio,e.duracion),'Interacción física inválida en '+e.nombre+'.');
+        if(it.intensidad!==undefined)exigir(rango(it.intensidad,0,1),'Intensidad de interacción fuera de rango.');
+      }
+    }
     for(const p of [e.inicio,e.fin])exigir(p&&rango(p.x,-3,3)&&rango(p.y,-3,3)&&rango(p.z,.5,4),'Cámara fuera de rango.');
     for(const c of e.capas){
       exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');

@@ -1,5 +1,6 @@
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
+import {resolverInteraccionesEscena} from '../factory/interacciones.mjs';
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
 import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
@@ -62,11 +63,13 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
           if(item.p.sha!==ref.sha)throw Error('Pieza facial desactualizada en '+f.nombre);
         }
       }
-      recursos.set(c,{w:v.w,h:v.h,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
+      recursos.set(c,{w:v.w,h:v.h,montaje:m,adn:f.adn||null,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
-        dibujar(ctx,t){
+        dibujar(ctx,t,opts={}){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
-          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula):null,{adn:f.adn});
+          const inter=opts?.interaccion||null;
+          const extrasCara=cara?{coarticulacion:cara.coarticulacion,miradaObjetivo:inter?.miradaObjetivo||null}:null;
+          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula,extrasCara):null,{adn:f.adn,restricciones:inter?.restricciones||null});
         }});
       continue;
     }
@@ -177,14 +180,22 @@ export function auditarEscenaSalida(e,recursos,voces=null){
 export function componerEscena(ctx,e,recursos,t,opts={}){
   const [w,h]=formatos[e.formato],p=camara(e,t);
   ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
-  for(const c of [...e.capas].sort((a,b)=>a.plano-b.plano)){
-    if(!c.visible)continue;
-    const im=recursos.get(c);if(!im)continue;
+  const orden=[...e.capas].filter(c=>c.visible&&recursos.has(c)).sort((a,b)=>a.plano-b.plano);
+  const transforms=new Map();
+  for(const c of orden){
+    const im=recursos.get(c);
     const pt=proyectar(c,p,w,h),s=escala(c,w,h,im)*pt.z;
+    transforms.set(c,{im,pt,s});
+  }
+  const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,t):null;
+  for(const c of orden){
+    const {im,pt,s}=transforms.get(c);
+    const inter=porCapa?.get(c)||null;
+    const dx=inter?.propOffset?.dx||0,dy=inter?.propOffset?.dy||0;
     ctx.save();
     try{
-      ctx.translate(pt.x,pt.y);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
-      im.dibujar(ctx,t,opts);
+      ctx.translate(pt.x+dx,pt.y+dy);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
+      im.dibujar(ctx,t,inter?{...opts,interaccion:inter}:opts);
     }finally{ctx.restore()}
   }
   if(e.subtitulo)dibujarSubtitulo(ctx,e.subtitulo,w,h);

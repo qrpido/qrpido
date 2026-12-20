@@ -4,7 +4,7 @@ import {evaluarPoseOrganica} from '../factory/organico.mjs';
 import {esADNNeutro} from '../factory/adn.mjs';
 
 export function pintarMontaje(ctx,m,w,h,t,imagenes,rostro=null,opts=null){
-  const usarOrg=!opts?.crudo&&(Boolean(m.organico?.activo)||Boolean(opts?.adn&&!esADNNeutro(opts.adn))||Boolean(m.adn&&!esADNNeutro(m.adn))||m.huesos.some(b=>b.secundario&&b.padre!==null));
+  const usarOrg=!opts?.crudo&&(Boolean(opts?.restricciones)||Boolean(m.organico?.activo)||Boolean(opts?.adn&&!esADNNeutro(opts.adn))||Boolean(m.adn&&!esADNNeutro(m.adn))||m.huesos.some(b=>b.secundario&&b.padre!==null));
   const ev=usarOrg?evaluarPoseOrganica(m,w,h,t,opts):null;
   const pose=ev?ev.pose:poseEn(m,w,h,t);
   for(const b of [...m.huesos].sort((a,b)=>a.z-b.z)){

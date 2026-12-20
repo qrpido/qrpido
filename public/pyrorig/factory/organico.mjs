@@ -145,7 +145,7 @@ function leerSecundario(secMap, id, f, n) {
   return arr[i0] + (arr[i1] - arr[i0]) * u;
 }
 
-function construirFK(m, w, h, f, org, fac, microCiclos, secMap, offsetRaiz = { x: 0, y: 0 }) {
+function construirFK(m, w, h, f, org, fac, microCiclos, secMap, offsetRaiz = { x: 0, y: 0 }, rest = null) {
   const n = m.frames;
   const mf = (2 * Math.PI * microCiclos * f) / n;
   const pose = new Map();
@@ -154,6 +154,8 @@ function construirFK(m, w, h, f, org, fac, microCiclos, secMap, offsetRaiz = { x
     const a = p?.rot ?? 0;
     let deg = resolverAnguloBase(b, f, n, org, fac, mf);
     if (secMap?.has(b.id)) deg = acotar(deg + leerSecundario(secMap, b.id, f, n), b.min ?? -360, b.max ?? 360);
+    if (rest?.torsoRotDelta && /^(torso|pecho)/i.test(b.id)) deg = acotar(deg + rest.torsoRotDelta, b.min ?? -360, b.max ?? 360);
+    if (rest?.cabezaRotDelta && b.id === (m.cabezaFacial ?? 'cabeza_1')) deg = acotar(deg + rest.cabezaRotDelta, b.min ?? -360, b.max ?? 360);
     const dx = (b.x - (p?.base.x ?? 0)) * w;
     const dy = (b.y - (p?.base.y ?? 0)) * h;
     const ox = !p ? offsetRaiz.x : 0;
@@ -209,9 +211,9 @@ function recalcularDescendientes(m, pose, w, h, raizId) {
   for (const [, p] of pose) delete p._rotAntes;
 }
 
-function construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap) {
+function construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap, rest = null) {
   const n = m.frames;
-  let offX = 0, offY = 0;
+  let offX = Number(rest?.raizOffset?.x) || 0, offY = Number(rest?.raizOffset?.y) || 0;
   // Micro-balanceo de peso en raíz
   if (org?.activo && (org.micro ?? 0) > 0) {
     const mf = (2 * Math.PI * microCiclos * f) / n;
@@ -219,7 +221,7 @@ function construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap) {
     offX += Math.sin(mf) * w * 0.0045 * mAmp;
     offY += Math.cos(mf * 2) * h * 0.003 * mAmp;
   }
-  const base = construirFK(m, w, h, f, org, fac, microCiclos, secMap, { x: offX, y: offY });
+  const base = construirFK(m, w, h, f, org, fac, microCiclos, secMap, { x: offX, y: offY }, rest);
   if (!org?.activo || !(org.gravedad > 0)) return { pose: base, cog: calcularCentroGravedad(base) };
 
   const fuerza = (org.gravedad / 100) * 0.42;
@@ -244,7 +246,7 @@ function construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap) {
   let apertura = 0;
   if (soportes.length >= 2) apertura = Math.abs(soportes[0].x - soportes[1].x) / Math.max(1, w);
   const dyCog = acotar(apertura * h * 0.06 * (org.gravedad / 100), 0, h * 0.05);
-  const shifted = construirFK(m, w, h, f, org, fac, microCiclos, secMap, { x: offX + dxCog, y: offY + dyCog });
+  const shifted = construirFK(m, w, h, f, org, fac, microCiclos, secMap, { x: offX + dxCog, y: offY + dyCog }, rest);
   return { pose: shifted, cog: calcularCentroGravedad(shifted) };
 }
 
@@ -289,7 +291,8 @@ export function evaluarPoseOrganica(m, w, h, t, opts = {}) {
   const microCiclos = Math.max(1, Math.round(durSeg * (fac ? fac.microFreq : 0.35)));
 
   const { secMap, anclas } = obtenerCacheCiclo(m, w, h, org, fac, microCiclos);
-  const { pose, cog } = construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap);
+  const rest = opts?.restricciones || null;
+  const { pose, cog } = construirPoseConGravedad(m, w, h, f, org, fac, microCiclos, secMap, rest);
 
   // Resolver Foot Locking (apoyos) mediante IK de 2 segmentos sobre la pose viva
   const infoApoyos = [];
@@ -338,6 +341,34 @@ export function evaluarPoseOrganica(m, w, h, t, opts = {}) {
       const desliz = Math.hypot(pC.x - ancla.x, pC.y - ancla.y);
       if (peso >= 0.999) maxDeslizamientoPx = Math.max(maxDeslizamientoPx, desliz);
       infoApoyos.push({ id: ap.id, peso, ancla, actual: { x: pC.x, y: pC.y }, deslizamientoPx: desliz });
+    }
+  }
+
+  // Resolver objetivos IK de interacciones físicas entre personajes / objetos
+  if (rest?.objetivosIK?.length) {
+    for (const obj of rest.objetivosIK) {
+      const peso = acotar(Number(obj?.peso ?? 1), 0, 1);
+      if (peso <= 0.001) continue;
+      const trio = cadena(m, obj.id);
+      if (!trio) continue;
+      const sol = resolverIKDesdePose(m, pose, w, h, obj.id, { x: obj.x, y: obj.y }, obj.sentido ?? 0);
+      if (!sol) continue;
+      const [a, b, c] = trio;
+      const pA = pose.get(a.id), pB = pose.get(b.id), pC = pose.get(c.id);
+      const hereda = pose.get(a.padre)?.rot ?? 0;
+      const rotAFK = pA.rot, rotBFK = pB.rot, rotCFK = pC.rot;
+      const rotAIK = hereda + sol.giros[0][1] * RAD;
+      const rotBIK = rotAIK + sol.giros[1][1] * RAD;
+      pA._rotAntes = rotAFK; pB._rotAntes = rotBFK; pC._rotAntes = rotCFK;
+      pA.rot = rotAFK + (rotAIK - rotAFK) * peso;
+      const dxAB = (b.x - a.x) * w, dyAB = (b.y - a.y) * h;
+      pB.x = pA.x + dxAB * Math.cos(pA.rot) - dyAB * Math.sin(pA.rot);
+      pB.y = pA.y + dxAB * Math.sin(pA.rot) + dyAB * Math.cos(pA.rot);
+      pB.rot = rotBFK + (rotBIK - rotBFK) * peso;
+      const dxBC = (c.x - b.x) * w, dyBC = (c.y - b.y) * h;
+      pC.x = pB.x + dxBC * Math.cos(pB.rot) - dyBC * Math.sin(pB.rot);
+      pC.y = pB.y + dxBC * Math.sin(pB.rot) + dyBC * Math.cos(pB.rot);
+      recalcularDescendientes(m, pose, w, h, c.id);
     }
   }
 

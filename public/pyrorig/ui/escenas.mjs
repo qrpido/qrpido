@@ -4,6 +4,7 @@ import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.m
 import {camara,proyectar,prepararEscena,componerEscena,auditarEscenaSalida,escala} from '../render/escenas.mjs';
 import {clave} from '../factory/rostro.mjs';
 import {listarBibliotecaCalibres} from '../factory/calibres.mjs';
+import {ETIQUETAS_INTERACCION} from '../factory/interacciones.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar,formatoInicial){
@@ -283,6 +284,33 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
                 recordar();if(id)c.movimiento2d=id;else delete c.movimiento2d;
                 controles();cargar();
               }));
+            const intsA=(e.interacciones||[]).filter(it=>it.a===c.actor||it.b===c.actor);
+            btn(ajuste,'Interacciones ('+intsA.length+')',()=>{
+              const objetivos=e.capas.filter(x=>x!==c&&x.visible).map(x=>{
+                if(x.actor){const a2=elenco.find(z=>z.id===x.actor);return [x.actor,'Personaje · '+(a2?.nombre||'Actor')];}
+                return [x.pieza,'Objeto · '+(indice.get(x.pieza)?.nombre||'Pieza')];
+              });
+              const ops=[];
+              for(const [kT,lblT] of Object.entries(ETIQUETAS_INTERACCION))ops.push(['add:'+kT,'+ '+lblT]);
+              intsA.forEach(it=>{
+                const idxGlobal=(e.interacciones||[]).indexOf(it);
+                ops.push(['del:'+idxGlobal,'Quitar: '+(ETIQUETAS_INTERACCION[it.tipo]||it.tipo)]);
+              });
+              elegir('Interacciones físicas',ops,'',sel=>{
+                if(sel.startsWith('del:')){
+                  const gi=Number(sel.slice(4));
+                  if(e.interacciones&&gi>=0){e.interacciones.splice(gi,1);if(!e.interacciones.length)delete e.interacciones;}
+                  controles();pintar();return;
+                }
+                const tipo=sel.slice(4);
+                if(!objetivos.length){aviso.textContent='Añade otro personaje u objeto al escenario primero.';return;}
+                elegir('¿Con quién / qué?',objetivos,'',destId=>{
+                  e.interacciones=e.interacciones||[];
+                  e.interacciones.push({tipo,a:c.actor,b:destId,inicio:0,fin:Number(e.duracion)||6,intensidad:1});
+                  controles();pintar();
+                });
+              });
+            });
           }else if(actObj?.malla3d?.activo){
             const en3d=c.usar3d!==false;
             btn(ajuste,en3d?'Motor: 3D':'Motor: 2D',()=>{recordar();c.usar3d=!en3d;controles();pintar();},en3d);
