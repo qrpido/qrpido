@@ -1,7 +1,7 @@
 import {mostrarAnuncioRecompensado} from './anuncio.mjs';
 import {$,descargar} from './dom.mjs';
 import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.mjs';
-import {camara,proyectar,prepararEscena,componerEscena,escala} from '../render/escenas.mjs';
+import {camara,proyectar,prepararEscena,componerEscena,auditarEscenaSalida,escala} from '../render/escenas.mjs';
 import {clave} from '../factory/rostro.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
@@ -55,7 +55,16 @@ export function editarEscenas(obra,fotos,guardar){
   const reloj=crear(player,'small'),tabs=fila('modos'),tira=fila(),ajuste=fila(),fuentes=fila('fuentes');
   const aviso=crear(d,'output'),pie=fila();
   const png=btn(pie,'Foto PNG',()=>{
-    detener();pintar();cv.toBlob(b=>b?descargar(b,'pyrorig-'+e.id+'.png'):aviso.textContent='No se pudo guardar el cuadro.');
+    if(!recursos)return;
+    detener();
+    const aud=auditarEscenaSalida(e,recursos,voces);
+    componerEscena(cv.getContext('2d'),e,recursos,tiempo,{salida:true});
+    cv.toBlob(b=>{
+      pintar();
+      if(!b){aviso.textContent='No se pudo guardar el cuadro.';return;}
+      descargar(b,'pyrorig-'+e.id+'.png');
+      aviso.textContent='Foto PNG lista.'+(aud.avisos.length?' Avisos: '+aud.avisos.join(' '):'');
+    });
   });
   const bloquearSalida=si=>{ocupado=si;for(const b of [play,png,webmBtn,tarBtn,cortoWebmBtn,cortoTarBtn,salvar])b.disabled=si;};
   const webmBtn=btn(pie,'Video WebM',async()=>{
@@ -64,12 +73,15 @@ export function editarEscenas(obra,fotos,guardar){
     aviso.textContent='Grabando Video WebM…';
     try{
       const ad=await mostrarAnuncioRecompensado({motivo:"Exportar escena en WebM"});if(!ad.ok)return;
+    const aud=auditarEscenaSalida(e,recursos,voces);
+    if(aud.avisos.length)aviso.textContent='Pre-chequeo: '+aud.avisos.join(' ');
     const r=await exportarVideoWebm({
         canvas:cv,escena:e,recursos,buffers:voces?.buffers||[],signal:exportCtrl.signal,
+        onAviso:m=>{aviso.textContent=m;},
         onProgreso:(t,d)=>{aviso.textContent='Grabando WebM · '+t.toFixed(1)+' / '+d+' s';}
       });
       descargar(r.blob,'pyrorig-'+e.id+'.webm');
-      aviso.textContent='Video WebM listo ('+Math.max(1,Math.round(r.blob.size/1024))+' KB).';
+      aviso.textContent='Video WebM listo ('+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+')'+(aud.avisos.length?' · Avisos: '+aud.avisos.join(' '):'.');
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;bloquearSalida(false);pintar();}
   });
@@ -81,10 +93,11 @@ export function editarEscenas(obra,fotos,guardar){
       const ad=await mostrarAnuncioRecompensado({motivo:"Exportar corto completo en WebM"});if(!ad.ok)return;
     const r=await exportarCortoWebm({
         escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
+        onAviso:m=>{aviso.textContent=m;},
         onProgreso:(t,d,i,n)=>{aviso.textContent='Corto WebM · toma '+i+'/'+n+' · '+t.toFixed(1)+'/'+d.toFixed(1)+' s';}
       });
       descargar(r.blob,'pyrorig-corto-'+(obra?.id||'obra')+'.webm');
-      aviso.textContent='Corto WebM listo ('+r.tramos+' tomas · '+Math.max(1,Math.round(r.blob.size/1024))+' KB).';
+      aviso.textContent='Corto WebM listo ('+r.tramos+' tomas · '+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+').';
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;tamano();bloquearSalida(false);pintar();}
   });

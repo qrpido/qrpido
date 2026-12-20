@@ -32,6 +32,7 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     ctx.drawImage(img||f.img,-pv.x,-pv.y);ctx.restore();
   }
   let visibles=0;
+  const avisosCara=[];
   for(const [id,a,b] of partes){
     if(id.startsWith('mano')&&q[a]){
       const l=id.slice(4),k='codo'+l;
@@ -67,7 +68,8 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     capa({...q[kA],s:c.s,giro,f,img:prep.img,piv:anc.piv,puente});visibles++;
     if(id==='cabeza'&&cara){
       ctx.save();ctx.translate(q[kA].x,q[kA].y);ctx.rotate(giro);ctx.translate(-p[kA].x,-p[kA].y);
-      componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
+      const av=componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
+      if(av)avisosCara.push(av);
       ctx.restore();
     }
   }
@@ -84,14 +86,15 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     }
   }
   if(v?.rigUniversal?.huesos){
-    dibujarRigUniversal(ctx,v.rigUniversal,v.w,v.h,t,{accion:r?.accion||'caminar',ritmo:r?.ritmo||1,capas:r?.capas,imagenes,guia:guia||!escena});
+    dibujarRigUniversal(ctx,v.rigUniversal,v.w,v.h,t,{accion:r?.accion||'caminar',ritmo:r?.ritmo||1,capas:r?.capas,imagenes,guia:guia||!escena,salida:Boolean(escena)});
   }
   if(esp)ctx.restore();
   if(!escena)ctx.restore();
+  return avisosCara.join(' ');
 }
 
 const COLOR_GRUPO={tronco:'#93c5fd',cabeza:'#fde68a',brazo:'#56baff',pierna:'#688ec3',cola:'#f472b6',tentaculo:'#a78bfa',ala:'#34d399',cuerno:'#fbbf24'};
-export function dibujarRigUniversal(ctx,rig,w,h,t=0,{accion='caminar',ritmo=1,capas=null,imagenes=null,guia=true}={}){
+export function dibujarRigUniversal(ctx,rig,w,h,t=0,{accion='caminar',ritmo=1,capas=null,imagenes=null,guia=true,salida=false}={}){
   if(!rig?.huesos?.length)return 0;
   const pose=evaluarRigUniversal(rig,t,{accion,ritmo});
   const orden=[...rig.huesos].sort((a,b)=>(a.z||0)-(b.z||0));
@@ -109,7 +112,7 @@ export function dibujarRigUniversal(ctx,rig,w,h,t=0,{accion='caminar',ritmo=1,ca
       dibujadas++;
     }
   }
-  if(guia||!dibujadas){
+  if(!salida&&(guia||!dibujadas)){
     ctx.save();
     ctx.lineCap='round';ctx.lineWidth=Math.max(2,Math.min(w,h)*0.008);
     for(const b of orden){

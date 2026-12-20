@@ -59,7 +59,7 @@ async function desempaquetar(f){
     }
   }
   exigir(pos===f.size);enlazar(o.elenco,items);validarEscenas(o.escenas,o.elenco,items);
-  return {o,items};
+  return {o,items,avisos:[],origen:'copia_binaria'};
 }
 async function leerCopia(f){
   exigir(f.size>0,'El archivo está vacío.');
@@ -71,7 +71,7 @@ async function leerCopia(f){
     const parsed=JSON.parse(txt);
     if(esProyectoIni(parsed))return await importarProyectoIni(parsed);
     const o=esLegadoPiro(parsed)?importarLegadoPiro(parsed):await importar(txt);
-    enlazar(o.elenco,[]);validarEscenas(o.escenas,o.elenco,[]);return {o,items:[]};
+    enlazar(o.elenco,[]);validarEscenas(o.escenas,o.elenco,[]);return {o,items:[],avisos:[],origen:'copia_json'};
   }
   exigir(f.size>=4&&head[0]===0,'Este archivo no es una copia de PYRORIG.');
   return desempaquetar(f);

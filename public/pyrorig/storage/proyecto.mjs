@@ -65,7 +65,7 @@ export async function importarProyectoIni(raw){
   const registrarPieza=async(def,idx)=>{
     const fuente=def?.dataUrl||def?.url||'';
     const nombreArc=String(def?.nombre||def?.alias||('pieza_'+(idx+1)+'.png')).trim().slice(0,100);
-    if(!fuente)return null;
+    if(!fuente){avisos.push('Pieza omitida sin fuente ('+nombreArc+').');return null;}
     try{
       const blob=await cargarBlobRecurso(fuente,'image/png');
       if(!blob||!blob.size)return null;
@@ -83,11 +83,13 @@ export async function importarProyectoIni(raw){
   };
 
   if(Array.isArray(raw?.piezas)){
+    if(raw.piezas.length>60)avisos.push('Límite de 60 piezas: se omitieron '+(raw.piezas.length-60)+' piezas adicionales.');
     for(let i=0;i<Math.min(raw.piezas.length,60);i++)await registrarPieza(raw.piezas[i],i);
   }
 
   const elencoRaw=[],mapaActor=new Map();
   if(Array.isArray(raw?.personajes)){
+    if(raw.personajes.length>40)avisos.push('Límite de 40 personajes: se omitieron '+(raw.personajes.length-40)+'.');
     for(let i=0;i<Math.min(raw.personajes.length,40);i++){
       const pd=raw.personajes[i]||{};
       const base=nuevo();
@@ -130,6 +132,7 @@ export async function importarProyectoIni(raw){
 
   const escenas=[];
   if(Array.isArray(raw?.escenas)){
+    if(raw.escenas.length>40)avisos.push('Límite de 40 escenas: se omitieron '+(raw.escenas.length-40)+'.');
     for(let i=0;i<Math.min(raw.escenas.length,40);i++){
       const ed=raw.escenas[i]||{};
       const sc=nuevaEscena(i+1);
@@ -177,5 +180,10 @@ export async function importarProyectoIni(raw){
   const o={...obra(nom,idea),meta,elenco,escenas};
   enlazar(o.elenco,items);
   o.escenas=validarEscenas(o.escenas,o.elenco,items);
-  return {o,items,avisos};
+  const esperadas={
+    piezas:Array.isArray(raw?.piezas)?raw.piezas.length:0,
+    personajes:Array.isArray(raw?.personajes)?raw.personajes.length:0,
+    escenas:Array.isArray(raw?.escenas)?raw.escenas.length:0
+  };
+  return {o,items,avisos,origen:'proyecto_json',esperadas};
 }

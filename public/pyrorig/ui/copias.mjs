@@ -35,10 +35,13 @@ function montarCopias({nota,contexto, ocupar, navegar, ver, error}){
     recibo.textContent='Recibido · '+f.name+' · '+f.size+' bytes. Verificando…';
     ocupar(true);
     try{
-      const {o,items}=await leerCopia(f);
+      const {o,items,avisos=[],origen='copia_binaria',esperadas}=await leerCopia(f);
       ocupar(false);
       await navegar(o.id,o,items);ver('copies');
-      recibo.textContent='Copia abierta · '+o.nombre+' · '+items.length+' piezas. Se creó una obra independiente.';
+      const tipo=origen==='proyecto_json'?'Proyecto IA importado':origen==='copia_json'?'Copia abierta (JSON)':'Copia abierta (binaria)';
+      const comp=esperadas?(' (recibidas '+items.length+'/'+esperadas.piezas+' piezas)'):'';
+      const avTxt=avisos.length?(' · Avisos ('+avisos.length+'): '+avisos.slice(0,3).join(' | ')+(avisos.length>3?'…':'')):'';
+      recibo.textContent=tipo+' · '+o.nombre+' · '+items.length+' piezas'+comp+'. Se creó una obra independiente.'+avTxt;
     }catch(e){
       ocupar(false);
       recibo.textContent=f.name+' · '+(e instanceof SyntaxError?'Archivo incompatible. Elige una copia de PYRORIG.':e.message);

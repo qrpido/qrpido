@@ -5,6 +5,7 @@ import {interpretar} from './actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
 import {dibujarCuerpo,dibujarRigUniversal} from './cuerpo.mjs';
 import {componer} from './rostro.mjs';
+import {solapa} from '../factory/rostro.mjs';
 
 export function camara(e,t){
   const u=limitar(t/e.duracion,0,1),f=u*u*(3-2*u);
@@ -45,22 +46,54 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       }
       motor=prepararMarcha(v,v.cuerpo,suelas);
     }
-    recursos.set(c,{w:v.w,h:v.h,dibujar(ctx,t){
+    const rigU=v.rigUniversal||f.rigUniversal;
+    const recU=rigU?.receta||{};
+    const esCriatura=Boolean(rigU?.huesos&&(recU.plantilla!=='humano'||recU.cabezas>1||recU.colas>0||recU.alas>0||recU.tentaculos>0||recU.brazos!==2||recU.piernas!==2));
+    const rigFaltantes=(esCriatura&&!motor)
+      ?rigU.huesos.filter(b=>{const cp=v.cuerpo?.capas?.[b.id];return !cp||!imgs.has(cp.pieza);}).map(b=>b.id)
+      :[];
+    const avisosCara=[];
+    if(r){
+      const {trufa_fija:tz,mandibula_mascara:mz}=r.zonas||{};
+      if(f.boca==='hocico'&&(!tz||!mz))avisosCara.push(f.nombre+': define trufa y mandíbula para hocico.');
+      else if(solapa(mz,tz))avisosCara.push(f.nombre+': trufa y mandíbula se solapan.');
+      for(const [kC,refC] of Object.entries(r.capas||{})){
+        const imC=imgs.get(refC.pieza);
+        if(!imC||imC.p.sha!==refC.sha)avisosCara.push(f.nombre+': capa facial ausente ('+kC+').');
+      }
+    }
+    const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
+    recursos.set(c,{w:v.w,h:v.h,auditoria,dibujar(ctx,t,opts={}){
+      const soloSalida=Boolean(opts?.salida);
       const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
       else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,true,cara.pose||null);
       else ctx.drawImage(img,0,0,v.w,v.h);
-      const rigU=v.rigUniversal||f.rigUniversal;
-      if(rigU?.huesos&&!motor){
-        const rec=rigU.receta||{};
-        const esCriatura=rec.plantilla!=='humano'||rec.cabezas>1||rec.colas>0||rec.alas>0||rec.tentaculos>0||rec.brazos!==2||rec.piernas!==2;
-        if(esCriatura)dibujarRigUniversal(ctx,rigU,v.w,v.h,t,{accion:v.cuerpo?.accion||'caminar',ritmo:v.cuerpo?.ritmo||1,capas:v.cuerpo?.capas,imagenes:imgs,guia:true});
+      if(esCriatura&&!motor){
+        dibujarRigUniversal(ctx,rigU,v.w,v.h,t,{accion:v.cuerpo?.accion||'caminar',ritmo:v.cuerpo?.ritmo||1,capas:v.cuerpo?.capas,imagenes:imgs,guia:!soloSalida,salida:soloSalida});
       }
     }});
   }
   return recursos;
 }
-export function componerEscena(ctx,e,recursos,t){
+export function auditarEscenaSalida(e,recursos,voces=null){
+  const avisos=[],rigFaltantes=[],avisosCara=[];
+  let tieneVoz=Boolean(voces?.buffers?.length||voces?.clips?.length);
+  for(const c of (e?.capas||[])){
+    if(!c.visible)continue;
+    const aud=recursos?.get?.(c)?.auditoria;
+    if(!aud)continue;
+    if(aud.tieneVoz)tieneVoz=true;
+    if(aud.rigFaltantes?.length){
+      rigFaltantes.push({actor:aud.actor,huesos:aud.rigFaltantes});
+      avisos.push(aud.actor+': faltan piezas de esqueleto universal ('+aud.rigFaltantes.slice(0,4).join(', ')+(aud.rigFaltantes.length>4?'…':'')+').');
+    }
+    for(const a of (aud.avisosCara||[])){avisosCara.push(a);avisos.push(a);}
+    if(aud.textoSinVoz)avisos.push(aud.actor+': tiene diálogo escrito sin pista de voz.');
+  }
+  return {ok:avisos.length===0,avisos,rigFaltantes,avisosCara,tieneVoz};
+}
+export function componerEscena(ctx,e,recursos,t,opts={}){
   const [w,h]=formatos[e.formato],p=camara(e,t);
   ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
   for(const c of [...e.capas].sort((a,b)=>a.plano-b.plano)){
@@ -70,7 +103,7 @@ export function componerEscena(ctx,e,recursos,t){
     ctx.save();
     try{
       ctx.translate(pt.x,pt.y);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
-      im.dibujar(ctx,t);
+      im.dibujar(ctx,t,opts);
     }finally{ctx.restore()}
   }
   if(e.subtitulo)dibujarSubtitulo(ctx,e.subtitulo,w,h);

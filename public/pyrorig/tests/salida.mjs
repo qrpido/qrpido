@@ -2,8 +2,9 @@ import {nuevaEscena,capa,validarEscenas} from '../core/escenas.mjs';
 import {leerCopia,paquete,desempaquetar} from '../storage/copias.mjs';
 import {nuevo} from '../factory/personajes.mjs';
 import {interpretar} from '../render/actuacion.mjs';
-import {componerEscena} from '../render/escenas.mjs';
-import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto} from '../render/salida.mjs';
+import {componerEscena,auditarEscenaSalida} from '../render/escenas.mjs';
+import {dibujarRigUniversal} from '../render/cuerpo.mjs';
+import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto,construirReciboSalida} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
   const n=Math.round(sr*seg),bytes=n*2,b=new Uint8Array(44+bytes),d=new DataView(b.buffer);
@@ -137,6 +138,37 @@ export async function probarSalida(ok){
     ok(impEp.o.escenas.length===1&&impEp.o.escenas[0].subtitulo==='Hola desde Ini'&&impEp.o.escenas[0].capas.length===2&&impEp.o.escenas[0].capas[1].vozInicio===0.5);
     const rePack=await desempaquetar(await paquete(impEp.o,impEp.items));
     ok(rePack.o.escenas.length===1&&rePack.items.length===2&&rePack.o.meta?.tipo==='prueba');
+
+    // Regresión AUD-05: dibujarRigUniversal nunca dibuja guías en salida (sin vestir ni vestida), pero sí en edición
+    const rigPrueba={huesos:[{id:'raiz',padre:null,grupo:'tronco',tipo:'tronco',x:.5,y:.5,z:0},{id:'cola1',padre:'raiz',grupo:'cola',tipo:'cola',x:.7,y:.6,z:1}]};
+    let trazos=0,imgsDib=0;
+    const ctxSpy={save(){},restore(){},translate(){},rotate(){},scale(){},beginPath(){},moveTo(){},lineTo(){},arc(){},stroke(){trazos++},fill(){trazos++},drawImage(){imgsDib++}};
+    dibujarRigUniversal(ctxSpy,rigPrueba,200,200,0,{salida:true});
+    const sinGuiasSalida=trazos===0&&imgsDib===0;
+    dibujarRigUniversal(ctxSpy,rigPrueba,200,200,0,{salida:false,guia:false});
+    const conGuiasEdicion=trazos>0;
+    trazos=0;imgsDib=0;
+    const fakeImgs=new Map([['p1',{img:{width:20,height:20},piv:{x:10,y:10}}]]);
+    dibujarRigUniversal(ctxSpy,rigPrueba,200,200,0,{capas:{raiz:{pieza:'p1',s:1,giro:0}},imagenes:fakeImgs,salida:true});
+    ok(sinGuiasSalida&&conGuiasEdicion&&imgsDib===1&&trazos===0);
+
+    // Regresión AUD-06: importar 61 piezas y una voz inválida reporta omisiones y distingue proyecto_json de copia_binaria
+    const ep61={
+      formato:'PYRORIG/proyecto/1',nombre:'Lote 61',
+      piezas:Array.from({length:61},(_,i)=>({alias:'p'+i,nombre:'p'+i+'.png',dataUrl:i%2?png2:png1})),
+      personajes:[{alias:'a1',nombre:'Lobo',boca:'hocico',vistas:[{k:'tres_cuartos',pieza:'p0',texto:'Prueba',voz_dataUrl:'data:audio/wav;base64,@@@invalido'}]}]
+    };
+    const imp61=await leerCopia(new Blob([JSON.stringify(ep61)],{type:'application/json'}));
+    ok(imp61.origen==='proyecto_json'&&rePack.origen==='copia_binaria'&&imp61.esperadas?.piezas===61
+      &&imp61.avisos.some(a=>a.includes('60 piezas'))&&imp61.avisos.some(a=>a.includes('Voz omitida')));
+
+    // Regresión AUD-07: auditarEscenaSalida detecta faltantes universales/faciales y construirReciboSalida expone fallback explícito
+    const cTest={visible:true};
+    const recTest=new Map([[cTest,{auditoria:{actor:'Bestia',rigFaltantes:['cola1'],avisosCara:['Bestia: define trufa y mandíbula para hocico.'],tieneVoz:false,textoSinVoz:true}}]]);
+    const audRes=auditarEscenaSalida({capas:[cTest]},recTest,null);
+    const recFb=construirReciboSalida({ruta:'mediarecorder_tiempo_real',motivoFallback:'sin WebCodecs',duracionSec:6,fpsObjetivo:24,fpsMedidos:23.8,cuadros:143,conAudio:true,clipsAudio:1});
+    ok(!audRes.ok&&audRes.rigFaltantes.length===1&&audRes.avisosCara.length===1&&audRes.avisos.length===3
+      &&recFb.ruta==='mediarecorder_tiempo_real'&&recFb.resumen.includes('fallback: sin WebCodecs')&&recFb.resumen.includes('con voz (1)'));
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }
