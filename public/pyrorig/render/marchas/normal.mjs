@@ -1,9 +1,13 @@
-// Marcha bípeda simétrica natural: contacto extendido -> down (0.11) -> passing alto (0.36), zancada natural y yaw pélvico sutil en 3/4
+// Marcha bípeda simétrica natural: contacto extendido -> down (0.11) -> passing alto (0.36), dyBase antiasimetría y yaw pélvico sutil en 3/4
 export const marchaNormal = {
   id: 'normal',
   nombre: 'Normal',
   multDuracion: 1,
   multAvance: 1.12,
+  escalaTresCuartos: 0.8,
+  curvaVueloExp: 0.85,
+  signoTronco: 1,
+  compensarPelvis: true,
   centrarCadera: true,
   desfase: { Del: 0, Tras: 0.5 },
   apoyo: { Del: 0.58, Tras: 0.58 },
@@ -13,6 +17,8 @@ export const marchaNormal = {
   faseBaja: 0.11,
   pelvisBaja: 0.032,
   pelvisAlta: -0.008,
+  ampPelvis: 0.036,
+  margenPelvis: 0.002,
   yawCadera: 0.028,
   troncoBase: 0,
   troncoAsim: () => 0,

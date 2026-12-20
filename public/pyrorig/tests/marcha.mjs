@@ -154,4 +154,39 @@ export function probarMarcha(ok){
   const eDown=plBio.evaluar(plBio.duracion*0.11),ePass=plBio.evaluar(plBio.duracion*0.36);
   const leanFwd=(eDown.q.cuello_base.x-eDown.q.pelvis.x)<(rigIzq[2].x-rigIzq[0].x);
   ok(leanFwd&&eDown.dy>ePass.dy+8);
+
+  // Regresión 8 (AUD-04): Sin tirones verticales asimétricos en 3 anatomías distintas (perfil, 3/4 y espejo) y Cojeo aislado a referencia v25
+  const anatomias=[
+    [
+      {k:'pelvis',x:465,y:1062},
+      {k:'caderaDel',x:505,y:1070},{k:'rodillaDel',x:480,y:1270},{k:'tobilloDel',x:495,y:1470},
+      {k:'caderaTras',x:425,y:1070},{k:'rodillaTras',x:405,y:1252},{k:'tobilloTras',x:420,y:1435}
+    ],
+    [
+      {k:'pelvis',x:465,y:1062},
+      {k:'caderaDel',x:495,y:1080},{k:'rodillaDel',x:475,y:1265},{k:'tobilloDel',x:490,y:1450},
+      {k:'caderaTras',x:435,y:1055},{k:'rodillaTras',x:415,y:1240},{k:'tobilloTras',x:430,y:1425}
+    ],
+    [
+      {k:'pelvis',x:100,y:100},
+      {k:'caderaDel',x:114,y:102},{k:'rodillaDel',x:110,y:162},{k:'tobilloDel',x:112,y:222},
+      {k:'caderaTras',x:86,y:100},{k:'rodillaTras',x:84,y:156},{k:'tobilloTras',x:86,y:212}
+    ]
+  ];
+  let bioOk=true;
+  for(const pts of anatomias){
+    for(const k of ['tres_cuartos','perfil'])for(const espejar of [false,true]){
+      const pl=prepararMarcha({puntos:pts,k},{...crearCuerpo(),accion:'caminar',direccion:espejar?1:-1,espejar,estilo:'normal'},{Del:12,Tras:12});
+      const dys=[];
+      for(let i=0;i<96;i++){
+        const a=pl.evaluar(i*pl.duracion/96);
+        if(a.pelvis.acotada)bioOk=false;
+        dys.push(a.dy);
+      }
+      for(let i=0;i<48;i++)if(Math.abs(dys[i]-dys[i+48])>1e-5)bioOk=false;
+    }
+  }
+  const plCojRef=prepararMarcha({puntos:anatomias[0],k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,estilo:'cojeo'},{Del:12,Tras:12});
+  const avEsperado=-0.7*plCojRef.L*0.85*0.78;
+  ok(bioOk&&Math.abs(plCojRef.avance-avEsperado)<1e-6);
 }

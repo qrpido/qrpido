@@ -29,18 +29,50 @@ export function prepararMarcha(v,r,suelas={}){
   const xCentro=(p.caderaDel.x+p.caderaTras.x)/2;
   const dLocal=espejar?-r.direccion:r.direccion;
   const multAv=corre?1:(perfil.multAvance||1);
-  const escalaVista=(r.accion==="quieto"||frente)?0:(v.k==='perfil'?1:0.8);
+  const esc34=corre?0.8:(perfil.escalaTresCuartos??0.8);
+  const escalaVista=(r.accion==="quieto"||frente)?0:(v.k==='perfil'?1:esc34);
   const avance=escalaVista*dLocal*L*r.paso*(corre?1.43:.85)*multAv;
   const yawAmp=(corre||frente)?0:((perfil.yawCadera||0)*L*Math.min(1,r.paso));
+  const expVuelo=corre?1:(perfil.curvaVueloExp??1);
+  const signoTronco=corre?1:(perfil.signoTronco??1);
+
+  // Compensación de pelvis base (AUD-04): evita tirones verticales asimétricos cuando una pierna tiene menor alcance efectivo
+  let dyBase=0;
+  if(r.accion!=='quieto'&&!corre&&perfil.compensarPelvis){
+    dyBase=L*(perfil.pelvisAlta??-0.008);
+    for(let s=0;s<96;s++){
+      const fs=s/96,ywDel=Math.cos(2*Math.PI*fs)*dLocal*yawAmp;
+      for(const {h,a,suela,l,largo} of piernas){
+        const yw=l==='Del'?ywDel:-ywDel,hx=h.x+yw;
+        const desfase=perfil.desfase?.[l]??(l==='Del'?0:.5);
+        const apoyo=perfil.apoyo?.[l]??0.58;
+        const altMult=perfil.altura?.[l]??1;
+        const centrar=!frente&&perfil.centrarCadera!==false;
+        const sesgo=!frente?(perfil.sesgoX?.[l]||0)*L*(dLocal>=0?1:-1):0;
+        const baseX=centrar?(xCentro+sesgo):a.x;
+        const u=fase(fs+desfase),z=Math.max(0,(u-apoyo)/(1-apoyo));
+        const zLift=(expVuelo!==1&&z>0)?Math.pow(z,expVuelo):z;
+        const altura=L*.12*altMult*Math.sin(Math.PI*zLift)**2;
+        const x=baseX+avance*(apoyo/2-u+z*z*(3-2*z));
+        const y=piso-suela-altura;
+        const radio=largo*.998;
+        if(Math.abs(x-hx)<radio){
+          const mn=y-h.y-Math.sqrt(radio**2-(x-hx)**2);
+          if(mn>dyBase)dyBase=mn;
+        }
+      }
+    }
+  }
+
   function evaluar(seg){
     if(r.accion==="quieto"){
       const q=Object.fromEntries(Object.entries(p).map(([k,a])=>[k,{x:a.x,y:a.y}]));
-      return {q,dx:0,dy:0,piso,cabeza:0,contactos:{Del:true,Tras:true},pies:{Del:0,Tras:0},espejar,flexion:flex,estilo:perfil.id,giros:actuar(p,q,r,seg)};
+      return {q,dx:0,dy:0,piso,cabeza:0,contactos:{Del:true,Tras:true},pies:{Del:0,Tras:0},espejar,flexion:flex,estilo:perfil.id,pelvis:{deseada:0,real:0,base:0,limiteDel:0,limiteTras:0,acotada:false},giros:actuar(p,q,r,seg)};
     }
     const t=seg/duracion,f=fase(t),dx=t*avance;
     const ang=pose(c,f),d=dLocal;
     const troncoBase=(!corre&&!frente)?((perfil.troncoBase||0)+(perfil.troncoAsim?.(f)||0)):0;
-    const tronco=(ang('rotCuerpo')+troncoBase)*d*(frente?0:1);
+    const tronco=signoTronco*(ang('rotCuerpo')+troncoBase)*d*(frente?0:1);
     const yawDel=Math.cos(2*Math.PI*f)*d*yawAmp;
     const objetivos=piernas.map(({h,a,suela,l,largo})=>{
       const yw=l==='Del'?yawDel:-yawDel;
@@ -52,7 +84,7 @@ export function prepararMarcha(v,r,suelas={}){
       const sesgo=(!corre&&!frente)?(perfil.sesgoX?.[l]||0)*L*(d>=0?1:-1):0;
       const baseX=centrar?(xCentro+sesgo):a.x;
       const u=fase(t+desfase),z=Math.max(0,(u-apoyo)/(1-apoyo));
-      const zLift=(!corre&&z>0)?Math.pow(z,0.85):z;
+      const zLift=(!corre&&expVuelo!==1&&z>0)?Math.pow(z,expVuelo):z;
       const altura=L*(corre ? 0.235:.12)*altMult*Math.sin(Math.PI*zLift)**2;
       const x=baseX+avance*(apoyo/2-u+z*z*(3-2*z));
       const y=piso-suela-altura;
@@ -66,7 +98,18 @@ export function prepararMarcha(v,r,suelas={}){
     const ondula=Math.sin(2*Math.PI*(f-faseBaja))**2;
     const pelvisBaja=perfil.pelvisBaja??0.062,pelvisAlta=perfil.pelvisAlta??0.014;
     const pelvisExtra=(!corre&&perfil.pelvisExtra)?perfil.pelvisExtra(f,L):0;
-    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:(pelvisBaja-(pelvisBaja-pelvisAlta)*ondula))+pelvisExtra);
+    let dyDeseada;
+    if(corre){
+      dyDeseada=L*(0.075-.17*Math.sin(2*Math.PI*(f+.08))**2);
+    }else if(perfil.compensarPelvis){
+      const amp=L*(perfil.ampPelvis??0.036);
+      const alto=dyBase+L*(perfil.margenPelvis??0.002);
+      dyDeseada=alto+amp*(1-ondula)+pelvisExtra;
+    }else{
+      dyDeseada=L*(pelvisBaja-(pelvisBaja-pelvisAlta)*ondula)+pelvisExtra;
+    }
+    const dy=Math.max(...objetivos.map(q=>q.min),dyDeseada);
+    const pelvis={deseada:dyDeseada,real:dy,base:dyBase,limiteDel:objetivos[0].min,limiteTras:objetivos[1].min,acotada:dy>dyDeseada+1e-6};
     const q={},contactos={},pies={};
     for(const [k,pt] of Object.entries(p))q[k]=sumar(rotar(pt,p.pelvis,tronco),dx,dy);
     for(const [i,{l,h,k,a}] of piernas.entries()){
@@ -102,7 +145,7 @@ export function prepararMarcha(v,r,suelas={}){
     }
     const cabeza=ang('rotCab')*d;
     if(q.cabeza_pivote&&q.mandibula_bisagra)q.mandibula_bisagra=rotar(q.mandibula_bisagra,q.cabeza_pivote,cabeza);
-    return {q,dx,dy,contactos,pies,espejar,flexion:flex,estilo:perfil.id,piso,giros:actuar(p,q,r,seg),cabeza:cabeza+tronco};
+    return {q,dx,dy,contactos,pies,espejar,flexion:flex,estilo:perfil.id,piso,pelvis,giros:actuar(p,q,r,seg),cabeza:cabeza+tronco};
   }
-  return {evaluar,duracion,avance,piso,L,p,espejar,flexion:flex,estilo:perfil.id};
+  return {evaluar,duracion,avance,piso,L,p,espejar,flexion:flex,estilo:perfil.id,dyBase};
 }
