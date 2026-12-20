@@ -8,7 +8,11 @@ import {limpiarChromaVerde,extraerContorno,detectarFondoVerde} from '../factory/
 import {construirPromptMaestro} from '../ui/prompt-maestro.mjs';
 import {crearMalla3D,elegirVistaPorAngulo} from '../factory/malla3d.mjs';
 import {renderizarMalla3D} from '../render/malla3d.mjs';
-import {CALIBRES_BASE,crearCalibre,espejarPose3D,mezclarCalibres3D,evaluarSecuenciaCalibres3D} from '../factory/calibres.mjs';
+import {CALIBRES_BASE,crearCalibre,espejarPose3D,mezclarCalibres3D,evaluarSecuenciaCalibres3D,eliminarCalibrePersonalizado} from '../factory/calibres.mjs';
+import {ciclos as ciclosV34} from '../render/ciclos.mjs';
+import {validarEscenas as validarEscenasV34,nuevaEscena as nuevaEscenaV34,capa as capaV34} from '../core/escenas.mjs';
+import {ciclos} from '../render/ciclos.mjs';
+import {empaquetar,importar} from '../storage/copias.mjs';
 import {prepararVocesEscena,exportarMasterEscena,exportarMasterCorto,construirReciboSalida} from '../render/salida.mjs';
 
 function crearWavPrueba(sr=8000,seg=1){
@@ -218,6 +222,23 @@ export async function probarSalida(ok){
       &&Math.abs(nPie.z-bPie.z)>0.05&&nMano.y<bMano.y-0.25
       &&mSec.triangulos.length>=100&&dChibi>0.1&&dChibi<dAlto
       &&cCustom.formato==='PYRORIG/calibre/1'&&cCustom.id==='saludo_chulo');
+
+    // Regresión v34: Correr 2D compensa cabeza, Escenas valida giro 360/calibre, rostro 3D se oculta de espalda y .pyrorig preserva calibres
+    const corOk=ciclosV34.correr.frames.every(fr=>fr.rotCuerpo+fr.rotCab===0&&Math.abs(fr.rotBrazo)<=30);
+    let visFrente=null,visEspalda=null;
+    renderizarMalla3D(ctx3d,m3d,320,320,{yawDeg:0,modo:'ps1_3d',salida:true,onCabeza:(_,cab)=>{visFrente=cab.rostroVisible;}});
+    renderizarMalla3D(ctx3d,m3d,320,320,{yawDeg:180,modo:'ps1_3d',salida:true,onCabeza:(_,cab)=>{visEspalda=cab.rostroVisible;}});
+    const sc3d=nuevaEscenaV34(1);
+    const idAct='0123456789abcdef0123456789abcdef';
+    const shaF='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const cap3d={...capaV34({actor:idAct,vista:'frente'},3),giroInicio:0,giroFin:360,calibreId:'caminar_seguro',usar3d:true};
+    sc3d.capas=[cap3d];
+    const elFake=[{id:idAct,nombre:'Test',rasgos:'',boca:'plana',vistas:[{k:'frente',pieza:shaF,w:100,h:100,puntos:[]}]}];
+    const val3d=validarEscenasV34([sc3d],elFake);
+    const obCal={...impEp.o,calibres:[cCustom]};
+    const obRe=(await desempaquetar(await paquete({...impEp.o,calibres:[cCustom]},impEp.items))).o;
+    ok(corOk&&visFrente===true&&visEspalda===false&&val3d[0].capas[0].giroFin===360
+      &&obRe.calibres?.length===1&&obRe.calibres[0].id==='saludo_chulo');
   }finally{
     if(typeof prevOff!=='function')delete globalThis.OfflineAudioContext;
   }

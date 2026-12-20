@@ -3,6 +3,7 @@ import {$,descargar} from './dom.mjs';
 import {nuevaEscena,planos,formatos,capa,centro,limitar} from '../core/escenas.mjs';
 import {camara,proyectar,prepararEscena,componerEscena,auditarEscenaSalida,escala} from '../render/escenas.mjs';
 import {clave} from '../factory/rostro.mjs';
+import {listarBibliotecaCalibres} from '../factory/calibres.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar,formatoInicial){
@@ -273,6 +274,31 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
           btn(ajuste,'Voz −',()=>pasoVoz(-.5));
           crear(ajuste,'small','Voz '+(Number(c.vozInicio)||0).toFixed(1)+'s');
           btn(ajuste,'Voz +',()=>pasoVoz(.5));
+          const actObj=elenco.find(x=>x.id===c.actor);
+          if(actObj?.malla3d?.activo){
+            const en3d=c.usar3d!==false;
+            btn(ajuste,en3d?'Motor: 3D':'Motor: 2D',()=>{recordar();c.usar3d=!en3d;controles();pintar();},en3d);
+            if(en3d){
+              const bib=listarBibliotecaCalibres();
+              const nomCal=c.calibreId?(bib.find(x=>x.id===c.calibreId)?.nombre||c.calibreId):'Ficha';
+              btn(ajuste,'Calibre: '+nomCal,()=>elegir('Calibre de movimiento',
+                [['','Por defecto (ficha)'],...bib.map(x=>[x.id,x.nombre])],
+                c.calibreId||'',id=>{if(id)c.calibreId=id;else delete c.calibreId;controles();pintar();}));
+              const gTxt=(c.giroInicio!==undefined||c.giroFin!==undefined)?((c.giroInicio||0)+'°→'+(c.giroFin??c.giroInicio??0)+'°'):'Giro 360°';
+              btn(ajuste,gTxt,()=>elegir('Giro 360° (Inicio → Fin)',[
+                ['fijo','Fijo (0°)'],
+                ['0_45','Frente → 3/4 (0°→45°)'],
+                ['0_90','Frente → Perfil (0°→90°)'],
+                ['0_180','Media vuelta (0°→180°)'],
+                ['0_360','Giro completo (0°→360°)'],
+                ['90_0','Perfil → Frente (90°→0°)']
+              ],'',val=>{
+                if(val==='fijo'){delete c.giroInicio;delete c.giroFin;}
+                else{const [a,b]=val.split('_').map(Number);c.giroInicio=a;c.giroFin=b;}
+                controles();pintar();
+              }));
+            }
+          }
         }
         btn(ajuste,'Quitar',()=>{recordar();e.capas.splice(e.capas.indexOf(c),1);c=e.capas.at(-1);controles();cargar()});
       }

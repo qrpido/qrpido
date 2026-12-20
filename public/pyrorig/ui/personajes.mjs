@@ -8,6 +8,7 @@ import {$} from './dom.mjs';
 import {nuevo,marcar} from '../factory/personajes.mjs';
 import {pivotes,vistas} from '../factory/catalogo.mjs';
 import {PLANTILLAS_RIG,crearRigUniversal} from '../factory/rig-universal.mjs';
+import {crearMalla3D} from '../factory/malla3d.mjs';
 
 function boton(t,accion){
   const b=document.createElement('button');
@@ -95,7 +96,14 @@ export function montarElenco({leer,guardar}){
       bM.disabled=r[k]<=min;bP.disabled=r[k]>=max;
       ctl.append(bM,bP);row.append(s,ctl);grid.append(row);
     }
-    box.replaceChildren(head,filaPl,grid);
+    const filaMotor=document.createElement('div');
+    sty(filaMotor,'display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)');
+    const es3d=Boolean(f.malla3d?.activo);
+    const b2d=boton('Motor: 2D Clásico',()=>{if(f.malla3d)f.malla3d.activo=false;pintarConstructorRig();});
+    const b3d=boton('Motor: 2.5D/3D + Calibres',()=>{if(!f.malla3d)f.malla3d=crearMalla3D({activo:true,modoRender:'ps1_3d'});else f.malla3d.activo=true;pintarConstructorRig();});
+    seleccionar(b2d,!es3d);seleccionar(b3d,es3d);
+    filaMotor.append(b2d,b3d);
+    box.replaceChildren(head,filaPl,grid,filaMotor);
   }
   function editar(p){
     f=p;angulo=f.vistas[0]?.k||vistas[0];indice=0;

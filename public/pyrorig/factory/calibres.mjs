@@ -260,6 +260,29 @@ export function guardarCalibrePersonalizado(calibre) {
   return limpio;
 }
 
+export function listarCalibresPersonalizados() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CLAVE_STORAGE);
+      const prev = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(prev)) return prev.filter(x => x?.formato === 'PYRORIG/calibre/1' && x.id).map(crearCalibre);
+    }
+  } catch {}
+  return [];
+}
+
+export function importarCalibresPersonalizados(lista = []) {
+  if (!Array.isArray(lista) || !lista.length) return 0;
+  let importados = 0;
+  for (const item of lista) {
+    if (item?.formato === 'PYRORIG/calibre/1' && item.nombre) {
+      guardarCalibrePersonalizado(item);
+      importados++;
+    }
+  }
+  return importados;
+}
+
 export function eliminarCalibrePersonalizado(id) {
   try {
     if (typeof localStorage !== 'undefined') {

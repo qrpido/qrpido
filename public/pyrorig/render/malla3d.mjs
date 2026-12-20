@@ -62,6 +62,7 @@ export function renderizarMalla3D(ctx, malla, w, h, {
   mostrarNodos = false,
   nodoActivo = null,
   pielCebollaMalla = null,
+  onCabeza = null,
   salida = false
 } = {}) {
   if (!malla?.nodos?.length) return { modoUsado: 'none', triangulos: 0, vistaElegida: null };
@@ -128,6 +129,13 @@ export function renderizarMalla3D(ctx, malla, w, h, {
     }
   }
 
+  // Composición facial sincronizada sobre el nodo cabeza (visible en frente, 3/4 y perfil; oculta de espalda)
+  const nodoCab = malla.nodos.find(n => n.id === 'cabeza');
+  const aNorm = ((Number(yawDeg) || 0) % 360 + 360) % 360;
+  const rostroVisible = !(aNorm > 125 && aNorm < 235);
+  const cabezaProj = nodoCab ? { ...proyectar3D(nodoCab, cam), rostroVisible, espejo: vistaSel.espejar } : null;
+  if (cabezaProj && typeof onCabeza === 'function') onCabeza(ctx, cabezaProj);
+
   // Piel de cebolla de la pose anterior (solo en edición, nunca en salida)
   if (!salida && pielCebollaMalla?.nodos?.length) {
     const prevProj = new Map(pielCebollaMalla.nodos.map(n => [n.id, proyectar3D(n, cam)]));
@@ -174,5 +182,5 @@ export function renderizarMalla3D(ctx, malla, w, h, {
     ctx.restore();
   }
 
-  return { modoUsado: modoReal, triangulos: malla.triangulos?.length || 0, vistaElegida: vistaSel, nodosProj };
+  return { modoUsado: modoReal, triangulos: malla.triangulos?.length || 0, vistaElegida: vistaSel, nodosProj, cabezaProj };
 }

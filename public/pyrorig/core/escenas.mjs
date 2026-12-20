@@ -18,6 +18,11 @@ export function validarEscenas(lista,elenco=[],fotos){
     for(const c of e.capas){
       exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');
       if(c.vozInicio!==undefined)exigir(c.actor!==undefined&&rango(c.vozInicio,0,90),'Inicio de voz fuera de rango.');
+      if(c.giroInicio!==undefined)exigir(c.actor!==undefined&&rango(c.giroInicio,-360,720),'Giro inicial fuera de rango.');
+      if(c.giroFin!==undefined)exigir(c.actor!==undefined&&rango(c.giroFin,-360,720),'Giro final fuera de rango.');
+      if(c.calibreId!==undefined)exigir(c.actor!==undefined&&typeof c.calibreId==='string'&&c.calibreId.length<=64,'Calibre inválido en capa.');
+      if(c.secuencia!==undefined)exigir(c.actor!==undefined&&Array.isArray(c.secuencia)&&c.secuencia.length<=16,'Secuencia de calibres inválida.');
+      if(c.usar3d!==undefined)exigir(c.actor!==undefined&&typeof c.usar3d==='boolean','Selector 3D inválido.');
       if(c.actor!==undefined){
         exigir(c.pieza===undefined&&elenco.find(f=>f.id===c.actor)?.vistas.some(v=>v.k===c.vista),'Una vista está en uso en '+e.nombre+'. Retira su capa antes de eliminarla.');
       }else exigir(typeof c.pieza==='string'&&/^[a-f0-9]{64}$/.test(c.pieza)&&(!piezas||piezas.has(c.pieza)),'Falta una imagen de '+e.nombre+'.');

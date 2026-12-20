@@ -101,9 +101,9 @@ export function editarCuerpo(v,fotos,aplicado){
     aj.replaceChildren();
     if(c){
       const cambia=(s,g)=>{c.s=Math.min(20,Math.max(.01,c.s*s));c.giro=Math.max(-180,Math.min(180,c.giro+g));asignar()};
-      boton(aj,'−',()=>cambia(1/1.05,0));nodo(aj,'small',Math.round(c.s*100)+'%');boton(aj,'+',()=>cambia(1.05,0));
+      nodo(aj,'small','Escala');boton(aj,'−',()=>cambia(1/1.05,0));nodo(aj,'small',Math.round(c.s*100)+'%');boton(aj,'+',()=>cambia(1.05,0));
       if(!['pieDel','pieTras'].includes(parte)){
-        boton(aj,'↶',()=>cambia(1,-5));nodo(aj,'small',c.giro+'°');boton(aj,'↷',()=>cambia(1,5));
+        nodo(aj,'small','Giro');boton(aj,'↶',()=>cambia(1,-5));nodo(aj,'small',c.giro+'°');boton(aj,'↷',()=>cambia(1,5));
       }
       if(obj){
         const h=r.capas['agarre'+lado]||r.capas['mano'+lado];

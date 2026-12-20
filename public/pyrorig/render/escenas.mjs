@@ -70,10 +70,19 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
     }
     const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
     recursos.set(c,{w:v.w,h:v.h,auditoria,dibujar(ctx,t,opts={}){
-      if(f.malla3d?.activo&&!motor){
+      const usarMotor3d=Boolean(f.malla3d?.activo&&c.usar3d!==false);
+      if(usarMotor3d){
         let mallaFrame=f.malla3d;
         const act3d=f.actuacion3d;
-        if(act3d?.secuencia?.length){
+        if(c.secuencia?.length){
+          mallaFrame=evaluarSecuenciaCalibres3D(f.malla3d,c.secuencia,t);
+        }else if(c.calibreId){
+          const capas=[];
+          if(act3d?.capaBaseId){const cb=obtenerCalibrePorId(act3d.capaBaseId);if(cb)capas.push({calibre:cb,peso:1});}
+          const cEsc=obtenerCalibrePorId(c.calibreId);
+          if(cEsc)capas.push({calibre:cEsc,peso:1});
+          if(capas.length)mallaFrame=mezclarCalibres3D(f.malla3d,capas,t);
+        }else if(act3d?.secuencia?.length){
           mallaFrame=evaluarSecuenciaCalibres3D(f.malla3d,act3d.secuencia,t);
         }else if(act3d?.calibreInline||act3d?.calibreId){
           const capas=[];
@@ -82,7 +91,25 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
           if(cPrin)capas.push({calibre:cPrin,peso:1});
           if(capas.length)mallaFrame=mezclarCalibres3D(f.malla3d,capas,t);
         }
-        renderizarMalla3D(ctx,mallaFrame,v.w,v.h,{yawDeg:f.malla3d.anguloY||0,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida)});
+        const uG=limitar(t/Math.max(0.1,Number(e.duracion)||6),0,1);
+        const fG=uG*uG*(3-2*uG);
+        const gIni=c.giroInicio!==undefined?Number(c.giroInicio):(Number(f.malla3d.anguloY)||0);
+        const gFin=c.giroFin!==undefined?Number(c.giroFin):gIni;
+        const yawT=gIni+(gFin-gIni)*fG;
+        const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
+        const onCabeza=cara?(ctx3,cab)=>{
+          if(!cab?.rostroVisible)return;
+          const pCab=v.puntos?.find(q=>q.k==='cabeza')||{x:v.w*.5,y:v.h*.22};
+          ctx3.save();
+          ctx3.translate(cab.x,cab.y);
+          if(cab.espejo)ctx3.scale(-1,1);
+          const scR=Math.max(0.35,Math.min(1.6,cab.s||1));
+          ctx3.scale(scR,scR);
+          ctx3.translate(-pCab.x,-pCab.y);
+          componer(ctx3,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
+          ctx3.restore();
+        }:null;
+        renderizarMalla3D(ctx,mallaFrame,v.w,v.h,{yawDeg:yawT,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida),onCabeza});
         return;
       }
       const soloSalida=Boolean(opts?.salida);

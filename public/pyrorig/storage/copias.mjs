@@ -7,17 +7,20 @@ import { firma, exigir, huella } from '../core/base.mjs';
 import { obra, revisar } from '../core/obras.mjs';
 import { preparar } from '../factory/imagen.mjs';
 import { vincular } from '../factory/geometria.mjs';
+import { listarCalibresPersonalizados, importarCalibresPersonalizados } from '../factory/calibres.mjs';
 
 async function empaquetar(o){
   revisar(o);
-  const datos={version:1,nombre:o.nombre,idea:o.idea,...(o.meta?{meta:o.meta}:{}),...(o.escenas?.length?{escenas:validarEscenas(o.escenas,o.elenco)}:{}),...(o.elenco?.length?{elenco:fichaValida(o.elenco)}:{})};
+  const calibres=Array.isArray(o.calibres)&&o.calibres.length?o.calibres:listarCalibresPersonalizados();
+  const datos={version:1,nombre:o.nombre,idea:o.idea,...(o.meta?{meta:o.meta}:{}),...(calibres.length?{calibres}:{}),...(o.escenas?.length?{escenas:validarEscenas(o.escenas,o.elenco)}:{}),...(o.elenco?.length?{elenco:fichaValida(o.elenco)}:{})};
   return JSON.stringify({formato:'PYRORIG/obra/1',datos,sha256:await firma(datos)});
 }
 async function importar(raw){
   const c=JSON.parse(raw);
   if(c?.formato!=='PYRORIG/obra/1'||c.sha256!==await firma(c.datos))throw Error('Copia dañada o incompatible');
   const d=revisar(c.datos);
-  return {...obra(d.nombre,d.idea),...(d.meta?{meta:d.meta}:{}),elenco:fichaValida(d.elenco??[]),escenas:validarEscenas(d.escenas??[],d.elenco)};
+  if(Array.isArray(d.calibres)&&d.calibres.length)importarCalibresPersonalizados(d.calibres);
+  return {...obra(d.nombre,d.idea),...(d.meta?{meta:d.meta}:{}),...(d.calibres?.length?{calibres:d.calibres}:{}),elenco:fichaValida(d.elenco??[]),escenas:validarEscenas(d.escenas??[],d.elenco)};
 }
 // Cabecera JSON precedida por su longitud en bytes. Los originales se copian sin recodificar.
 async function paquete(o,lista){

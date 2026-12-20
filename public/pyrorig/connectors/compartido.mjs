@@ -1,3 +1,4 @@
+import {listarCalibresPersonalizados,importarCalibresPersonalizados} from '../factory/calibres.mjs';
 import {asegurarFirebase} from './nube.mjs';
 import {preparar} from '../factory/imagen.mjs';
 
@@ -185,6 +186,7 @@ export async function publicarProyectoNube({obraActual,items=[],onEstado}={}){
       meta:obraActual.meta?clonarJson(obraActual.meta):null,
       elenco:[],
       escenas:clonarJson(obraActual.escenas||[]),
+      calibres:clonarJson(obraActual.calibres?.length?obraActual.calibres:listarCalibresPersonalizados()),
       piezasRef:[],
       miembros:{},
       correosAcceso:correos,
@@ -250,6 +252,7 @@ export async function publicarProyectoNube({obraActual,items=[],onEstado}={}){
       meta:obraActual.meta?clonarJson(obraActual.meta):null,
       elenco:elencoNube,
       escenas:clonarJson(obraActual.escenas||[]),
+      calibres:clonarJson(obraActual.calibres?.length?obraActual.calibres:listarCalibresPersonalizados()),
       piezasRef,
       rev:nextRev,
       actualizadoEn:Date.now(),
@@ -272,6 +275,7 @@ export async function abrirProyectoCompartidoNube(cloudId,{localId,revLocal=0,on
   const snap=await fsMod.getDoc(fsMod.doc(db,COL,cloudId));
   if(!snap.exists())throw Error('Proyecto compartido no encontrado.');
   const d=snap.data()||{};
+  if(Array.isArray(d.calibres)&&d.calibres.length)importarCalibresPersonalizados(d.calibres);
   const email=normalizarCorreo(user.email);
   const rol=d.ownerUid===user.uid?'owner':(d.miembros?.[email]?.rol||'lector');
 
