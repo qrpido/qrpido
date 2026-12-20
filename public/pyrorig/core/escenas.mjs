@@ -20,6 +20,7 @@ export function validarEscenas(lista,elenco=[],fotos){
       if(c.vozInicio!==undefined)exigir(c.actor!==undefined&&rango(c.vozInicio,0,90),'Inicio de voz fuera de rango.');
       if(c.giroInicio!==undefined)exigir(c.actor!==undefined&&rango(c.giroInicio,-360,720),'Giro inicial fuera de rango.');
       if(c.giroFin!==undefined)exigir(c.actor!==undefined&&rango(c.giroFin,-360,720),'Giro final fuera de rango.');
+      if(c.movimiento2d!==undefined)exigir(c.actor!==undefined&&typeof c.movimiento2d==='string'&&c.movimiento2d.length<=48,'Movimiento 2D inválido.');
       if(c.calibreId!==undefined)exigir(c.actor!==undefined&&typeof c.calibreId==='string'&&c.calibreId.length<=64,'Calibre inválido en capa.');
       if(c.secuencia!==undefined)exigir(c.actor!==undefined&&Array.isArray(c.secuencia)&&c.secuencia.length<=16,'Secuencia de calibres inválida.');
       if(c.usar3d!==undefined)exigir(c.actor!==undefined&&typeof c.usar3d==='boolean','Selector 3D inválido.');

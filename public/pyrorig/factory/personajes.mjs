@@ -1,3 +1,4 @@
+import {validarMontaje} from './articulado.mjs';
 import {comprobarCuerpo} from "./cuerpo.mjs";
 import {revisarCara} from './rostro.mjs';
 import {uid,exigir} from '../core/base.mjs';
@@ -25,6 +26,7 @@ export function fichaValida(lista){
         &&[v.w,v.h].every(n=>Number.isSafeInteger(n)&&n>0)&&Array.isArray(v.puntos),'Vista incompatible.');
       tomadas.add(v.k);
       if(v.rostro)revisarCara(v,v.rostro,f.boca==='hocico');
+      if(v.montaje)validarMontaje(v.montaje);
       comprobarCuerpo(v);
       const puestos=new Set();
       for(const p of v.puntos){
@@ -41,6 +43,7 @@ export function enlazar(lista,fotos){
   for(const f of fichaValida(lista))for(const v of f.vistas){
     const p=index.get(v.pieza);
     if(v.rostro)revisarCara(v,v.rostro,f.boca==='hocico',index);
+    if(v.montaje)validarMontaje(v.montaje,index);
     comprobarCuerpo(v,index);
     exigir(p&&p.w===v.w&&p.h===v.h,'Falta la referencia de '+f.nombre+'. Revisa la vista.');
   }

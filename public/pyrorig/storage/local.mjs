@@ -75,7 +75,7 @@ export function reemplazar(db,id,antes,despues,{consolidar=false,corte=false}={}
     leer(s.get(id),obra=>{
       exigir(obra,'Obra inexistente');
       exigir(!obra.escenas?.some(e=>e.capas.some(c=>c.pieza===(antes.clave||antes.sha))),"La pieza está en un escenario. Retírala primero.");
-      exigir(!obra.elenco?.some(f=>f.vistas.some(v=>[v.pieza,...Object.values(v.cuerpo?.capas||{}).map(x=>x.pieza),...Object.values(v.rostro?.capas||{}).map(x=>x.pieza)].includes(antes.clave||antes.sha))),'Imagen vinculada a un personaje. Conserva el original o desvincula la vista.');
+      exigir(!obra.elenco?.some(f=>f.vistas.some(v=>[v.pieza,...(v.montaje?.huesos??[]).map(b=>b.pieza),...Object.values(v.cuerpo?.capas||{}).map(x=>x.pieza),...Object.values(v.rostro?.capas||{}).map(x=>x.pieza)].includes(antes.clave||antes.sha))),'Imagen vinculada a un personaje. Conserva el original o desvincula la vista.');
       leer(tabla.get(origen),actual=>{
         exigir(actual&&actual.sha===antes.sha,'La pieza cambió. Abre la obra de nuevo.');
         leer(tabla.get(destino),otra=>{

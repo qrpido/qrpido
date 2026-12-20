@@ -1,0 +1,11 @@
+#montaje2d{width:min(96vw,600px);max-height:94dvh;padding:12px;overflow:auto}
+#montaje2d canvas{display:block;margin:8px auto;max-width:100%;max-height:38dvh;width:auto;height:auto;touch-action:none;background:#081424;border-radius:12px}
+#montaje2d>div,#montaje2d section:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:space-between;margin:6px 0}
+#montaje2d section{padding:6px;border:0;max-height:34dvh;overflow:auto}
+#montaje2d button{max-width:100%;min-height:42px;overflow-wrap:anywhere;padding:8px;font-size:14px}
+#montaje2d button[aria-pressed=true]{color:#a6eaff;background:#174073;border-color:#69c7ff}
+#montaje2d label{font-size:12px;flex:1 1 78px;min-width:0}
+#montaje2d input{display:block;width:100%;padding:7px}
+#montaje2d section>div{display:flex;max-width:100%;overflow:auto;gap:5px}
+#montaje2d section>div button{white-space:nowrap}
+#montaje2d section:first-of-type:not([hidden])+section{display:none}

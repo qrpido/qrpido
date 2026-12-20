@@ -71,10 +71,12 @@ export function renderizarMalla3D(ctx, malla, w, h, {
   const escala = Math.min(w, h) * 0.84 * zoom;
   const cam = { cx, cy, escala, yawDeg, pitchDeg };
   const vistaSel = elegirVistaPorAngulo(yawDeg);
+  const posterior = vistaSel.k==='espalda_tres_cuartos';
+  const alternativa = posterior ? vistasImg?.get?.('espalda') || vistasImg?.get?.('perfil') : null;
 
   // Modo A: 2D limpio movido por esqueleto 3D (View-Swap según ángulo de cámara)
   if (modoReal === '2d_vistas') {
-    const img = vistasImg?.get?.(vistaSel.k) || vistasImg?.get?.('frente') || vistasImg?.get?.('tres_cuartos') || textura;
+    const img = vistasImg?.get?.(vistaSel.k) || alternativa || vistasImg?.get?.('frente') || vistasImg?.get?.('tres_cuartos') || textura;
     if (img) {
       const iw = img.naturalWidth || img.width || w;
       const ih = img.naturalHeight || img.height || h;
@@ -96,7 +98,7 @@ export function renderizarMalla3D(ctx, malla, w, h, {
       return { tr, p0, p1, p2, zm, area };
     }).filter(Boolean).sort((a, b) => a.zm - b.zm);
 
-    const tex = textura || vistasImg?.get?.(vistaSel.k) || vistasImg?.get?.('frente') || null;
+    const tex = textura || vistasImg?.get?.(vistaSel.k) || alternativa || vistasImg?.get?.('frente') || null;
     for (const item of ordenados) {
       const { tr, p0, p1, p2, zm } = item;
       const brillo = Math.max(0.45, Math.min(1, 0.72 + zm * 0.65));
@@ -132,7 +134,7 @@ export function renderizarMalla3D(ctx, malla, w, h, {
   // Composición facial sincronizada sobre el nodo cabeza (visible en frente, 3/4 y perfil; oculta de espalda)
   const nodoCab = malla.nodos.find(n => n.id === 'cabeza');
   const aNorm = ((Number(yawDeg) || 0) % 360 + 360) % 360;
-  const rostroVisible = !(aNorm > 125 && aNorm < 235);
+  const rostroVisible = !posterior && !(aNorm > 125 && aNorm < 235);
   const cabezaProj = nodoCab ? { ...proyectar3D(nodoCab, cam), rostroVisible, espejo: vistaSel.espejar } : null;
   if (cabezaProj && typeof onCabeza === 'function') onCabeza(ctx, cabezaProj);
 

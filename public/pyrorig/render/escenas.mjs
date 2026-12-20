@@ -1,3 +1,5 @@
+import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
+import {pintarMontaje} from './articulado.mjs';
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
 import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
@@ -37,6 +39,37 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       recursos.set(c,{w:p.w,h:p.h,dibujar:ctx=>ctx.drawImage(img,0,0,p.w,p.h)});continue;
     }
     const f=elenco.find(x=>x.id===c.actor),v=f.vistas.find(x=>x.k===c.vista),r=v.rostro;
+    if(v.montaje?.activo){
+      validarMontaje(v.montaje,idx);
+      const clip=v.montaje.movimientos?.find(x=>x.nombre===c.movimiento2d);
+      if(c.movimiento2d&&!clip)throw Error('Falta el movimiento '+c.movimiento2d+' de '+f.nombre);
+      const m=conMovimiento(v.montaje,clip);
+      for(const b of m.huesos)if(b.pieza)await cargar(b.pieza);
+      const activos=new Set();
+      for(const b of [...m.huesos].reverse())if(b.pieza||activos.has(b.id)){
+        activos.add(b.id);activos.add(b.padre);
+      }
+      const movimiento=m.huesos.some(b=>activos.has(b.id)&&b.claves.some(k=>k.a!==b.claves[0].a));
+      const avisosCara=[];
+      if(!movimiento)avisosCara.push(f.nombre+' · Montaje sin variación de pose.');
+      const facial=r&&Object.keys(r.capas||{}).length>0;
+      if(facial){
+        if(!m.huesos.some(b=>b.id==='cabeza_1'&&b.pieza))avisosCara.push(f.nombre+' · Falta la pieza de cabeza 1.');
+        const {trufa_fija:tr,mandibula_mascara:ma}=r.zonas||{};
+        if(f.boca==='hocico'&&(!tr||!ma||solapa(tr,ma)))avisosCara.push(f.nombre+' · Revisa trufa y mandíbula.');
+        for(const ref of Object.values(r.capas)){
+          const item=await cargar(ref.pieza);
+          if(item.p.sha!==ref.sha)throw Error('Pieza facial desactualizada en '+f.nombre);
+        }
+      }
+      recursos.set(c,{w:v.w,h:v.h,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
+        textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
+        dibujar(ctx,t){
+          const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
+          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null):null);
+        }});
+      continue;
+    }
     const {img}=await cargar(v.pieza);
     for(const a of Object.values(r?.capas||{}))await cargar(a.pieza);
     let motor;
@@ -99,7 +132,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
         const onCabeza=cara?(ctx3,cab)=>{
           if(!cab?.rostroVisible)return;
-          const pCab=v.puntos?.find(q=>q.k==='cabeza')||{x:v.w*.5,y:v.h*.22};
+          const pCab=v.puntos?.find(q=>q.k==='cabeza_pivote')||{x:v.w*.5,y:v.h*.22};
           ctx3.save();
           ctx3.translate(cab.x,cab.y);
           if(cab.espejo)ctx3.scale(-1,1);

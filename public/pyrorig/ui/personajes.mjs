@@ -1,3 +1,4 @@
+import {abrirMontaje} from './articulado.mjs';
 import {actuar} from './actuacion.mjs';
 import {editarCuerpo} from "./cuerpo.mjs";
 import {abrirEscultor3D} from "./escultor3d.mjs";
@@ -22,6 +23,9 @@ export function montarElenco({leer,guardar}){
   const d=$('#elenco'),aviso=$('#avisoActor'),plano=$('#plano');
   let datos,f,angulo,indice,urls=[],ocupado=false;
   const vista=()=>f.vistas.find(v=>v.k===angulo);
+  $('#montarN').onclick=()=>abrirMontaje(vista(),f.rigUniversal??vista().rigUniversal,datos.fotos,()=>{
+    aviso.textContent='Montaje actualizado. Guarda el personaje.';
+  },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico');
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};

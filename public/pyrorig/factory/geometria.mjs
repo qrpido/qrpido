@@ -30,7 +30,12 @@ async function vincular(p,m){
   exigir(c&&v&&[c.x,c.y,c.w,c.h,v.x,v.y].every(Number.isSafeInteger)&&c.x>=0&&c.y>=0&&
     c.w===p.w&&c.h===p.h&&dentro({x:0,y:0,w:p.w,h:p.h},v)&&/^[a-f0-9]{64}$/.test(m.fuente),'Registro de pieza inválido');
   p.rig={fuente:m.fuente,corte:{x:c.x,y:c.y,w:c.w,h:c.h},pivote:{x:v.x,y:v.y}};
-  p.clave=await firma([p.sha,p.nombre,p.rig]);return p;
+  p.clave=await firma([p.sha,p.nombre,p.rig]);
+  // Metadato derivado, fuera de la clave para conservar referencias anteriores.
+  if(Array.isArray(m.silueta)&&m.silueta.length>=3&&m.silueta.length<=256&&
+    m.silueta.every(q=>[q?.x,q?.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1)))
+    p.rig.silueta=m.silueta.map(({x,y})=>({x,y}));
+  return p;
 }
 const limitar=(v,a,b)=>Math.min(b,Math.max(a,v));
 function ajustar(c,p,lado,dx,dy){

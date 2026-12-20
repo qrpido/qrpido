@@ -275,7 +275,15 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
           crear(ajuste,'small','Voz '+(Number(c.vozInicio)||0).toFixed(1)+'s');
           btn(ajuste,'Voz +',()=>pasoVoz(.5));
           const actObj=elenco.find(x=>x.id===c.actor);
-          if(actObj?.malla3d?.activo){
+          const montaje=actObj?.vistas?.find(v=>v.k===c.vista)?.montaje;
+          if(montaje?.activo){
+            btn(ajuste,'2D · '+(c.movimiento2d||'Pose de la ficha'),()=>elegir('Movimiento',
+              [['','Pose de la ficha'],...(montaje.movimientos??[]).map(x=>[x.nombre,x.nombre])],
+              c.movimiento2d||'',id=>{
+                recordar();if(id)c.movimiento2d=id;else delete c.movimiento2d;
+                controles();cargar();
+              }));
+          }else if(actObj?.malla3d?.activo){
             const en3d=c.usar3d!==false;
             btn(ajuste,en3d?'Motor: 3D':'Motor: 2D',()=>{recordar();c.usar3d=!en3d;controles();pintar();},en3d);
             if(en3d){

@@ -1,0 +1,99 @@
+import {crearRigUniversal} from './rig-universal.mjs';
+import {exigir} from '../core/base.mjs';
+
+export function crearMontaje(receta){
+  const {huesos}=crearRigUniversal(receta);
+  return {version:1,activo:true,frames:48,huesos:huesos.map(({id,padre,x,y,z})=>
+    ({id,padre,x,y,z,s:1,giro:0,pieza:'',claves:[]}))};
+}
+
+export function validarMontaje(m,fotos){
+  const rango=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
+  exigir(m?.version===1&&typeof m.activo==='boolean'&&Number.isInteger(m.frames)&&rango(m.frames,2,720)
+    &&Array.isArray(m.huesos)&&rango(m.huesos.length,1,256),'Montaje incompatible.');
+  const ids=new Set();
+  for(const b of m.huesos){
+    exigir(b&&typeof b.id==='string'&&/^[a-z][a-z0-9_]{0,63}$/.test(b.id)&&!ids.has(b.id)
+      &&(ids.size?ids.has(b.padre):b.padre===null),'Jerarquía inválida.');
+    ids.add(b.id);
+    exigir(rango(b.min??-360,-360,360)&&rango(b.max??360,-360,360)&&(b.min??-360)<=(b.max??360),'Revisa los límites de '+b.id);
+    exigir(rango(b.x,0,1)&&rango(b.y,0,1)&&rango(b.z,-999,999)&&rango(b.giro,-360,360)
+      &&rango(b.s,.01,20)&&Array.isArray(b.claves)&&b.claves.length<=m.frames,'Ajuste inválido en '+b.id);
+    exigir(b.pieza===''||(typeof b.pieza==='string'&&/^[a-f0-9]{64}$/.test(b.pieza)&&(!fotos||fotos.has(b.pieza))),'Falta pieza de '+b.id);
+    let anterior=-1;
+    for(const k of b.claves){
+      exigir(Number.isInteger(k?.f)&&k.f>anterior&&k.f<m.frames&&rango(k.a,-360,360),'Clave inválida en '+b.id);
+      anterior=k.f;
+    }
+  }
+  if(m.movimientos!==undefined){
+    exigir(Array.isArray(m.movimientos)&&m.movimientos.length<=32,'Biblioteca inválida.');
+    const nombres=new Set();
+    for(const c of m.movimientos){
+      exigir(typeof c?.nombre==='string'&&c.nombre.trim()&&c.nombre.length<=48&&!nombres.has(c.nombre)
+        &&Number.isInteger(c.frames)&&rango(c.frames,2,720)&&Array.isArray(c.pistas)&&rango(c.pistas.length,1,m.huesos.length),'Movimiento inválido.');
+      nombres.add(c.nombre);
+      const usadas=new Set();
+      for(const p of c.pistas){
+        exigir(ids.has(p?.id)&&!usadas.has(p.id)&&Array.isArray(p.claves)&&rango(p.claves.length,1,c.frames),'Pista incompatible.');
+        usadas.add(p.id);
+        let f=-1;
+        for(const k of p.claves){
+          exigir(Number.isInteger(k?.f)&&k.f>f&&k.f<c.frames&&rango(k.a,-360,360),'Clave incompatible.');f=k.f;
+        }
+      }
+    }
+  }
+  exigir(!m.activo||m.huesos.some(b=>b.pieza),'Asigna al menos una pieza.');
+}
+
+export function giroEn(claves,f,n){
+  if(!claves.length)return 0;
+  if(claves.length===1)return claves[0].a;
+  const i=claves.findIndex(k=>k.f>f);
+  const a=i<=0?claves.at(-1):claves[i-1],b=i<0?claves[0]:claves[i];
+  const u=(f-a.f+(i===0?n:0))/(b.f-a.f+(i<=0?n:0));
+  return a.a+(b.a-a.a)*u*u*(3-2*u);
+}
+
+// Cinemática directa en píxeles. El ángulo de montaje solo orienta el PNG.
+export function poseEn(m,w,h,t){
+  const f=((t*24)%m.frames+m.frames)%m.frames,pose=new Map();
+  for(const b of m.huesos){
+    const p=pose.get(b.padre),a=p?.rot??0;
+    const dx=(b.x-(p?.base.x??0))*w,dy=(b.y-(p?.base.y??0))*h;
+    pose.set(b.id,{base:b,x:(p?.x??0)+dx*Math.cos(a)-dy*Math.sin(a),
+      y:(p?.y??0)+dx*Math.sin(a)+dy*Math.cos(a),rot:a+Math.max(b.min??-360,Math.min(b.max??360,giroEn(b.claves,f,m.frames)))*Math.PI/180});
+  }
+  return pose;
+}
+
+// Los clips solo contienen ángulos locales. El dibujo y los límites pertenecen al actor.
+export function guardarMovimiento(m,nombre){
+  const nombreFinal=nombre.trim();
+  exigir(nombreFinal&&nombreFinal.length<=48,'Escribe un nombre de hasta 48 caracteres.');
+  const pistas=m.huesos.filter(b=>b.claves.length).map(b=>({id:b.id,claves:structuredClone(b.claves)}));
+  exigir(pistas.length,'Fija una clave antes de guardar el movimiento.');
+  m.movimientos??=[];
+  exigir(m.movimientos.length<32,'Máximo de 32 movimientos por vista.');
+  exigir(!m.movimientos.some(c=>c.nombre.toLowerCase()===nombreFinal.toLowerCase()),'Usa otro nombre para conservar el original.');
+  const clip={nombre:nombreFinal,frames:m.frames,pistas};
+  m.movimientos.push(clip);
+  return clip;
+}
+
+export function conMovimiento(m,clip){
+  if(!clip)return m;
+  const tabla=new Map(clip.pistas.map(b=>[b.id,b.claves]));
+  return {...m,frames:clip.frames,huesos:m.huesos.map(b=>({...b,claves:tabla.get(b.id)??[]}))};
+}
+
+export function aplicarMovimiento(m,clip){
+  const ids=new Set(m.huesos.map(b=>b.id));
+  const omitidas=clip.pistas.filter(p=>!ids.has(p.id));
+  exigir(omitidas.length<clip.pistas.length,'No hay articulaciones compatibles.');
+  const nuevo=conMovimiento(m,clip);
+  m.frames=nuevo.frames;
+  m.huesos.forEach((b,i)=>b.claves=structuredClone(nuevo.huesos[i].claves));
+  return omitidas.length;
+}

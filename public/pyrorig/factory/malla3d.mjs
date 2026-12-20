@@ -70,7 +70,7 @@ export function construirTriangulos3D(malla, { siluetaFrente = null, siluetaLate
   const prof = Math.max(0.35, Math.min(2.2, Number(malla?.profundidad) || 1));
 
   // Estimar factor de anchura/profundidad si llegan siluetas normalizadas
-  let escX = 1, escZ = prof;
+  let escX = malla.escX ?? 1, escZ = prof*(malla.factorZ ?? 1);
   if (Array.isArray(siluetaFrente) && siluetaFrente.length >= 6) {
     const xs = siluetaFrente.map(p => p.x);
     const ancho = Math.max(...xs) - Math.min(...xs);
@@ -111,7 +111,7 @@ export function construirTriangulos3D(malla, { siluetaFrente = null, siluetaLate
       triangulos.push({ i: [a0, b1, b0], color, seg: idA + '_' + idB });
     }
   }
-  return { ...malla, vertices, triangulos };
+  return { ...malla, escX, factorZ:escZ/prof, vertices, triangulos };
 }
 
 export function elegirVistaPorAngulo(anguloDeg = 0) {
@@ -119,9 +119,9 @@ export function elegirVistaPorAngulo(anguloDeg = 0) {
   if (a < 25 || a >= 335) return { k: 'frente', espejar: false };
   if (a < 70) return { k: 'tres_cuartos', espejar: false };
   if (a < 115) return { k: 'perfil', espejar: false };
-  if (a < 155) return { k: 'tres_cuartos', espejar: false };
+  if (a < 155) return { k: 'espalda_tres_cuartos', espejar: false };
   if (a < 205) return { k: 'espalda', espejar: false };
-  if (a < 245) return { k: 'tres_cuartos', espejar: true };
+  if (a < 245) return { k: 'espalda_tres_cuartos', espejar: true };
   if (a < 290) return { k: 'perfil', espejar: true };
   return { k: 'tres_cuartos', espejar: true };
 }
