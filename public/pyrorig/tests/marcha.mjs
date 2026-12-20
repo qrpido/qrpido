@@ -148,4 +148,10 @@ export function probarMarcha(ok){
   const rMid=180*W2;
   ok(dark[(rMid+12)*4+3]===0&&dark[(rMid+13)*4+3]===0&&dark[(rMid+16)*4+3]===0
     &&dark[(rMid+17)*4+3]===255&&white[(rMid+15)*4+3]===255&&white[(rMid+15)*4]===245);
+
+  // Regresión 7: En Normal el torso inclina hacia adelante en el sentido del viaje y la pelvis baja en Down (0.11) más que en Passing (0.36)
+  const plBio=prepararMarcha({puntos:rigIzq,k:'tres_cuartos'},{...crearCuerpo(),accion:'caminar',direccion:-1,estilo:'normal'},{Del:12,Tras:12});
+  const eDown=plBio.evaluar(plBio.duracion*0.11),ePass=plBio.evaluar(plBio.duracion*0.36);
+  const leanFwd=(eDown.q.cuello_base.x-eDown.q.pelvis.x)<(rigIzq[2].x-rigIzq[0].x);
+  ok(leanFwd&&eDown.dy>ePass.dy+8);
 }

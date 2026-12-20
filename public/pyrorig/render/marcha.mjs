@@ -29,7 +29,9 @@ export function prepararMarcha(v,r,suelas={}){
   const xCentro=(p.caderaDel.x+p.caderaTras.x)/2;
   const dLocal=espejar?-r.direccion:r.direccion;
   const multAv=corre?1:(perfil.multAvance||1);
-  const avance=(r.accion==="quieto"||frente?0:v.k==='perfil'?1:.7)*dLocal*L*r.paso*(corre?1.43:.85)*multAv;
+  const escalaVista=(r.accion==="quieto"||frente)?0:(v.k==='perfil'?1:0.8);
+  const avance=escalaVista*dLocal*L*r.paso*(corre?1.43:.85)*multAv;
+  const yawAmp=(corre||frente)?0:((perfil.yawCadera||0)*L*Math.min(1,r.paso));
   function evaluar(seg){
     if(r.accion==="quieto"){
       const q=Object.fromEntries(Object.entries(p).map(([k,a])=>[k,{x:a.x,y:a.y}]));
@@ -38,36 +40,42 @@ export function prepararMarcha(v,r,suelas={}){
     const t=seg/duracion,f=fase(t),dx=t*avance;
     const ang=pose(c,f),d=dLocal;
     const troncoBase=(!corre&&!frente)?((perfil.troncoBase||0)+(perfil.troncoAsim?.(f)||0)):0;
-    const tronco=-(ang('rotCuerpo')+troncoBase)*d*(frente?0:1);
+    const tronco=(ang('rotCuerpo')+troncoBase)*d*(frente?0:1);
+    const yawDel=Math.cos(2*Math.PI*f)*d*yawAmp;
     const objetivos=piernas.map(({h,a,suela,l,largo})=>{
+      const yw=l==='Del'?yawDel:-yawDel;
+      const hx=h.x+yw;
       const desfase=corre?(l==='Del'?0:.5):(perfil.desfase?.[l]??(l==='Del'?0:.5));
-      const apoyo=corre?0.36:(perfil.apoyo?.[l]??0.59);
+      const apoyo=corre?0.36:(perfil.apoyo?.[l]??0.58);
       const altMult=corre?1:(perfil.altura?.[l]??1);
       const centrar=!corre&&!frente&&perfil.centrarCadera!==false;
       const sesgo=(!corre&&!frente)?(perfil.sesgoX?.[l]||0)*L*(d>=0?1:-1):0;
       const baseX=centrar?(xCentro+sesgo):a.x;
       const u=fase(t+desfase),z=Math.max(0,(u-apoyo)/(1-apoyo));
-      const altura=L*(corre ? 0.235:.12)*altMult*Math.sin(Math.PI*z)**2;
+      const zLift=(!corre&&z>0)?Math.pow(z,0.85):z;
+      const altura=L*(corre ? 0.235:.12)*altMult*Math.sin(Math.PI*zLift)**2;
       const x=baseX+avance*(apoyo/2-u+z*z*(3-2*z));
       const y=piso-suela-altura;
       const radio=largo*.998;
-      if(Math.abs(x-h.x)>=radio)throw Error('Acorta el paso o revisa la posición de los tobillos.');
+      if(Math.abs(x-hx)>=radio)throw Error('Acorta el paso o revisa la posición de los tobillos.');
       const orientPie=frente?0:(flex.orientacion||flex[l]||1);
       const giroPie=u<apoyo?0:Math.sin(Math.PI*2*z)*(corre?14:8)*orientPie;
-      return {x,y,apoyo:u<apoyo,giroPie,min:y-h.y-Math.sqrt(radio**2-(x-h.x)**2)};
+      return {x,y,yw,apoyo:u<apoyo,giroPie,min:y-h.y-Math.sqrt(radio**2-(x-hx)**2)};
     });
-    const ondula=Math.sin(2*Math.PI*f)**2;
+    const faseBaja=corre?0:(perfil.faseBaja||0);
+    const ondula=Math.sin(2*Math.PI*(f-faseBaja))**2;
+    const pelvisBaja=perfil.pelvisBaja??0.062,pelvisAlta=perfil.pelvisAlta??0.014;
     const pelvisExtra=(!corre&&perfil.pelvisExtra)?perfil.pelvisExtra(f,L):0;
-    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:.062-.048*ondula)+pelvisExtra);
+    const dy=Math.max(...objetivos.map(q=>q.min),L*(corre ? 0.075-.17*Math.sin(2*Math.PI*(f+.08))**2:(pelvisBaja-(pelvisBaja-pelvisAlta)*ondula))+pelvisExtra);
     const q={},contactos={},pies={};
     for(const [k,pt] of Object.entries(p))q[k]=sumar(rotar(pt,p.pelvis,tronco),dx,dy);
     for(const [i,{l,h,k,a}] of piernas.entries()){
-      const obj=objetivos[i];
+      const obj=objetivos[i],yw=obj.yw;
       const signo=flex[l];
-      const sol=resolverIkPierna2HuesosPiro({pivotes:p,rodillaBendSign:signo},l==='Del'?'del':'tras',0,{x:obj.x,y:obj.y-dy});
+      const sol=resolverIkPierna2HuesosPiro({pivotes:p,rodillaBendSign:signo},l==='Del'?'del':'tras',0,{x:obj.x-yw,y:obj.y-dy});
       if(!sol.alcanzable)throw Error('Paso fuera del alcance de la pierna '+l+'. Revisa sus proporciones.');
-      q['cadera'+l]=sumar(h,dx,dy);
-      q['rodilla'+l]=sumar(rotar(k,h,sol.rotMusloLocalDeg),dx,dy);
+      q['cadera'+l]=sumar(h,dx+yw,dy);
+      q['rodilla'+l]=sumar(rotar(k,h,sol.rotMusloLocalDeg),dx+yw,dy);
       q['tobillo'+l]=sumar(obj,dx,0);contactos[l]=obj.apoyo;pies[l]=obj.giroPie;
       const s='hombro'+l,b='codo'+l,w='muneca'+l,suf=i?'Tras':'';
       if(p[s]&&p[b]){
