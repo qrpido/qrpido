@@ -7,8 +7,8 @@
   "scope": "/pyrorig",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#07090e",
-  "theme_color": "#07090e",
+  "background_color": "#080e1c",
+  "theme_color": "#080e1c",
   "icons": [
     {
       "src": "/pyrorig/icono.svg",

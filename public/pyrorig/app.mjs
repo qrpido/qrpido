@@ -19,17 +19,36 @@ document.querySelectorAll('[data-i]').forEach(b=>b.prepend(icono(b.dataset.i)));
 const botones=[...document.querySelectorAll('[data-v]')];
 let vista='home',obras=[],pagina=0;
 function ver(v){
-  if(!actual&&(v==='story'||v==='assets')){aviso('Crea o abre una obra para entrar a '+(v==='story'?'Historia':'Piezas')+'.');$('#creation').showModal();v='home';}
-  vista=v;
-  for(const b of botones){
-    const x=b.dataset.v;
-    $('#'+x).hidden=x!==v;
-    b.setAttribute('aria-current',String(x===v));
-    b.disabled=false;
+  if(!actual&&!['home','copies'].includes(v)){
+    aviso('Primero crea o abre una obra.');
+    $('#creation').showModal();
+    v='home';
   }
+  vista=v;
+  for(const panel of document.querySelectorAll('main > section'))panel.hidden=panel.id!==v;
+  for(const label of document.querySelectorAll('[data-obra]'))label.textContent=actual?.nombre||'';
+  const tab=['story','copies'].includes(v)?'home':v;
+  for(const b of botones)b.setAttribute('aria-current',String(b.dataset.v===tab));
   $('main').scrollTop=0;
 }
 botones.forEach(b=>b.onclick=()=>ver(b.dataset.v));
+const toolsPanel=$('#toolsPanel');
+$('#studioMenu').onclick=()=>toolsPanel.showModal();
+toolsPanel.addEventListener('click',e=>{
+  if(e.target.closest('button')&& !e.target.closest('#langBtn'))toolsPanel.close();
+},true);
+for(const b of document.querySelectorAll('[data-open]'))b.onclick=()=>$('#'+b.dataset.open).click();
+for(const b of document.querySelectorAll('[data-format]'))b.onclick=()=>abrirEditor(b.dataset.format);
+const buscarPieza=$('#findPiece');
+buscarPieza.oninput=()=>{
+  let n=0;
+  for(const b of $('#gallery').children){
+    b.hidden=!b.textContent.toLowerCase().includes(buscarPieza.value.trim().toLowerCase());
+    if(!b.hidden)n++;
+  }
+  $('#matches').hidden=!buscarPieza.value.trim();
+  $('#matches').textContent=n+' coincidencias';
+};
 $('#health').onclick=()=>$('#checks').showModal();
 $('#done').onclick=()=>$('#checks').close();
 $('#new').onclick=()=>$('#creation').showModal();
@@ -109,12 +128,12 @@ const urls=[];
 let generacion=0;
 async function mostrarPiezas(){
   const turno=++generacion;
-  $('#gallery').replaceChildren();
+  $('#gallery').replaceChildren();buscarPieza.value='';buscarPieza.hidden=$('#matches').hidden=true;
   for(const url of urls.splice(0))URL.revokeObjectURL(url);
   if(!actual)return;
   const fotos=await listar(db,actual.id);
   if(turno!==generacion)return;
-  $('#count').textContent=fotos.length;$('#empty').hidden=!!fotos.length;
+  buscarPieza.hidden=fotos.length<2;$('#count').textContent=fotos.length;$('#empty').hidden=!!fotos.length;
   for(const p of fotos){
     const b=document.createElement('button'),img=new Image(),info=document.createElement('small');
     img.alt='';img.src=URL.createObjectURL(p.mini);urls.push(img.src);
@@ -175,7 +194,8 @@ montarElenco({
   })
 });
 
-$('#abrirEscena').onclick=()=>encolar(async()=>{
+$('#abrirEscena').onclick=()=>abrirEditor();
+function abrirEditor(formato){return encolar(async()=>{
   if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
   const base=actual,fotos=await listar(db,base.id);
   if(bloqueado||actual!==base)return;
@@ -183,8 +203,8 @@ $('#abrirEscena').onclick=()=>encolar(async()=>{
     if(bloqueado||actual!==base)throw Error('La obra cambió. Vuelve a abrir el escenario.');
     actual=await guardarEscenas(db,base,lista);
     aviso('Escenarios guardados · revisión '+actual.rev);
-  }));
-});
+  }),formato);
+});}
 
 const acceso=$('#acceso'),entrarLocal=$('#entrarLocal'),irEdt=$('#irEdt'),inicioBtn=$('#inicioBtn');
 const langBtn=$('#langBtn'),langBtnGate=$('#langBtnGate');
@@ -289,7 +309,7 @@ if(syncNube)syncNube.onclick=async()=>{
       totalPers+=o.elenco.length;
       await navegar(o.id,o,items);
     }
-    ver('works');
+    ver('home');
     if(nubeInfo)nubeInfo.textContent='Importadas '+proys.length+' obra(s), '+totalPers+' personaje(s) y '+totalImgs+' PNG desde Pirobonianos_EDT ('+res.email+').';
     aviso('Nube PIRO: '+proys.length+' obras · '+totalPers+' personajes · '+totalImgs+' PNG');
   }catch(e){

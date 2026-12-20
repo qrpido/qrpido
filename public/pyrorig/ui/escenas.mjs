@@ -5,7 +5,7 @@ import {camara,proyectar,prepararEscena,componerEscena,auditarEscenaSalida,escal
 import {clave} from '../factory/rostro.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
-export function editarEscenas(obra,fotos,guardar){
+export function editarEscenas(obra,fotos,guardar,formatoInicial){
   const d=$('#escena'),lista=structuredClone(obra.escenas||[]),elenco=obra.elenco||[];
   const indice=new Map(fotos.map(p=>[clave(p),p])),urls=new Map();
   if(!lista.length)lista.push(nuevaEscena(1));
@@ -19,13 +19,13 @@ export function editarEscenas(obra,fotos,guardar){
     if(activo!==undefined)b.setAttribute('aria-pressed',String(activo));
     return b;
   }
-  const cab=fila();crear(cab,'h2','Escenarios');
+  const cab=fila('sceneHead');crear(cab,'h2','Escenarios');
   const deshacer=btn(cab,'Deshacer',()=>{
     const previo=historial.pop();if(!previo)return;
     lista[lista.indexOf(e)]=e=previo;c=e.capas.at(-1);seleccionar(e,false);
   });
   btn(cab,'Cerrar',()=>d.close());
-  const biblioteca=fila(),titulo=fila(),nombre=crear(titulo,'input');
+  const biblioteca=fila('sceneList'),titulo=fila(),nombre=crear(titulo,'input');
   nombre.maxLength=70;nombre.setAttribute('aria-label','Nombre del escenario');
   nombre.oninput=()=>{e.nombre=nombre.value;biblioteca.children[lista.indexOf(e)].textContent=e.nombre};
   const subFila=fila(),subtituloInput=crear(subFila,'input');
@@ -33,12 +33,29 @@ export function editarEscenas(obra,fotos,guardar){
   subtituloInput.placeholder='Subtítulo opcional de la escena…';
   subtituloInput.setAttribute('aria-label','Subtítulo de la escena');
   subtituloInput.oninput=()=>{const v=subtituloInput.value.trim();if(v)e.subtitulo=v;else delete e.subtitulo;pintar();};
-  const formato=btn(titulo,'',()=>{
-    recordar();const opciones=Object.keys(formatos);e.formato=opciones[(opciones.indexOf(e.formato)+1)%opciones.length];tamano();pintar();
-  });
+  function elegir(titulo,opciones,actual,aplicar){
+    detener();
+    const menu=crear(d,'dialog');
+    menu.className='opciones';
+    menu.setAttribute('aria-label',titulo);
+    crear(menu,'h2',titulo);
+    for(const [id,texto] of opciones){
+      btn(menu,texto,()=>{
+        menu.close();
+        if(id!==actual){recordar();aplicar(id)}
+      },id===actual);
+    }
+    btn(menu,'Cancelar',()=>menu.close());
+    menu.onclose=()=>menu.remove();
+    menu.showModal();
+  }
+  const formato=btn(titulo,'',()=>elegir('Formato de escena',
+    Object.keys(formatos).map(k=>[k,k+' · '+formatos[k].join(' × ')]),
+    e.formato,k=>{e.formato=k;tamano();pintar()}));
+  formato.setAttribute('aria-haspopup','dialog');
   const cv=crear(d,'canvas'),ctx=cv.getContext('2d');
   cv.setAttribute('aria-label','Arrastra la capa o la cámara');
-  const player=fila(),play=btn(player,'▶ Ver',()=>{
+  const player=fila('scenePlayer'),play=btn(player,'▷ Ver',()=>{
     if(raf)return detener();
     if(!recursos)return;
     if(tiempo>=e.duracion)tiempo=0;
@@ -53,7 +70,28 @@ export function editarEscenas(obra,fotos,guardar){
   const cursor=crear(player,'input');cursor.type='range';cursor.min=0;cursor.step=.01;cursor.setAttribute('aria-label','Tiempo de escena');
   cursor.oninput=()=>{detener();tiempo=Number(cursor.value);pintar()};
   const reloj=crear(player,'small'),tabs=fila('modos'),tira=fila(),ajuste=fila(),fuentes=fila('fuentes');
-  const aviso=crear(d,'output'),pie=fila();
+  const filtro=crear(d,'input');
+  filtro.type='search';filtro.placeholder='Buscar imagen o personaje';
+  filtro.setAttribute('aria-label',filtro.placeholder);
+  d.insertBefore(filtro,fuentes);
+  filtro.oninput=()=>{
+    const buscar=filtro.value.trim().toLowerCase();
+    for(const b of fuentes.children)b.hidden=!b.textContent.toLowerCase().includes(buscar);
+  };
+  const aviso=crear(d,'output'),acciones=fila('sceneActions'),pie=fila('outputs');
+  const mostrar=btn(acciones,'Exportar',()=>alternar(pie.hidden));
+  mostrar.setAttribute('aria-controls','sceneOutputs');
+  pie.id='sceneOutputs';
+  function alternar(abierto){
+    pie.hidden=!abierto;
+    d.classList.toggle('exportando',abierto);
+    d.scrollTop=0;
+    for(const n of [titulo,subFila,tabs,tira,ajuste,fuentes,deshacer])n.hidden=abierto;
+    filtro.hidden=abierto||!fuente||fuentes.childElementCount<4;
+    mostrar.setAttribute('aria-expanded',String(abierto));
+    mostrar.textContent=abierto?'Editar escena':'Exportar';
+    
+  }
   const png=btn(pie,'Foto PNG',()=>{
     if(!recursos)return;
     detener();
@@ -137,7 +175,7 @@ export function editarEscenas(obra,fotos,guardar){
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;bloquearSalida(false);pintar();}
   });
-  const salvar=btn(pie,'Guardar',async()=>{
+  const salvar=btn(acciones,'Guardar',async()=>{
     ocupado=true;salvar.disabled=true;
     try{await guardar(structuredClone(lista));d.close()}
     catch(error){aviso.textContent=error.message;salvar.disabled=false}
@@ -146,7 +184,7 @@ export function editarEscenas(obra,fotos,guardar){
   function recordar(){
     detener();historial.push(structuredClone(e));if(historial.length>25)historial.shift();deshacer.disabled=false;
   }
-  function detener(){cancelAnimationFrame(raf);raf=0;audioStop?.();audioStop=null;play.textContent='▶ Ver'}
+  function detener(){cancelAnimationFrame(raf);raf=0;audioStop?.();audioStop=null;play.textContent='▷ Ver'}
   function tamano(){
     [cv.width,cv.height]=formatos[e.formato];formato.textContent=e.formato;cursor.max=e.duracion;
   }
@@ -184,9 +222,11 @@ export function editarEscenas(obra,fotos,guardar){
     };
     if(fuente==='Imagen')for(const p of fotos)opcion({pieza:clave(p)},clave(p));
     if(fuente==='Actor')for(const f of elenco)for(const v of f.vistas)opcion({actor:f.id,vista:v.k},v.pieza);
+    filtro.hidden=!pie.hidden||fuentes.childElementCount<4;
     if(fuente&&!fuentes.childElementCount)fuentes.textContent='Prepara primero '+(fuente==='Actor'?'una vista del personaje.':'una imagen en Piezas.');
   }
   function controles(){
+    filtro.value="";filtro.hidden=true;
     for(const n of [tabs,tira,ajuste,fuentes])n.replaceChildren();
     for(const t of ['Capas','Cámara','Imagen','Actor'])btn(tabs,['Imagen','Actor'].includes(t)?'+ '+t:t,()=>{
       detener();modo=t;fuente=['Imagen','Actor'].includes(t)?t:'';
@@ -197,9 +237,10 @@ export function editarEscenas(obra,fotos,guardar){
       for(const k of ['inicio','fin'])btn(tira,k==='inicio'?'Inicio':'Fin',()=>{
         detener();extremo=k;tiempo=k==='inicio'?0:e.duracion;controles();pintar();
       },extremo===k);
-      btn(tira,'Duración '+e.duracion+' s',()=>{
-        recordar();const a=[3,6,10,15,30,60,90];e.duracion=a[(a.indexOf(e.duracion)+1)%a.length];cursor.max=e.duracion;tiempo=extremo==='fin'?e.duracion:0;controles();pintar();
-      });
+      btn(tira,'Duración '+e.duracion+' s',()=>elegir('Duración',
+        [3,6,10,15,30,60,90].map(n=>[n,n+' s']),e.duracion,n=>{
+          e.duracion=n;cursor.max=n;tiempo=extremo==='fin'?n:0;controles();pintar();
+        }));
       for(const f of [-1,1])btn(ajuste,f===1?'Zoom +':'Zoom −',()=>{
         recordar();const p=e[extremo];p.z=limitar(p.z*1.12**f,.5,4);tiempo=extremo==='fin'?e.duracion:0;controles();pintar();
       });
@@ -242,7 +283,7 @@ export function editarEscenas(obra,fotos,guardar){
     e=x;c=e.capas.at(-1);modo='Capas';fuente='';extremo='inicio';tiempo=0;
     if(limpiar)historial=[];deshacer.disabled=!historial.length;
     biblioteca.replaceChildren();
-    for(const item of lista)btn(biblioteca,item.nombre,()=>seleccionar(item),e===item);
+    for(const item of lista)btn(biblioteca,item.nombre,()=>seleccionar(item),e===item).classList.add('shot');
     btn(biblioteca,'+ Nuevo',()=>{
       if(lista.length>=40){aviso.textContent='Máximo 40 escenarios.';return}
       lista.push(nuevaEscena(lista.length+1));seleccionar(lista.at(-1));
@@ -261,7 +302,7 @@ export function editarEscenas(obra,fotos,guardar){
     nombre.value=e.nombre;subtituloInput.value=e.subtitulo||'';tamano();controles();cargar();
   }
   cv.onpointerdown=ev=>{
-    if(ocupado||!ev.isPrimary||!recursos||fuente||modo==='Capas'&&!c?.visible)return;
+    if(!pie.hidden||ocupado||!ev.isPrimary||!recursos||fuente||modo==='Capas'&&!c?.visible)return;
     recordar();cv.setPointerCapture(ev.pointerId);
     const cam=modo==='Cámara';
     if(cam)tiempo=extremo==='inicio'?0:e.duracion;
@@ -279,4 +320,7 @@ export function editarEscenas(obra,fotos,guardar){
   d.oncancel=ev=>{if(ocupado)ev.preventDefault()};
   d.onclose=()=>{turno++;exportCtrl?.abort();exportCtrl=null;detener();for(const u of urls.values())URL.revokeObjectURL(u);recursos=null;voces=null;d.replaceChildren();d.onclose=d.oncancel=null};
   d.showModal();seleccionar(e);
+  const elegido={png,webm:webmBtn,short:cortoWebmBtn,tar:tarBtn,archive:cortoTarBtn}[formatoInicial];
+  if(elegido)elegido.classList.add('preferred');
+  alternar(Boolean(elegido));
 }

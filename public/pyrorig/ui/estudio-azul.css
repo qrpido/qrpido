@@ -1,0 +1,85 @@
+/* Estudio móvil */
+html{background:#080e1c}
+body{max-width:1100px;background:radial-gradient(ellipse at 25% 0%,#172e4e,transparent 60%),var(--bg);grid-template-columns:minmax(0,1fr)}
+header,footer{background:#0e192bf7}
+header{flex-wrap:wrap;justify-content:space-between}
+.brand{gap:7px}
+.brand>div{display:flex;flex-direction:column-reverse}
+.brand strong,h1,h2{letter-spacing:-.025em}
+.brand strong{font-size:1.42rem}
+.brand small{letter-spacing:.19em;font-size:.61rem;color:#91cbff}
+.brand-badge{width:39px;height:44px;border:none;background:none;box-shadow:none}
+.brand-badge svg{width:39px;height:42px}
+h1{font-size:clamp(1.8rem,5vw,2.35rem);margin-bottom:16px}
+header button,#toolsPanel button{min-height:44px}
+#studioMenu{width:44px;padding:0;letter-spacing:1px;color:#9ad8ff}
+#cuentaBtn{max-width:24vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#toolsPanel{width:min(94vw,410px)}
+#toolsPanel[open]{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#toolsPanel button:not(#exitTools){width:100%;height:auto;padding:12px;text-align:left;display:grid;gap:4px;white-space:normal;overflow-wrap:anywhere}
+#toolsPanel span{display:block;font-size:.85rem;color:#bcd0e7;font-weight:400}
+#toolsPanel #health{display:flex;align-items:center}
+:focus-visible{outline:2px solid #92ddff;outline-offset:2px}
+#tasks{background:#ff812b;color:#231509}
+footer button{min-height:49px;font-size:.8rem;padding-inline:0}
+#status{font-size:.84rem;margin:0 0 14px}
+.mod-grid,.outputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mod-card{background:#192a42;min-height:76px;overflow-wrap:anywhere}
+.mod-card small{display:block;margin-top:5px}
+.outputs button{min-height:48px}
+.outputs button:first-child{grid-column:1/-1}
+#publish .wide,#findPiece{margin-top:12px;width:100%}
+#gallery button{overflow-wrap:anywhere}
+dialog{max-width:calc(100vw - 16px);max-height:94dvh;overscroll-behavior:contain;overflow:auto;overflow-wrap:anywhere;background:#142034}
+dialog::backdrop{background:#030b18cc}
+dialog .row,main .row{flex-wrap:wrap}
+dialog :is(input,textarea,select,button),main button{max-width:100%;overflow-wrap:anywhere}
+#escena .sceneHead,#escena .sceneActions,#escena .modos{flex-wrap:wrap;overflow:visible}
+#escena .sceneHead{position:sticky;top:-14px;background:#142034;z-index:2}
+#escena .sceneActions{justify-content:space-between}
+#escena .outputs{display:grid;overflow:visible}
+#escena .outputs button{max-width:100%;white-space:normal}
+#escena .preferred{border-color:#53cbff;background:#254d7c;color:#e2f7ff}
+#escena .modos button{flex:1 1 60px;padding-inline:4px}
+#escena .sceneList button[aria-pressed=true]{border-color:#53cbff}
+#escena .scenePlayer{overflow:visible}
+#escena .scenePlayer small{flex:none}
+#escena canvas{max-height:44dvh}
+#fab #tools button,#escena button,#rostro button{min-height:44px}
+#fab #art{max-height:43dvh}
+#fab #tools button{padding-inline:4px}
+#escena div,.banda,.tira{scrollbar-width:thin;scrollbar-color:#45678f transparent}
+@media(max-width:550px){
+ #toolsPanel{margin:auto auto 0;width:100%;max-width:100%;padding-bottom:calc(14px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+ .mod-card{padding:10px}
+ #escena{padding:10px}
+ #escena .sceneHead{top:-10px}
+ #escena .sceneHead h2{font-size:1.1rem}
+ #escena .sceneHead button{padding-inline:8px}
+ .bv-grid2{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #escena[open]{width:98vw;max-width:1050px}
+ #escena canvas{float:left;position:sticky;top:44px;max-width:49%;max-height:68dvh;margin-right:2%}
+ #escena .outputs,#escena .sceneActions{clear:both}
+}
+#escena.exportando .sceneList button:not(.shot){display:none}
+#escena.exportando canvas{max-height:33dvh;cursor:default}
+#escena input[type=search]{width:100%}
+#escena .fuentes:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));max-height:25dvh;overflow:auto}
+#escena .fuentes button{max-width:100%}
+#escena .sceneList{scroll-snap-type:x proximity}
+#escena .sceneList button{scroll-snap-align:start}
+#fab #marco i{width:16px;height:16px;background:#b9f8ff;border:3px solid #338bff}
+#fab #acciones{display:grid;grid-template-columns:44px 44px 1fr;gap:6px}
+#fab #acciones button{width:100%;min-height:44px}
+#fab #make{grid-column:1/-1}
+#fab #rango{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#fab #rango :is(button,input){width:100%;min-height:42px}
+#fab #separada{min-height:42px}
+#escena .opciones[open]{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(360px,94vw);max-height:85dvh}
+#escena .opciones h2,#escena .opciones button:last-child{grid-column:1/-1}
+#escena .opciones button{max-width:100%;white-space:normal}
+#escena .opciones button:last-child{color:#9ad8ff}
+#fab #acciones{position:sticky;bottom:-12px;background:#142034;padding-block:6px}
+#escena .modos button{flex:1 1 auto;padding-inline:3px;font-size:clamp(11px,3.5vw,13px);white-space:normal}

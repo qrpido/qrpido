@@ -1,5 +1,7 @@
 const $=s=>document.querySelector(s);
 const trazos={
+ play:'M6 3l14 9-14 9Z',
+ send:'M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6',
  pulse:'M2 12h5l3-8 4 16 3-8h5',
  library:'M3 10l9-7 9 7v11h-7v-7h-4v7H3Z',
  story:'M15 5l4 4 M4 20l5-1L21 7l-4-4L5 15Z M13 21h8',
