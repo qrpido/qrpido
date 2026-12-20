@@ -33,6 +33,23 @@ export function validarMontaje(m,fotos){
   }
   if(m.cabezaFacial!==undefined)exigir(/^cabeza_[1-8]$/.test(m.cabezaFacial)&&ids.has(m.cabezaFacial),'Cabeza facial inválida.');
   if(m.mandibula!==undefined)exigir(rango(m.mandibula,-35,35),'Ángulo mandibular inválido.');
+  for(const b of m.huesos)if(b.secundario!==undefined){
+    exigir(b.padre!==null&&rango(b.secundario?.rigidez,0,100)&&rango(b.secundario?.amortiguacion,0,100)&&rango(b.secundario?.arrastre,0,100),'Revisa física secundaria de '+b.id);
+  }
+  if(m.organico!==undefined){
+    const o=m.organico;
+    exigir(o&&typeof o==='object'&&typeof o.activo==='boolean','Configuración orgánica inválida.');
+    for(const k of ['gravedad','anticipacion','inercia','squash','micro'])if(o[k]!==undefined)exigir(rango(o[k],0,100),'Valor orgánico inválido: '+k);
+    if(o.apoyos!==undefined){
+      exigir(Array.isArray(o.apoyos)&&o.apoyos.length<=32,'Apoyos inválidos.');
+      for(const ap of o.apoyos){
+        exigir(ap&&ids.has(ap.id)&&Number.isInteger(ap.inicio)&&ap.inicio>=0&&ap.inicio<m.frames&&Number.isInteger(ap.fin)&&ap.fin>=0&&ap.fin<m.frames,'Apoyo fuera de rango.');
+        if(ap.sentido!==undefined)exigir([-1,0,1].includes(ap.sentido),'Sentido de apoyo inválido.');
+        if(ap.x!==undefined)exigir(rango(ap.x,-0.5,1.5),'X de apoyo inválida.');
+        if(ap.y!==undefined)exigir(rango(ap.y,-0.5,1.5),'Y de apoyo inválida.');
+      }
+    }
+  }
   if(m.movimientos!==undefined){
     exigir(Array.isArray(m.movimientos)&&m.movimientos.length<=32,'Biblioteca inválida.');
     const nombres=new Set();

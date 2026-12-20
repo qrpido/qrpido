@@ -21,11 +21,12 @@ function candidatas(a,b,actual){
   const d=a/rad+360*Math.round((actual-a/rad)/360);
   return [...new Set([d-360,d,d+360,lo,hi,actual].map(x=>rango(x,lo,hi)))];
 }
-export function resolverIK(m,w,h,f,id,objetivo,sentido=0){
+export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0){
   const trio=cadena(m,id);
-  if(!trio||![objetivo.x,objetivo.y].every(Number.isFinite))return null;
-  const [a,b,c]=trio,pose=poseEn(m,w,h,f/24);
+  if(!trio||!pose||![objetivo?.x,objetivo?.y].every(Number.isFinite))return null;
+  const [a,b,c]=trio;
   const origen=pose.get(a.id),hereda=pose.get(a.padre)?.rot??0;
+  if(!origen)return null;
   const reposo=x=>({x:x.x*w,y:x.y*h});
   const A=reposo(a),B=reposo(b),C=reposo(c);
   const l=distancia(A,B),r=distancia(B,C);
@@ -57,6 +58,9 @@ export function resolverIK(m,w,h,f,id,objetivo,sentido=0){
     for(const j of candidatas(Math.atan2(y-l*Math.sin(p),x-l*Math.cos(p))-p-v,b,beta))probar(i,j);
   }
   return mejor;
+}
+export function resolverIK(m,w,h,f,id,objetivo,sentido=0){
+  return resolverIKDesdePose(m,poseEn(m,w,h,f/24),w,h,id,objetivo,sentido);
 }
 export function fijarIK(m,f,resultado){
   if(!resultado)return;

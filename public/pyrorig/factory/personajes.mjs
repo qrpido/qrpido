@@ -1,4 +1,5 @@
 import {validarMontaje} from './articulado.mjs';
+import {validarADN} from './adn.mjs';
 import {comprobarCuerpo} from "./cuerpo.mjs";
 import {revisarCara} from './rostro.mjs';
 import {uid,exigir} from '../core/base.mjs';
@@ -20,6 +21,7 @@ export function fichaValida(lista){
     exigir(typeof f.id==='string'&&/^[0-9a-f]{32}$/.test(f.id)&&!ids.has(f.id)&&
       typeof f.rasgos==='string'&&f.rasgos.length<=800&&['plana','hocico'].includes(f.boca)&&Array.isArray(f.vistas),'Ficha inválida.');
     ids.add(f.id);
+    if(f.adn!==undefined)validarADN(f.adn);
     const tomadas=new Set();
     for(const v of f.vistas){
       exigir(v&&vistas.includes(v.k)&&!tomadas.has(v.k)&&typeof v.pieza==='string'&&/^[a-f0-9]{64}$/.test(v.pieza)

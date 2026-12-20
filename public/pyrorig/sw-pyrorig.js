@@ -1,7 +1,9 @@
 // PYRORIG · Service Worker 100% Offline-First (alcance aislado /pyrorig)
-const CACHE = 'pyrorig-offline-v37';
+const CACHE = 'pyrorig-offline-v38';
 const ASSETS = [
   "/pyrorig/factory/anatomia.mjs",
+  "/pyrorig/factory/organico.mjs",
+  "/pyrorig/factory/adn.mjs",
   "/pyrorig/render/piel.mjs",
   "/pyrorig/factory/articulado.mjs",
   "/pyrorig/render/articulado.mjs",

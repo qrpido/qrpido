@@ -10,6 +10,7 @@ import {nuevo,marcar} from '../factory/personajes.mjs';
 import {pivotes,vistas} from '../factory/catalogo.mjs';
 import {PLANTILLAS_RIG,crearRigUniversal} from '../factory/rig-universal.mjs';
 import {crearMalla3D} from '../factory/malla3d.mjs';
+import {crearADN,PRESETS_ADN} from '../factory/adn.mjs';
 
 function boton(t,accion){
   const b=document.createElement('button');
@@ -25,7 +26,7 @@ export function montarElenco({leer,guardar}){
   const vista=()=>f.vistas.find(v=>v.k===angulo);
   $('#montarN').onclick=()=>abrirMontaje(vista(),f.rigUniversal??vista().rigUniversal,datos.fotos,()=>{
     aviso.textContent='Montaje actualizado. Guarda el personaje.';
-  },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico');
+  },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico',f.adn||null);
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};
@@ -100,14 +101,43 @@ export function montarElenco({leer,guardar}){
       bM.disabled=r[k]<=min;bP.disabled=r[k]>=max;
       ctl.append(bM,bP);row.append(s,ctl);grid.append(row);
     }
+    const adnBox=document.createElement('div');
+    sty(adnBox,'display:grid;gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)');
+    const adnHead=document.createElement('div');
+    sty(adnHead,'display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap');
+    const adnTit=document.createElement('strong');adnTit.textContent='ADN de Movimiento (2D articulado)';
+    const adnSub=document.createElement('small');adnSub.textContent=f.adn?.preset?('Perfil: '+f.adn.preset):'Perfil: neutro';
+    adnHead.append(adnTit,adnSub);
+    const adnCur=f.adn?crearADN(f.adn):crearADN('neutro');
+    const filaPresets=document.createElement('div');
+    sty(filaPresets,'display:flex;gap:5px;flex-wrap:wrap');
+    for(const [pk,plbl] of [['neutro','Neutro'],['seguro','Seguro (Fernando)'],['nervioso','Nervioso'],['cansado','Cansado'],['dramatico','Dramático']]){
+      const bp=boton(plbl,()=>{f.adn=crearADN(pk);pintarConstructorRig();});
+      seleccionar(bp,(f.adn?.preset||'neutro')===pk);
+      filaPresets.append(bp);
+    }
+    const gridAdn=document.createElement('div');
+    sty(gridAdn,'display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px');
+    for(const [ak,albl] of [['energia','Energía'],['seguridad','Seguridad'],['expresividad','Expresiv.'],['rigidez','Rigidez'],['gesticulacion','Gestos'],['amplitudPaso','Paso']]){
+      const row=document.createElement('div');
+      sty(row,'display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.04)');
+      const s=document.createElement('span');s.textContent=albl+': '+adnCur[ak];
+      const ctl=document.createElement('span');sty(ctl,'display:flex;gap:4px');
+      const bM=boton('−',()=>{f.adn=crearADN({...adnCur,preset:'personalizado',[ak]:Math.max(0,adnCur[ak]-5)});pintarConstructorRig();});
+      const bP=boton('+',()=>{f.adn=crearADN({...adnCur,preset:'personalizado',[ak]:Math.min(100,adnCur[ak]+5)});pintarConstructorRig();});
+      bM.disabled=adnCur[ak]<=0;bP.disabled=adnCur[ak]>=100;
+      ctl.append(bM,bP);row.append(s,ctl);gridAdn.append(row);
+    }
+    adnBox.append(adnHead,filaPresets,gridAdn);
+
     const filaMotor=document.createElement('div');
     sty(filaMotor,'display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)');
     const es3d=Boolean(f.malla3d?.activo);
-    const b2d=boton('Motor: 2D Clásico',()=>{if(f.malla3d)f.malla3d.activo=false;pintarConstructorRig();});
-    const b3d=boton('Motor: 2.5D/3D + Calibres',()=>{if(!f.malla3d)f.malla3d=crearMalla3D({activo:true,modoRender:'ps1_3d'});else f.malla3d.activo=true;pintarConstructorRig();});
+    const b2d=boton('Principal: 2D articulado / 2.5D',()=>{if(f.malla3d)f.malla3d.activo=false;pintarConstructorRig();});
+    const b3d=boton('Complementario: 3D PS1',()=>{if(!f.malla3d)f.malla3d=crearMalla3D({activo:true,modoRender:'ps1_3d'});else f.malla3d.activo=true;pintarConstructorRig();});
     seleccionar(b2d,!es3d);seleccionar(b3d,es3d);
     filaMotor.append(b2d,b3d);
-    box.replaceChildren(head,filaPl,grid,filaMotor);
+    box.replaceChildren(head,filaPl,grid,adnBox,filaMotor);
   }
   function editar(p){
     f=p;angulo=f.vistas[0]?.k||vistas[0];indice=0;

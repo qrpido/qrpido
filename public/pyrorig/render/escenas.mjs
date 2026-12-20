@@ -49,7 +49,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       for(const b of [...m.huesos].reverse())if(b.pieza||activos.has(b.id)){
         activos.add(b.id);activos.add(b.padre);
       }
-      const movimiento=m.huesos.some(b=>activos.has(b.id)&&b.claves.some(k=>k.a!==b.claves[0].a));
+      const movimiento=m.huesos.some(b=>activos.has(b.id)&&b.claves.some(k=>k.a!==b.claves[0].a))||Boolean(m.organico?.activo&&(m.organico.micro??0)>0);
       const avisosCara=[];
       if(!movimiento)avisosCara.push(f.nombre+' · Montaje sin variación de pose.');
       const facial=r&&Object.keys(r.capas||{}).length>0;
@@ -66,7 +66,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
         dibujar(ctx,t){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
-          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula):null);
+          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula):null,{adn:f.adn});
         }});
       continue;
     }

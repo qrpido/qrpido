@@ -5,8 +5,9 @@ import {inicial} from '../factory/actuacion.mjs';
 import {componer} from '../render/rostro.mjs';
 import {guardarMovimiento,aplicarMovimiento,crearMontaje,validarMontaje,giroEn} from '../factory/articulado.mjs';
 import {pintarMontaje} from '../render/articulado.mjs';
+import {crearOrganico} from '../factory/organico.mjs';
 
-export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
+export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   const m=structuredClone(v.montaje??crearMontaje(rig?.receta??rig??'humano'));
   const panel=document.createElement('dialog');
   panel.id='montaje2d';
@@ -26,7 +27,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
   let hueso=m.huesos[0],frame=0,modo='Montar',raf=0,arrastre=null;
   let sentido=0,anterior=null;
   const barra=fila();
-  for(const nombre of ['Montar','Animar','IK','Clips','Ver'])accion(barra,nombre,()=>cambiar(nombre));
+  for(const nombre of ['Montar','Animar','IK','Vida','Clips','Ver'])accion(barra,nombre,()=>cambiar(nombre));
   const aviso=crear(panel,'small');aviso.role='status';
   const lista=crear(panel,'section'),prop=crear(panel,'section');
   const pie=fila();
@@ -68,10 +69,22 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     if(base.huesos.some(b=>b.pieza&&!imagenes.has(b.pieza)))return;
     const r=v.rostro,t=frame/24;
     const cara=r&&interpretar(r.actuacion||inicial(),r.capas,t,null);
+    let metricas=null;
+    const crudo=montar||modo==='IK';
     const pose=pintarMontaje(ctx,base,v.w,v.h,t,imagenes,cara?dest=>
-      componer(dest,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,false,cara.pose||null,m.mandibula):null);
+      componer(dest,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,false,cara.pose||null,m.mandibula):null,{adn,crudo,onMetricas:x=>{metricas=x;}});
     if(modo==='Ver')return;
     const radio=v.w/67;
+    if(modo==='Vida'&&metricas){
+      const cg=metricas.centroGravedad;
+      if(cg){
+        ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(cg.x,cg.y,radio*1.2,0,7);ctx.fill();
+      }
+      for(const ap of (metricas.apoyos||[])){
+        ctx.strokeStyle='#34d399';ctx.lineWidth=radio*.55;
+        ctx.beginPath();ctx.arc(ap.ancla.x,ap.ancla.y,radio*2,0,7);ctx.stroke();
+      }
+    }
     for(const [id,p] of pose){
       const a=pose.get(p.base.padre);
       if(a&&(montar||modo==="IK")){
@@ -107,6 +120,52 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
         for(const [id,claves] of anterior)m.huesos.find(b=>b.id===id).claves=claves;
         anterior=null;actualizar();
       });
+      return;
+    }
+    if(modo==='Vida'){
+      const org=m.organico??(m.organico=crearOrganico({activo:false}));
+      aviso.textContent='Ajusta biomecánica determinista (24 fps), apoyos de pie (foot locking) y física secundaria.';
+      const bAct=accion(prop,org.activo?'Orgánico · Activo':'Orgánico · Apagado',()=>{org.activo=!org.activo;actualizar()});
+      bAct.setAttribute('aria-pressed',String(org.activo));
+      numero('Cuadro',frame,0,m.frames-1,1,x=>frame=x);
+      numero('Gravedad %',org.gravedad??50,0,100,5,x=>org.gravedad=x);
+      numero('Anticipación %',org.anticipacion??45,0,100,5,x=>org.anticipacion=x);
+      numero('Inercia %',org.inercia??55,0,100,5,x=>org.inercia=x);
+      numero('Squash %',org.squash??40,0,100,5,x=>org.squash=x);
+      numero('Micro %',org.micro??50,0,100,5,x=>org.micro=x);
+      // Física secundaria en el hueso seleccionado
+      accion(prop,nombre(hueso)+' ▾',()=>elegir('Articulación secundaria',m.huesos.filter(b=>b.padre!==null).map(b=>[b,nombre(b)+(b.secundario?' · física':'')]),b=>hueso=b));
+      if(hueso.padre!==null){
+        const bSec=accion(prop,hueso.secundario?'Física secundaria · Sí':'Física secundaria · No',()=>{
+          if(hueso.secundario)delete hueso.secundario;
+          else hueso.secundario={rigidez:45,amortiguacion:55,arrastre:65};
+          actualizar();
+        });
+        bSec.setAttribute('aria-pressed',String(Boolean(hueso.secundario)));
+        if(hueso.secundario){
+          numero('Arrastre %',hueso.secundario.arrastre,0,100,5,x=>hueso.secundario.arrastre=x);
+          numero('Rigidez %',hueso.secundario.rigidez,0,100,5,x=>hueso.secundario.rigidez=x);
+          numero('Amortig. %',hueso.secundario.amortiguacion,0,100,5,x=>hueso.secundario.amortiguacion=x);
+        }
+      }
+      // Foot locking (apoyos de pie por intervalo)
+      const extremos=m.huesos.filter(b=>cadena(m,b.id));
+      if(extremos.length){
+        accion(prop,'+ Apoyo de pie (IK)',()=>elegir('Clavar extremo desde cuadro '+frame,extremos.map(b=>[b,nombre(b)]),b=>{
+          org.activo=true;
+          org.apoyos=org.apoyos||[];
+          const fin=Math.min(m.frames-1,frame+Math.max(4,Math.floor(m.frames/3)));
+          org.apoyos.push({id:b.id,inicio:frame,fin,sentido:0});
+        }));
+      }
+      if(org.apoyos?.length){
+        const railAp=crear(prop,'div');
+        org.apoyos.forEach((ap,idxAp)=>{
+          accion(railAp,'⚓ '+ap.id.replaceAll('_',' ')+' ('+ap.inicio+'–'+ap.fin+') ×',()=>{
+            org.apoyos.splice(idxAp,1);actualizar();
+          });
+        });
+      }
       return;
     }
     if(modo==='Clips'){
@@ -168,7 +227,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
       accion(prop,'Adaptar anatomía',()=>{
         const nuevo=crearMontaje(rig?.receta??rig??'humano');
         const ids=new Set(nuevo.huesos.map(b=>b.id));
-        if((m.cabezaFacial&&!ids.has(m.cabezaFacial))||m.huesos.some(b=>b.piel&&!ids.has(b.piel.hijo))||m.huesos.some(b=>!ids.has(b.id)&&(b.pieza||b.claves.length))||m.movimientos?.some(c=>c.pistas.some(p=>!ids.has(p.id)))){
+        if((m.cabezaFacial&&!ids.has(m.cabezaFacial))||m.organico?.apoyos?.some(a=>!ids.has(a.id))||m.huesos.some(b=>b.piel&&!ids.has(b.piel.hijo))||m.huesos.some(b=>!ids.has(b.id)&&(b.pieza||b.claves.length))||m.movimientos?.some(c=>c.pistas.some(p=>!ids.has(p.id)))){
           aviso.textContent='La nueva anatomía eliminaría piezas o claves. Conservamos el montaje.';return;
         }
         m.huesos=nuevo.huesos.map(b=>m.huesos.find(h=>h.id===b.id)??b);
@@ -177,7 +236,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     }else{
       aviso.textContent='Cambia el ángulo para guardar una clave en el cuadro actual.';
       numero('Duración en cuadros',m.frames,2,720,1,x=>{
-        if(m.huesos.some(b=>b.claves.some(k=>k.f>=x))){
+        if(m.huesos.some(b=>b.claves.some(k=>k.f>=x))||m.organico?.apoyos?.some(a=>a.inicio>=x||a.fin>=x)){
           queueMicrotask(()=>aviso.textContent='Hay claves después del corte. Quita esas claves antes de acortar.');return;
         }
         m.frames=x;frame=Math.min(x-1,frame);
