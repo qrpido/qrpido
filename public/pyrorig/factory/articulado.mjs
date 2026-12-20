@@ -26,6 +26,13 @@ export function validarMontaje(m,fotos){
       anterior=k.f;
     }
   }
+  for(const b of m.huesos)if(b.piel!==undefined){
+    const hijo=m.huesos.find(h=>h.id===b.piel?.hijo);
+    exigir(b.pieza&&hijo?.padre===b.id&&rango(b.piel.radio,5,100)&&rango(b.piel.volumen,0,100)
+      &&Math.hypot(b.x-hijo.x,b.y-hijo.y)>1e-6,'Revisa la piel de '+b.id);
+  }
+  if(m.cabezaFacial!==undefined)exigir(/^cabeza_[1-8]$/.test(m.cabezaFacial)&&ids.has(m.cabezaFacial),'Cabeza facial inválida.');
+  if(m.mandibula!==undefined)exigir(rango(m.mandibula,-35,35),'Ángulo mandibular inválido.');
   if(m.movimientos!==undefined){
     exigir(Array.isArray(m.movimientos)&&m.movimientos.length<=32,'Biblioteca inválida.');
     const nombres=new Set();

@@ -9,3 +9,5 @@
 #montaje2d section>div{display:flex;max-width:100%;overflow:auto;gap:5px}
 #montaje2d section>div button{white-space:nowrap}
 #montaje2d section:first-of-type:not([hidden])+section{display:none}
+#montaje2d>div:nth-of-type(2){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+#montaje2d>div:nth-of-type(2) button{padding:3px;font-size:clamp(11px,3.2vw,14px)}

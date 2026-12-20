@@ -54,7 +54,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       if(!movimiento)avisosCara.push(f.nombre+' · Montaje sin variación de pose.');
       const facial=r&&Object.keys(r.capas||{}).length>0;
       if(facial){
-        if(!m.huesos.some(b=>b.id==='cabeza_1'&&b.pieza))avisosCara.push(f.nombre+' · Falta la pieza de cabeza 1.');
+        if(!m.huesos.some(b=>b.id===(m.cabezaFacial??'cabeza_1')&&b.pieza))avisosCara.push(f.nombre+' · Falta la cabeza elegida para el rostro.');
         const {trufa_fija:tr,mandibula_mascara:ma}=r.zonas||{};
         if(f.boca==='hocico'&&(!tr||!ma||solapa(tr,ma)))avisosCara.push(f.nombre+' · Revisa trufa y mandíbula.');
         for(const ref of Object.values(r.capas)){
@@ -66,7 +66,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
         dibujar(ctx,t){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
-          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null):null);
+          pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula):null);
         }});
       continue;
     }

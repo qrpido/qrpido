@@ -1,3 +1,5 @@
+import {cadena,resolverIK,fijarIK,sugerirExtremo} from '../factory/anatomia.mjs';
+import {poseEn} from '../factory/articulado.mjs';
 import {interpretar} from '../render/actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
 import {componer} from '../render/rostro.mjs';
@@ -22,8 +24,9 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
   lienzo.width=Math.max(1,Math.round(v.w*escala));lienzo.height=Math.max(1,Math.round(v.h*escala));
   const indice=new Map(fotos.map(p=>[p.clave||p.sha,p])),imagenes=new Map();
   let hueso=m.huesos[0],frame=0,modo='Montar',raf=0,arrastre=null;
+  let sentido=0,anterior=null;
   const barra=fila();
-  for(const nombre of ['Montar','Animar','Clips','Ver'])accion(barra,nombre,()=>cambiar(nombre));
+  for(const nombre of ['Montar','Animar','IK','Clips','Ver'])accion(barra,nombre,()=>cambiar(nombre));
   const aviso=crear(panel,'small');aviso.role='status';
   const lista=crear(panel,'section'),prop=crear(panel,'section');
   const pie=fila();
@@ -66,16 +69,16 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     const r=v.rostro,t=frame/24;
     const cara=r&&interpretar(r.actuacion||inicial(),r.capas,t,null);
     const pose=pintarMontaje(ctx,base,v.w,v.h,t,imagenes,cara?dest=>
-      componer(dest,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,false,cara.pose||null):null);
+      componer(dest,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,false,cara.pose||null,m.mandibula):null);
     if(modo==='Ver')return;
     const radio=v.w/67;
     for(const [id,p] of pose){
       const a=pose.get(p.base.padre);
-      if(a&&montar){
+      if(a&&(montar||modo==="IK")){
         ctx.strokeStyle='#93d8ff99';ctx.lineWidth=radio*.45;
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(p.x,p.y);ctx.stroke();
       }
-      if(montar||id===hueso.id){
+      if(montar||id===hueso.id||(modo==='IK'&&cadena(m,id))){
         ctx.fillStyle=id===hueso.id?'#ffbf55':'#68e1ff';
         ctx.beginPath();ctx.arc(p.x,p.y,radio*(id===hueso.id?1.6:1),0,7);ctx.fill();
       }
@@ -95,6 +98,17 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     prop.replaceChildren();pintar();
     for(const b of barra.children)b.setAttribute('aria-pressed',String(b.textContent===modo));
     if(modo==='Ver'){aviso.textContent='Ciclo de '+(m.frames/24).toFixed(2)+' s · 24 fps';return}
+    if(modo==='IK'){
+      aviso.textContent='Arrastra una muñeca, un tobillo o la punta de una cadena. Se guardan dos giros en el cuadro actual.';
+      numero('Cuadro',frame,0,m.frames-1,1,x=>frame=x);
+      accion(prop,nombre(hueso)+' ▾',()=>elegir('Extremos',m.huesos.filter(b=>cadena(m,b.id)).map(b=>[b,nombre(b)]),b=>hueso=b));
+      accion(prop,'Flexión · '+(sentido===0?'Auto':sentido>0?'＋':'−'),()=>{sentido=sentido===0?1:sentido===1?-1:0;actualizar()});
+      if(anterior)accion(prop,'Deshacer arrastre',()=>{
+        for(const [id,claves] of anterior)m.huesos.find(b=>b.id===id).claves=claves;
+        anterior=null;actualizar();
+      });
+      return;
+    }
     if(modo==='Clips'){
       aviso.textContent='Guarda el ciclo actual o carga otro por nombre. Al cargar se reemplazan las claves de trabajo.';
       const campo=crear(prop,'input');campo.placeholder='Nombre del ciclo';campo.maxLength=48;
@@ -110,7 +124,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
       }
       if(fuentes.length)accion(prop,'Cargar ciclo ▾',()=>elegir('Ciclos',fuentes,c=>{
         try{
-          const n=aplicarMovimiento(m,c);frame=0;cambiar('Animar');
+          const n=aplicarMovimiento(m,c);anterior=null;frame=0;cambiar('Animar');
           estadoClip=n?'Pistas incompatibles omitidas · '+n:'Ciclo cargado · '+c.nombre;
         }catch(e){estadoClip=e.message}
       }));
@@ -120,16 +134,41 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     if(modo==='Montar'){
       aviso.textContent='Arrastra cada punto sobre la guía. Solo se exportan las piezas asignadas.';
       accion(prop,(indice.get(hueso.pieza)?.nombre||'Pieza')+' ▾',()=>elegir('Biblioteca',
-        [['','Sin pieza'],...fotos.map(p=>[p.clave||p.sha,p.nombre])],id=>{hueso.pieza=id;cargar(id)}));
+        [['','Sin pieza'],...fotos.map(p=>[p.clave||p.sha,p.nombre])],id=>{hueso.pieza=id;if(!id)delete hueso.piel;cargar(id)}));
       numero('Escala %',Math.round(hueso.s*100),1,2000,1,x=>hueso.s=x/100);
       numero('Giro °',hueso.giro,-360,360,1,x=>hueso.giro=x);
       numero('Mínimo °',hueso.min??-360,-360,hueso.max??360,1,x=>hueso.min=x);
       numero('Máximo °',hueso.max??360,hueso.min??-360,360,1,x=>hueso.max=x);
       numero('Orden',hueso.z,-999,999,1,x=>hueso.z=x);
+      const hijos=m.huesos.filter(x=>x.padre===hueso.id);
+      if(hueso.pieza&&hijos.length){
+        accion(prop,hueso.piel?'Piel · '+nombre(hijos.find(b=>b.id===hueso.piel.hijo)):'Piel rígida ▾',()=>{
+          elegir('Flexionar el PNG en…',[[null,'Mantener rígido'],...hijos.map(b=>[b,nombre(b)])],b=>{
+            if(b)hueso.piel={hijo:b.id,radio:55,volumen:40};else delete hueso.piel;
+          });
+        });
+        if(hueso.piel){
+          numero('Zona %',hueso.piel.radio,5,100,1,x=>hueso.piel.radio=x);
+          numero('Volumen %',hueso.piel.volumen,0,100,1,x=>hueso.piel.volumen=x);
+          aviso.textContent='Usa una pieza que cubra ambos segmentos. Deja la bisagra sin PNG si la imagen ya incluye ese tramo.';
+        }
+        const foto=indice.get(hueso.pieza);
+        if(hijos.length===1&&foto?.rig?.silueta&&!hueso.piel)accion(prop,'Sugerir extremo',()=>{
+          const h=hijos[0],p=sugerirExtremo(foto.rig.silueta,hueso,h,v.w,v.h,foto.rig.pivote,foto.w,foto.h);
+          if(!p){aviso.textContent='No hay suficiente contorno en esa dirección.';return}
+          const {x,y}=h;Object.assign(h,p);pintar();
+          accion(prop,'Revertir sugerencia',()=>{Object.assign(h,{x,y});actualizar()});
+        });
+      }
+      if(/^cabeza_/.test(hueso.id)){
+        accion(prop,(m.cabezaFacial??'cabeza_1')===hueso.id?'Rostro activo':'Usar para rostro',()=>{m.cabezaFacial=hueso.id;actualizar()});
+        if(v.puntos.some(p=>p.k==='mandibula_bisagra'))numero('Mandíbula °',m.mandibula??0,-35,35,1,x=>m.mandibula=x);
+        else aviso.textContent='Marca la bisagra mandibular en Vistas y pivotes para regular la apertura por visema.';
+      }
       accion(prop,'Adaptar anatomía',()=>{
         const nuevo=crearMontaje(rig?.receta??rig??'humano');
         const ids=new Set(nuevo.huesos.map(b=>b.id));
-        if(m.huesos.some(b=>!ids.has(b.id)&&(b.pieza||b.claves.length))||m.movimientos?.some(c=>c.pistas.some(p=>!ids.has(p.id)))){
+        if((m.cabezaFacial&&!ids.has(m.cabezaFacial))||m.huesos.some(b=>b.piel&&!ids.has(b.piel.hijo))||m.huesos.some(b=>!ids.has(b.id)&&(b.pieza||b.claves.length))||m.movimientos?.some(c=>c.pistas.some(p=>!ids.has(p.id)))){
           aviso.textContent='La nueva anatomía eliminaría piezas o claves. Conservamos el montaje.';return;
         }
         m.huesos=nuevo.huesos.map(b=>m.huesos.find(h=>h.id===b.id)??b);
@@ -153,6 +192,10 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     }
   }
   function cambiar(valor){
+    if(valor==='IK'&&!cadena(m,hueso.id)){
+      const b=m.huesos.find(b=>cadena(m,b.id));if(!b){aviso.textContent='Añade una cadena de tres puntos.';return}hueso=b;
+    }
+    if(valor!=='IK')anterior=null;
     cancelAnimationFrame(raf);lista.hidden=true;modo=valor;frame=Math.floor(frame);actualizar();
     if(modo==='Ver'){
       const inicio=performance.now();
@@ -165,13 +208,32 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false){
     return [lim((e.clientX-r.left)/r.width),lim((e.clientY-r.top)/r.height),r];
   }
   lienzo.onpointerdown=e=>{
-    if(modo!=='Montar'||!e.isPrimary)return;
+    if(!e.isPrimary)return;
+    if(modo==='IK'){
+      const [x,y,r]=xy(e),pose=poseEn(m,v.w,v.h,frame/24);
+      const distancia=b=>{const p=pose.get(b.id);return Math.hypot((x-p.x/v.w)*r.width,(y-p.y/v.h)*r.height)};
+      const candidatos=m.huesos.filter(b=>cadena(m,b.id)).sort((a,b)=>distancia(a)-distancia(b));
+      if(distancia(hueso)>12&&distancia(candidatos[0])<=24)hueso=candidatos[0];
+      if(distancia(hueso)>26)return;
+      anterior=cadena(m,hueso.id).slice(0,2).map(b=>[b.id,structuredClone(b.claves)]);
+      arrastre=e.pointerId;lienzo.setPointerCapture(arrastre);actualizar();return;
+    }
+    if(modo!=='Montar')return;
     const [x,y,r]=xy(e),dist=b=>Math.hypot((x-b.x)*r.width,(y-b.y)*r.height);
     const elegido=dist(hueso)<13?hueso:[...m.huesos].sort((a,b)=>dist(a)-dist(b))[0];
     if(dist(elegido)>22)return;
     hueso=elegido;arrastre=e.pointerId;lienzo.setPointerCapture(arrastre);actualizar();
   };
-  lienzo.onpointermove=e=>{if(arrastre===e.pointerId){[hueso.x,hueso.y]=xy(e);pintar()}};
+  lienzo.onpointermove=e=>{
+    if(arrastre!==e.pointerId)return;
+    const [x,y]=xy(e);
+    if(modo==='IK'){
+      const sol=resolverIK(m,v.w,v.h,frame,hueso.id,{x:x*v.w,y:y*v.h},sentido);
+      fijarIK(m,frame,sol);
+      aviso.textContent=!sol?'Separa los pivotes en Montar.':sol.error>1?'Límite de alcance · '+sol.error.toFixed(1)+' px':'Objetivo alcanzado';
+    }else if(modo==='Montar'){hueso.x=x;hueso.y=y}
+    pintar();
+  };
   lienzo.onlostpointercapture=()=>arrastre=null;
   panel.onclose=()=>{cancelAnimationFrame(raf);panel.remove()};
   document.body.append(panel);panel.showModal();cambiar(modo);

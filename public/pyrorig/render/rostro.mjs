@@ -4,7 +4,7 @@ export function secuencia(texto,capas){
   const pedidos=texto.trim().split(/\s+/).flatMap(palabraAVisemasPiro);
   return {pasos:pedidos.filter(k=>capas[k]),faltan:[...new Set(pedidos.filter(k=>!capas[k]))]};
 }
-export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=true,pose=null){
+export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=true,pose=null,mandibula=0){
   const {trufa_fija:t,mandibula_mascara:m}=r.zonas;
   const avisos=[];
   const rect=b=>ctx.rect(b.x,b.y,b.w,b.h);
@@ -21,6 +21,15 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
       if(m&&grupo(k)==='boca'){
         ctx.beginPath();rect(m);ctx.clip();
         if(b.x<m.x||b.y<m.y||b.x+b.w>m.x+m.w||b.y+b.h>m.y+m.h)avisos.push('La máscara limita la boca. Revisa sus bordes.');
+      }
+      if(mandibula&&grupo(k)==='boca'){
+        const bisagra=v.puntos?.find(p=>p.k==='mandibula_bisagra');
+        const apertura={boca_aa:1,boca_oh:.8,boca_oo:.52,boca_ee:.38,boca_fv:.18,boca_sh:.25}[k]??0;
+        if(bisagra&&apertura){
+          ctx.translate(bisagra.x,bisagra.y);
+          ctx.rotate(mandibula*apertura*Math.PI/180);
+          ctx.translate(-bisagra.x,-bisagra.y);
+        }
       }
       if(pose&&pose.clave!=='neutra'){
         const cx=b.x+b.w/2,cy=b.y+b.h/2;
