@@ -1,6 +1,8 @@
 import {crearRigUniversal} from './rig-universal.mjs';
 import {exigir} from '../core/base.mjs';
 
+export const TIPOS_MARCA = Object.freeze(['impulso', 'contacto', 'asentado', 'saludo', 'nota']);
+
 export function crearMontaje(receta){
   const {huesos}=crearRigUniversal(receta);
   return {version:1,activo:true,frames:48,huesos:huesos.map(({id,padre,x,y,z})=>
@@ -33,12 +35,28 @@ export function validarMontaje(m,fotos){
   }
   if(m.cabezaFacial!==undefined)exigir(/^cabeza_[1-8]$/.test(m.cabezaFacial)&&ids.has(m.cabezaFacial),'Cabeza facial inválida.');
   if(m.mandibula!==undefined)exigir(rango(m.mandibula,-35,35),'Ángulo mandibular inválido.');
+  if(m.flexiones!==undefined){
+    exigir(m.flexiones&&typeof m.flexiones==='object'&&!Array.isArray(m.flexiones),'Flexiones anatómicas inválidas.');
+    for(const [k,v] of Object.entries(m.flexiones)){
+      exigir(ids.has(k)&&[-1,0,1].includes(v),'Flexión inválida en '+k);
+    }
+  }
+  if(m.marcas!==undefined){
+    exigir(Array.isArray(m.marcas)&&m.marcas.length<=64,'Máximo 64 marcas de fase por vista.');
+    for(const mk of m.marcas){
+      exigir(mk&&Number.isInteger(mk.f)&&mk.f>=0&&mk.f<m.frames&&TIPOS_MARCA.includes(mk.tipo),'Marca de fase inválida.');
+      if(mk.etiqueta!==undefined)exigir(typeof mk.etiqueta==='string'&&mk.etiqueta.length<=32,'Etiqueta de marca demasiado larga.');
+    }
+  }
   for(const b of m.huesos)if(b.secundario!==undefined){
     exigir(b.padre!==null&&rango(b.secundario?.rigidez,0,100)&&rango(b.secundario?.amortiguacion,0,100)&&rango(b.secundario?.arrastre,0,100),'Revisa física secundaria de '+b.id);
   }
   if(m.organico!==undefined){
     const o=m.organico;
     exigir(o&&typeof o==='object'&&typeof o.activo==='boolean','Configuración orgánica inválida.');
+    for(const k of ['usarBiomecanica','usarApoyos','usarSecundario']){
+      if(o[k]!==undefined)exigir(typeof o[k]==='boolean','Interruptor orgánico inválido: '+k);
+    }
     for(const k of ['gravedad','anticipacion','inercia','squash','micro'])if(o[k]!==undefined)exigir(rango(o[k],0,100),'Valor orgánico inválido: '+k);
     if(o.apoyos!==undefined){
       exigir(Array.isArray(o.apoyos)&&o.apoyos.length<=32,'Apoyos inválidos.');
@@ -90,6 +108,26 @@ export function poseEn(m,w,h,t){
       y:(p?.y??0)+dx*Math.sin(a)+dy*Math.cos(a),rot:a+Math.max(b.min??-360,Math.min(b.max??360,giroEn(b.claves,f,m.frames)))*Math.PI/180});
   }
   return pose;
+}
+
+// Retiming aislado de un grupo (ej. 'brazo_') sin tocar pelvis, piernas, torso ni cabeza.
+export function retimarGrupo(m,prefijo,deltaCuadros,{inicio=0,fin=m.frames-1}={}){
+  const delta=Math.trunc(Number(deltaCuadros)||0);
+  if(!delta)return {modificados:0,respaldo:[]};
+  const respaldo=[];
+  let modificados=0;
+  for(const b of m.huesos){
+    if(!b.id.startsWith(prefijo)||!b.claves.length)continue;
+    respaldo.push([b.id,structuredClone(b.claves)]);
+    const mapa=new Map();
+    for(const k of b.claves){
+      const nf=(k.f>=inicio&&k.f<=fin)?Math.max(0,Math.min(m.frames-1,k.f+delta)):k.f;
+      mapa.set(nf,k.a);
+    }
+    b.claves=[...mapa.entries()].sort((x,y)=>x[0]-y[0]).map(([f,a])=>({f,a}));
+    modificados++;
+  }
+  return {modificados,respaldo};
 }
 
 // Los clips solo contienen ángulos locales. El dibujo y los límites pertenecen al actor.

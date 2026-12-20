@@ -1,4 +1,4 @@
-// PYRORIG · Dirección cinematográfica 2.5D (encuadre automático, plano/contraplano, seguimiento, luz, sombras de contacto y 12/24 FPS)
+// PYRORIG · Dirección cinematográfica 2.5D (encuadre automático, plano/contraplano, seguimiento, luz, sombras dinámicas y 12/24 FPS)
 
 export const PRESETS_LUZ = Object.freeze({
   ninguna: Object.freeze({ id: 'ninguna', nombre: 'Sin filtro', color: null, alpha: 0 }),
@@ -81,20 +81,31 @@ export function resolverCamaraCine(e, t, baseCam) {
   return baseCam;
 }
 
-export function dibujarSombraContacto(ctx, pt, w, h, s, im) {
-  if (typeof ctx.ellipse !== 'function') return;
-  const rx = Math.max(18, Math.min(w * 0.28, im.w * s * 0.26));
-  const ry = Math.max(5, rx * 0.22);
-  const sy = pt.y + im.h * s * 0.42;
+// P1: Proyecta sombra desde pelvis/suelo articulados cuando existe refSombra y reduce/suaviza en vuelo
+export function dibujarSombraContacto(ctx, pt, w, h, s, im, refSombra = null) {
+  if (typeof ctx.ellipse !== 'function') return null;
+  let sx = pt.x;
+  let sy = pt.y + im.h * s * 0.42;
+  let escalaVuelo = 1;
+  if (refSombra && Number.isFinite(refSombra.pelvisX) && Number.isFinite(refSombra.sueloY)) {
+    sx = pt.x + (refSombra.pelvisX - im.w * 0.5) * s;
+    sy = pt.y + (refSombra.sueloY - im.h * 0.5) * s;
+    const alturaMundo = Math.max(0, (refSombra.alturaLocal || 0) * s);
+    escalaVuelo = acotar(1 - alturaMundo / Math.max(80, im.h * s * 0.55), 0.42, 1);
+  }
+  const rx = Math.max(14, Math.min(w * 0.28, im.w * s * 0.24 * escalaVuelo));
+  const ry = Math.max(4, rx * 0.22);
+  const alpha = Math.round(0.34 * escalaVuelo * 1000) / 1000;
   ctx.save();
   try {
-    ctx.fillStyle = 'rgba(4,8,18,0.34)';
+    ctx.fillStyle = 'rgba(4,8,18,' + alpha + ')';
     ctx.beginPath();
-    ctx.ellipse(pt.x, sy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
   } finally {
     ctx.restore();
   }
+  return { sx, sy, rx, ry, escalaVuelo, alpha };
 }
 
 export function aplicarIluminacionEscena(ctx, e, w, h) {

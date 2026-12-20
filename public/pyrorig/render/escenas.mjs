@@ -1,6 +1,7 @@
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
 import {resolverInteraccionesEscena} from '../factory/interacciones.mjs';
+import {estimarSueloMontaje,referenciaSombraMontaje} from '../factory/organico.mjs';
 import {resolverCamaraCine,tiempoCuantizado,dibujarSombraContacto,aplicarIluminacionEscena} from '../factory/cine.mjs';
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
@@ -64,7 +65,8 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
           if(item.p.sha!==ref.sha)throw Error('Pieza facial desactualizada en '+f.nombre);
         }
       }
-      recursos.set(c,{w:v.w,h:v.h,montaje:m,adn:f.adn||null,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
+      const sueloLocalY=estimarSueloMontaje(m,v.w,v.h);
+      recursos.set(c,{w:v.w,h:v.h,montaje:m,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
         dibujar(ctx,t,opts={}){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
@@ -194,7 +196,10 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
     const {im,pt,s}=transforms.get(c);
     const inter=porCapa?.get(c)||null;
     const dx=inter?.propOffset?.dx||0,dy=inter?.propOffset?.dy||0;
-    if(c.actor&&e.cine?.sombras!==false&&im.w&&im.h)dibujarSombraContacto(ctx,pt,w,h,s,im);
+    if(c.actor&&c.sombra!==false&&e.cine?.sombras!==false&&im.w&&im.h){
+      const refS=im.montaje?referenciaSombraMontaje(im.montaje,im.w,im.h,tAct,{adn:im.adn,restricciones:inter?.restricciones||null,sueloLocalY:im.sueloLocalY}):null;
+      dibujarSombraContacto(ctx,{x:pt.x+dx,y:pt.y+dy},w,h,s,im,refS);
+    }
     ctx.save();
     try{
       const blur=c.plano<=1?Number(e.cine?.desenfoque)||0:0;

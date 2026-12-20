@@ -305,6 +305,8 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
           btn(ajuste,'Voz −',()=>pasoVoz(-.5));
           crear(ajuste,'small','Voz '+(Number(c.vozInicio)||0).toFixed(1)+'s');
           btn(ajuste,'Voz +',()=>pasoVoz(.5));
+          const conSom=c.sombra!==false;
+          btn(ajuste,'Sombra: '+(conSom?'Sí':'No'),()=>{recordar();if(conSom)c.sombra=false;else delete c.sombra;controles();pintar();},conSom);
           const actObj=elenco.find(x=>x.id===c.actor);
           const montaje=actObj?.vistas?.find(v=>v.k===c.vista)?.montaje;
           if(montaje?.activo){

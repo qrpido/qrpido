@@ -5,6 +5,8 @@ const rad=Math.PI/180;
 const rango=(t,a,b)=>Math.min(b,Math.max(a,t));
 const ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const distancia=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
+const normDeg=d=>((d+180)%360+360)%360-180;
+const UMBRAL_RECTA=0.035; // ~2° de histéresis para evitar cambios de rama por ruido
 
 export function cadena(m,id){
   const fin=m.huesos.find(x=>x.id===id);
@@ -21,7 +23,7 @@ function candidatas(a,b,actual){
   const d=a/rad+360*Math.round((actual-a/rad)/360);
   return [...new Set([d-360,d,d+360,lo,hi,actual].map(x=>rango(x,lo,hi)))];
 }
-export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0){
+export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0,opts={}){
   const trio=cadena(m,id);
   if(!trio||!pose||![objetivo?.x,objetivo?.y].every(Number.isFinite))return null;
   const [a,b,c]=trio;
@@ -38,12 +40,14 @@ export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0){
   let mejor=null;
   function probar(i,j){
     const p=u+i*rad,q=p+v+j*rad;
+    const sSin=Math.sin(q-p);
+    const casiRecta=Math.abs(sSin)<UMBRAL_RECTA;
     const error=Math.hypot(l*Math.cos(p)+r*Math.cos(q)-x,l*Math.sin(p)+r*Math.sin(q)-y);
     const salto=Math.hypot(i-alfa,j-beta);
-    const penal=sentido&&sentido*Math.sin(q-p)<-1e-7?1:0;
+    const penal=sentido&&!casiRecta&&sentido*sSin<-1e-7?1:0;
     if(!mejor||penal<mejor.penal||(penal===mejor.penal&&(error<mejor.error-1e-6||
        (Math.abs(error-mejor.error)<=1e-6&&salto<mejor.salto))))
-      mejor={error,salto,penal,giros:[[a.id,i],[b.id,j]]};
+      mejor={error,salto,penal,casiRecta,sinFlexion:sSin,ramaCompatible:penal===0,incompatible:Boolean(opts?.estricto&&penal!==0),giros:[[a.id,i],[b.id,j]]};
   }
   // Soluciones exactas, límites y puntos estacionarios de las cuatro fronteras.
   for(const doble of [flex,-flex,0,Math.PI]){
@@ -59,17 +63,117 @@ export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0){
   }
   return mejor;
 }
-export function resolverIK(m,w,h,f,id,objetivo,sentido=0){
-  return resolverIKDesdePose(m,poseEn(m,w,h,f/24),w,h,id,objetivo,sentido);
+export function resolverIK(m,w,h,f,id,objetivo,sentido=0,opts={}){
+  return resolverIKDesdePose(m,poseEn(m,w,h,f/24),w,h,id,objetivo,sentido,opts);
 }
 export function fijarIK(m,f,resultado){
-  if(!resultado)return;
+  if(!resultado||resultado.incompatible)return;
   for(const [id,a] of resultado.giros){
     const b=m.huesos.find(x=>x.id===id);
     b.claves=b.claves.filter(k=>k.f!==f);
     b.claves.push({f,a:Math.round(a*1e5)/1e5});
     b.claves.sort((p,q)=>p.f-q.f);
   }
+}
+
+// FA-02: Previsualizar o aplicar espejo de flexión en un cuadro, tramo o clip completo,
+// preservando posición del extremo (<0.001 px si alcanzable) y compensando orientación de bota/mano.
+export function espejarFlexionTramo(m,w,h,id,{sentido=0,alcance='cuadro',cuadro=0,inicio=0,fin=m.frames-1,compensarExtremo=true,soloPrevia=false}={}){
+  const trio=cadena(m,id);
+  if(!trio)return {ok:false,cuadrosModificados:[],incompatibles:[],maxErrorPx:0,respaldo:[],montajePreview:null};
+  const [a0,b0,c0]=trio;
+  const fSet=new Set();
+  if(alcance==='cuadro'){
+    fSet.add(Math.max(0,Math.min(m.frames-1,Math.trunc(cuadro))));
+  }else{
+    const lo=alcance==='clip'?0:Math.max(0,Math.min(m.frames-1,Math.trunc(inicio)));
+    const hi=alcance==='clip'?m.frames-1:Math.max(lo,Math.min(m.frames-1,Math.trunc(fin)));
+    for(const hObj of [a0,b0,c0]){
+      for(const k of (hObj.claves||[]))if(k.f>=lo&&k.f<=hi)fSet.add(k.f);
+    }
+    if(!fSet.size){fSet.add(lo);if(hi!==lo)fSet.add(hi);}
+  }
+  const cuadros=[...fSet].sort((x,y)=>x-y);
+  const respaldo=[a0,b0,c0].map(x=>[x.id,structuredClone(x.claves)]);
+  const respaldoFlex=m.flexiones?structuredClone(m.flexiones):undefined;
+  const destino=soloPrevia?structuredClone(m):m;
+  const a=destino.huesos.find(x=>x.id===a0.id);
+  const b=destino.huesos.find(x=>x.id===b0.id);
+  const c=destino.huesos.find(x=>x.id===c0.id);
+  const cuadrosModificados=[],incompatibles=[];
+  let maxErrorPx=0;
+
+  for(const f of cuadros){
+    const poseOrig=poseEn(m,w,h,f/24);
+    const pC=poseOrig.get(c0.id);
+    const hereda=poseOrig.get(a0.padre)?.rot??0;
+    const sol=resolverIKDesdePose(m,poseOrig,w,h,id,{x:pC.x,y:pC.y},sentido,{estricto:sentido!==0});
+    if(!sol||sol.incompatible||sol.error>1.5){
+      incompatibles.push({
+        cuadro:f,
+        error:sol?Math.round(sol.error*1000)/1000:Infinity,
+        motivo:sol?.incompatible?'Rama bloqueada por límites angulares':'Objetivo fuera de alcance'
+      });
+      continue;
+    }
+    fijarIK(destino,f,sol);
+    if(compensarExtremo){
+      const rotBNuevo=hereda+(sol.giros[0][1]+sol.giros[1][1])*rad;
+      const angC=rango(normDeg((pC.rot-rotBNuevo)/rad),c.min??-360,c.max??360);
+      c.claves=c.claves.filter(k=>k.f!==f);
+      c.claves.push({f,a:Math.round(angC*1e5)/1e5});
+      c.claves.sort((p,q)=>p.f-q.f);
+    }
+    maxErrorPx=Math.max(maxErrorPx,sol.error);
+    cuadrosModificados.push(f);
+  }
+  destino.flexiones={...(destino.flexiones||{}),[id]:sentido};
+  return {
+    ok:incompatibles.length===0,
+    cuadrosModificados,
+    incompatibles,
+    maxErrorPx:Math.round(maxErrorPx*1e6)/1e6,
+    respaldo,
+    respaldoFlex,
+    montajePreview:soloPrevia?destino:null
+  };
+}
+
+// FA-03: Curva de trayectoria y velocidad de un extremo relativa a su raíz (hombro/cadera)
+export function analizarTrayectoriaExtremo(m,w,h,id,{umbralPx=25,factorMediana=1.8}={}){
+  const trio=cadena(m,id);
+  const raizId=trio?trio[0].id:m.huesos.find(b=>b.id===id)?.padre;
+  const puntos=[];
+  let prev=null;
+  for(let f=0;f<m.frames;f++){
+    const pose=poseEn(m,w,h,f/24);
+    const p=pose.get(id);
+    const r=raizId?pose.get(raizId):null;
+    if(!p)continue;
+    const rx=r?r.x:0,ry=r?r.y:0;
+    const relX=p.x-rx,relY=p.y-ry;
+    const deltaGlobalPx=prev?Math.hypot(p.x-prev.x,p.y-prev.y):0;
+    const deltaRelativoPx=prev?Math.hypot(relX-prev.relX,relY-prev.relY):0;
+    const item={f,x:p.x,y:p.y,raizX:rx,raizY:ry,relX,relY,deltaGlobalPx,deltaRelativoPx};
+    puntos.push(item);
+    prev=item;
+  }
+  const picos=[];
+  for(let i=1;i<puntos.length;i++){
+    const win=[];
+    for(let j=Math.max(1,i-4);j<=Math.min(puntos.length-1,i+4);j++)win.push(puntos[j].deltaRelativoPx);
+    win.sort((a,b)=>a-b);
+    const med=win[Math.floor(win.length/2)]||0;
+    const d=puntos[i].deltaRelativoPx;
+    const superaUmbral=d>umbralPx;
+    const superaMediana=d>10&&med>0.5&&d>med*factorMediana;
+    if(superaUmbral||superaMediana){
+      puntos[i].pico=true;
+      picos.push({cuadro:puntos[i].f,deltaRelativoPx:Math.round(d*100)/100,medianaLocal:Math.round(med*100)/100,superaUmbral,superaMediana});
+    }
+  }
+  const maxRelPx=puntos.reduce((mx,p)=>Math.max(mx,p.deltaRelativoPx),0);
+  return {id,raizId,puntos,picos,maxRelPx:Math.round(maxRelPx*100)/100};
 }
 
 // Proyección del segundo pivote sobre la textura en reposo.

@@ -40,6 +40,7 @@ export function validarEscenas(lista,elenco=[],fotos){
       if(c.calibreId!==undefined)exigir(c.actor!==undefined&&typeof c.calibreId==='string'&&c.calibreId.length<=64,'Calibre inválido en capa.');
       if(c.secuencia!==undefined)exigir(c.actor!==undefined&&Array.isArray(c.secuencia)&&c.secuencia.length<=16,'Secuencia de calibres inválida.');
       if(c.usar3d!==undefined)exigir(c.actor!==undefined&&typeof c.usar3d==='boolean','Selector 3D inválido.');
+      if(c.sombra!==undefined)exigir(c.actor!==undefined&&typeof c.sombra==='boolean','Selector de sombra inválido.');
       if(c.actor!==undefined){
         exigir(c.pieza===undefined&&elenco.find(f=>f.id===c.actor)?.vistas.some(v=>v.k===c.vista),'Una vista está en uso en '+e.nombre+'. Retira su capa antes de eliminarla.');
       }else exigir(typeof c.pieza==='string'&&/^[a-f0-9]{64}$/.test(c.pieza)&&(!piezas||piezas.has(c.pieza)),'Falta una imagen de '+e.nombre+'.');
