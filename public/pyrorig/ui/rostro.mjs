@@ -1,7 +1,8 @@
 import {$} from './dom.mjs';
-import {nuevaCara,clave,grupo,canales,situar,revisarCara,caja} from '../factory/rostro.mjs';
+import {nuevaCara,clave,grupo,canales,canalesAvanzados,situar,revisarCara,caja} from '../factory/rostro.mjs';
+const todosCanales=[...canales,...canalesAvanzados];
 import {componer,secuencia} from '../render/rostro.mjs';
-const nombres={boca:'Boca',ojos:'Ojos',cejas:'Cejas',trufa_fija:'Trufa fija',mandibula_mascara:'Mandíbula',ojos_abiertos:'Abiertos',ojos_cerrados:'Cerrados'};
+const nombres={boca:'Boca',ojos:'Ojos',cejas:'Cejas',trufa_fija:'Trufa fija',mandibula_mascara:'Mandíbula',ojos_abiertos:'Abiertos',ojos_cerrados:'Cerrados',boca_interior:'Interior',boca_lengua:'Lengua',boca_dientes:'Dientes',parpado_izq:'Párp. izq',parpado_der:'Párp. der'};
 function boton(t,fn,activo){
   const b=document.createElement('button');b.textContent=t;b.onclick=fn;
   if(activo!==undefined)b.setAttribute('aria-pressed',String(activo));
@@ -30,7 +31,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
   const ctx=cv.getContext('2d');
   async function dibujar(mensaje=''){
     const n=++turno;
-    const necesarios=new Set([v.pieza,...[ojos,boca,cejas].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
+    const necesarios=new Set([v.pieza,...[ojos,boca,cejas,'boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der'].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
     try{
       for(const [id,obj] of imagenes)if(!necesarios.has(id)){URL.revokeObjectURL(obj.img.src);imagenes.delete(id)}
       for(const id of necesarios){
@@ -52,7 +53,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
         const a=r.anclas[grupo(k)];
         if(a){ctx.strokeStyle='#bde6ff';ctx.lineWidth=2/s;ctx.beginPath();ctx.arc(a.x,a.y,6/s,0,Math.PI*2);ctx.stroke()}
       }
-      aviso.textContent=mensaje||alerta||(canales.includes(k)?'Usa una base limpia. Arrastra el pivote. La escala se comparte por grupo.':'Arrastra en la imagen para delimitar '+nombres[k].toLowerCase()+'.');
+      aviso.textContent=mensaje||alerta||(todosCanales.includes(k)?'Usa una base limpia. Arrastra el pivote. La escala se comparte por grupo.':'Arrastra en la imagen para delimitar '+nombres[k].toLowerCase()+'.');
     }catch(e){if(n===turno)aviso.textContent='No se pudo mostrar la imagen. '+e.message}
   }
   function elegir(key){parar();k=key;seleccion=false;
@@ -71,11 +72,11 @@ export function editarRostro(v,fotos,hocico,aplicar){
   }));
   if(!candidatas.length)recursos.textContent='Prepara una pieza con pivote en Piezas.';
   function controles(){
-    const g=grupo(k),zona=!canales.includes(k),a=r.anclas[g];
+    const g=grupo(k),zona=!todosCanales.includes(k),a=r.anclas[g];
     $('#gruposCara').replaceChildren(...['boca','ojos','cejas','trufa_fija','mandibula_mascara'].map(x=>
       boton(nombres[x],()=>elegir(x==='boca'?boca:x==='ojos'?ojos:x==='cejas'?cejas:x),zona?x===k:x===g)));
     const formas=$('#formasCara');formas.hidden=zona;
-    formas.replaceChildren(...canales.filter(x=>grupo(x)===g).map(x=>boton(((x==='cejas'?'Neutras':nombres[x])||x.split('_')[1].toUpperCase())+(r.capas[x]?' •':''),()=>elegir(x),x===k)));
+    formas.replaceChildren(...todosCanales.filter(x=>grupo(x)===g).map(x=>boton(((x==='cejas'?'Neutras':nombres[x])||x.split('_')[1].toUpperCase())+(r.capas[x]?' •':''),()=>elegir(x),x===k)));
     recursos.hidden=zona||(!seleccion&&!!r.capas[k]);
     $('#asignarCara').hidden=zona||!r.capas[k];
     $('#vozCara').hidden=g!=='boca';
@@ -103,7 +104,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
     if(!inicio||inicio.id!==e.pointerId)return;
     const p=punto(e),a=r.anclas[grupo(k)];
     if(a)Object.assign(a,p);
-    else if(!canales.includes(k))r.zonas[k]=caja(inicio.p,p);
+    else if(!todosCanales.includes(k))r.zonas[k]=caja(inicio.p,p);
     dibujar();
   }
   cv.onpointerdown=e=>{if(!e.isPrimary)return;parar();cv.setPointerCapture(e.pointerId);inicio={id:e.pointerId,p:punto(e)};arrastrar(e)};

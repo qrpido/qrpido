@@ -90,11 +90,11 @@ export function montarElenco({leer,guardar}){
     }
 
     const grid=document.createElement('div');
-    sty(grid,'display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px');
+    sty(grid,'display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:6px');
     for(const [k,lbl,min,max] of camposRig){
       const row=document.createElement('div');
       sty(row,'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.04)');
-      const s=document.createElement('span');s.textContent=lbl+': '+r[k];
+      const s=document.createElement('span');s.textContent=lbl+': '+r[k];sty(s,'white-space:nowrap;overflow-wrap:normal');
       const ctl=document.createElement('span');sty(ctl,'display:flex;gap:4px');
       const bM=boton('−',()=>{const n=Math.max(min,r[k]-1);f.rigUniversal=crearRigUniversal({...r,plantilla:'personalizado',[k]:n});pintarConstructorRig()});
       const bP=boton('+',()=>{const n=Math.min(max,r[k]+1);f.rigUniversal=crearRigUniversal({...r,plantilla:'personalizado',[k]:n});pintarConstructorRig()});
@@ -117,11 +117,11 @@ export function montarElenco({leer,guardar}){
       filaPresets.append(bp);
     }
     const gridAdn=document.createElement('div');
-    sty(gridAdn,'display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px');
-    for(const [ak,albl] of [['energia','Energía'],['seguridad','Seguridad'],['expresividad','Expresiv.'],['rigidez','Rigidez'],['gesticulacion','Gestos'],['amplitudPaso','Paso']]){
+    sty(gridAdn,'display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:6px');
+    for(const [ak,albl] of [['energia','Energía'],['seguridad','Seguridad'],['expresividad','Expresividad'],['rigidez','Rigidez'],['gesticulacion','Gestos'],['amplitudPaso','Paso']]){
       const row=document.createElement('div');
       sty(row,'display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.04)');
-      const s=document.createElement('span');s.textContent=albl+': '+adnCur[ak];
+      const s=document.createElement('span');s.textContent=albl+': '+adnCur[ak];sty(s,'white-space:nowrap;overflow-wrap:normal');
       const ctl=document.createElement('span');sty(ctl,'display:flex;gap:4px');
       const bM=boton('−',()=>{f.adn=crearADN({...adnCur,preset:'personalizado',[ak]:Math.max(0,adnCur[ak]-5)});pintarConstructorRig();});
       const bP=boton('+',()=>{f.adn=crearADN({...adnCur,preset:'personalizado',[ak]:Math.min(100,adnCur[ak]+5)});pintarConstructorRig();});

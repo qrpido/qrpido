@@ -22,7 +22,28 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     const b=crear(p,'button',t);b.type='button';b.onclick=fn;return b;
   }
   const fila=()=>crear(panel,'div');
-  const top=fila();crear(top,'strong','2D articulado');accion(top,'Cancelar',()=>panel.close());
+  const top=fila();crear(top,'strong','2D articulado');
+  accion(top,'Revisar',()=>{
+    const hall=[];
+    for(const b of m.huesos){
+      if(!/^brazo_\d+_muneca$/i.test(b.id)||!cadena(m,b.id))continue;
+      const tr=analizarTrayectoriaExtremo(m,v.w,v.h,b.id,{umbralPx:25});
+      const pk=tr.picos.find(p=>p.superaUmbral);
+      if(pk)hall.push('Pico '+nombre(b)+': '+pk.deltaRelativoPx+' px/c en c'+pk.cuadro);
+    }
+    for(const [extId,sent] of Object.entries(m.flexiones||{})){
+      if(!sent||!cadena(m,extId))continue;
+      const trio=cadena(m,extId);
+      for(let f=0;f<m.frames;f+=4){
+        const p=poseEn(m,v.w,v.h,f/24);
+        const pA=p.get(trio[0].id),pB=p.get(trio[1].id),pC=p.get(trio[2].id);
+        const s=Math.sin(Math.atan2(pC.y-pB.y,pC.x-pB.x)-Math.atan2(pB.y-pA.y,pB.x-pA.x));
+        if(Math.abs(s)>=0.08&&sent*s<0){hall.push('Rama invertida en '+extId.replaceAll('_',' ')+' (c'+f+')');break;}
+      }
+    }
+    aviso.textContent=hall.length?('Supervisor 2D: '+hall.join(' · ')):'Supervisor 2D OK · 0 picos >25 px/c y ramas coherentes.';
+  });
+  accion(top,'Cancelar',()=>panel.close());
   const lienzo=crear(panel,'canvas'),ctx=lienzo.getContext('2d');
   const escala=Math.min(1024/v.w,900/v.h);
   lienzo.width=Math.max(1,Math.round(v.w*escala));lienzo.height=Math.max(1,Math.round(v.h*escala));
@@ -177,7 +198,9 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       const trInfo=verArco&&cadena(m,hueso.id)?analizarTrayectoriaExtremo(m,v.w,v.h,hueso.id):null;
       const ptCur=trInfo?.puntos?.[Math.floor(frame)];
       aviso.textContent=previaFlex
-        ?('Vista previa espejo ('+previaFlex.cuadrosModificados.length+' cuadro(s), error máx '+previaFlex.maxErrorPx+' px'+(previaFlex.incompatibles.length?', '+previaFlex.incompatibles.length+' incompatible(s)':'')+').')
+        ?(previaFlex.incompatibles.length
+          ?('Incompatibilidad de límites en cuadro '+previaFlex.incompatibles[0].cuadro+' (error '+previaFlex.incompatibles[0].error+' px): '+previaFlex.incompatibles[0].motivo+'. Guardado bloqueado.')
+          :('Vista previa espejo ('+previaFlex.cuadrosModificados.length+' cuadro(s), error máx '+previaFlex.maxErrorPx+' px).'))
         :(ptCur?('Rel hombro ('+Math.round(ptCur.relX)+', '+Math.round(ptCur.relY)+' px) · Δ '+ptCur.deltaRelativoPx.toFixed(1)+' px/c · picos: '+trInfo.picos.length)
           :'Arrastra una muñeca o tobillo. La flecha amarilla indica la flexión guardada.');
       numero('Cuadro',frame,0,m.frames-1,1,x=>frame=x);
@@ -188,7 +211,12 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
         previaFlex=null;actualizar();
       });
       accion(prop,'Espejar flexión ▾',()=>{
-        const objetivoSent=sentido===1?-1:1;
+        let objetivoSent=sentido?-sentido:0;
+        if(!objetivoSent){
+          const trC=cadena(m,hueso.id),pRef=poseEn(m,v.w,v.h,frame/24);
+          const pA=pRef.get(trC[0].id),pB=pRef.get(trC[1].id),pC=pRef.get(trC[2].id);
+          objetivoSent=Math.sin(Math.atan2(pC.y-pB.y,pC.x-pB.x)-Math.atan2(pB.y-pA.y,pB.x-pA.x))>=0?-1:1;
+        }
         elegir('Espejar flexión ('+LABEL_FLEX[objetivoSent]+')',[
           ['prev_cuadro','Previsualizar solo cuadro '+frame],
           ['prev_tramo','Previsualizar tramo (±6 cuadros)'],
@@ -206,27 +234,42 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
             };
           }else{
             const res=espejarFlexionTramo(m,v.w,v.h,hueso.id,{sentido:objetivoSent,alcance:alc,cuadro:frame,inicio:ini,fin,soloPrevia:false});
-            anterior=res.respaldo;sentido=objetivoSent;previaFlex=null;
-            estadoClip=res.incompatibles.length
-              ?('Espejo parcial: '+res.cuadrosModificados.length+' OK, '+res.incompatibles.length+' incompatibles (c'+res.incompatibles[0].cuadro+').')
-              :('Espejo aplicado ('+res.cuadrosModificados.length+' cuadro(s), error '+res.maxErrorPx+' px).');
+            previaFlex=null;
+            if(!res.ok){
+              estadoClip='Incompatibilidad en cuadro '+res.incompatibles[0].cuadro+' ('+res.incompatibles[0].motivo+', error '+res.incompatibles[0].error+' px). No se guardó.';
+            }else{
+              anterior={claves:res.respaldo,flexiones:res.respaldoFlex};
+              sentido=res.sentidoAplicado;
+              estadoClip='Espejo aplicado ('+res.cuadrosModificados.length+' cuadro(s), error '+res.maxErrorPx+' px).';
+            }
           }
         });
       });
       if(previaFlex){
-        const bOk=accion(prop,'Confirmar espejo',()=>{
-          const res=espejarFlexionTramo(m,v.w,v.h,hueso.id,{sentido:previaFlex.sentido,alcance:previaFlex.alcance,cuadro:frame,inicio:previaFlex.inicio,fin:previaFlex.fin,soloPrevia:false});
-          anterior=res.respaldo;sentido=previaFlex.sentido;previaFlex=null;
-          actualizar();
-          aviso.textContent='Espejo guardado ('+res.cuadrosModificados.length+' cuadro(s)).';
-        });
-        bOk.className='primary';
+        if(previaFlex.ok){
+          const bOk=accion(prop,'Confirmar espejo',()=>{
+            const res=espejarFlexionTramo(m,v.w,v.h,hueso.id,{sentido:previaFlex.sentido,alcance:previaFlex.alcance,cuadro:frame,inicio:previaFlex.inicio,fin:previaFlex.fin,soloPrevia:false});
+            previaFlex=null;
+            if(!res.ok){actualizar();aviso.textContent='Incompatibilidad detectada. No se guardó.';return;}
+            anterior={claves:res.respaldo,flexiones:res.respaldoFlex};
+            sentido=res.sentidoAplicado;
+            actualizar();
+            aviso.textContent='Espejo guardado ('+res.cuadrosModificados.length+' cuadro(s)).';
+          });
+          bOk.className='primary';
+        }
         accion(prop,'Descartar previa',()=>{previaFlex=null;actualizar();});
       }
       const bCeb=accion(prop,'Cebolla',()=>{cebolla=!cebolla;actualizar()});bCeb.setAttribute('aria-pressed',String(cebolla));
       const bArc=accion(prop,'Arco',()=>{verArco=!verArco;actualizar()});bArc.setAttribute('aria-pressed',String(verArco));
       if(anterior)accion(prop,'Deshacer IK',()=>{
-        for(const [id,claves] of anterior)m.huesos.find(b=>b.id===id).claves=claves;
+        const listaCl=Array.isArray(anterior)?anterior:(anterior.claves||[]);
+        for(const [id,claves] of listaCl)m.huesos.find(b=>b.id===id).claves=claves;
+        if(!Array.isArray(anterior)){
+          if(anterior.flexiones)m.flexiones=structuredClone(anterior.flexiones);
+          else delete m.flexiones;
+        }
+        sentido=m.flexiones?.[hueso.id]??0;
         anterior=null;actualizar();
       });
       return;
@@ -414,7 +457,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       const candidatos=m.huesos.filter(b=>cadena(m,b.id)).sort((a,b)=>distancia(a)-distancia(b));
       if(distancia(hueso)>12&&distancia(candidatos[0])<=24)seleccionarHueso(candidatos[0]);
       if(distancia(hueso)>26)return;
-      anterior=cadena(m,hueso.id).slice(0,2).map(b=>[b.id,structuredClone(b.claves)]);
+      anterior={claves:cadena(m,hueso.id).slice(0,2).map(b=>[b.id,structuredClone(b.claves)]),flexiones:m.flexiones?structuredClone(m.flexiones):undefined};
       arrastre=e.pointerId;lienzo.setPointerCapture(arrastre);actualizar();return;
     }
     if(modo!=='Montar')return;
@@ -438,7 +481,9 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     pintar();
   };
   lienzo.onlostpointercapture=()=>arrastre=null;
-  panel.onclose=()=>{cancelAnimationFrame(raf);panel.remove()};
+  const elencoDlg=document.querySelector('#elenco');
+  if(elencoDlg?.open)elencoDlg.classList.add('oculto-submodal');
+  panel.onclose=()=>{cancelAnimationFrame(raf);if(elencoDlg)elencoDlg.classList.remove('oculto-submodal');panel.remove()};
   document.body.append(panel);panel.showModal();cambiar(modo);
   for(const id of new Set([v.pieza,...m.huesos.map(b=>b.pieza),...Object.values(v.rostro?.capas??{}).map(x=>x.pieza)]))cargar(id);
 }

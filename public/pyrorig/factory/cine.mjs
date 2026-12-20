@@ -48,7 +48,7 @@ export function resolverCamaraCine(e, t, baseCam) {
   if (cine.plano === 'conversacion' && actores.length >= 2) {
     const a = actores[0], b = actores[1];
     const cx = (a.x + b.x) * 0.5;
-    const cy = (a.y + b.y) * 0.5 - 0.06;
+    const cy = (a.y + b.y) * 0.5 + 0.02;
     const sep = Math.abs(a.x - b.x);
     const z = acotar(1.55 - sep * 0.9, 1.0, 1.65);
     return { x: acotar(cx, -3, 3), y: acotar(cy, -3, 3), z };

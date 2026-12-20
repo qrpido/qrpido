@@ -12,3 +12,6 @@
 #escena .fuentes button{max-width:102px}
 #escena .fuentes{background:#0d1829;border-radius:12px}
 #escena .modos button{flex:1}
+
+#escena small{flex:none;white-space:nowrap;font-size:12px;color:#bcdafa}
+#escena .fps-badge{padding:3px 8px;border-radius:999px;background:#173d67;border:1px solid #399aff;color:#b7deff;font-weight:700}

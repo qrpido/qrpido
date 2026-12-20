@@ -24,6 +24,52 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     return b;
   }
   const cab=fila('sceneHead');crear(cab,'h2','Escenarios');
+  function abrirMenuInteracciones(actorPreferido=''){
+    const actoresCap=e.capas.filter(x=>x.visible&&x.actor);
+    const ints=e.interacciones||[];
+    const ops=[];
+    for(const [kT,lblT] of Object.entries(ETIQUETAS_INTERACCION))ops.push(['add:'+kT,'+ '+lblT]);
+    ints.forEach((it,gi)=>{
+      const nA=elenco.find(z=>z.id===it.a)?.nombre||'Actor A';
+      const nB=elenco.find(z=>z.id===it.b)?.nombre||indice.get(it.b)?.nombre||'Objetivo';
+      ops.push(['del:'+gi,'Quitar: '+(ETIQUETAS_INTERACCION[it.tipo]||it.tipo)+' ('+nA+' ↔ '+nB+' · '+Number(it.inicio||0).toFixed(1)+'–'+Number(it.fin||e.duracion).toFixed(1)+'s)']);
+    });
+    elegir('Interacciones físicas ('+ints.length+')',ops,'',sel=>{
+      if(sel.startsWith('del:')){
+        const gi=Number(sel.slice(4));
+        if(e.interacciones&&gi>=0){e.interacciones.splice(gi,1);if(!e.interacciones.length)delete e.interacciones;}
+        actualizarCabecera();controles();pintar();return;
+      }
+      const tipo=sel.slice(4);
+      if(!actoresCap.length){aviso.textContent='Añade al menos un personaje a la escena primero.';return;}
+      const elegirDestino=actorA=>{
+        const objetivos=e.capas.filter(x=>x.visible&&(x.actor?x.actor!==actorA:Boolean(x.pieza))).map(x=>{
+          if(x.actor){const a2=elenco.find(z=>z.id===x.actor);return [x.actor,'Personaje · '+(a2?.nombre||'Actor')];}
+          return [x.pieza,'Objeto · '+(indice.get(x.pieza)?.nombre||'Pieza')];
+        });
+        if(!objetivos.length){aviso.textContent='Añade otro personaje u objeto al escenario para interactuar.';return;}
+        elegir('¿Con quién o qué objeto?',objetivos,'',destId=>{
+          const dur=Number(e.duracion)||6;
+          elegir('Rango de tiempo',[
+            ['0_'+dur,'Todo el plano (0.0–'+dur.toFixed(1)+' s)'],
+            ['0_'+(dur/2).toFixed(1),'Primera mitad (0.0–'+(dur/2).toFixed(1)+' s)'],
+            [(dur/2).toFixed(1)+'_'+dur,'Segunda mitad ('+(dur/2).toFixed(1)+'–'+dur.toFixed(1)+' s)'],
+            [tiempo.toFixed(1)+'_'+dur,'Desde cabezal ('+tiempo.toFixed(1)+'–'+dur.toFixed(1)+' s)']
+          ],'0_'+dur,rng=>{
+            const [iniR,finR]=rng.split('_').map(Number);
+            e.interacciones=e.interacciones||[];
+            e.interacciones.push({tipo,a:actorA,b:destId,inicio:Math.max(0,iniR),fin:Math.max(iniR+0.1,Math.min(dur,finR)),intensidad:1});
+            actualizarCabecera();controles();pintar();
+            aviso.textContent='Interacción añadida: '+(ETIQUETAS_INTERACCION[tipo]||tipo)+'.';
+          });
+        });
+      };
+      if(actorPreferido&&actoresCap.some(x=>x.actor===actorPreferido)){elegirDestino(actorPreferido);return;}
+      if(actoresCap.length===1){elegirDestino(actoresCap[0].actor);return;}
+      elegir('Personaje que inicia la acción',actoresCap.map(x=>[x.actor,elenco.find(z=>z.id===x.actor)?.nombre||'Actor']),'',elegirDestino);
+    });
+  }
+  const interBtnCab=btn(cab,'Interacciones',()=>abrirMenuInteracciones(c?.actor||''));
   btn(cab,'Cine',()=>{
     const cur=crearCine(e.cine||{});
     const ops=[
@@ -31,15 +77,16 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
       ...Object.values(PRESETS_LUZ).map(lz=>['lz:'+lz.id,'Luz: '+lz.nombre]),
       ['fps:12','Actuación 12 FPS (anime/cut-out)'],
       ['fps:24','Actuación 24 FPS (fluido)'],
-      ['som:'+(cur.sombras?'0':'1'),cur.sombras?'Ocultar sombras de contacto':'Mostrar sombras de contacto']
+      ['som:'+(cur.sombras?'0':'1'),cur.sombras?'Sombras de contacto: Activas (tocar para ocultar)':'Sombras de contacto: Ocultas (tocar para activar)']
     ];
-    elegir('Dirección cinematográfica',ops,'',sel=>{
+    const activos=new Set(['pl:'+cur.plano,'lz:'+cur.luz,'fps:'+cur.fpsActuacion]);
+    elegir('Dirección cinematográfica',ops,activos,sel=>{
       e.cine=crearCine(e.cine||{});
       if(sel.startsWith('pl:'))e.cine.plano=sel.slice(3);
       else if(sel.startsWith('lz:'))e.cine.luz=sel.slice(3);
       else if(sel.startsWith('fps:'))e.cine.fpsActuacion=Number(sel.slice(4));
       else if(sel.startsWith('som:'))e.cine.sombras=sel.slice(4)==='1';
-      pintar();
+      actualizarCabecera();pintar();
     });
   });
   btn(cab,'Revisar',()=>{
@@ -71,11 +118,13 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     menu.className='opciones';
     menu.setAttribute('aria-label',titulo);
     crear(menu,'h2',titulo);
+    const activos=actual instanceof Set?actual:Array.isArray(actual)?new Set(actual):new Set([actual]);
     for(const [id,texto] of opciones){
-      btn(menu,texto,()=>{
+      const esAct=activos.has(id);
+      btn(menu,(esAct&&activos.size>1?'✓ ':'')+texto,()=>{
         menu.close();
-        if(id!==actual){recordar();aplicar(id)}
-      },id===actual);
+        if(activos.size>1||id!==actual){recordar();aplicar(id)}
+      },esAct);
     }
     btn(menu,'Cancelar',()=>menu.close());
     menu.onclose=()=>menu.remove();
@@ -101,7 +150,16 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   });
   const cursor=crear(player,'input');cursor.type='range';cursor.min=0;cursor.step=.01;cursor.setAttribute('aria-label','Tiempo de escena');
   cursor.oninput=()=>{detener();tiempo=Number(cursor.value);pintar()};
-  const reloj=crear(player,'small'),tabs=fila('modos'),tira=fila(),ajuste=fila(),fuentes=fila('fuentes');
+  const reloj=crear(player,'small'),fpsBadge=crear(player,'small','24 FPS');
+  fpsBadge.className='fps-badge';
+  function actualizarCabecera(){
+    const fpsNow=e?.cine?.fpsActuacion===12?12:24;
+    fpsBadge.textContent=fpsNow+' FPS';
+    const nInt=(e?.interacciones||[]).length;
+    interBtnCab.textContent=nInt?'Interacciones ('+nInt+')':'Interacciones';
+    interBtnCab.setAttribute('aria-pressed',String(nInt>0));
+  }
+  const tabs=fila('modos'),tira=fila(),ajuste=fila(),fuentes=fila('fuentes');
   const filtro=crear(d,'input');
   filtro.type='search';filtro.placeholder='Buscar imagen o personaje';
   filtro.setAttribute('aria-label',filtro.placeholder);
@@ -393,6 +451,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     if(lista.length>1)btn(biblioteca,'Quitar',()=>{
       lista.splice(idxE,1);seleccionar(lista[Math.max(0,idxE-1)]);
     });
+    cursor.max=Number(e.duracion)||6;cursor.value='0';reloj.textContent='0.0 / '+(Number(e.duracion)||6)+' s';actualizarCabecera();
     nombre.value=e.nombre;subtituloInput.value=e.subtitulo||'';tamano();controles();cargar();
   }
   cv.onpointerdown=ev=>{

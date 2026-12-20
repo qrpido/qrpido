@@ -150,3 +150,25 @@ export async function guardarObraNube(db,o,items=[]){
     };
   });
 }
+
+export function eliminarObraLocal(db,id){
+  exigir(typeof id==='string'&&id.trim(),'ID de obra inválido.');
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    const piezas=tx.objectStore('piezas');
+    leer(s.get('activa'),act=>{
+      s.delete(id);
+      b.delete(id);
+      if(act===id)s.delete('activa');
+      const reqKeys=piezas.getAllKeys?piezas.getAllKeys(IDBKeyRange.bound(id+':',id+':~')):null;
+      const finalizar=()=>leer(s.getAll(),rows=>fin({lista:rows.filter(x=>x?.id),borradaActiva:act===id}));
+      if(reqKeys){
+        leer(reqKeys,ks=>{for(const k of (ks||[]))piezas.delete(k);finalizar();});
+      }else{
+        leer(piezas.getAll(IDBKeyRange.bound(id+':',id+':~')),items=>{
+          for(const p of (items||[]))piezas.delete(id+':'+(p.clave||p.sha));
+          finalizar();
+        });
+      }
+    });
+  });
+}

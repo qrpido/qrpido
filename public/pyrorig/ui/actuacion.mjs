@@ -9,8 +9,9 @@ import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
 import {dibujarCuerpo} from '../render/cuerpo.mjs';
 
 export async function actuar(v,fotos,hocico,aplicar,aviso){
-  if(!v.rostro||!Object.keys(v.rostro.capas).length){
-    aviso.textContent='Asigna primero las piezas en Editar rostro.';return;
+  const tieneRostro=Boolean(v.rostro&&(Object.keys(v.rostro.capas||{}).length||Object.keys(v.rostro.zonas||{}).length));
+  if(!tieneRostro){
+    aviso.textContent='Configura primero piezas o zonas (trufa/mandíbula) en Editar rostro.';return;
   }
   const d=$('#actuar'),r=structuredClone(v.rostro),a=r.actuacion??=inicial();
   const index=new Map(fotos.map(p=>[clave(p),p])),imagenes=new Map();

@@ -6,7 +6,7 @@ import {montarElenco} from './ui/personajes.mjs';
 import {guardarElenco} from './storage/local.mjs';
 import { montarRegistro } from './ui/registro.mjs';
 import { obra, filtrar } from './core/obras.mjs';
-import { conectar, abrir, guardar, listar, listarObras, agregar, guardarObraNube } from './storage/local.mjs';
+import { conectar, abrir, guardar, listar, listarObras, agregar, guardarObraNube, eliminarObraLocal } from './storage/local.mjs';
 import { preparar } from './factory/imagen.mjs';
 import { $, icono, descargar } from './ui/dom.mjs';
 import { montarFabrica } from './ui/fabrica.mjs';
@@ -70,6 +70,69 @@ function pintar(){
   $('.pager').hidden=r.paginas<=1;
   $('#page').textContent=(pagina+1)+' de '+r.paginas;
   $('#back').disabled=pagina===0;$('#next').disabled=pagina+1>=r.paginas;
+  asegurarBtnBorrarLocal();
+}
+function asegurarBtnBorrarLocal(){
+  const homeSec=$('#home');
+  if(!homeSec||typeof homeSec.querySelector!=='function'||typeof document.createElement!=='function')return;
+  let bDel=homeSec.querySelector('#borrarLocalBtn');
+  if(!bDel){
+    bDel=document.createElement('button');
+    bDel.id='borrarLocalBtn';bDel.type='button';
+    bDel.className='wide';
+    bDel.textContent='Eliminar copia local…';
+    bDel.onclick=()=>abrirModalBorrarLocal();
+    homeSec.append(bDel);
+  }
+  bDel.hidden=!obras.length;
+}
+function abrirModalBorrarLocal(){
+  if(!db||!obras.length)return;
+  const dlg=document.createElement('dialog');
+  dlg.id='borrarLocalDlg';
+  dlg.setAttribute('aria-label','Eliminar copia local');
+  const mk=(p,t,txt,cls)=>{const n=document.createElement(t);if(txt)n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
+  const head=mk(dlg,'div','','row');
+  mk(head,'h2','Eliminar copia local');
+  const bC=mk(head,'button','Cerrar');bC.type='button';bC.onclick=()=>dlg.close();
+  const stat=mk(dlg,'output','Elige la obra local a eliminar. Las obras en la nube no se ven afectadas.','bv-stat');
+  const body=mk(dlg,'div','','bv-body');
+  let armada='';
+  function render(){
+    body.replaceChildren();
+    if(!obras.length){mk(body,'small','No quedan obras locales.');return;}
+    for(const ob of obras){
+      const box=mk(body,'div','','row acct-box');
+      const info=mk(box,'div','');
+      mk(info,'strong',ob.nombre);
+      mk(info,'small',(ob.id===actual?.id?'Abierta actualmente · ':'')+(ob.nube?.id?'También en nube ('+ob.nube.id+')':'Solo en este dispositivo'));
+      const b=mk(box,'button',armada===ob.id?'Confirmar borrado':'Eliminar','acct-danger');
+      b.type='button';
+      b.onclick=async()=>{
+        if(armada!==ob.id){
+          armada=ob.id;
+          stat.textContent='Toca "Confirmar borrado" para eliminar "'+ob.nombre+'" de este dispositivo.';
+          render();return;
+        }
+        b.disabled=true;
+        try{
+          const res=await eliminarObraLocal(db,ob.id);
+          obras=res.lista.sort((a,b2)=>b2.creada-a.creada);
+          if(res.borradaActiva||actual?.id===ob.id){
+            actual=null;prev=null;nota.value='';
+            $('#title').textContent='Mis obras';
+            $('#saveCard').hidden=true;
+            ver('home');
+          }
+          armada='';pintar();render();
+          stat.textContent='Copia local "'+ob.nombre+'" eliminada del dispositivo.';
+          aviso('Copia local eliminada: '+ob.nombre);
+        }catch(e){stat.textContent='Error: '+(e?.message||e);b.disabled=false;}
+      };
+    }
+  }
+  dlg.onclose=()=>dlg.remove();
+  document.body.append(dlg);render();dlg.showModal();
 }
 $('#query').oninput=()=>{pagina=0;pintar()};
 $('#back').onclick=()=>{pagina--;pintar()};

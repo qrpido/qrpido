@@ -3,7 +3,7 @@ import {
   listarProyectosCompartidosNube,gestionarMiembroProyectoNube,gestionarAgenteProyectoNube,
   inspeccionarBorradoProyectoNube,eliminarProyectoNube
 } from '../connectors/compartido.mjs';
-import {entrarConGoogle} from '../connectors/nube.mjs';
+import {entrarConGoogle,usuarioActualNube} from '../connectors/nube.mjs';
 
 export function abrirModalCompartir(d,{obtenerContexto,onSincronizado,onTraerRemoto,aviso}={}){
   if(!d)return;
@@ -274,14 +274,30 @@ export function abrirExploradorCompartidos(d,{onAbrirProyecto,aviso}={}){
   const lista=el(d,'div','','bv-body');
   const setStat=(m,tipo='')=>{stat.textContent=m;stat.dataset.tipo=tipo;};
 
-  async function cargar(){
+  const conTiempo=(p,ms,msg)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error(msg)),ms))]);
+  async function cargar(forzarLogin=false){
     lista.replaceChildren();
-    if(!navigator?.onLine){setStat('Sin conexión a internet.','warn');return;}
-    setStat('Conectando con Google y listando proyectos…');
+    if(!navigator?.onLine){
+      setStat('Sin conexión a internet (Modo local activo).','warn');
+      btn(lista,'Volver a modo local',()=>d.close());
+      return;
+    }
+    setStat(forzarLogin?'Iniciando sesión con Google…':'Comprobando sesión Google…');
     try{
-      const u=await entrarConGoogle();
-      if(!u){setStat('Redirigiendo a Google…','warn');return;}
-      const res=await listarProyectosCompartidosNube();
+      let u=await conTiempo(usuarioActualNube().catch(()=>null),5000,'Tiempo de espera agotado al comprobar sesión.');
+      if(!u&&forzarLogin){
+        u=await conTiempo(entrarConGoogle(),8000,'La ventana de Google no respondió. Permite ventanas emergentes o continúa en modo local.');
+        if(!u){setStat('Redirigiendo a Google…','warn');return;}
+      }
+      if(!u){
+        setStat('Modo local activo · Inicia sesión con Google para ver o borrar proyectos en la nube.','warn');
+        const rowLog=el(lista,'div','','row bv-act');
+        btn(rowLog,'Iniciar sesión con Google',()=>cargar(true),'primary');
+        btn(rowLog,'Seguir en modo local',()=>d.close());
+        return;
+      }
+      setStat('Listando proyectos de '+(u.email||'tu cuenta')+'…');
+      const res=await conTiempo(listarProyectosCompartidosNube(),8000,'No se pudo consultar la nube (tiempo agotado).');
       if(cerrado)return;
       if(!res.proyectos.length){
         setStat('No tienes proyectos en la nube aún ('+res.email+'). Abre una obra y toca Compartir → Subir.','warn');

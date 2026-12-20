@@ -44,7 +44,7 @@ export function resolverIKDesdePose(m,pose,w,h,id,objetivo,sentido=0,opts={}){
     const casiRecta=Math.abs(sSin)<UMBRAL_RECTA;
     const error=Math.hypot(l*Math.cos(p)+r*Math.cos(q)-x,l*Math.sin(p)+r*Math.sin(q)-y);
     const salto=Math.hypot(i-alfa,j-beta);
-    const penal=sentido&&!casiRecta&&sentido*sSin<-1e-7?1:0;
+    const penal=sentido&&!(casiRecta&&!opts?.estricto)&&sentido*sSin<-1e-7?1:0;
     if(!mejor||penal<mejor.penal||(penal===mejor.penal&&(error<mejor.error-1e-6||
        (Math.abs(error-mejor.error)<=1e-6&&salto<mejor.salto))))
       mejor={error,salto,penal,casiRecta,sinFlexion:sSin,ramaCompatible:penal===0,incompatible:Boolean(opts?.estricto&&penal!==0),giros:[[a.id,i],[b.id,j]]};
@@ -80,7 +80,7 @@ export function fijarIK(m,f,resultado){
 // preservando posición del extremo (<0.001 px si alcanzable) y compensando orientación de bota/mano.
 export function espejarFlexionTramo(m,w,h,id,{sentido=0,alcance='cuadro',cuadro=0,inicio=0,fin=m.frames-1,compensarExtremo=true,soloPrevia=false}={}){
   const trio=cadena(m,id);
-  if(!trio)return {ok:false,cuadrosModificados:[],incompatibles:[],maxErrorPx:0,respaldo:[],montajePreview:null};
+  if(!trio)return {ok:false,bloqueado:true,sentidoAplicado:0,cuadrosModificados:[],incompatibles:[],maxErrorPx:0,respaldo:[],montajePreview:null};
   const [a0,b0,c0]=trio;
   const fSet=new Set();
   if(alcance==='cuadro'){
@@ -94,12 +94,20 @@ export function espejarFlexionTramo(m,w,h,id,{sentido=0,alcance='cuadro',cuadro=
     if(!fSet.size){fSet.add(lo);if(hi!==lo)fSet.add(hi);}
   }
   const cuadros=[...fSet].sort((x,y)=>x-y);
+  // Si sentido === 0 (Auto), invertir respecto a la flexión geométrica actual del cuadro de referencia
+  let sentidoObj=sentido;
+  if(!sentidoObj){
+    const pRef=poseEn(m,w,h,cuadros[0]/24);
+    const pA=pRef.get(a0.id),pB=pRef.get(b0.id),pC=pRef.get(c0.id);
+    const a1=Math.atan2(pB.y-pA.y,pB.x-pA.x),a2=Math.atan2(pC.y-pB.y,pC.x-pB.x);
+    sentidoObj=Math.sin(a2-a1)>=0?-1:1;
+  }
   const respaldo=[a0,b0,c0].map(x=>[x.id,structuredClone(x.claves)]);
   const respaldoFlex=m.flexiones?structuredClone(m.flexiones):undefined;
-  const destino=soloPrevia?structuredClone(m):m;
-  const a=destino.huesos.find(x=>x.id===a0.id);
-  const b=destino.huesos.find(x=>x.id===b0.id);
-  const c=destino.huesos.find(x=>x.id===c0.id);
+  const trabajo=structuredClone(m);
+  const a=trabajo.huesos.find(x=>x.id===a0.id);
+  const b=trabajo.huesos.find(x=>x.id===b0.id);
+  const c=trabajo.huesos.find(x=>x.id===c0.id);
   const cuadrosModificados=[],incompatibles=[];
   let maxErrorPx=0;
 
@@ -107,16 +115,16 @@ export function espejarFlexionTramo(m,w,h,id,{sentido=0,alcance='cuadro',cuadro=
     const poseOrig=poseEn(m,w,h,f/24);
     const pC=poseOrig.get(c0.id);
     const hereda=poseOrig.get(a0.padre)?.rot??0;
-    const sol=resolverIKDesdePose(m,poseOrig,w,h,id,{x:pC.x,y:pC.y},sentido,{estricto:sentido!==0});
-    if(!sol||sol.incompatible||sol.error>1.5){
+    const sol=resolverIKDesdePose(m,poseOrig,w,h,id,{x:pC.x,y:pC.y},sentidoObj,{estricto:true});
+    if(!sol||sol.incompatible||sol.error>0.001){
       incompatibles.push({
         cuadro:f,
-        error:sol?Math.round(sol.error*1000)/1000:Infinity,
-        motivo:sol?.incompatible?'Rama bloqueada por límites angulares':'Objetivo fuera de alcance'
+        error:sol?Math.round(sol.error*1e6)/1e6:Infinity,
+        motivo:sol?.incompatible?'Rama bloqueada por límites angulares':'Límites impiden alcanzar el objetivo (< 0,001 px)'
       });
       continue;
     }
-    fijarIK(destino,f,sol);
+    fijarIK(trabajo,f,sol);
     if(compensarExtremo){
       const rotBNuevo=hereda+(sol.giros[0][1]+sol.giros[1][1])*rad;
       const angC=rango(normDeg((pC.rot-rotBNuevo)/rad),c.min??-360,c.max??360);
@@ -127,15 +135,24 @@ export function espejarFlexionTramo(m,w,h,id,{sentido=0,alcance='cuadro',cuadro=
     maxErrorPx=Math.max(maxErrorPx,sol.error);
     cuadrosModificados.push(f);
   }
-  destino.flexiones={...(destino.flexiones||{}),[id]:sentido};
+  const ok=incompatibles.length===0&&cuadrosModificados.length>0;
+  if(ok){
+    trabajo.flexiones={...(trabajo.flexiones||{}),[id]:sentidoObj};
+    if(!soloPrevia){
+      a0.claves=a.claves;b0.claves=b.claves;c0.claves=c.claves;
+      m.flexiones=trabajo.flexiones;
+    }
+  }
   return {
-    ok:incompatibles.length===0,
+    ok,
+    bloqueado:!ok,
+    sentidoAplicado:sentidoObj,
     cuadrosModificados,
     incompatibles,
     maxErrorPx:Math.round(maxErrorPx*1e6)/1e6,
     respaldo,
     respaldoFlex,
-    montajePreview:soloPrevia?destino:null
+    montajePreview:soloPrevia&&ok?trabajo:null
   };
 }
 
