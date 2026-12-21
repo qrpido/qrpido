@@ -6,6 +6,7 @@ import {componer} from '../render/rostro.mjs';
 import {guardarMovimiento,aplicarMovimiento,crearMontaje,validarMontaje,giroEn} from '../factory/articulado.mjs';
 import {pintarMontaje} from '../render/articulado.mjs';
 import {crearOrganico} from '../factory/organico.mjs';
+import {ETIQUETAS_CURVA,capturarPoseCuadro,aplicarPoseCuadro,espejarActuacionCompleta} from '../factory/curvas.mjs';
 
 const LABEL_FLEX = { 0: 'Auto', 1: 'Hacia delante', '-1': 'Hacia atrás' };
 const COLOR_MARCA = { impulso: '#f97316', contacto: '#34d399', asentado: '#38bdf8', saludo: '#c084fc', nota: '#fbbf24' };
@@ -23,6 +24,10 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   }
   const fila=()=>crear(panel,'div');
   const top=fila();crear(top,'strong','2D articulado');
+  const bUndo=accion(top,'↶',()=>{if(!pilaDeshacer.length)return;pilaRehacer.push(snapEstado());restaurarEstado(pilaDeshacer.pop());actualizar();aviso.textContent='Cambio deshecho.';});
+  bUndo.title='Deshacer';
+  const bRedo=accion(top,'↷',()=>{if(!pilaRehacer.length)return;pilaDeshacer.push(snapEstado());restaurarEstado(pilaRehacer.pop());actualizar();aviso.textContent='Cambio rehecho.';});
+  bRedo.title='Rehacer';
   accion(top,'Revisar',()=>{
     const hall=[];
     for(const b of m.huesos){
@@ -51,6 +56,16 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   let hueso=m.huesos[0],frame=0,modo='Montar',raf=0,arrastre=null;
   let sentido=m.flexiones?.[hueso.id]??0,anterior=null,previaFlex=null;
   let cebolla=false,verArco=false,respaldoRetime=null;
+  const pilaDeshacer=[],pilaRehacer=[];
+  const snapEstado=()=>({frames:m.frames,huesos:structuredClone(m.huesos),flexiones:m.flexiones?structuredClone(m.flexiones):undefined,marcas:m.marcas?structuredClone(m.marcas):undefined});
+  const restaurarEstado=st=>{
+    m.frames=st.frames;m.huesos=structuredClone(st.huesos);
+    if(st.flexiones)m.flexiones=structuredClone(st.flexiones);else delete m.flexiones;
+    if(st.marcas)m.marcas=structuredClone(st.marcas);else delete m.marcas;
+    hueso=m.huesos.find(b=>b.id===hueso.id)||m.huesos[0];
+    sentido=m.flexiones?.[hueso.id]??0;frame=Math.min(m.frames-1,frame);
+  };
+  function guardarHistorial(){pilaDeshacer.push(snapEstado());if(pilaDeshacer.length>30)pilaDeshacer.shift();pilaRehacer.length=0;}
   const barra=fila();
   for(const nombre of ['Montar','Animar','IK','Vida','Clips','Ver'])accion(barra,nombre,()=>cambiar(nombre));
   const aviso=crear(panel,'small');aviso.role='status';
@@ -179,9 +194,16 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     Object.assign(i,{type:'number',min,max,step:paso,value:valor});
     i.onchange=()=>{if(i.value!==''&&i.checkValidity())fn(i.valueAsNumber);actualizar()};
   }
-  function clave(a){
+  function clave(a,curvaNueva){
+    guardarHistorial();
+    const prevK=hueso.claves.find(k=>k.f===frame);
     hueso.claves=hueso.claves.filter(k=>k.f!==frame);
-    if(a!==null)hueso.claves.push({f:frame,a});
+    if(a!==null){
+      const nk={f:frame,a};
+      const cVal=curvaNueva!==undefined?curvaNueva:prevK?.curva;
+      if(cVal&&cVal!=='suave')nk.curva=cVal;
+      hueso.claves.push(nk);
+    }
     hueso.claves.sort((a,b)=>a.f-b.f);
   }
   function seleccionarHueso(b){
@@ -190,6 +212,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     previaFlex=null;
   }
   function actualizar(){
+    bUndo.disabled=!pilaDeshacer.length;bRedo.disabled=!pilaRehacer.length;
     prop.replaceChildren();pintar();
     for(const b of barra.children)b.setAttribute('aria-pressed',String(b.textContent===modo));
     if(modo==='Ver'){aviso.textContent='Ciclo de '+(m.frames/24).toFixed(2)+' s · 24 fps';return}
@@ -406,6 +429,25 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       numero('Ángulo °',angulo,hueso.min??-360,hueso.max??360,1,clave);
       accion(prop,'Fijar clave',()=>{clave(angulo);actualizar()});
       accion(prop,'Quitar clave',()=>{clave(null);actualizar()});
+      const kAct=hueso.claves.find(k=>k.f===frame);
+      const curCurva=typeof kAct?.curva==='string'?kAct.curva:'suave';
+      accion(prop,'Curva · '+(ETIQUETAS_CURVA[curCurva]||'Suave')+' ▾',()=>elegir('Curva Bézier desde c'+frame,Object.entries(ETIQUETAS_CURVA),cid=>{
+        clave(angulo,cid);
+      }));
+      accion(prop,'Copiar pose',()=>{
+        globalThis.__pyrorigPosePortapapeles=capturarPoseCuadro(m,frame,giroEn);
+        aviso.textContent='Pose del cuadro '+frame+' copiada (compatible entre actores).';
+      });
+      if(globalThis.__pyrorigPosePortapapeles)accion(prop,'Pegar pose',()=>{
+        guardarHistorial();
+        const n=aplicarPoseCuadro(m,frame,globalThis.__pyrorigPosePortapapeles);
+        actualizar();aviso.textContent='Pose pegada en '+n+' articulaciones (c'+frame+').';
+      });
+      accion(prop,'Espejar clip',()=>{
+        guardarHistorial();
+        espejarActuacionCompleta(m);
+        actualizar();aviso.textContent='Actuación espejada en todo el clip (puedes deshacer con ↶).';
+      });
       const bCeb=accion(prop,'Cebolla',()=>{cebolla=!cebolla;actualizar()});bCeb.setAttribute('aria-pressed',String(cebolla));
       const bArc=accion(prop,'Arco',()=>{verArco=!verArco;actualizar()});bArc.setAttribute('aria-pressed',String(verArco));
       accion(prop,'+ Marca',()=>elegir('Marca en cuadro '+frame,TIPOS_MARCA.map(t=>[t,t.toUpperCase()]),tipo=>{
@@ -430,6 +472,13 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       for(const mk of (m.marcas||[])){
         const bm=accion(rail,'⚑ '+mk.tipo+' c'+mk.f,()=>{frame=mk.f;actualizar()});
         bm.style.borderColor=COLOR_MARCA[mk.tipo]||'#fbbf24';
+      }
+      const pistasActivas=m.huesos.filter(b=>b.claves.length&&b.id!==hueso.id);
+      if(pistasActivas.length){
+        const multi=crear(prop,'div');
+        for(const bP of pistasActivas.slice(0,8)){
+          accion(multi,nombre(bP)+' ('+bP.claves.length+')',()=>{seleccionarHueso(bP);frame=bP.claves[0].f;actualizar()});
+        }
       }
     }
   }

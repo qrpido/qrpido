@@ -1,5 +1,6 @@
 import {crearRigUniversal} from './rig-universal.mjs';
 import {exigir} from '../core/base.mjs';
+import {interpolarClaveBezier,esCurvaValida} from './curvas.mjs';
 
 export const TIPOS_MARCA = Object.freeze(['impulso', 'contacto', 'asentado', 'saludo', 'nota']);
 
@@ -24,7 +25,7 @@ export function validarMontaje(m,fotos){
     exigir(b.pieza===''||(typeof b.pieza==='string'&&/^[a-f0-9]{64}$/.test(b.pieza)&&(!fotos||fotos.has(b.pieza))),'Falta pieza de '+b.id);
     let anterior=-1;
     for(const k of b.claves){
-      exigir(Number.isInteger(k?.f)&&k.f>anterior&&k.f<m.frames&&rango(k.a,-360,360),'Clave inválida en '+b.id);
+      exigir(Number.isInteger(k?.f)&&k.f>anterior&&k.f<m.frames&&rango(k.a,-360,360)&&esCurvaValida(k.curva),'Clave inválida en '+b.id);
       anterior=k.f;
     }
   }
@@ -95,7 +96,7 @@ export function giroEn(claves,f,n){
   const i=claves.findIndex(k=>k.f>f);
   const a=i<=0?claves.at(-1):claves[i-1],b=i<0?claves[0]:claves[i];
   const u=(f-a.f+(i===0?n:0))/(b.f-a.f+(i<=0?n:0));
-  return a.a+(b.a-a.a)*u*u*(3-2*u);
+  return interpolarClaveBezier(a,b,u);
 }
 
 // Cinemática directa en píxeles. El ángulo de montaje solo orienta el PNG.
