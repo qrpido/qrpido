@@ -15,3 +15,7 @@
 
 #escena small{flex:none;white-space:nowrap;font-size:12px;color:#bcdafa}
 #escena .fps-badge{padding:3px 8px;border-radius:999px;background:#173d67;border:1px solid #399aff;color:#b7deff;font-weight:700}
+
+#escena .fuentes button.reparar,#escena dialog.opciones button{white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left;line-height:1.35}
+#escena .fuentes button.reparar{width:min(230px,85%);border-color:#569fff;color:#bae0ff}
+#escena dialog.opciones button img{display:inline-block;vertical-align:middle;margin-right:8px}

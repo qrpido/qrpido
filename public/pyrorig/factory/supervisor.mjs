@@ -1,16 +1,28 @@
+import {tiempoCuantizado} from './cine.mjs';
 // PYRORIG · Supervisor Automático de Calidad (audita fotograma a fotograma antes de exportar)
-import { formatos } from '../core/escenas.mjs';
+import { prepararInstante } from '../render/escenas.mjs';
 import { evaluarPoseOrganica } from './organico.mjs';
-import { cadena, analizarTrayectoriaExtremo } from './anatomia.mjs';
+import { cadena } from './anatomia.mjs';
 
-export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidadPx = 25 } = {}) {
+export function supervisarEscena(e, recursos, { pasoCuadros = 1, umbralVelocidadPx = 25 } = {}) {
   const problemas = [];
-  const [w, h] = formatos[e?.formato] || [1280, 720];
+  const interacciones=new Map();
   const dur = Math.max(1, Number(e?.duracion) || 6);
   const totalFrames = Math.max(1, Math.round(dur * 24));
   const paso = Math.max(1, Math.min(24, Math.floor(pasoCuadros)));
 
   const capas = (e?.capas || []).filter(c => c.visible && recursos?.has?.(c));
+  let actores=0;
+  const picos=[];
+  for(const c of e.capas.filter(c=>c.visible&&c.actor)){
+    const rec=recursos.get(c);
+    if(!rec?.montaje||!rec.integridad||rec.integridad.visibles.length<2){
+      problemas.push({tipo:'sin_evidencia',severidad:'aviso',actor:rec?.auditoria?.actor,cuadro:0,t:0,
+        mensaje:(rec?.auditoria?.actor||'Actor')+' · movimiento 2D no verificable. Revisa las piezas visibles.'});
+    }else actores++;
+  }
+  if(!e.capas.some(c=>c.visible&&c.actor))problemas.push({tipo:'sin_actor',severidad:'aviso',cuadro:0,t:0,
+    mensaje:'Movimiento no verificable. Añade un actor visible con + Actor.'});
   for (const c of capas) {
     const rec = recursos.get(c);
     const aud = rec?.auditoria || {};
@@ -33,13 +45,20 @@ export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidad
 
     const m = rec.montaje;
     let movTotal = 0;
-    let prevPos = null;
+    const anteriores=new Map(),maximos=new Map();
+    const visibles=new Set(rec.integridad?.visibles||[]);
+    const brazos=m.huesos.filter(b=>/^brazo_\d+_muneca$/.test(b.id)&&cadena(m,b.id));
+    const ramas=Object.entries(m.flexiones||{}).filter(([,sent])=>sent).map(([id,sent])=>[id,sent,cadena(m,id)]);
+    const notificados=new Set();
     for (let f = 0; f < totalFrames; f += paso) {
       const t = f / 24;
-      const ev = evaluarPoseOrganica(m, rec.w, rec.h, t, { adn: rec.adn });
+      if(e.interacciones?.length&&!interacciones.has(f))interacciones.set(f,prepararInstante(e,recursos,t).porCapa);
+      const restricciones=interacciones.get(f)?.get(c)?.restricciones;
+      const ev = evaluarPoseOrganica(m, rec.w, rec.h, tiempoCuantizado(t,e.cine?.fpsActuacion), { adn: rec.adn,restricciones });
       const met = ev.metricas;
 
-      if (met.maxDeslizamientoPx > 1.5) {
+      if (met.maxDeslizamientoPx > 1.5&&!notificados.has('pie')) {
+        notificados.add('pie');
         problemas.push({
           tipo: 'pie_deslizando', severidad: 'critico', actor: actorNom, cuadro: f, t,
           mensaje: actorNom + ': pie deslizándose ' + met.maxDeslizamientoPx.toFixed(1) + ' px en cuadro ' + f + '.'
@@ -47,18 +66,17 @@ export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidad
       }
 
       const sy = met.squashRoot?.sy ?? 1;
-      if (sy < 0.85 || sy > 1.18) {
+      if ((sy < 0.85 || sy > 1.18)&&!notificados.has('volumen')) {
+        notificados.add('volumen');
         problemas.push({
           tipo: 'volumen_extremo', severidad: 'aviso', actor: actorNom, cuadro: f, t,
           mensaje: actorNom + ': cambio de volumen pronunciado (' + Math.round(sy * 100) + '%) en cuadro ' + f + '.'
         });
       }
 
-      // Verificar inversión de rama respecto a flexiones anatómicas guardadas (FA-02)
       if (m.flexiones) {
-        for (const [extId, sent] of Object.entries(m.flexiones)) {
-          if (!sent) continue;
-          const trio = cadena(m, extId);
+        for (const [extId,sent,trio] of ramas) {
+          if(notificados.has(extId))continue;
           if (!trio) continue;
           const pA = ev.pose.get(trio[0].id), pB = ev.pose.get(trio[1].id), pC = ev.pose.get(trio[2].id);
           if (!pA || !pB || !pC) continue;
@@ -66,6 +84,7 @@ export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidad
           const a2 = Math.atan2(pC.y - pB.y, pC.x - pB.x);
           const sFlex = Math.sin(a2 - a1);
           if (Math.abs(sFlex) >= 0.08 && sent * sFlex < 0) {
+            notificados.add(extId);
             problemas.push({
               tipo: 'rama_invertida', severidad: 'critico', actor: actorNom, cuadro: f, t,
               mensaje: actorNom + ': flexión invertida en ' + extId.replaceAll('_', ' ') + ' (cuadro ' + f + ').'
@@ -74,24 +93,25 @@ export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidad
         }
       }
 
-      const pCab = ev.pose.get(m.cabezaFacial ?? 'cabeza_1') || ev.pose.get(m.huesos[0]?.id);
-      if (pCab && prevPos) movTotal += Math.hypot(pCab.x - prevPos.x, pCab.y - prevPos.y);
-      if (pCab) prevPos = { x: pCab.x, y: pCab.y };
-    }
-
-    // Verificar picos bruscos de muñecas/extremos relativos al hombro/cadera (FA-01 / FA-03)
-    for (const b of m.huesos) {
-      if (!/^brazo_\d+_muneca$/i.test(b.id) || !cadena(m, b.id)) continue;
-      const tr = analizarTrayectoriaExtremo(m, rec.w, rec.h, b.id, { umbralPx: umbralVelocidadPx });
-      const picoMayor = tr.picos.find(p => p.superaUmbral);
-      if (picoMayor) {
-        problemas.push({
-          tipo: 'pico_velocidad', severidad: 'aviso', actor: actorNom, cuadro: picoMayor.cuadro, t: picoMayor.cuadro / 24,
-          mensaje: actorNom + ': pico brusco en ' + b.id.replaceAll('_', ' ') + ' (' + picoMayor.deltaRelativoPx + ' px/c en cuadro ' + picoMayor.cuadro + ').'
-        });
+      for(const id of visibles){
+        const p=ev.pose.get(id),prev=anteriores.get(id);
+        if(!p)continue;
+        if(prev)movTotal+=Math.hypot(p.x-prev.x,p.y-prev.y)+Math.abs(p.rot-prev.rot)*10;
+        anteriores.set(id,p);
+      }
+      for(const b of brazos){
+        const q=ev.pose.get(b.id),a=ev.pose.get(cadena(m,b.id)[0].id);
+        const key='rel:'+b.id,prev=anteriores.get(key),x=q.x-a.x,y=q.y-a.y;
+        const delta=prev?Math.hypot(x-prev.x,y-prev.y)/paso:0;
+        if(!maximos.has(b.id)||delta>maximos.get(b.id).delta)maximos.set(b.id,{delta,cuadro:f});
+        anteriores.set(key,{x,y});
       }
     }
-
+    for(const [id,{cuadro,delta}] of maximos){
+      picos.push({actor:actorNom,id,cuadro,delta});
+      if(delta>umbralVelocidadPx)problemas.push({tipo:'pico_velocidad',severidad:'aviso',actor:actorNom,cuadro,t:cuadro/24,
+        mensaje:actorNom+' · '+id+' · '+delta.toFixed(2)+' px/c en salida.'});
+    }
     if (totalFrames >= 24 && movTotal < 0.15) {
       problemas.push({
         tipo: 'movimiento_congelado', severidad: 'aviso', actor: actorNom, cuadro: 0, t: 0,
@@ -101,7 +121,9 @@ export function supervisarEscena(e, recursos, { pasoCuadros = 6, umbralVelocidad
   }
 
   return {
-    ok: !problemas.some(p => p.severidad === 'critico'),
+    actores,picos,
+    verificable:actores>0&&!problemas.some(p=>p.tipo==='sin_evidencia'),
+    ok: actores>0&&problemas.length===0,
     criticos: problemas.filter(p => p.severidad === 'critico').length,
     avisos: problemas.filter(p => p.severidad === 'aviso').length,
     problemas

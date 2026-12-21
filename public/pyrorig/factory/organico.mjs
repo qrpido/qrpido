@@ -158,10 +158,21 @@ function construirFK(m, w, h, f, org, fac, microCiclos, secMap, offsetRaiz = { x
   const n = m.frames;
   const mf = (2 * Math.PI * microCiclos * f) / n;
   const pose = new Map();
+  const pelvis=m.huesos.find(b=>b.id==='pelvis');
+  const factor=bioActiva(org)&&pelvis?(m.contrapeso||0)/100:0;
+  const peso=d=>factor*acotar(giroEn(pelvis.claves,mod(f-d,n),n),-18,18);
+  const actual=factor?peso(0):0,retardo=factor?peso(1.5):0,cola=factor?peso(3):0;
   for (const b of m.huesos) {
     const p = pose.get(b.padre);
     const a = p?.rot ?? 0;
     let deg = resolverAnguloBase(b, f, n, org, fac, mf);
+    if(factor){
+      if(b.id==='torso') deg-=.75*retardo;
+      else if(/^cabeza_/.test(b.id)) deg-=.32*actual-.12*retardo;
+      else if(/^brazo_\d+_hombro$/.test(b.id)) deg+=(Number(b.id.split('_')[1])%2?1:-1)*.34*retardo;
+      else if(/^brazo_\d+_muneca$/.test(b.id)) deg+=.48*(cola-actual);
+      deg=acotar(deg,b.min??-360,b.max??360);
+    }
     if (secMap?.has(b.id)) deg = acotar(deg + leerSecundario(secMap, b.id, f, n), b.min ?? -360, b.max ?? 360);
     if (rest?.torsoRotDelta && /^(torso|pecho)/i.test(b.id)) deg = acotar(deg + rest.torsoRotDelta, b.min ?? -360, b.max ?? 360);
     if (rest?.cabezaRotDelta && b.id === (m.cabezaFacial ?? 'cabeza_1')) deg = acotar(deg + rest.cabezaRotDelta, b.min ?? -360, b.max ?? 360);
@@ -263,7 +274,7 @@ const cacheSecundario = new WeakMap();
 
 function obtenerCacheCiclo(m, w, h, org, fac, microCiclos) {
   const firma = JSON.stringify([
-    w, h, m.frames, microCiclos,
+    w, h, m.frames, microCiclos, m.contrapeso,
     org?.activo, org?.usarBiomecanica, org?.usarApoyos, org?.usarSecundario,
     org?.gravedad, org?.anticipacion, org?.inercia, org?.micro,
     fac?.ritmo, fac?.posturaTorso, fac?.ampGesto, fac?.ampPaso, fac?.secundarioDamp,
@@ -289,12 +300,17 @@ function obtenerCacheCiclo(m, w, h, org, fac, microCiclos) {
   return entrada;
 }
 
+export function ritmoMontaje(m,adn){
+  const perfil=adn||m.adn;
+  return !m.relojFijo&&perfil&&!esADNNeutro(perfil)?factoresADN(perfil).ritmo:1;
+}
+
 export function evaluarPoseOrganica(m, w, h, t, opts = {}) {
   const adn = opts?.adn || m.adn || null;
   const fac = adn && !esADNNeutro(adn) ? factoresADN(adn) : null;
   const org = m.organico?.activo ? m.organico : null;
   const tieneSec = org?.usarSecundario !== false && m.huesos.some(b => b.secundario && b.padre !== null);
-  const ritmo = fac ? fac.ritmo : 1;
+  const ritmo = ritmoMontaje(m,adn);
   const n = m.frames;
   const f = mod(t * 24 * ritmo, n);
   const durSeg = n / 24;
@@ -423,19 +439,23 @@ export function evaluarPoseOrganica(m, w, h, t, opts = {}) {
 }
 
 // P1: Calcula suelo de referencia y proyección articulada de pelvis/pies para la sombra de contacto
-export function estimarSueloMontaje(m, w, h) {
+export function estimarSueloMontaje(m, w, h, adn=null) {
+  const alturas=[];
+  if(m?.organico?.activo&&m.organico.usarApoyos!==false){
+    for(const ap of m.organico.apoyos||[]){
+      if(!/^pierna_\d+_(tobillo|pie)$/.test(ap.id))continue;
+      const t=(ap.inicio+.000001)/(24*ritmoMontaje(m,adn));
+      const y=ap.y!==undefined&&ap.x!==undefined?ap.y*h:
+        evaluarPoseOrganica(m,w,h,t,{adn}).pose.get(ap.id)?.y;
+      if(Number.isFinite(y))alturas.push(y);
+    }
+    if(alturas.length)return alturas.sort((a,b)=>a-b)[Math.floor(alturas.length/2)]+h*.035;
+  }
   if (!m?.huesos?.length) return h * 0.92;
   const pose = poseEn(m, w, h, 0);
   let maxY = -Infinity;
-  for (const [id, p] of pose) {
-    if (/pierna_\d+_(tobillo|pie)/i.test(id)) maxY = Math.max(maxY, p.y);
-  }
-  if (!Number.isFinite(maxY)) {
-    for (const b of m.huesos) {
-      const p = pose.get(b.id);
-      if (p && b.pieza) maxY = Math.max(maxY, p.y);
-    }
-  }
+  for (const [id, p] of pose) if (/pierna_\d+_(tobillo|pie)/i.test(id)) maxY = Math.max(maxY, p.y);
+  if (!Number.isFinite(maxY)) for (const b of m.huesos) { const p = pose.get(b.id); if (p && b.pieza) maxY = Math.max(maxY, p.y); }
   return Number.isFinite(maxY) ? Math.min(h * 0.98, maxY + h * 0.035) : h * 0.92;
 }
 
@@ -444,23 +464,18 @@ export function referenciaSombraMontaje(m, w, h, t, opts = {}) {
   const usarOrg = Boolean(opts?.restricciones) || Boolean(m.organico?.activo) ||
     Boolean(opts?.adn && !esADNNeutro(opts.adn)) || Boolean(m.adn && !esADNNeutro(m.adn)) ||
     (m.organico?.usarSecundario !== false && m.huesos.some(b => b.secundario && b.padre !== null));
-  const pose = usarOrg ? evaluarPoseOrganica(m, w, h, t, opts).pose : poseEn(m, w, h, t);
+  const evaluacion=usarOrg?evaluarPoseOrganica(m,w,h,t,opts):null;
+  const pose=evaluacion?.pose??poseEn(m,w,h,t);
+  const contacto=evaluacion?.metricas.apoyos.some(a=>/^pierna_\d+_(pie|tobillo)$/.test(a.id)&&a.peso>=.999&&a.deslizamientoPx<=1.5);
   const pPelv = pose.get('pelvis') || pose.get(m.huesos[0].id);
   const pTorso = pose.get('torso') || pose.get('columna_media') || pPelv;
   if (!pPelv) return null;
   const pelvisX = pPelv.x * 0.72 + (pTorso?.x ?? pPelv.x) * 0.28;
   let pieBajoY = -Infinity;
-  for (const [id, p] of pose) {
-    if (/pierna_\d+_(tobillo|pie)/i.test(id)) pieBajoY = Math.max(pieBajoY, p.y);
-  }
-  if (!Number.isFinite(pieBajoY)) {
-    for (const b of m.huesos) {
-      const p = pose.get(b.id);
-      if (p && b.pieza) pieBajoY = Math.max(pieBajoY, p.y);
-    }
-  }
-  const sueloBase = Number.isFinite(opts.sueloLocalY) ? opts.sueloLocalY : estimarSueloMontaje(m, w, h);
+  for (const [id, p] of pose) if (/pierna_\d+_(tobillo|pie)/i.test(id)) pieBajoY = Math.max(pieBajoY, p.y);
+  if (!Number.isFinite(pieBajoY)) for (const b of m.huesos) { const p = pose.get(b.id); if (p && b.pieza) pieBajoY = Math.max(pieBajoY, p.y); }
+  const sueloBase = Number.isFinite(opts.sueloLocalY) ? opts.sueloLocalY : estimarSueloMontaje(m, w, h, opts.adn);
   const pieEf = Number.isFinite(pieBajoY) ? pieBajoY + h * 0.035 : sueloBase;
   const sueloY = Math.max(sueloBase, pieEf);
-  return { pelvisX, pieBajoY: pieEf, sueloY, alturaLocal: Math.max(0, sueloY - pieEf) };
+  return { pelvisX, pieBajoY: pieEf, sueloY, contacto:Boolean(contacto), alturaLocal: contacto?0:Math.max(0, sueloY - pieEf) };
 }

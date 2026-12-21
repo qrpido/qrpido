@@ -1,3 +1,4 @@
+import {inspeccionarMontaje} from '../factory/integridad.mjs';
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
 import {resolverInteraccionesEscena} from '../factory/interacciones.mjs';
@@ -31,7 +32,9 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
   async function cargar(id){
     if(!vigente())throw Error('Cambio de escena');
     if(imgs.has(id))return imgs.get(id);
-    const p=idx.get(id),img=new Image(),url=URL.createObjectURL(p.original);
+    const p=idx.get(id);
+    if(!p)throw Error('Falta una pieza. Abre + Actor para revisar las referencias.');
+    const img=new Image(),url=URL.createObjectURL(p.original);
     try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
     const f={p,img,piv:p.rig?.pivote,rig:p.rig};imgs.set(id,f);return f;
   }
@@ -41,7 +44,9 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       const {p,img}=await cargar(c.pieza);
       recursos.set(c,{w:p.w,h:p.h,dibujar:ctx=>ctx.drawImage(img,0,0,p.w,p.h)});continue;
     }
-    const f=elenco.find(x=>x.id===c.actor),v=f.vistas.find(x=>x.k===c.vista),r=v.rostro;
+    const f=elenco.find(x=>x.id===c.actor),v=f?.vistas.find(x=>x.k===c.vista);
+    if(!v)throw Error('Falta el actor o la vista '+c.vista+'. Revisa el elenco.');
+    const r=v.rostro;
     if(v.montaje?.activo){
       validarMontaje(v.montaje,idx);
       const clip=v.montaje.movimientos?.find(x=>x.nombre===c.movimiento2d);
@@ -65,8 +70,10 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
           if(item.p.sha!==ref.sha)throw Error('Pieza facial desactualizada en '+f.nombre);
         }
       }
-      const sueloLocalY=estimarSueloMontaje(m,v.w,v.h);
-      recursos.set(c,{w:v.w,h:v.h,montaje:m,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
+      const sueloLocalY=estimarSueloMontaje(m,v.w,v.h,f.adn);
+      const integridad=inspeccionarMontaje(m,imgs,v.w,v.h);
+      avisosCara.push(...integridad.problemas.map(x=>f.nombre+' · '+x));
+      recursos.set(c,{w:v.w,h:v.h,montaje:m,integridad,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
         dibujar(ctx,t,opts={}){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
@@ -180,10 +187,9 @@ export function auditarEscenaSalida(e,recursos,voces=null){
   }
   return {ok:avisos.length===0,avisos,rigFaltantes,avisosCara,tieneVoz};
 }
-export function componerEscena(ctx,e,recursos,t,opts={}){
+export function prepararInstante(e,recursos,t){
   const [w,h]=formatos[e.formato],p=resolverCamaraCine(e,t,camara(e,t));
   const tAct=tiempoCuantizado(t,e.cine?.fpsActuacion||24);
-  ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
   const orden=[...e.capas].filter(c=>c.visible&&recursos.has(c)).sort((a,b)=>a.plano-b.plano);
   const transforms=new Map();
   for(const c of orden){
@@ -192,6 +198,11 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
     transforms.set(c,{im,pt,s});
   }
   const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,tAct):null;
+  return {w,h,orden,transforms,porCapa,tAct};
+}
+export function componerEscena(ctx,e,recursos,t,opts={}){
+  const {w,h,orden,transforms,porCapa,tAct}=prepararInstante(e,recursos,t);
+  ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
   for(const c of orden){
     const {im,pt,s}=transforms.get(c);
     const inter=porCapa?.get(c)||null;

@@ -101,7 +101,7 @@ export function aplicarPoseCuadro(m, f, poseMap) {
 }
 
 // Espeja toda la actuación intercambiando extremidades pares (1<->2, 3<->4...) e invirtiendo ángulos
-export function espejarActuacionCompleta(m) {
+export function espejarActuacionCompleta(m,soloBrazos=false) {
   const mapaClaves = new Map(m.huesos.map(b => [b.id, structuredClone(b.claves)]));
   const ids = new Set(m.huesos.map(b => b.id));
   const invertidas = new Set();
@@ -114,6 +114,7 @@ export function espejarActuacionCompleta(m) {
     return ids.has(cand) ? cand : null;
   };
   for (const b of m.huesos) {
+    if(soloBrazos&&!b.id.startsWith('brazo_'))continue;
     const par = parDe(b.id);
     const origen = par ? mapaClaves.get(par) : mapaClaves.get(b.id);
     b.claves = (origen || []).map(k => {
@@ -127,10 +128,17 @@ export function espejarActuacionCompleta(m) {
   if (m.flexiones) {
     const nuevasFlex = {};
     for (const [k, v] of Object.entries(m.flexiones)) {
+      if(soloBrazos&&!k.startsWith('brazo_')){nuevasFlex[k]=v;continue}
       const par = parDe(k) || k;
       nuevasFlex[par] = v ? -v : 0;
     }
     m.flexiones = nuevasFlex;
+  }
+  for(const ap of m.organico?.apoyos||[]){
+    if(soloBrazos&&!ap.id.startsWith('brazo_'))continue;
+    ap.id=parDe(ap.id)||ap.id;
+    if(ap.sentido)ap.sentido=-ap.sentido;
+    if(Number.isFinite(ap.x))ap.x=1-ap.x;
   }
   return invertidas.size;
 }

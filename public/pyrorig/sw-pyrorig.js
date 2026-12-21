@@ -1,6 +1,7 @@
 // PYRORIG · Service Worker 100% Offline-First (alcance aislado /pyrorig)
-const CACHE = 'pyrorig-offline-v46';
+const CACHE = 'pyrorig-offline-v47';
 const ASSETS = [
+  "/pyrorig/factory/integridad.mjs",
   "/pyrorig/factory/anatomia.mjs",
   "/pyrorig/factory/organico.mjs",
   "/pyrorig/factory/interacciones.mjs",
@@ -113,7 +114,7 @@ const ASSETS = [
 
 self.addEventListener('install', ev => {
   ev.waitUntil(
-    caches.open(CACHE).then(c => Promise.all(ASSETS.map(u => c.add(u).catch(() => {}))))
+    caches.open(CACHE).then(c => c.addAll([...new Set(ASSETS)].map(u=>new Request(u,{cache:'reload'}))))
       .then(() => self.skipWaiting())
   );
 });

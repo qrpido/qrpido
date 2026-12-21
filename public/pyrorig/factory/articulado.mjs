@@ -6,7 +6,7 @@ export const TIPOS_MARCA = Object.freeze(['impulso', 'contacto', 'asentado', 'sa
 
 export function crearMontaje(receta){
   const {huesos}=crearRigUniversal(receta);
-  return {version:1,activo:true,frames:48,huesos:huesos.map(({id,padre,x,y,z})=>
+  return {version:1,activo:true,relojFijo:true,frames:48,huesos:huesos.map(({id,padre,x,y,z})=>
     ({id,padre,x,y,z,s:1,giro:0,pieza:'',claves:[]}))};
 }
 
@@ -14,6 +14,8 @@ export function validarMontaje(m,fotos){
   const rango=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
   exigir(m?.version===1&&typeof m.activo==='boolean'&&Number.isInteger(m.frames)&&rango(m.frames,2,720)
     &&Array.isArray(m.huesos)&&rango(m.huesos.length,1,256),'Montaje incompatible.');
+  if(m.relojFijo!==undefined)exigir(typeof m.relojFijo==='boolean','Reloj inválido.');
+  if(m.contrapeso!==undefined)exigir(rango(m.contrapeso,0,100),'Contrapeso inválido.');
   const ids=new Set();
   for(const b of m.huesos){
     exigir(b&&typeof b.id==='string'&&/^[a-z][a-z0-9_]{0,63}$/.test(b.id)&&!ids.has(b.id)
@@ -121,11 +123,15 @@ export function retimarGrupo(m,prefijo,deltaCuadros,{inicio=0,fin=m.frames-1}={}
     if(!b.id.startsWith(prefijo)||!b.claves.length)continue;
     respaldo.push([b.id,structuredClone(b.claves)]);
     const mapa=new Map();
+    const ciclo=inicio===0&&fin===m.frames-1;
     for(const k of b.claves){
-      const nf=(k.f>=inicio&&k.f<=fin)?Math.max(0,Math.min(m.frames-1,k.f+delta)):k.f;
-      mapa.set(nf,k.a);
+      let nf=k.f;
+      if(nf>=inicio&&nf<=fin){
+        nf=ciclo?((nf+delta)%m.frames+m.frames)%m.frames:Math.max(0,Math.min(m.frames-1,nf+delta));
+      }
+      mapa.set(nf,{...k,f:nf});
     }
-    b.claves=[...mapa.entries()].sort((x,y)=>x[0]-y[0]).map(([f,a])=>({f,a}));
+    b.claves=[...mapa.values()].sort((x,y)=>x.f-y.f);
     modificados++;
   }
   return {modificados,respaldo};

@@ -111,11 +111,12 @@ export function guardarElenco(db,actual,lista){
   });
 }
 
-export function guardarEscenas(db,actual,escenas){
+export function guardarEscenas(db,actual,escenas,elencoReparado){
   return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
     leer(s.get(actual.id),old=>{
       const o=editar(old,actual.rev??0,old.idea);
       leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(o.id+':',o.id+':~')),items=>{
+        if(elencoReparado){enlazar(elencoReparado,items);o.elenco=elencoReparado}
         o.escenas=validarEscenas(escenas,o.elenco,items);
         leer(s.put(o,o.id),()=>fin(o));
       });

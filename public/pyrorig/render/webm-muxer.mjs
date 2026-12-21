@@ -68,6 +68,7 @@ export function muxerWebm({ width, height, fps = 24, duracionMs, codecVideo = 'V
   }
   if (audio?.chunks?.length) {
     for (const c of audio.chunks) {
+      if (duracionMs > 0 && c.timeMs >= duracionMs) continue;
       todos.push({ track: 2, timeMs: Math.max(0, Math.round(c.timeMs)), key: true, data: c.data });
     }
   }
@@ -84,11 +85,12 @@ export function muxerWebm({ width, height, fps = 24, duracionMs, codecVideo = 'V
   ]);
 
   const pasoMs = Math.round(1000 / Math.max(1, fps));
-  const durFinal = Math.max(Number(duracionMs) || 0, todos.length ? todos[todos.length - 1].timeMs + pasoMs : 0);
+  const durFinal = Number(duracionMs)>0 ? Number(duracionMs) :
+    todos.reduce((fin,c)=>Math.max(fin,c.timeMs+(c.track===1?pasoMs:20)),0);
   const info = el([0x15, 0x49, 0xa9, 0x66], [
     el([0x2a, 0xd7, 0xb1], uInt(1000000)),
     el([0x4d, 0x80], TE.encode('PYRORIG')),
-    el([0x57, 0x41], TE.encode('PYRORIG-v23')),
+    el([0x57, 0x41], TE.encode('PYRORIG-v47')),
     el([0x44, 0x89], f64(durFinal))
   ]);
 
