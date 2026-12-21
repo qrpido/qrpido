@@ -474,9 +474,11 @@ service cloud.firestore {
     // 12. BÓVEDA PRIVADA EDT PIROBONIANOS (SOLO SUPERADMIN)
     // ==========================================================
     match /Pirobonianos_EDT/{proyectoId} {
-        allow read, write: if isSuperAdmin();
+        allow read: if isAuthenticated();
+        allow write: if isSuperAdmin();
         match /{subPath=**} {
-            allow read, write: if isSuperAdmin();
+            allow read: if isAuthenticated();
+            allow write: if isSuperAdmin();
         }
     }
 
@@ -628,26 +630,53 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
     }
   
     // ==========================================================
-    // BLOQUE ADITIVO GWA-07: AGENTE WHATSAPP CMV (wa_*)
-    // Insertar dentro de match /databases/{database}/documents
+    // BLOQUE ADITIVO GWA-07 / GWA-10d: AGENTE WHATSAPP CMV (wa_*)
     // Reutiliza funciones existentes: isAuthenticated(), isOwner(id), isEmployeeOf(id), isSuperAdmin()
     // ==========================================================
 
-    // 1. wa_tenants: configuración del canal por comercio.
-    //    El dueño puede leer y editar únicamente campos operativos (activo, config).
-    //    limites y phone_number_id solo pueden ser modificados por servidor (Admin SDK) o SuperAdmin.
+    // 1. wa_tenants: configuración del canal por comercio (soporta App independiente + Nivel 4 + KATU).
+    //    limites, phone_number_id y estado_activacion='activo' siguen sellados para servidor/SuperAdmin.
     match /wa_tenants/{tenantId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(tenantId) ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         isOwner(resource.data.comercioId) ||
         isEmployeeOf(resource.data.comercioId)
       );
-      allow create, delete: if isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isOwner(tenantId) &&
+        request.resource.data.comercioId == tenantId &&
+        !request.resource.data.keys().hasAny(['limites']) &&
+        request.resource.data.get('phone_number_id', null) == null &&
+        request.resource.data.get('estado_activacion', 'no_iniciado') in ['no_iniciado', 'pendiente_activacion']
+      );
+      allow delete: if isSuperAdmin();
       allow update: if isSuperAdmin() || (
         isOwner(resource.data.comercioId) &&
         request.resource.data.comercioId == resource.data.comercioId &&
-        request.resource.data.phone_number_id == resource.data.phone_number_id &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo', 'config', 'actualizado_en_ms'])
+        request.resource.data.get('phone_number_id', null) == resource.data.get('phone_number_id', null) &&
+        request.resource.data.get('estado_activacion', resource.data.get('estado_activacion', 'no_iniciado')) in ['no_iniciado', 'pendiente_activacion', resource.data.get('estado_activacion', 'no_iniciado')] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'activo',
+          'config',
+          'modo_operativo',
+          'capacidades',
+          'variables_negocio',
+          'areas_transferencia',
+          'etiquetas_cierre',
+          'perfil_encuesta',
+          'playbooks',
+          'auditoria_playbooks',
+          'proyecto_edt_id',
+          'telefono_solicitado',
+          'estado_activacion',
+          'activacion_solicitada_en_ms',
+          'actualizado_en_ms'
+        ])
       );
     }
 
@@ -705,7 +734,12 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
 
     // 5. wa_telemetria_uso: contadores atómicos y rate-limit (escritura 100% exclusiva de servidor).
     match /wa_telemetria_uso/{docId} {
-      allow read: if isAuthenticated() && (
+      allow get: if isAuthenticated() && (
+        isSuperAdmin() ||
+        docId.matches('^' + request.auth.uid + '__[0-9]{4}-[0-9]{2}$') ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow list: if isAuthenticated() && (
         isSuperAdmin() ||
         isOwner(resource.data.comercioId) ||
         isEmployeeOf(resource.data.comercioId)
@@ -715,6 +749,59 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
 
 
     match /wa_credenciales_vault/{scopeId} {
+      allow read, write: if false;
+    }
+
+    // ==========================================================
+    // PYRORIG · PROYECTOS COMPARTIDOS MULTI-CUENTA (ZERO-TRUST)
+    // ==========================================================
+    match /pyrorig_proyectos/{proyectoId} {
+      function pyroEmail() {
+        return isAuthenticated() && request.auth.token.get('email_verified', false) == true
+          ? request.auth.token.get('email', '').lower()
+          : '';
+      }
+      function pyroEsDueno(d) {
+        return isAuthenticated() && d.get('ownerUid', '') == request.auth.uid;
+      }
+      function pyroRol(d) {
+        return pyroEsDueno(d) ? 'owner'
+          : (pyroEmail() != '' && d.get('miembros', {}) is map && pyroEmail() in d.get('miembros', {})
+            ? d.miembros[pyroEmail()].get('rol', '') : '');
+      }
+      allow read: if isAuthenticated() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isSuperAdmin() ||
+        (pyroEmail() != '' && pyroEmail() in resource.data.correosAcceso)
+      );
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.rev == 1
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() >= 1
+        && request.resource.data.nombre.size() <= 100
+        && request.resource.data.correosAcceso is list
+        && request.resource.data.correosAcceso.size() <= 50;
+      allow update: if isAuthenticated()
+        && request.resource.data.rev is int
+        && request.resource.data.rev == resource.data.get('rev', 0) + 1
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && (
+          (pyroEsDueno(resource.data)
+            && request.resource.data.correosAcceso is list
+            && request.resource.data.correosAcceso.size() <= 50)
+          ||
+          (pyroRol(resource.data) == 'editor'
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'ownerEmail', 'miembros', 'correosAcceso', 'agentes', 'reservas']))
+        );
+      allow delete: if pyroEsDueno(resource.data) || isSuperAdmin();
+    }
+
+    match /pyrorig_agentes_vault/{agenteId} {
+      allow read, write: if false;
+    }
+
+    match /pyrorig_agentes_nonces/{nonceId} {
       allow read, write: if false;
     }
 }
