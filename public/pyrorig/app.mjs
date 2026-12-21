@@ -103,7 +103,7 @@ function abrirModalBorrarLocal(){
     if(!obras.length){mk(body,'small','No quedan obras locales.');return;}
     for(const ob of obras){
       const box=mk(body,'div','','row acct-box');
-      const info=mk(box,'div','');
+      const info=mk(box,'div','');info.style.display='grid';info.style.gap='2px';
       mk(info,'strong',ob.nombre);
       mk(info,'small',(ob.id===actual?.id?'Abierta actualmente · ':'')+(ob.nube?.id?'También en nube ('+ob.nube.id+')':'Solo en este dispositivo'));
       const b=mk(box,'button',armada===ob.id?'Confirmar borrado':'Eliminar','acct-danger');

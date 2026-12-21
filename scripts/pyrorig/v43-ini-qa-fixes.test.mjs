@@ -115,7 +115,9 @@ test('P1 #1, #3, #4, #5 y P2 #6-#9: contratos de UI verificados en los módulos 
   const ucmp = fs.readFileSync('public/pyrorig/ui/compartir.mjs', 'utf8');
   assert.match(ucmp, /usuarioActualNube/);
   assert.match(ucmp, /Seguir en modo local/);
-  assert.match(ucmp, /conTiempo/);
+  assert.match(ucmp, /setTimeout\(\(\)=>ok\(null\),1500\)/);
+  const reSrc = fs.readFileSync('public/pyrorig/render/escenas.mjs', 'utf8');
+  assert.match(reSrc, /h\*\.68\/im\.h/);
 
   const ue = fs.readFileSync('public/pyrorig/ui/escenas.mjs', 'utf8');
   assert.match(ue, /abrirMenuInteracciones/);

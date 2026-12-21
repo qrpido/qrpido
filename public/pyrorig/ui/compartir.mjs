@@ -284,7 +284,7 @@ export function abrirExploradorCompartidos(d,{onAbrirProyecto,aviso}={}){
     }
     setStat(forzarLogin?'Iniciando sesión con Google…':'Comprobando sesión Google…');
     try{
-      let u=await conTiempo(usuarioActualNube().catch(()=>null),5000,'Tiempo de espera agotado al comprobar sesión.');
+      let u=await Promise.race([usuarioActualNube().catch(()=>null),new Promise(ok=>setTimeout(()=>ok(null),1500))]);
       if(!u&&forzarLogin){
         u=await conTiempo(entrarConGoogle(),8000,'La ventana de Google no respondió. Permite ventanas emergentes o continúa en modo local.');
         if(!u){setStat('Redirigiendo a Google…','warn');return;}
