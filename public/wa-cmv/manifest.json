@@ -1,0 +1,29 @@
+{
+  "name": "GEOKATU · Agente WhatsApp CMV",
+  "short_name": "KATU WhatsApp",
+  "description": "App independiente de atención y ventas por WhatsApp Cloud API con Playbooks 3 Capas, conectable a proyectos KATU.",
+  "start_url": "/geokatu-whatsapp-cmv.html",
+  "scope": "/geokatu-whatsapp-cmv.html",
+  "display": "standalone",
+  "background_color": "#07090e",
+  "theme_color": "#ff6b00",
+  "orientation": "portrait-primary",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}
