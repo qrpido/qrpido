@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>KATU WhatsApp · Consola SuperAdmin</title>
+  <link rel="manifest" href="./wa-cmv/manifest.json" />
+  <link rel="stylesheet" href="./wa-cmv/styles.css" />
+</head>
+<body>
+  <div id="app-root">
+    <!-- Barra superior fija 46px -->
+    <header class="topbar glass">
+      <div class="brand-compact">
+        <span class="led-dot led-on" id="admin-led" aria-hidden="true"></span>
+        <svg class="icon-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        <div class="brand-meta">
+          <strong class="brand-title">SuperAdmin WA</strong>
+          <span class="mode-chip" id="admin-role-badge">Verificando</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a href="./geokatu-whatsapp-cmv.html" class="pill-mini admin-link-pill">App Cliente</a>
+        <button type="button" class="btn-ghost btn-xs" id="btn-admin-refresh">Actualizar</button>
+      </div>
+    </header>
+
+    <!-- Área central -->
+    <main class="stage-viewport">
+      <!-- PUERTA ZERO-TRUST (Visible si no hay sesión o no es superadmin) -->
+      <section class="tab-view scroll-container-y is-active" id="view-admin-gate" aria-label="Control de acceso">
+        <div class="view-inner">
+          <article class="card glass admin-gate-card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                <h2 id="gate-title">Acceso exclusivo SuperAdmin</h2>
+              </div>
+              <span class="badge badge-warn" id="gate-badge">Zero-Trust</span>
+            </div>
+            <p class="row-meta" id="gate-desc">Inicia sesión con tu cuenta autorizada en Usuarios_Admin (rol superadmin) para gestionar clientes, activaciones y configuración global.</p>
+            <div class="action-row">
+              <button type="button" class="btn-google" id="btn-admin-google-login">Entrar con Google</button>
+              <button type="button" class="btn-ghost" id="btn-admin-gate-logout" hidden>Cambiar cuenta</button>
+              <a href="./geokatu-whatsapp-cmv.html" class="btn-secondary">Volver a la app</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 1: CLIENTES Y ACTIVACIONES NIVEL 4 -->
+      <section class="tab-view scroll-container-y" data-view="clientes" id="view-clientes" aria-label="Gestión de clientes">
+        <div class="view-inner">
+          <div class="kpi-grid admin-stats-bar">
+            <div class="kpi-tile">
+              <span class="kpi-label">Total clientes</span>
+              <strong class="kpi-value" id="adm-kpi-total">0</strong>
+            </div>
+            <div class="kpi-tile kpi-accent">
+              <span class="kpi-label">Pendientes Nivel 4</span>
+              <strong class="kpi-value" id="adm-kpi-pendientes">0</strong>
+            </div>
+            <div class="kpi-tile kpi-ok">
+              <span class="kpi-label">WhatsApp activos</span>
+              <strong class="kpi-value" id="adm-kpi-activos">0</strong>
+            </div>
+          </div>
+
+          <article class="card glass">
+            <div class="card-header">
+              <h2>Clientes WhatsApp</h2>
+              <button type="button" class="btn-primary btn-xs" id="btn-nuevo-cliente">Nuevo cliente</button>
+            </div>
+
+            <div class="form-stack">
+              <input type="text" id="input-buscar-cliente" autocomplete="off" placeholder="Buscar por nombre, teléfono, ID o proyecto KATU..." />
+              <div class="admin-filter-row" role="group" aria-label="Filtrar clientes">
+                <button type="button" class="chip-btn is-active" data-filter="todos">Todos</button>
+                <button type="button" class="chip-btn" data-filter="pendiente_activacion">Pendientes</button>
+                <button type="button" class="chip-btn" data-filter="activo">Activos</button>
+                <button type="button" class="chip-btn" data-filter="pausados">Pausados</button>
+              </div>
+            </div>
+
+            <div class="list-stack admin-list-gap" id="admin-clientes-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 2: CONSUMO Y COSTOS DEL MES -->
+      <section class="tab-view scroll-container-y" data-view="consumo" id="view-consumo" aria-label="Consumo global">
+        <div class="view-inner">
+          <article class="card glass">
+            <div class="card-header">
+              <h2>Consumo global del mes</h2>
+              <span class="badge" id="adm-periodo-badge">2026-12</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi-tile">
+                <span class="kpi-label">Mensajes totales</span>
+                <strong class="kpi-value" id="adm-tel-msgs">0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Tokens Gemini</span>
+                <strong class="kpi-value" id="adm-tel-tokens">0</strong>
+              </div>
+              <div class="kpi-tile kpi-accent">
+                <span class="kpi-label">Resueltos Capa 0</span>
+                <strong class="kpi-value" id="adm-tel-capa0">0%</strong>
+              </div>
+              <div class="kpi-tile kpi-ok">
+                <span class="kpi-label">Costo IA est. (COP)</span>
+                <strong class="kpi-value" id="adm-tel-costo">$0</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="card glass">
+            <div class="card-header">
+              <h2>Desglose por cliente</h2>
+              <span class="badge" id="adm-tel-count">0 registros</span>
+            </div>
+            <div class="list-stack" id="admin-telemetria-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VISTA 3: CONFIGURACIÓN GLOBAL (Sistema/Configuracion) -->
+      <section class="tab-view scroll-container-y" data-view="global" id="view-global" aria-label="Configuración global">
+        <div class="view-inner">
+          <article class="card glass">
+            <div class="card-header">
+              <h2>Soporte WhatsApp y Parámetros Globales</h2>
+              <span class="badge badge-ok">Sistema/Configuracion</span>
+            </div>
+            <p class="row-meta">El botón "Confirmar activación con soporte" de todos tus clientes leerá automáticamente este número.</p>
+
+            <form id="form-admin-global" class="form-stack admin-list-gap" novalidate>
+              <label class="field">
+                <span>Tu número de WhatsApp de Soporte (con indicativo, sin espacios ni +)</span>
+                <input type="tel" inputmode="numeric" id="cfg-soporte-wa" maxlength="18" placeholder="573001234567" />
+              </label>
+
+              <label class="field">
+                <span>Plantilla de saludo al pedir código de 6 dígitos al cliente</span>
+                <textarea id="cfg-msg-codigo" rows="2" maxlength="280" placeholder="Hola, te escribimos de soporte KATU para activar tu asistente en {{telefono}}. ¿Estás listo para recibir el código de 6 dígitos de Meta?"></textarea>
+              </label>
+
+              <div class="admin-grid-2">
+                <label class="field">
+                  <span>Modelo IA por defecto</span>
+                  <input type="text" id="cfg-modelo-ia" maxlength="64" placeholder="gemini-2.5-flash-lite" />
+                </label>
+                <label class="field">
+                  <span>TRM referencial (COP/USD)</span>
+                  <input type="text" inputmode="numeric" id="cfg-trm" maxlength="8" placeholder="4100" />
+                </label>
+              </div>
+
+              <div class="admin-grid-2">
+                <label class="field">
+                  <span>Tope conv/mes Plan Base</span>
+                  <input type="text" inputmode="numeric" id="cfg-lim-conv" maxlength="8" placeholder="1500" />
+                </label>
+                <label class="field">
+                  <span>Tope tokens/mes Plan Base</span>
+                  <input type="text" inputmode="numeric" id="cfg-lim-tokens" maxlength="10" placeholder="5000000" />
+                </label>
+              </div>
+
+              <button type="submit" class="btn-primary" id="btn-guardar-global">Guardar configuración global</button>
+            </form>
+          </article>
+
+          <article class="card glass">
+            <div class="account-row">
+              <div>
+                <p class="vault-title">Sesión SuperAdmin</p>
+                <p class="row-meta" id="admin-email-label">-</p>
+              </div>
+              <button type="button" class="btn-danger-ghost" id="btn-admin-logout">Cerrar sesión</button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Dock inferior fijo de 3 pestañas (oculto hasta verificar SuperAdmin) -->
+    <nav class="bottom-dock bottom-dock-3 glass" id="admin-dock" hidden aria-label="Navegación SuperAdmin">
+      <button type="button" class="dock-btn is-active" data-tab="clientes" aria-current="page">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Clientes</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="consumo">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Consumo</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="global">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Global</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Bottom-sheet: Gestionar cliente + Bóveda Write-Only + Límites -->
+  <div class="bottom-sheet-overlay" id="sheet-cliente" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-cli-title">
+    <div class="bottom-sheet-contenido glass scroll-container-y">
+      <div class="drag-handle" aria-hidden="true"></div>
+      <div class="card-header">
+        <div>
+          <h2 id="sheet-cli-title">Gestionar cliente</h2>
+          <p class="row-meta" id="sheet-cli-id">-</p>
+        </div>
+        <button type="button" class="btn-ghost btn-xs" id="btn-sheet-cli-close">Cerrar</button>
+      </div>
+
+      <div class="action-row admin-sheet-links">
+        <button type="button" class="btn-secondary btn-xs" id="btn-sheet-wa-cliente">Pedir código 6 dígitos por WA</button>
+        <a href="./geokatu-whatsapp-cmv.html" target="_blank" rel="noopener" class="btn-ghost btn-xs" id="link-sheet-abrir-panel">Abrir panel cliente</a>
+      </div>
+
+      <!-- 1. Operación y Límites -->
+      <form id="form-sheet-cliente" class="form-stack admin-list-gap" novalidate>
+        <div class="admin-grid-2">
+          <label class="field">
+            <span>Estado activación</span>
+            <select id="cli-estado-activacion">
+              <option value="no_iniciado">Sin iniciar</option>
+              <option value="pendiente_activacion">Pendiente activación</option>
+              <option value="activo">Activo 24/7</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Bot encendido</span>
+            <select id="cli-bot-activo">
+              <option value="true">Encendido (ON)</option>
+              <option value="false">Pausado (OFF)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="admin-grid-2">
+          <label class="field">
+            <span>Teléfono WhatsApp</span>
+            <input type="tel" id="cli-telefono" placeholder="+573001234567" />
+          </label>
+          <label class="field">
+            <span>Phone Number ID (Meta)</span>
+            <input type="text" inputmode="numeric" id="cli-phone-id" placeholder="Solo dígitos" />
+          </label>
+        </div>
+
+        <div class="admin-grid-2">
+          <label class="field">
+            <span>Modo operativo</span>
+            <select id="cli-modo">
+              <option value="comercio_ventas">Tienda / Ventas</option>
+              <option value="soporte_campana">Soporte / Campaña</option>
+              <option value="servicios_citas">Clínica / Citas</option>
+              <option value="atencion_general">General</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Proyecto KATU (EDT)</span>
+            <input type="text" id="cli-edt-id" placeholder="Opcional" />
+          </label>
+        </div>
+
+        <div class="admin-preset-row">
+          <span class="row-meta">Presets de límite:</span>
+          <button type="button" class="btn-ghost btn-xs" data-preset="piloto">Piloto (500)</button>
+          <button type="button" class="btn-ghost btn-xs" data-preset="base">Base $50k (1.500)</button>
+          <button type="button" class="btn-ghost btn-xs" data-preset="pro">Pro $90k (3.500)</button>
+        </div>
+
+        <div class="admin-grid-2">
+          <label class="field">
+            <span>Máx. conversaciones / mes</span>
+            <input type="text" inputmode="numeric" id="cli-lim-conv" placeholder="1500" />
+          </label>
+          <label class="field">
+            <span>Máx. tokens / mes</span>
+            <input type="text" inputmode="numeric" id="cli-lim-tokens" placeholder="5000000" />
+          </label>
+        </div>
+
+        <button type="submit" class="btn-primary" id="btn-sheet-guardar-cli">Guardar estado y límites</button>
+      </form>
+
+      <!-- 2. Bóveda Write-Only del cliente seleccionado -->
+      <div class="admin-vault-section">
+        <div class="card-header">
+          <h2>Bóveda Write-Only del cliente</h2>
+          <span class="badge" id="cli-vault-resumen">0 / 4</span>
+        </div>
+
+        <div class="webhook-url-box">
+          <span class="webhook-url-label">Webhook de este cliente para Meta:</span>
+          <div class="vault-inputs">
+            <code class="webhook-url-code" id="cli-webhook-url"></code>
+            <button type="button" class="btn-secondary btn-xs" id="btn-cli-copy-webhook">Copiar URL</button>
+          </div>
+        </div>
+
+        <div class="vault-stack admin-list-gap">
+          <div class="vault-item" data-adm-item="meta_whatsapp">
+            <div class="vault-item-head">
+              <p class="vault-title">WhatsApp Cloud API (Meta)</p>
+              <span class="conn-badge conn-pending" data-adm-badge="meta_whatsapp">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-adm-input="meta_whatsapp" placeholder="Token permanente de WhatsApp" />
+              <button type="button" class="btn-secondary btn-xs" data-adm-save="meta_whatsapp">Guardar</button>
+            </div>
+            <p class="vault-meta" data-adm-meta="meta_whatsapp">Usa el Phone Number ID de arriba.</p>
+          </div>
+
+          <div class="vault-item" data-adm-item="meta_firma">
+            <div class="vault-item-head">
+              <p class="vault-title">Firma secreta App Meta</p>
+              <span class="conn-badge conn-pending" data-adm-badge="meta_firma">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-adm-input="meta_firma" placeholder="App Secret de Meta" />
+              <button type="button" class="btn-secondary btn-xs" data-adm-save="meta_firma">Guardar</button>
+            </div>
+            <p class="vault-meta" data-adm-meta="meta_firma">Sin verificar.</p>
+          </div>
+
+          <div class="vault-item" data-adm-item="webhook_token">
+            <div class="vault-item-head">
+              <p class="vault-title">Token verificación Webhook</p>
+              <span class="conn-badge conn-pending" data-adm-badge="webhook_token">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-adm-input="webhook_token" placeholder="Token webhook" />
+              <button type="button" class="btn-ghost btn-xs" id="btn-cli-gen-webhook">Generar</button>
+              <button type="button" class="btn-secondary btn-xs" data-adm-save="webhook_token">Guardar</button>
+            </div>
+            <p class="vault-meta" data-adm-meta="webhook_token">Sin verificar.</p>
+          </div>
+
+          <div class="vault-item" data-adm-item="gemini_ia">
+            <div class="vault-item-head">
+              <p class="vault-title">Gemini API Key (Opcional si usa maestra)</p>
+              <span class="conn-badge conn-pending" data-adm-badge="gemini_ia">Pendiente</span>
+            </div>
+            <div class="vault-inputs">
+              <input type="password" autocomplete="new-password" class="vault-input" data-adm-input="gemini_ia" placeholder="Clave Gemini propia (opcional)" />
+              <button type="button" class="btn-secondary btn-xs" data-adm-save="gemini_ia">Guardar</button>
+            </div>
+            <p class="vault-meta" data-adm-meta="gemini_ia">Sin verificar.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-sheet: Crear nuevo cliente manualmente -->
+  <div class="bottom-sheet-overlay" id="sheet-nuevo-cliente" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-new-title">
+    <div class="bottom-sheet-contenido glass scroll-container-y">
+      <div class="drag-handle" aria-hidden="true"></div>
+      <div class="card-header">
+        <h2 id="sheet-new-title">Crear cliente WhatsApp</h2>
+        <button type="button" class="btn-ghost btn-xs" id="btn-sheet-new-close">Cerrar</button>
+      </div>
+      <form id="form-nuevo-cliente" class="form-stack" novalidate>
+        <label class="field">
+          <span>ID del comercio / UID (sin espacios)</span>
+          <input type="text" id="new-cli-id" placeholder="ej. clinica_sonrisa_01" />
+        </label>
+        <label class="field">
+          <span>Nombre del negocio</span>
+          <input type="text" id="new-cli-nombre" placeholder="Clínica Dental Sonrisa" />
+        </label>
+        <label class="field">
+          <span>Teléfono WhatsApp (con indicativo)</span>
+          <input type="tel" id="new-cli-tel" placeholder="+573001234567" />
+        </label>
+        <label class="field">
+          <span>Tipo de operación</span>
+          <select id="new-cli-modo">
+            <option value="comercio_ventas">Tienda / Ventas</option>
+            <option value="servicios_citas">Clínica / Citas</option>
+            <option value="soporte_campana">Soporte / Campaña</option>
+            <option value="atencion_general">Atención General</option>
+          </select>
+        </label>
+        <button type="submit" class="btn-primary">Crear cliente</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+
+  <script src="/__/firebase/firebase-app-compat.js" defer></script>
+  <script src="/__/firebase/firebase-auth-compat.js" defer></script>
+  <script src="/__/firebase/firebase-firestore-compat.js" defer></script>
+  <script src="/__/firebase/init.js" defer></script>
+  <script src="./wa-cmv/admin.js" defer></script>
+</body>
+</html>

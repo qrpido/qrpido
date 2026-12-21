@@ -2,18 +2,21 @@
   'use strict';
 
   /**
-   * Módulo Vanilla JS Offline-First para el Panel Operativo WhatsApp CMV (GWA-06 + GWA-09b + GWA-10).
-   * - Arquitectura 100dvh Zero-Scroll, 5 pestañas en dock inferior, 4 sub-tabs en Cerebro.
-   * - Encuesta Dual tipo Duolingo (wizard.js), Playbooks BLIB y Simulador de Chat interno.
-   * - Cero dependencias CDN, cero emojis nativos, cero alert/confirm/prompt, cero secretos en cliente.
-   * - Aislamiento estricto por comercioId autenticado.
+   * Módulo Vanilla JS Offline-First para KATU WhatsApp (GWA-10d · Nivel 4).
+   * - Modo Humano (sin jerga técnica para dueños de negocio).
+   * - Login directo con Google dentro de la app independiente.
+   * - Activación Asistida Nivel 4: el cliente solo escribe su número de WhatsApp;
+   *   la Bóveda Write-Only permanece intacta en el acordeón técnico de soporte.
+   * - Persistencia real en Firestore (wa_tenants, wa_preordenes, wa_conversaciones, wa_telemetria_uso).
+   * - Cero CDN externas, cero emojis nativos, cero alert/confirm/prompt, cero secretos en cliente.
    */
 
   const STORAGE_PREFIX = 'geokatu_wa_cmv_v2_';
   const VAULT_ITEMS = ['gemini_ia', 'meta_whatsapp', 'meta_firma', 'webhook_token'];
+  const WEBHOOK_DIRECTO_GEN2 = 'https://wawebhook-ue4kncjvcq-uc.a.run.app';
   const MODO_LABELS = {
-    comercio_ventas: 'Retail',
-    soporte_campana: 'Soporte BLIB',
+    comercio_ventas: 'Tienda',
+    soporte_campana: 'Soporte',
     servicios_citas: 'Citas',
     atencion_general: 'General',
   };
@@ -21,6 +24,11 @@
   let sesionUsuarioActual = null;
   let wizardIndiceActual = 0;
   let auditorTinderCtrl = null;
+  let tenantDocIdRemoto = null;
+  let sincronizandoCola = false;
+  let timerGuardadoTenant = null;
+  let numeroSoporteGlobal = '';
+  let usuarioEsSuperAdmin = false;
 
   function obtenerWizard() {
     return window.GeokatuWaWizard || null;
@@ -30,13 +38,49 @@
     return window.GeokatuWaAuditorTinder || null;
   }
 
+  function obtenerDb() {
+    if (window.firebase && typeof window.firebase.firestore === 'function') {
+      try {
+        return window.firebase.firestore();
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function periodoActualYYYYMM() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+
+  function leerParametroUrl(nombre) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const val = (params.get(nombre) || '').trim();
+      if (/^[A-Za-z0-9_-]{2,80}$/.test(val)) return val;
+    } catch (_) {
+      // Ignorar URL inválida
+    }
+    return '';
+  }
+
+  function normalizarTelefono(valor) {
+    const limpio = String(valor || '').replace(/[^\d+]/g, '').trim();
+    if (!limpio) return '';
+    const sinMas = limpio.replace(/\+/g, '');
+    if (sinMas.length < 10 || sinMas.length > 15) return '';
+    return '+' + sinMas;
+  }
+
   function resolverComercioAutenticado() {
     if (window.GEOKATU_AUTH_CONTEXT && typeof window.GEOKATU_AUTH_CONTEXT.comercioId === 'string') {
       return window.GEOKATU_AUTH_CONTEXT.comercioId.trim();
     }
-    const params = new URLSearchParams(window.location.search);
-    const fromQuery = (params.get('comercioId') || '').trim();
-    if (/^[A-Za-z0-9_-]{3,64}$/.test(fromQuery)) {
+    const fromQuery = leerParametroUrl('comercioId');
+    if (fromQuery.length >= 3 && fromQuery.length <= 64) {
       return fromQuery;
     }
     return 'demo_comercio_local';
@@ -50,9 +94,15 @@
     return out;
   }
 
-  function crearEstadoInicial(comercioId) {
+  function crearEstadoInicial(comercioId, incluirDemo) {
+    const esDemo = Boolean(incluirDemo);
+    const proyectoEdtUrl = leerParametroUrl('proyectoEdtId') || leerParametroUrl('spaceId') || '';
     return {
       comercioId,
+      proyecto_edt_id: proyectoEdtUrl || null,
+      telefono_solicitado: '',
+      estado_activacion: 'no_iniciado',
+      activacion_solicitada_en_ms: null,
       activo: true,
       modo_operativo: 'comercio_ventas',
       capacidades: {
@@ -63,11 +113,11 @@
         tipificacion_casos: false,
       },
       variables_negocio: {
-        nombre_negocio: comercioId,
-        nombre_agente: 'Asistente GEOKATU',
+        nombre_negocio: esDemo ? 'Mi Negocio' : '',
+        nombre_agente: 'Asistente',
         horarios: 'Lun-Sab 8:00 a 19:00',
       },
-      areas_transferencia: ['Asesor humano', 'Soporte especializado'],
+      areas_transferencia: ['Asesor humano', 'Soporte'],
       etiquetas_cierre: ['@Pedido', '@Consulta', '@Transferencia'],
       perfil_encuesta: {
         nivel: 'rapido',
@@ -92,86 +142,117 @@
       },
       config: {
         tono: 'amable, claro y conciso',
-        mensaje_bienvenida: 'Hola, bienvenido a nuestra tienda. ¿Qué producto deseas consultar hoy?',
+        mensaje_bienvenida: 'Hola, gracias por escribirnos. ¿En qué te podemos ayudar hoy?',
         horarios: 'Lun-Sab 8:00 a 19:00',
       },
       telemetria: {
-        periodo: '2026-12',
-        mensajes_entrantes: 24,
-        mensajes_salientes: 24,
-        sesiones_ventana_24h: 11,
-        tokens_totales_gemini: 6420,
-        preordenes_creadas: 3,
-        turnos_capa0_cero_tokens: 14,
-        turnos_capa1_playbook: 6,
-        turnos_capa2_ia: 4,
-        tokens_ahorrados_est: 5754,
+        periodo: periodoActualYYYYMM(),
+        mensajes_entrantes: esDemo ? 24 : 0,
+        mensajes_salientes: esDemo ? 24 : 0,
+        sesiones_ventana_24h: esDemo ? 11 : 0,
+        tokens_totales_gemini: esDemo ? 6420 : 0,
+        preordenes_creadas: esDemo ? 3 : 0,
+        turnos_capa0_cero_tokens: esDemo ? 14 : 0,
+        turnos_capa1_playbook: esDemo ? 6 : 0,
+        turnos_capa2_ia: esDemo ? 4 : 0,
+        tokens_ahorrados_est: esDemo ? 5754 : 0,
       },
-      preordenes: [
-        {
-          preordenId: 'PO-demo-001',
-          comercioId,
-          cliente_nombre: 'Laura Gómez',
-          modalidad: 'domicilio',
-          total_oficial: 49000,
-          moneda: 'COP',
-          estado: 'pendiente_confirmacion',
-          items_resumen: '3x Pan Masa Madre',
-        },
-      ],
-      gestiones: [
-        {
-          casoId: 'CASO-001',
-          comercioId,
-          cliente_nombre: 'Camila Rojas',
-          etiqueta_cierre: '@Confirma',
-          resumen: 'Confirmó asistencia para franja mañana 09:00 - 11:00.',
-        },
-        {
-          casoId: 'CASO-002',
-          comercioId,
-          cliente_nombre: 'Diego Morales',
-          etiqueta_cierre: '@Reagenda',
-          resumen: 'Solicitó cambio de visita para el jueves en la tarde.',
-        },
-      ],
-      conversaciones: [
-        {
-          conversacionId: `${comercioId}__chat_001`,
-          comercioId,
-          nombre_cliente: 'Carlos Ruiz',
-          ultimo_mensaje: '¿Me confirmas si tienen domicilio hoy?',
-          ultima_etiqueta_cierre: '@Consulta',
-          handoff_activo: false,
-        },
-        {
-          conversacionId: `${comercioId}__chat_002`,
-          comercioId,
-          nombre_cliente: 'Andrea Mejía',
-          ultimo_mensaje: 'Quisiera hablar con un asesor del local.',
-          ultima_etiqueta_cierre: '@Transferencia',
-          handoff_activo: true,
-        },
-      ],
+      preordenes: esDemo
+        ? [
+            {
+              preordenId: 'PO-demo-001',
+              comercioId,
+              cliente_nombre: 'Laura Gómez',
+              modalidad: 'domicilio',
+              total_oficial: 49000,
+              moneda: 'COP',
+              estado: 'pendiente_confirmacion',
+              items_resumen: '3x Producto ejemplo',
+            },
+          ]
+        : [],
+      gestiones: esDemo
+        ? [
+            {
+              casoId: 'CASO-001',
+              comercioId,
+              cliente_nombre: 'Camila Rojas',
+              etiqueta_cierre: '@Confirma',
+              resumen: 'Confirmó cita para mañana 09:00 - 11:00.',
+            },
+          ]
+        : [],
+      conversaciones: esDemo
+        ? [
+            {
+              conversacionId: `${comercioId}__chat_001`,
+              comercioId,
+              nombre_cliente: 'Carlos Ruiz',
+              ultimo_mensaje: 'Hola, ¿me confirmas el horario de hoy?',
+              ultima_etiqueta_cierre: '@Consulta',
+              handoff_activo: false,
+            },
+          ]
+        : [],
       conexiones: crearConexionesIniciales(),
       colaOffline: [],
     };
   }
 
   function cargarEstado(comercioId) {
+    const esDemo = comercioId === 'demo_comercio_local';
+    const base = crearEstadoInicial(comercioId, esDemo);
     const key = STORAGE_PREFIX + comercioId;
     try {
       const raw = window.localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.comercioId === comercioId) {
-          return Object.assign(crearEstadoInicial(comercioId), parsed);
+          const merged = Object.assign(base, parsed);
+          if (!esDemo && Array.isArray(merged.preordenes)) {
+            merged.preordenes = merged.preordenes.filter(function (p) {
+              return p && p.preordenId !== 'PO-demo-001';
+            });
+          }
+          const edtUrl = leerParametroUrl('proyectoEdtId') || leerParametroUrl('spaceId');
+          if (edtUrl && !merged.proyecto_edt_id) {
+            merged.proyecto_edt_id = edtUrl;
+          }
+          return merged;
         }
       }
     } catch (_) {
       // Fallback limpio si localStorage no está disponible
     }
-    return crearEstadoInicial(comercioId);
+    return base;
+  }
+
+  function reemplazarEstadoEnSitio(destino, origen) {
+    Object.keys(destino).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(origen, k)) {
+        delete destino[k];
+      }
+    });
+    Object.assign(destino, origen);
+  }
+
+  function resincronizarAuditorTinder(estado) {
+    const aud = obtenerAuditor();
+    if (!auditorTinderCtrl || !auditorTinderCtrl.sesion || !aud) return;
+    const ses = auditorTinderCtrl.sesion;
+    ses.comercioId = estado.comercioId;
+    ses.playbooks = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+    ses.historial = [];
+    const resumen = aud.calcularResumenAuditoria(ses.playbooks, estado.auditoria_playbooks);
+    const prevLocal = aud.cargarProgresoLocal(estado.comercioId);
+    const baseIdx =
+      prevLocal && Number.isInteger(prevLocal.ultimo_indice)
+        ? prevLocal.ultimo_indice
+        : resumen.ultimo_indice;
+    ses.indice = aud.siguienteIndicePendiente(ses.playbooks, baseIdx);
+    ses.resumen = Object.assign({}, resumen, { ultimo_indice: ses.indice });
+    estado.auditoria_playbooks = ses.resumen;
+    auditorTinderCtrl.refrescar();
   }
 
   function guardarEstado(estado) {
@@ -192,7 +273,7 @@
     region.appendChild(toast);
     window.setTimeout(function () {
       toast.remove();
-    }, 3200);
+    }, 3400);
   }
 
   function formatearMoneda(valor, moneda) {
@@ -240,7 +321,7 @@
   function construirUrlWebhook(comercioId) {
     const base =
       (typeof window.GEOKATU_WA_WEBHOOK_BASE === 'string' && window.GEOKATU_WA_WEBHOOK_BASE.trim()) ||
-      'https://us-central1-geo-katu.cloudfunctions.net/waWebhook';
+      WEBHOOK_DIRECTO_GEN2;
     return base + '?comercioId=' + encodeURIComponent(comercioId);
   }
 
@@ -251,32 +332,454 @@
     }
   }
 
-  function actualizarBannerSesion(autenticado) {
-    const banner = document.getElementById('auth-gate-banner');
-    if (banner) {
-      banner.hidden = Boolean(autenticado);
+  function actualizarBannerSesion(autenticado, user) {
+    const bannerHome = document.getElementById('auth-home-banner');
+    const bannerConn = document.getElementById('auth-gate-banner');
+    const cardCuenta = document.getElementById('card-cuenta-activa');
+    const emailTxt = document.getElementById('cuenta-email-texto');
+
+    if (bannerHome) bannerHome.hidden = Boolean(autenticado);
+    if (bannerConn) bannerConn.hidden = Boolean(autenticado);
+    if (cardCuenta) cardCuenta.hidden = !autenticado;
+    if (emailTxt && user) {
+      emailTxt.textContent = user.email || user.displayName || 'Cuenta conectada';
     }
+  }
+
+  async function iniciarSesionConGoogle() {
+    if (!navigator.onLine) {
+      mostrarToast('Necesitas conexión a internet para iniciar sesión.');
+      return;
+    }
+    if (!window.firebase || typeof window.firebase.auth !== 'function') {
+      mostrarToast('El servicio de acceso aún está cargando. Intenta en un momento.');
+      return;
+    }
+    const botones = document.querySelectorAll('[data-google-login]');
+    botones.forEach(function (b) {
+      b.disabled = true;
+    });
+    try {
+      const auth = window.firebase.auth();
+      const provider = new window.firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        await auth.signInWithPopup(provider);
+        mostrarToast('Sesión iniciada correctamente.');
+      } catch (err) {
+        const code = (err && err.code) || '';
+        if (
+          code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment' ||
+          code === 'auth/cancelled-popup-request'
+        ) {
+          await auth.signInWithRedirect(provider);
+        } else if (code !== 'auth/popup-closed-by-user') {
+          mostrarToast('No se pudo iniciar sesión con Google. Intenta de nuevo.');
+        }
+      }
+    } finally {
+      botones.forEach(function (b) {
+        b.disabled = false;
+      });
+    }
+  }
+
+  async function cerrarSesionGoogle(estado) {
+    if (!window.firebase || typeof window.firebase.auth !== 'function') return;
+    try {
+      await window.firebase.auth().signOut();
+      sesionUsuarioActual = null;
+      tenantDocIdRemoto = null;
+      const demo = cargarEstado('demo_comercio_local');
+      reemplazarEstadoEnSitio(estado, demo);
+      resincronizarAuditorTinder(estado);
+      actualizarBannerSesion(false, null);
+      renderizar(estado);
+      mostrarToast('Sesión cerrada.');
+    } catch (_) {
+      mostrarToast('No se pudo cerrar sesión.');
+    }
+  }
+
+  // =========================================================================
+  // SINCRONIZACIÓN REAL CON FIRESTORE (wa_tenants, wa_preordenes,
+  // wa_conversaciones, wa_telemetria_uso) + COLA OFFLINE
+  // =========================================================================
+  function extraerPayloadOperativoTenant(estado) {
+    const estAct =
+      estado.estado_activacion === 'pendiente_activacion' ? 'pendiente_activacion' : 'no_iniciado';
+    return {
+      activo: Boolean(estado.activo),
+      modo_operativo: estado.modo_operativo || 'comercio_ventas',
+      capacidades: estado.capacidades || {},
+      variables_negocio: estado.variables_negocio || {},
+      areas_transferencia: Array.isArray(estado.areas_transferencia) ? estado.areas_transferencia : [],
+      etiquetas_cierre: Array.isArray(estado.etiquetas_cierre) ? estado.etiquetas_cierre : [],
+      perfil_encuesta: estado.perfil_encuesta || {},
+      playbooks: Array.isArray(estado.playbooks) ? estado.playbooks : [],
+      auditoria_playbooks: estado.auditoria_playbooks || {},
+      config: estado.config || {},
+      proyecto_edt_id: estado.proyecto_edt_id || null,
+      telefono_solicitado: estado.telefono_solicitado || '',
+      estado_activacion: estado.estado_activacion === 'activo' ? 'activo' : estAct,
+      activacion_solicitada_en_ms: estado.activacion_solicitada_en_ms || null,
+      actualizado_en_ms: Date.now(),
+    };
+  }
+
+  async function persistirTenantEnFirestore(estado) {
+    const db = obtenerDb();
+    if (!db || !sesionUsuarioActual || !navigator.onLine || estado.comercioId === 'demo_comercio_local') {
+      return false;
+    }
+    const payload = extraerPayloadOperativoTenant(estado);
+    const docId = tenantDocIdRemoto || estado.comercioId;
+    const ref = db.collection('wa_tenants').doc(docId);
+
+    try {
+      const snap = await ref.get();
+      if (snap.exists) {
+        const updatePayload = Object.assign({}, payload);
+        if (updatePayload.estado_activacion === 'activo') {
+          delete updatePayload.estado_activacion;
+        }
+        await ref.update(updatePayload);
+      } else {
+        const createPayload = Object.assign(
+          {
+            comercioId: estado.comercioId,
+            phone_number_id: null,
+            creado_en_ms: Date.now(),
+          },
+          payload
+        );
+        if (createPayload.estado_activacion === 'activo') {
+          createPayload.estado_activacion = 'pendiente_activacion';
+        }
+        await ref.set(createPayload);
+      }
+      tenantDocIdRemoto = docId;
+      return true;
+    } catch (_) {
+      try {
+        await ref.update({
+          activo: payload.activo,
+          config: payload.config,
+          actualizado_en_ms: payload.actualizado_en_ms,
+        });
+        return true;
+      } catch (_err2) {
+        return false;
+      }
+    }
+  }
+
+  function programarGuardadoTenantRemoto(estado) {
+    if (timerGuardadoTenant) window.clearTimeout(timerGuardadoTenant);
+    timerGuardadoTenant = window.setTimeout(async function () {
+      const ok = await persistirTenantEnFirestore(estado);
+      if (!ok && sesionUsuarioActual && estado.comercioId !== 'demo_comercio_local') {
+        const yaEnCola = estado.colaOffline.some(function (op) {
+          return op.tipo === 'sync_tenant';
+        });
+        if (!yaEnCola) {
+          estado.colaOffline.push({ tipo: 'sync_tenant', ts: Date.now() });
+          guardarEstado(estado);
+          renderizar(estado);
+        }
+      }
+    }, 550);
+  }
+
+  async function vaciarColaOffline(estado) {
+    const db = obtenerDb();
+    if (!db || !sesionUsuarioActual || !navigator.onLine || sincronizandoCola) return;
+    if (!Array.isArray(estado.colaOffline) || estado.colaOffline.length === 0) return;
+
+    sincronizandoCola = true;
+    const pendientesRestantes = [];
+    try {
+      for (let i = 0; i < estado.colaOffline.length; i += 1) {
+        const op = estado.colaOffline[i];
+        try {
+          if (op.tipo === 'sync_tenant' || op.tipo === 'toggle_bot' || op.tipo === 'actualizar_config') {
+            const ok = await persistirTenantEnFirestore(estado);
+            if (!ok) pendientesRestantes.push(op);
+          } else if (op.tipo === 'confirmar_preorden' && op.preordenId) {
+            await db.collection('wa_preordenes').doc(op.preordenId).update({
+              estado: 'confirmada',
+              actualizado_en_ms: Date.now(),
+            });
+          } else if ((op.tipo === 'activar_handoff' || op.tipo === 'desactivar_handoff') && op.conversacionId) {
+            const activar = op.tipo === 'activar_handoff';
+            const patch = activar
+              ? {
+                  handoff_activo: true,
+                  handoff_motivo: 'activado_desde_panel',
+                  handoff_activado_por: sesionUsuarioActual.uid || estado.comercioId,
+                  handoff_activado_en_ms: Date.now(),
+                  actualizado_en_ms: Date.now(),
+                }
+              : {
+                  handoff_activo: false,
+                  handoff_reactivado_por: sesionUsuarioActual.uid || estado.comercioId,
+                  handoff_reactivado_en_ms: Date.now(),
+                  actualizado_en_ms: Date.now(),
+                };
+            await db.collection('wa_conversaciones').doc(op.conversacionId).update(patch);
+          }
+        } catch (_) {
+          pendientesRestantes.push(op);
+        }
+      }
+      estado.colaOffline = pendientesRestantes;
+      guardarEstado(estado);
+      renderizar(estado);
+    } finally {
+      sincronizandoCola = false;
+    }
+  }
+
+  async function hidratarDesdeFirestore(estado) {
+    const db = obtenerDb();
+    if (!db || !sesionUsuarioActual || !navigator.onLine || estado.comercioId === 'demo_comercio_local') {
+      return;
+    }
+
+    const comercioId = estado.comercioId;
+
+    // 1. Tenant operativo (wa_tenants)
+    try {
+      let snapDoc = null;
+      const directSnap = await db.collection('wa_tenants').doc(comercioId).get();
+      if (directSnap.exists) {
+        snapDoc = directSnap;
+      } else {
+        const qSnap = await db
+          .collection('wa_tenants')
+          .where('comercioId', '==', comercioId)
+          .limit(1)
+          .get();
+        if (!qSnap.empty) snapDoc = qSnap.docs[0];
+      }
+
+      if (snapDoc) {
+        tenantDocIdRemoto = snapDoc.id;
+        const d = snapDoc.data() || {};
+        if (typeof d.activo === 'boolean') estado.activo = d.activo;
+        if (typeof d.modo_operativo === 'string') estado.modo_operativo = d.modo_operativo;
+        if (d.capacidades && typeof d.capacidades === 'object') {
+          estado.capacidades = Object.assign({}, estado.capacidades, d.capacidades);
+        }
+        if (d.variables_negocio && typeof d.variables_negocio === 'object') {
+          estado.variables_negocio = Object.assign({}, estado.variables_negocio, d.variables_negocio);
+        }
+        if (Array.isArray(d.areas_transferencia)) estado.areas_transferencia = d.areas_transferencia;
+        if (Array.isArray(d.etiquetas_cierre)) estado.etiquetas_cierre = d.etiquetas_cierre;
+        if (d.perfil_encuesta && typeof d.perfil_encuesta === 'object') {
+          estado.perfil_encuesta = Object.assign({}, estado.perfil_encuesta, d.perfil_encuesta);
+        }
+        if (Array.isArray(d.playbooks)) estado.playbooks = d.playbooks;
+        if (d.auditoria_playbooks && typeof d.auditoria_playbooks === 'object') {
+          estado.auditoria_playbooks = Object.assign({}, estado.auditoria_playbooks, d.auditoria_playbooks);
+        }
+        if (d.config && typeof d.config === 'object') {
+          estado.config = Object.assign({}, estado.config, d.config);
+        }
+        if (typeof d.proyecto_edt_id === 'string' && d.proyecto_edt_id.trim()) {
+          estado.proyecto_edt_id = d.proyecto_edt_id.trim();
+        }
+        if (typeof d.telefono_solicitado === 'string') {
+          estado.telefono_solicitado = d.telefono_solicitado;
+        }
+        if (typeof d.estado_activacion === 'string') {
+          estado.estado_activacion = d.estado_activacion;
+        }
+        if (typeof d.activacion_solicitada_en_ms === 'number') {
+          estado.activacion_solicitada_en_ms = d.activacion_solicitada_en_ms;
+        }
+        if (d.phone_number_id) {
+          estado.estado_activacion = 'activo';
+        }
+      } else {
+        tenantDocIdRemoto = comercioId;
+      }
+    } catch (_) {
+      // Continuar con estado local Offline-First
+    }
+
+    // 2. Telemetría mensual real (wa_telemetria_uso)
+    try {
+      const periodo = periodoActualYYYYMM();
+      const telSnap = await db.collection('wa_telemetria_uso').doc(`${comercioId}__${periodo}`).get();
+      if (telSnap.exists) {
+        const td = telSnap.data() || {};
+        estado.telemetria = {
+          periodo,
+          mensajes_entrantes: Number(td.mensajes_entrantes || 0),
+          mensajes_salientes: Number(td.mensajes_salientes || 0),
+          sesiones_ventana_24h: Number(td.sesiones_ventana_24h || 0),
+          tokens_totales_gemini: Number(td.tokens_totales_gemini || 0),
+          preordenes_creadas: Number(td.preordenes_creadas || 0),
+          turnos_capa0_cero_tokens: Number(td.turnos_capa0_cero_tokens || 0),
+          turnos_capa1_playbook: Number(td.turnos_capa1_playbook || 0),
+          turnos_capa2_ia: Number(td.turnos_capa2_ia || 0),
+          tokens_ahorrados_est: Number(td.tokens_ahorrados_est || 0),
+        };
+      }
+    } catch (_) {
+      // Mantener telemetría local
+    }
+
+    // 3. Pre-órdenes reales (wa_preordenes)
+    try {
+      const poSnap = await db
+        .collection('wa_preordenes')
+        .where('comercioId', '==', comercioId)
+        .limit(40)
+        .get();
+      const preordenesReales = [];
+      poSnap.forEach(function (doc) {
+        const p = doc.data() || {};
+        const itemsResumen = Array.isArray(p.items)
+          ? p.items
+              .map(function (it) {
+                return `${it.cantidad || 1}x ${it.nombre || it.productoId || 'Ítem'}`;
+              })
+              .join(', ')
+          : p.items_resumen || '';
+        preordenesReales.push({
+          preordenId: doc.id,
+          comercioId: p.comercioId || comercioId,
+          cliente_nombre: p.cliente_nombre || p.wa_id || 'Cliente',
+          modalidad: p.modalidad || 'tienda',
+          total_oficial: Number(p.total_oficial || 0),
+          moneda: p.moneda || 'COP',
+          estado: p.estado || 'pendiente_confirmacion',
+          items_resumen: itemsResumen,
+          actualizado_en_ms: Number(p.actualizado_en_ms || p.creado_en_ms || 0),
+        });
+      });
+      preordenesReales.sort(function (a, b) {
+        return (b.actualizado_en_ms || 0) - (a.actualizado_en_ms || 0);
+      });
+      estado.preordenes = preordenesReales;
+    } catch (_) {
+      // Mantener caché local
+    }
+
+    // 4. Conversaciones y gestiones tipificadas reales (wa_conversaciones)
+    try {
+      const cvSnap = await db
+        .collection('wa_conversaciones')
+        .where('comercioId', '==', comercioId)
+        .limit(40)
+        .get();
+      const convReales = [];
+      const gestionesReales = [];
+      cvSnap.forEach(function (doc) {
+        const c = doc.data() || {};
+        const itemConv = {
+          conversacionId: doc.id,
+          comercioId: c.comercioId || comercioId,
+          nombre_cliente: c.nombre_cliente || c.wa_id || doc.id,
+          ultimo_mensaje: c.ultimo_mensaje || c.resumen_rodante || '',
+          ultima_etiqueta_cierre: c.ultima_etiqueta_cierre || null,
+          handoff_activo: c.handoff_activo === true,
+          actualizado_en_ms: Number(c.actualizado_en_ms || 0),
+        };
+        convReales.push(itemConv);
+        if (c.ultima_etiqueta_cierre || c.reporte_crm) {
+          gestionesReales.push({
+            casoId: doc.id.slice(-8),
+            comercioId: itemConv.comercioId,
+            cliente_nombre: itemConv.nombre_cliente,
+            etiqueta_cierre: c.ultima_etiqueta_cierre || '@Seguimiento',
+            resumen:
+              (c.reporte_crm && c.reporte_crm.gestion_realizada) ||
+              c.resumen_rodante ||
+              c.ultimo_mensaje ||
+              'Gestión registrada',
+            actualizado_en_ms: itemConv.actualizado_en_ms,
+          });
+        }
+      });
+      convReales.sort(function (a, b) {
+        return (b.actualizado_en_ms || 0) - (a.actualizado_en_ms || 0);
+      });
+      gestionesReales.sort(function (a, b) {
+        return (b.actualizado_en_ms || 0) - (a.actualizado_en_ms || 0);
+      });
+      estado.conversaciones = convReales;
+      estado.gestiones = gestionesReales;
+    } catch (_) {
+      // Mantener caché local
+    }
+
+    guardarEstado(estado);
+    resincronizarAuditorTinder(estado);
+    renderizar(estado);
+    await vaciarColaOffline(estado);
+  }
+
+  async function cargarConfigGlobalSoporte() {
+    const db = obtenerDb();
+    if (!db || !navigator.onLine) return;
+    try {
+      const snap = await db.collection('Sistema').doc('Configuracion').get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        if (typeof d.wa_soporte_numero === 'string' && d.wa_soporte_numero.trim()) {
+          numeroSoporteGlobal = d.wa_soporte_numero.replace(/[^\d]/g, '');
+        }
+      }
+    } catch (_) {
+      // Continuar con respaldo local
+    }
+  }
+
+  async function verificarAccesoSuperAdmin(user) {
+    const btnAdmin = document.getElementById('btn-superadmin-panel');
+    const db = obtenerDb();
+    usuarioEsSuperAdmin = false;
+    if (!db || !user) {
+      if (btnAdmin) btnAdmin.hidden = true;
+      return;
+    }
+    try {
+      const snap = await db.collection('Usuarios_Admin').doc(user.uid).get();
+      usuarioEsSuperAdmin = Boolean(snap.exists && (snap.data() || {}).rol === 'superadmin');
+    } catch (_) {
+      usuarioEsSuperAdmin = false;
+    }
+    if (btnAdmin) btnAdmin.hidden = !usuarioEsSuperAdmin;
   }
 
   function suscribirAuthFirebase(estado, onCambioComercio) {
     if (window.GEOKATU_AUTH_CONTEXT && typeof window.GEOKATU_AUTH_CONTEXT.getIdToken === 'function') {
-      actualizarBannerSesion(true);
+      actualizarBannerSesion(true, null);
       sincronizarEstadoConexiones(estado);
+      hidratarDesdeFirestore(estado);
       return;
     }
     if (window.firebase && typeof window.firebase.auth === 'function') {
       try {
+        window.firebase.auth().getRedirectResult().catch(function () {});
         window.firebase.auth().onAuthStateChanged(function (user) {
           sesionUsuarioActual = user || null;
           if (user) {
-            actualizarBannerSesion(true);
+            actualizarBannerSesion(true, user);
+            verificarAccesoSuperAdmin(user);
             if (estado.comercioId === 'demo_comercio_local' && user.uid && /^[A-Za-z0-9_-]{2,64}$/.test(user.uid)) {
               onCambioComercio(user.uid);
             } else {
               sincronizarEstadoConexiones(estado);
+              hidratarDesdeFirestore(estado);
             }
           } else {
-            actualizarBannerSesion(false);
+            actualizarBannerSesion(false, null);
+            verificarAccesoSuperAdmin(null);
           }
         });
         return;
@@ -284,7 +787,7 @@
         // Continuar en modo degradado controlado
       }
     }
-    actualizarBannerSesion(false);
+    actualizarBannerSesion(false, null);
   }
 
   async function obtenerTokenSesion() {
@@ -315,6 +818,70 @@
     poly.setAttribute('points', '20 6 9 17 4 12');
     svg.appendChild(poly);
     return svg;
+  }
+
+  function renderizarActivacionFacil(estado) {
+    const badge = document.getElementById('activacion-badge');
+    const inputTel = document.getElementById('input-wa-telefono-solicitud');
+    const btnActivar = document.getElementById('btn-solicitar-activacion');
+    const box = document.getElementById('activacion-estado-box');
+    const titulo = document.getElementById('activacion-estado-titulo');
+    const detalle = document.getElementById('activacion-estado-detalle');
+    const btnSoporte = document.getElementById('btn-soporte-activacion');
+
+    const metaConectado =
+      estado.conexiones &&
+      estado.conexiones.meta_whatsapp &&
+      estado.conexiones.meta_whatsapp.estado === 'conectado';
+
+    const est = metaConectado ? 'activo' : estado.estado_activacion || 'no_iniciado';
+
+    if (inputTel && document.activeElement !== inputTel) {
+      inputTel.value = estado.telefono_solicitado || '';
+    }
+
+    if (badge) {
+      badge.className = 'badge';
+      if (est === 'activo') {
+        badge.classList.add('badge-ok');
+        badge.textContent = 'WhatsApp activo';
+      } else if (est === 'pendiente_activacion') {
+        badge.classList.add('badge-warn');
+        badge.textContent = 'En activación';
+      } else {
+        badge.textContent = 'Sin conectar';
+      }
+    }
+
+    if (btnActivar) {
+      btnActivar.textContent =
+        est === 'activo'
+          ? 'Actualizar número'
+          : est === 'pendiente_activacion'
+            ? 'Actualizar solicitud'
+            : 'Activar mi WhatsApp';
+    }
+
+    if (box && titulo && detalle) {
+      box.classList.remove('is-pending', 'is-active');
+      if (est === 'activo') {
+        box.hidden = false;
+        box.classList.add('is-active');
+        titulo.textContent = 'Tu WhatsApp está conectado y atendiendo 24/7';
+        const telInfo = estado.telefono_solicitado ? `Número: ${estado.telefono_solicitado} · ` : '';
+        detalle.textContent = `${telInfo}Tu asistente responde automáticamente incluso si cierras esta app.`;
+        if (btnSoporte) btnSoporte.hidden = true;
+      } else if (est === 'pendiente_activacion') {
+        box.hidden = false;
+        box.classList.add('is-pending');
+        titulo.textContent = `Solicitud recibida para ${estado.telefono_solicitado || 'tu número'}`;
+        detalle.textContent =
+          'Estamos preparando tu enlace oficial. En pocos minutos te contactaremos para validar el código de 6 dígitos de WhatsApp.';
+        if (btnSoporte) btnSoporte.hidden = false;
+      } else {
+        box.hidden = true;
+      }
+    }
   }
 
   function renderizarConexiones(estado) {
@@ -363,7 +930,20 @@
 
     const resumen = document.getElementById('conexiones-resumen');
     if (resumen) {
-      resumen.textContent = totalConectadas + ' / ' + VAULT_ITEMS.length + ' conectadas';
+      resumen.textContent = totalConectadas + ' / ' + VAULT_ITEMS.length;
+    }
+
+    renderizarActivacionFacil(estado);
+
+    // Puente opcional KATU
+    const edtBadge = document.getElementById('edt-vinculo-badge');
+    const edtInput = document.getElementById('input-proyecto-edt-id');
+    const edtLink = document.getElementById('link-abrir-edt');
+    const edtId = (estado.proyecto_edt_id || '').trim();
+    if (edtBadge) edtBadge.textContent = edtId ? 'Vinculado' : 'Independiente';
+    if (edtInput && document.activeElement !== edtInput) edtInput.value = edtId;
+    if (edtLink) {
+      edtLink.setAttribute('href', edtId ? '/edt?space=' + encodeURIComponent(edtId) : '/edt');
     }
   }
 
@@ -380,6 +960,9 @@
       const data = await res.json();
       if (data && data.ok && data.items) {
         estado.conexiones = Object.assign(crearConexionesIniciales(), data.items);
+        if (estado.conexiones.meta_whatsapp && estado.conexiones.meta_whatsapp.estado === 'conectado') {
+          estado.estado_activacion = 'activo';
+        }
         guardarEstado(estado);
         renderizarConexiones(estado);
       }
@@ -393,9 +976,14 @@
     if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
       window.crypto.getRandomValues(bytes);
     }
-    return 'gk_wa_' + Array.from(bytes, function (b) {
-      return b.toString(16).padStart(2, '0');
-    }).join('').slice(0, 24);
+    return (
+      'gk_wa_' +
+      Array.from(bytes, function (b) {
+        return b.toString(16).padStart(2, '0');
+      })
+        .join('')
+        .slice(0, 24)
+    );
   }
 
   async function guardarYProbarCredencial(estado, item) {
@@ -421,7 +1009,7 @@
     try {
       const token = await obtenerTokenSesion();
       if (!token) {
-        mostrarToast('Inicia sesión en GEOKATU para guardar claves en tu bóveda.');
+        mostrarToast('Inicia sesión con Google para guardar claves en tu bóveda.');
         return;
       }
       const res = await window.fetch(resolverApiBase(), {
@@ -437,7 +1025,9 @@
           phone_number_id: phoneId || undefined,
         }),
       });
-      const data = await res.json().catch(function () { return {}; });
+      const data = await res.json().catch(function () {
+        return {};
+      });
       if (!estado.conexiones) estado.conexiones = crearConexionesIniciales();
 
       if (res.ok && data.ok && data.estado === 'conectado') {
@@ -447,6 +1037,9 @@
           ultimos4: data.ultimos4 || '',
           detalle: data.detalle || '',
         };
+        if (item === 'meta_whatsapp') {
+          estado.estado_activacion = 'activo';
+        }
         if (input) input.value = '';
         guardarEstado(estado);
         renderizarConexiones(estado);
@@ -475,7 +1068,7 @@
     const wiz = obtenerWizard();
     if (!wiz) return;
 
-    const nivel = estado.perfil_encuesta?.nivel === 'profesional' ? 'profesional' : 'rapido';
+    const nivel = estado.perfil_encuesta && estado.perfil_encuesta.nivel === 'profesional' ? 'profesional' : 'rapido';
     const preguntas = wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel });
     if (wizardIndiceActual >= preguntas.length) wizardIndiceActual = Math.max(0, preguntas.length - 1);
     if (wizardIndiceActual < 0) wizardIndiceActual = 0;
@@ -507,7 +1100,9 @@
           pill.textContent = `B${b.numero} ${prog.bloques[b.id] || 0}%`;
           pill.title = b.titulo;
           pill.addEventListener('click', function () {
-            const idx = preguntas.findIndex(function (q) { return q.bloque === b.id; });
+            const idx = preguntas.findIndex(function (q) {
+              return q.bloque === b.id;
+            });
             if (idx >= 0) {
               wizardIndiceActual = idx;
               renderizarWizard(estado);
@@ -533,8 +1128,10 @@
     if (fillEl) fillEl.style.width = `${prog.porcentaje}%`;
 
     if (q && hostEl) {
-      const bObj = wiz.BLOQUES.find(function (b) { return b.id === q.bloque; });
-      if (tagEl) tagEl.textContent = bObj ? `Bloque ${bObj.numero} · ${bObj.titulo}` : q.bloque;
+      const bObj = wiz.BLOQUES.find(function (b) {
+        return b.id === q.bloque;
+      });
+      if (tagEl) tagEl.textContent = bObj ? `Paso ${bObj.numero} · ${bObj.titulo}` : q.bloque;
       if (qTextEl) qTextEl.textContent = q.etiqueta;
       if (qHelpEl) qHelpEl.textContent = q.ayuda || '';
 
@@ -568,7 +1165,7 @@
       }
 
       ctrl.id = 'wizard-active-input';
-      ctrl.addEventListener('input', function () {
+      const aplicarValor = function () {
         estado.perfil_encuesta.respuestas[q.id] = ctrl.value.trim();
         estado.variables_negocio = wiz.derivarVariablesDesdeRespuestas(
           estado.perfil_encuesta.respuestas,
@@ -580,15 +1177,10 @@
           variables_negocio: estado.variables_negocio,
         });
         guardarEstado(estado);
-      });
-      ctrl.addEventListener('change', function () {
-        estado.perfil_encuesta.respuestas[q.id] = ctrl.value.trim();
-        estado.variables_negocio = wiz.derivarVariablesDesdeRespuestas(
-          estado.perfil_encuesta.respuestas,
-          estado.variables_negocio
-        );
-        guardarEstado(estado);
-      });
+        programarGuardadoTenantRemoto(estado);
+      };
+      ctrl.addEventListener('input', aplicarValor);
+      ctrl.addEventListener('change', aplicarValor);
       hostEl.appendChild(ctrl);
     }
 
@@ -601,15 +1193,17 @@
     const list = document.getElementById('playbooks-list');
     const resumen = document.getElementById('playbooks-resumen');
     const pbs = Array.isArray(estado.playbooks) ? estado.playbooks : [];
-    const activas = pbs.filter(function (p) { return p.activa !== false; }).length;
-    if (resumen) resumen.textContent = `${activas} / ${pbs.length} plantillas activas`;
+    const activas = pbs.filter(function (p) {
+      return p.activa !== false;
+    }).length;
+    if (resumen) resumen.textContent = `${activas} de ${pbs.length} respuestas activas`;
     if (!list) return;
 
     list.textContent = '';
     if (pbs.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'row-meta';
-      empty.textContent = 'Aún no has fabricado el banco de playbooks. Completa la Encuesta o pulsa "Fabricar Playbooks".';
+      empty.textContent = 'Aún no has creado tus respuestas automáticas. Responde las preguntas o pulsa "Crear respuestas".';
       list.appendChild(empty);
       return;
     }
@@ -627,7 +1221,7 @@
 
       const modeTag = document.createElement('span');
       modeTag.className = 'status-tag ' + (pb.modo === 'capa0_fijo' ? 'status-ok' : 'status-info');
-      modeTag.textContent = pb.modo === 'capa0_fijo' ? 'Capa 0 ($0)' : 'Capa 1';
+      modeTag.textContent = pb.modo === 'capa0_fijo' ? 'Instantánea' : 'Inteligente';
       title.appendChild(modeTag);
 
       if (pb.etiqueta_cierre) {
@@ -663,6 +1257,7 @@
       btn.addEventListener('click', function () {
         pb.activa = pb.activa === false;
         guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
         renderizarPlaybooks(estado);
       });
 
@@ -672,7 +1267,7 @@
     });
   }
 
-  async function fabricarPlaybooksRemotoOLocal(estado, abrirSimuladorAlTerminar) {
+  async function fabricarPlaybooksRemotoOLocal(estado, abrirAuditoriaAlTerminar) {
     const btn = document.getElementById('btn-regenerar-playbooks');
     if (btn) btn.disabled = true;
 
@@ -695,14 +1290,18 @@
             perfil_encuesta: estado.perfil_encuesta,
           }),
         });
-        const data = await res.json().catch(function () { return {}; });
+        const data = await res.json().catch(function () {
+          return {};
+        });
         if (res.ok && data.ok && Array.isArray(data.playbooks)) {
           estado.playbooks = data.playbooks;
           if (data.auditoria_playbooks) estado.auditoria_playbooks = data.auditoria_playbooks;
           guardarEstado(estado);
+          resincronizarAuditorTinder(estado);
+          programarGuardadoTenantRemoto(estado);
           renderizar(estado);
-          mostrarToast(`Banco fabricado en servidor: ${data.playbooks.length} plantillas. Listo para auditar.`);
-          if (abrirSimuladorAlTerminar) activarSubtab('auditar');
+          mostrarToast(`Listo: creamos ${data.playbooks.length} respuestas automáticas. Revísalas deslizando.`);
+          if (abrirAuditoriaAlTerminar) activarSubtab('auditar');
           return;
         }
       }
@@ -712,7 +1311,6 @@
       if (btn) btn.disabled = false;
     }
 
-    // Fallback local determinista cuando no hay sesión remota activa
     const esComercio = estado.modo_operativo === 'comercio_ventas' && estado.capacidades.catalogo_stock;
     estado.playbooks = [
       {
@@ -722,7 +1320,7 @@
         disparadores: ['hola', 'buenas', 'buenos dias'],
         ejemplo_cliente: 'Hola, buenas tardes',
         modo: 'capa0_fijo',
-        texto: `Hola, te saluda ${estado.variables_negocio.nombre_agente || 'nuestro asistente'} de ${estado.variables_negocio.nombre_negocio || estado.comercioId}.`,
+        texto: `Hola, te saluda ${estado.variables_negocio.nombre_agente || 'nuestro asistente'} de ${estado.variables_negocio.nombre_negocio || 'nuestro negocio'}.`,
         etiqueta_cierre: null,
         dispara_handoff: false,
         estado_auditoria: 'pendiente',
@@ -749,7 +1347,7 @@
             disparadores: ['domicilio', 'envio'],
             ejemplo_cliente: '¿Hacen envíos a domicilio?',
             modo: 'capa0_fijo',
-            texto: `Manejamos domicilios según zona (${estado.variables_negocio.costo_domicilio || 'tarifa vigente'}).`,
+            texto: `Manejamos domicilios según tu zona (${estado.variables_negocio.costo_domicilio || 'tarifa vigente'}).`,
             etiqueta_cierre: '@Consulta',
             dispara_handoff: false,
             estado_auditoria: 'pendiente',
@@ -760,9 +1358,9 @@
             categoria: 'agenda',
             titulo: 'Confirmación de cita',
             disparadores: ['confirmo', 'confirmar cita', 'si confirmo'],
-            ejemplo_cliente: 'Sí, confirmo la cita para esa franja',
+            ejemplo_cliente: 'Sí, confirmo mi cita para esa hora',
             modo: 'capa0_fijo',
-            texto: 'Perfecto, hemos registrado tu confirmación en la franja acordada.',
+            texto: 'Perfecto, hemos registrado tu confirmación en el horario acordado.',
             etiqueta_cierre: '@Confirma',
             dispara_handoff: false,
             estado_auditoria: 'pendiente',
@@ -773,14 +1371,16 @@
     if (aud) {
       estado.auditoria_playbooks = aud.calcularResumenAuditoria(estado.playbooks, {
         habilitada: true,
-        solo_aprobadas: estado.auditoria_playbooks?.solo_aprobadas === true,
+        solo_aprobadas: Boolean(estado.auditoria_playbooks && estado.auditoria_playbooks.solo_aprobadas),
         ultimo_indice: 0,
       });
     }
     guardarEstado(estado);
+    resincronizarAuditorTinder(estado);
+    programarGuardadoTenantRemoto(estado);
     renderizar(estado);
-    mostrarToast(`Banco local listo (${estado.playbooks.length} plantillas). Desliza en Auditar Tinder.`);
-    if (abrirSimuladorAlTerminar) activarSubtab('auditar');
+    mostrarToast(`Preparamos ${estado.playbooks.length} respuestas de muestra. Desliza para aprobar o cambiar.`);
+    if (abrirAuditoriaAlTerminar) activarSubtab('auditar');
   }
 
   function agregarBurbujaSimulador({ rol, texto, meta }) {
@@ -796,13 +1396,16 @@
     if (meta && rol === 'bot') {
       const chips = document.createElement('div');
       chips.className = 'sim-meta-chips';
+      const capaLabel =
+        meta.capa_ejecutada === 'CAPA_0'
+          ? 'Instantánea'
+          : meta.capa_ejecutada === 'CAPA_1'
+            ? 'Respuesta guiada'
+            : 'Asistente IA';
       const items = [
-        meta.capa_ejecutada || 'CAPA_0',
-        meta.plantilla_id ? `ID: ${meta.plantilla_id}` : null,
-        meta.estado_auditoria_plantilla ? `Audit: ${meta.estado_auditoria_plantilla}` : null,
+        capaLabel,
         meta.etiqueta_cierre || null,
-        `${meta.tokens_usados || 0} tok`,
-        `${meta.latencia_ms || 0} ms`,
+        meta.latencia_ms ? `${meta.latencia_ms} ms` : null,
       ].filter(Boolean);
       items.forEach(function (txt) {
         const c = document.createElement('span');
@@ -846,7 +1449,9 @@
             },
           }),
         });
-        const data = await res.json().catch(function () { return {}; });
+        const data = await res.json().catch(function () {
+          return {};
+        });
         if (res.ok && data.ok) {
           agregarBurbujaSimulador({ rol: 'bot', texto: data.respuesta || '', meta: data });
           return;
@@ -856,13 +1461,18 @@
       // Fallback local en modo sin sesión
     }
 
-    // Simulación local Capa 0 si no hay sesión remota
     const norm = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     const match = (estado.playbooks || []).find(function (pb) {
-      return pb && pb.activa !== false && Array.isArray(pb.disparadores) && pb.disparadores.some(function (d) {
-        const dn = String(d || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-        return dn && (norm === dn || norm.includes(dn));
-      });
+      return (
+        pb &&
+        pb.activa !== false &&
+        pb.estado_auditoria !== 'descartada' &&
+        Array.isArray(pb.disparadores) &&
+        pb.disparadores.some(function (d) {
+          const dn = String(d || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          return dn && (norm === dn || norm.includes(dn));
+        })
+      );
     });
 
     if (match) {
@@ -880,7 +1490,7 @@
     } else {
       agregarBurbujaSimulador({
         rol: 'bot',
-        texto: 'Sin coincidencia en Capa 0 local. Inicia sesión para evaluar Capa 1 / Capa 2 en el servidor de simulación.',
+        texto: 'Inicia sesión con Google para probar respuestas completas con inteligencia artificial.',
         meta: {
           capa_ejecutada: 'CAPA_2',
           plantilla_id: null,
@@ -898,8 +1508,11 @@
       if (el) el.textContent = val;
     };
 
-    setTxt('tenant-label', estado.variables_negocio?.nombre_negocio || estado.comercioId);
-    setTxt('modo-badge', MODO_LABELS[estado.modo_operativo] || 'Retail');
+    const nombreVisible =
+      (estado.variables_negocio && estado.variables_negocio.nombre_negocio) ||
+      (estado.comercioId === 'demo_comercio_local' ? 'Mi Asistente' : 'Mi Negocio');
+    setTxt('tenant-label', nombreVisible);
+    setTxt('modo-badge', MODO_LABELS[estado.modo_operativo] || 'Tienda');
 
     const led = document.getElementById('bot-led');
     if (led) {
@@ -918,11 +1531,16 @@
     if (syncText) {
       const pendientes = Array.isArray(estado.colaOffline) ? estado.colaOffline.length : 0;
       syncText.textContent = !navigator.onLine
-        ? (pendientes > 0 ? `Offline (${pendientes})` : 'Offline')
-        : (pendientes > 0 ? `Cola (${pendientes})` : 'Listo');
+        ? pendientes > 0
+          ? `Sin red (${pendientes})`
+          : 'Sin red'
+        : pendientes > 0
+          ? `Guardando (${pendientes})`
+          : sesionUsuarioActual
+            ? 'Guardado'
+            : 'Demo';
     }
 
-    // KPIs y ahorro Capa 0
     const t = estado.telemetria || {};
     const totalTurnos =
       Number(t.turnos_capa0_cero_tokens || 0) +
@@ -930,24 +1548,29 @@
       Number(t.turnos_capa2_ia || 0);
     const pctCapa0 = totalTurnos > 0 ? Math.round((Number(t.turnos_capa0_cero_tokens || 0) / totalTurnos) * 100) : 0;
 
-    setTxt('periodo-badge', t.periodo || '2026-12');
+    setTxt('periodo-badge', t.periodo || periodoActualYYYYMM());
     setTxt('kpi-mensajes', `${t.mensajes_entrantes || 0} / ${t.mensajes_salientes || 0}`);
     setTxt('kpi-sesiones', String(t.sesiones_ventana_24h || 0));
     setTxt('kpi-tokens', Number(t.tokens_totales_gemini || 0).toLocaleString('es-CO'));
     setTxt('kpi-preordenes', String(t.preordenes_creadas || 0));
     setTxt('kpi-capa0-pct', `${pctCapa0}%`);
     setTxt('kpi-tokens-ahorrados', Number(t.tokens_ahorrados_est || 0).toLocaleString('es-CO'));
-    setTxt('perfil-progreso-badge', `Encuesta ${estado.perfil_encuesta?.porcentaje || 0}%`);
+    setTxt('perfil-progreso-badge', `Perfil ${(estado.perfil_encuesta && estado.perfil_encuesta.porcentaje) || 0}%`);
 
-    const capsActivas = Object.keys(estado.capacidades || {}).filter(function (k) {
-      return estado.capacidades[k] === true;
-    });
+    const estWa =
+      estado.conexiones &&
+      estado.conexiones.meta_whatsapp &&
+      estado.conexiones.meta_whatsapp.estado === 'conectado'
+        ? 'WhatsApp activo'
+        : estado.estado_activacion === 'pendiente_activacion'
+          ? `WhatsApp en activación (${estado.telefono_solicitado})`
+          : 'WhatsApp pendiente por conectar';
+    const sufijoKatu = estado.proyecto_edt_id ? ` · Proyecto KATU: ${estado.proyecto_edt_id}` : '';
     setTxt(
       'resumen-capacidades-texto',
-      `Modo activo: ${estado.modo_operativo} · Capacidades: ${capsActivas.join(', ') || 'básicas'}.`
+      `Tipo: ${MODO_LABELS[estado.modo_operativo] || 'Tienda'} · ${estWa}${sufijoKatu}.`
     );
 
-    // Sincronizar selector de modo y toggles de capacidades
     const selectModo = document.getElementById('select-modo-operativo');
     if (selectModo) selectModo.value = estado.modo_operativo;
     document.querySelectorAll('[data-cap]').forEach(function (chk) {
@@ -955,7 +1578,6 @@
       chk.checked = Boolean(estado.capacidades && estado.capacidades[cap]);
     });
 
-    // Formulario de configuración
     const tonoEl = document.getElementById('input-tono');
     const bienEl = document.getElementById('input-bienvenida');
     const horEl = document.getElementById('input-horarios');
@@ -967,7 +1589,6 @@
     if (areasEl) areasEl.value = (estado.areas_transferencia || []).join(', ');
     if (etiqEl) etiqEl.value = (estado.etiquetas_cierre || []).join(', ');
 
-    // Pestaña 3 dinámica: Pedidos vs Citas vs Gestiones
     const usaPreordenes = Boolean(estado.capacidades && estado.capacidades.preordenes);
     const labelDock3 = usaPreordenes
       ? 'Pedidos'
@@ -975,8 +1596,8 @@
         ? 'Citas'
         : 'Gestiones';
     setTxt('dock-gestiones-label', labelDock3);
-    setTxt('kpi-gestiones-label', usaPreordenes ? 'Pre-órdenes' : 'Gestiones');
-    setTxt('heading-preordenes', usaPreordenes ? 'Pre-órdenes entrantes' : `${labelDock3} tipificadas`);
+    setTxt('kpi-gestiones-label', labelDock3);
+    setTxt('heading-preordenes', usaPreordenes ? 'Pedidos entrantes' : `${labelDock3} registradas`);
 
     const poContainer = document.getElementById('preordenes-list');
     if (usaPreordenes) {
@@ -993,7 +1614,7 @@
         if (preordenesPropias.length === 0) {
           const empty = document.createElement('p');
           empty.className = 'row-meta';
-          empty.textContent = 'Sin pre-órdenes registradas aún.';
+          empty.textContent = 'Aquí aparecerán los pedidos que tome tu asistente por WhatsApp.';
           poContainer.appendChild(empty);
         } else {
           preordenesPropias.forEach(function (po) {
@@ -1009,7 +1630,7 @@
 
             const tag = document.createElement('span');
             tag.className = `status-tag ${po.estado === 'confirmada' ? 'status-ok' : 'status-warn'}`;
-            tag.textContent = po.estado === 'confirmada' ? 'Confirmada' : 'Pendiente';
+            tag.textContent = po.estado === 'confirmada' ? 'Confirmado' : 'Pendiente';
             title.appendChild(tag);
 
             const meta = document.createElement('p');
@@ -1030,7 +1651,8 @@
                 estado.colaOffline.push({ tipo: 'confirmar_preorden', preordenId: po.preordenId, ts: Date.now() });
                 guardarEstado(estado);
                 renderizar(estado);
-                mostrarToast(`Pre-orden ${po.preordenId} confirmada.`);
+                vaciarColaOffline(estado);
+                mostrarToast(`Pedido ${po.preordenId} confirmado.`);
               });
               row.appendChild(btnConfirm);
             }
@@ -1046,30 +1668,36 @@
       setTxt('preordenes-count', `${gestionesPropias.length} casos`);
       if (poContainer) {
         poContainer.textContent = '';
-        gestionesPropias.forEach(function (g) {
-          const row = document.createElement('div');
-          row.className = 'row-item';
-          const main = document.createElement('div');
-          main.className = 'row-main';
-          const title = document.createElement('p');
-          title.className = 'row-title';
-          title.textContent = `${g.casoId} · ${g.cliente_nombre}`;
-          const tag = document.createElement('span');
-          tag.className = 'status-tag status-info';
-          tag.textContent = g.etiqueta_cierre || '@Seguimiento';
-          title.appendChild(tag);
-          const meta = document.createElement('p');
-          meta.className = 'row-meta';
-          meta.textContent = g.resumen || '';
-          main.appendChild(title);
-          main.appendChild(meta);
-          row.appendChild(main);
-          poContainer.appendChild(row);
-        });
+        if (gestionesPropias.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'row-meta';
+          empty.textContent = 'Aquí aparecerán las citas y gestiones confirmadas por WhatsApp.';
+          poContainer.appendChild(empty);
+        } else {
+          gestionesPropias.forEach(function (g) {
+            const row = document.createElement('div');
+            row.className = 'row-item';
+            const main = document.createElement('div');
+            main.className = 'row-main';
+            const title = document.createElement('p');
+            title.className = 'row-title';
+            title.textContent = `${g.casoId} · ${g.cliente_nombre}`;
+            const tag = document.createElement('span');
+            tag.className = 'status-tag status-info';
+            tag.textContent = g.etiqueta_cierre || '@Seguimiento';
+            title.appendChild(tag);
+            const meta = document.createElement('p');
+            meta.className = 'row-meta';
+            meta.textContent = g.resumen || '';
+            main.appendChild(title);
+            main.appendChild(meta);
+            row.appendChild(main);
+            poContainer.appendChild(row);
+          });
+        }
       }
     }
 
-    // Conversaciones y handoff (aislamiento estricto por comercioId)
     const convContainer = document.getElementById('conversaciones-list');
     const convPropias = (estado.conversaciones || []).filter(function (c) {
       return c.comercioId === estado.comercioId;
@@ -1077,64 +1705,72 @@
     const pausadas = convPropias.filter(function (c) {
       return c.handoff_activo === true;
     }).length;
-    setTxt('handoff-count', `${pausadas} en pausa`);
+    setTxt('handoff-count', `${pausadas} atendidos por ti`);
 
     if (convContainer) {
       convContainer.textContent = '';
-      convPropias.forEach(function (conv) {
-        const row = document.createElement('div');
-        row.className = 'row-item';
+      if (convPropias.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'row-meta';
+        empty.textContent = 'Cuando tus clientes te escriban por WhatsApp verás sus chats aquí.';
+        convContainer.appendChild(empty);
+      } else {
+        convPropias.forEach(function (conv) {
+          const row = document.createElement('div');
+          row.className = 'row-item';
 
-        const main = document.createElement('div');
-        main.className = 'row-main';
+          const main = document.createElement('div');
+          main.className = 'row-main';
 
-        const title = document.createElement('p');
-        title.className = 'row-title';
-        title.textContent = conv.nombre_cliente || conv.conversacionId;
+          const title = document.createElement('p');
+          title.className = 'row-title';
+          title.textContent = conv.nombre_cliente || conv.conversacionId;
 
-        const tag = document.createElement('span');
-        tag.className = `status-tag ${conv.handoff_activo ? 'status-warn' : 'status-ok'}`;
-        tag.textContent = conv.handoff_activo ? 'Handoff humano' : 'Bot activo';
-        title.appendChild(tag);
+          const tag = document.createElement('span');
+          tag.className = `status-tag ${conv.handoff_activo ? 'status-warn' : 'status-ok'}`;
+          tag.textContent = conv.handoff_activo ? 'Atiendes tú' : 'Asistente activo';
+          title.appendChild(tag);
 
-        if (conv.ultima_etiqueta_cierre) {
-          const et = document.createElement('span');
-          et.className = 'status-tag status-info';
-          et.textContent = conv.ultima_etiqueta_cierre;
-          title.appendChild(et);
-        }
+          if (conv.ultima_etiqueta_cierre) {
+            const et = document.createElement('span');
+            et.className = 'status-tag status-info';
+            et.textContent = conv.ultima_etiqueta_cierre;
+            title.appendChild(et);
+          }
 
-        const meta = document.createElement('p');
-        meta.className = 'row-meta';
-        meta.textContent = conv.ultimo_mensaje || '';
+          const meta = document.createElement('p');
+          meta.className = 'row-meta';
+          meta.textContent = conv.ultimo_mensaje || '';
 
-        main.appendChild(title);
-        main.appendChild(meta);
+          main.appendChild(title);
+          main.appendChild(meta);
 
-        const btnHandoff = document.createElement('button');
-        btnHandoff.type = 'button';
-        btnHandoff.className = 'btn-secondary';
-        btnHandoff.textContent = conv.handoff_activo ? 'Devolver al bot' : 'Tomar chat';
-        btnHandoff.addEventListener('click', function () {
-          conv.handoff_activo = !conv.handoff_activo;
-          estado.colaOffline.push({
-            tipo: conv.handoff_activo ? 'activar_handoff' : 'desactivar_handoff',
-            conversacionId: conv.conversacionId,
-            ts: Date.now(),
+          const btnHandoff = document.createElement('button');
+          btnHandoff.type = 'button';
+          btnHandoff.className = 'btn-secondary';
+          btnHandoff.textContent = conv.handoff_activo ? 'Devolver al asistente' : 'Atender yo';
+          btnHandoff.addEventListener('click', function () {
+            conv.handoff_activo = !conv.handoff_activo;
+            estado.colaOffline.push({
+              tipo: conv.handoff_activo ? 'activar_handoff' : 'desactivar_handoff',
+              conversacionId: conv.conversacionId,
+              ts: Date.now(),
+            });
+            guardarEstado(estado);
+            renderizar(estado);
+            vaciarColaOffline(estado);
+            mostrarToast(
+              conv.handoff_activo
+                ? `Asistente pausado para ${conv.nombre_cliente}. Puedes responderle directo.`
+                : `El asistente volvió a atender a ${conv.nombre_cliente}.`
+            );
           });
-          guardarEstado(estado);
-          renderizar(estado);
-          mostrarToast(
-            conv.handoff_activo
-              ? `Bot pausado para ${conv.nombre_cliente}.`
-              : `Control devuelto al bot para ${conv.nombre_cliente}.`
-          );
-        });
 
-        row.appendChild(main);
-        row.appendChild(btnHandoff);
-        convContainer.appendChild(row);
-      });
+          row.appendChild(main);
+          row.appendChild(btnHandoff);
+          convContainer.appendChild(row);
+        });
+      }
     }
 
     renderizarTarjetaAuditoria(estado);
@@ -1149,7 +1785,7 @@
     const aud = obtenerAuditor();
     const resumen = aud
       ? aud.calcularResumenAuditoria(estado.playbooks || [], estado.auditoria_playbooks)
-      : (estado.auditoria_playbooks || { total: 0, revisadas: 0, porcentaje: 0, estado: 'pendiente' });
+      : estado.auditoria_playbooks || { total: 0, revisadas: 0, porcentaje: 0, estado: 'pendiente' };
     estado.auditoria_playbooks = resumen;
 
     const card = document.getElementById('card-tarea-auditoria');
@@ -1163,45 +1799,27 @@
     if (fill) fill.style.width = `${resumen.porcentaje}%`;
     if (texto) {
       if (resumen.total === 0) {
-        texto.textContent = 'Fabrica tu banco de Playbooks en Cerebro para auditar tus respuestas en modo Tinder.';
+        texto.textContent = 'Responde las 12 preguntas rápidas y aprueba cómo le hablará tu asistente a tus clientes.';
       } else if (resumen.estado === 'completada') {
-        texto.textContent = `Auditoría completada (${resumen.aprobadas} aprobadas, ${resumen.personalizadas} personalizadas, ${resumen.descartadas} descartadas).`;
+        texto.textContent = `Todas revisadas (${resumen.aprobadas} aprobadas, ${resumen.personalizadas} personalizadas).`;
       } else {
-        texto.textContent = `Llevas ${resumen.revisadas} de ${resumen.total} plantillas revisadas (${resumen.porcentaje}%). Continúa justo donde pausaste.`;
+        texto.textContent = `Llevas ${resumen.revisadas} de ${resumen.total} respuestas revisadas (${resumen.porcentaje}%).`;
       }
     }
     if (btn) {
-      btn.textContent = resumen.total === 0
-        ? 'Ir a Encuesta y Fabricar'
-        : resumen.estado === 'completada'
-          ? 'Revisar Playbooks'
-          : 'Continuar auditoría';
+      btn.textContent =
+        resumen.total === 0
+          ? 'Empezar ahora'
+          : resumen.estado === 'completada'
+            ? 'Ver mis respuestas'
+            : 'Continuar revisión';
     }
   }
 
   function inicializar() {
-    let estado = cargarEstado(resolverComercioAutenticado());
+    const estado = cargarEstado(resolverComercioAutenticado());
     renderizar(estado);
-
-    suscribirAuthFirebase(estado, function (nuevoComercioId) {
-      estado = cargarEstado(nuevoComercioId);
-      renderizar(estado);
-      sincronizarEstadoConexiones(estado);
-    });
-
-    // Dock inferior 5 pestañas
-    document.querySelectorAll('.dock-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        activarPestana(btn.getAttribute('data-tab'));
-      });
-    });
-
-    // Sub-tabs de Cerebro
-    document.querySelectorAll('.subtab-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        activarSubtab(btn.getAttribute('data-subtab'));
-      });
-    });
+    cargarConfigGlobalSoporte();
 
     const aud = obtenerAuditor();
     if (aud) {
@@ -1212,6 +1830,7 @@
         onCambio: function (resumen) {
           estado.auditoria_playbooks = resumen;
           guardarEstado(estado);
+          programarGuardadoTenantRemoto(estado);
           renderizarTarjetaAuditoria(estado);
           renderizarPlaybooks(estado);
         },
@@ -1221,6 +1840,38 @@
         onToast: mostrarToast,
       });
     }
+
+    suscribirAuthFirebase(estado, function (nuevoComercioId) {
+      const cargado = cargarEstado(nuevoComercioId);
+      reemplazarEstadoEnSitio(estado, cargado);
+      resincronizarAuditorTinder(estado);
+      renderizar(estado);
+      sincronizarEstadoConexiones(estado);
+      hidratarDesdeFirestore(estado);
+    });
+
+    document.querySelectorAll('[data-google-login]').forEach(function (btn) {
+      btn.addEventListener('click', iniciarSesionConGoogle);
+    });
+
+    const btnLogout = document.getElementById('btn-cerrar-sesion');
+    if (btnLogout) {
+      btnLogout.addEventListener('click', function () {
+        cerrarSesionGoogle(estado);
+      });
+    }
+
+    document.querySelectorAll('.dock-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activarPestana(btn.getAttribute('data-tab'));
+      });
+    });
+
+    document.querySelectorAll('.subtab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activarSubtab(btn.getAttribute('data-subtab'));
+      });
+    });
 
     const btnContinuarAud = document.getElementById('btn-continuar-auditoria');
     if (btnContinuarAud) {
@@ -1232,6 +1883,13 @@
           activarSubtab('auditar');
           if (auditorTinderCtrl) auditorTinderCtrl.refrescar();
         }
+      });
+    }
+
+    const btnIrWaHome = document.getElementById('btn-ir-whatsapp-home');
+    if (btnIrWaHome) {
+      btnIrWaHome.addEventListener('click', function () {
+        activarPestana('conexiones');
       });
     }
 
@@ -1250,7 +1908,85 @@
       });
     }
 
-    // Toggle maestro bot ON/OFF
+    // Nivel 4: Solicitud de Activación Asistida por número de WhatsApp
+    const formActivarWa = document.getElementById('form-activar-whatsapp');
+    if (formActivarWa) {
+      formActivarWa.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        if (!sesionUsuarioActual && estado.comercioId === 'demo_comercio_local') {
+          mostrarToast('Primero pulsa "Entrar con Google" para guardar tu número.');
+          return;
+        }
+        const inputTel = document.getElementById('input-wa-telefono-solicitud');
+        const telNorm = normalizarTelefono(inputTel ? inputTel.value : '');
+        if (!telNorm) {
+          mostrarToast('Escribe un número válido con indicativo (ej. +57 300 123 4567).');
+          return;
+        }
+        const btn = document.getElementById('btn-solicitar-activacion');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Guardando...';
+        }
+        try {
+          estado.telefono_solicitado = telNorm;
+          if (estado.estado_activacion !== 'activo') {
+            estado.estado_activacion = 'pendiente_activacion';
+          }
+          estado.activacion_solicitada_en_ms = Date.now();
+          guardarEstado(estado);
+          const ok = await persistirTenantEnFirestore(estado);
+          if (!ok) {
+            estado.colaOffline.push({ tipo: 'sync_tenant', ts: Date.now() });
+            guardarEstado(estado);
+          }
+          renderizar(estado);
+          mostrarToast('Solicitud guardada. Te contactaremos para validar el código de 6 dígitos.');
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            renderizarActivacionFacil(estado);
+          }
+        }
+      });
+    }
+
+    const btnSoporteAct = document.getElementById('btn-soporte-activacion');
+    if (btnSoporteAct) {
+      btnSoporteAct.addEventListener('click', function () {
+        const negocio = (estado.variables_negocio && estado.variables_negocio.nombre_negocio) || 'Mi Negocio';
+        const resumen =
+          'Hola, solicito activar mi asistente KATU WhatsApp. Negocio: ' +
+          negocio +
+          ' | Número: ' +
+          (estado.telefono_solicitado || 'Sin número') +
+          ' | ID: ' +
+          estado.comercioId;
+        const telSoporte =
+          numeroSoporteGlobal ||
+          (typeof window.GEOKATU_SOPORTE_WA === 'string'
+            ? window.GEOKATU_SOPORTE_WA.replace(/[^\d]/g, '')
+            : '');
+        if (telSoporte.length >= 10) {
+          const waUrl = 'https://wa.me/' + telSoporte + '?text=' + encodeURIComponent(resumen);
+          window.open(waUrl, '_blank', 'noopener');
+          return;
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard
+            .writeText(resumen)
+            .then(function () {
+              mostrarToast('Datos de activación copiados. Envíalos a tu asesor de soporte.');
+            })
+            .catch(function () {
+              mostrarToast('Solicitud registrada en tu cuenta. Te contactaremos pronto.');
+            });
+        } else {
+          mostrarToast('Solicitud registrada en tu cuenta. Te contactaremos pronto.');
+        }
+      });
+    }
+
     const btnToggle = document.getElementById('btn-toggle-bot');
     if (btnToggle) {
       btnToggle.addEventListener('click', function () {
@@ -1258,11 +1994,11 @@
         estado.colaOffline.push({ tipo: 'toggle_bot', activo: estado.activo, ts: Date.now() });
         guardarEstado(estado);
         renderizar(estado);
-        mostrarToast(estado.activo ? 'Asistente WhatsApp activado.' : 'Asistente WhatsApp pausado.');
+        vaciarColaOffline(estado);
+        mostrarToast(estado.activo ? 'Asistente encendido.' : 'Asistente en pausa.');
       });
     }
 
-    // Selector modo_operativo y capacidades
     const selectModo = document.getElementById('select-modo-operativo');
     if (selectModo) {
       selectModo.addEventListener('change', function () {
@@ -1273,8 +2009,9 @@
         }
         wizardIndiceActual = 0;
         guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
         renderizar(estado);
-        mostrarToast(`Modo actualizado a ${MODO_LABELS[estado.modo_operativo] || estado.modo_operativo}.`);
+        mostrarToast(`Tipo actualizado a ${MODO_LABELS[estado.modo_operativo] || estado.modo_operativo}.`);
       });
     }
 
@@ -1283,11 +2020,11 @@
         const cap = chk.getAttribute('data-cap');
         estado.capacidades[cap] = chk.checked;
         guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
         renderizar(estado);
       });
     });
 
-    // Navegación del Wizard Dual
     const btnRap = document.getElementById('btn-nivel-rapido');
     const btnPro = document.getElementById('btn-nivel-profesional');
     if (btnRap) {
@@ -1295,6 +2032,7 @@
         estado.perfil_encuesta.nivel = 'rapido';
         wizardIndiceActual = 0;
         guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
         renderizarWizard(estado);
       });
     }
@@ -1308,6 +2046,7 @@
         }
         wizardIndiceActual = 0;
         guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
         renderizarWizard(estado);
       });
     }
@@ -1328,7 +2067,9 @@
     if (btnSkip) {
       btnSkip.addEventListener('click', function () {
         const wiz = obtenerWizard();
-        const total = wiz ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length : 12;
+        const total = wiz
+          ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length
+          : 12;
         if (wizardIndiceActual < total - 1) {
           wizardIndiceActual += 1;
           renderizarWizard(estado);
@@ -1338,7 +2079,9 @@
     if (btnNext) {
       btnNext.addEventListener('click', function () {
         const wiz = obtenerWizard();
-        const total = wiz ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length : 12;
+        const total = wiz
+          ? wiz.obtenerPreguntas({ modo_operativo: estado.modo_operativo, nivel: estado.perfil_encuesta.nivel }).length
+          : 12;
         if (wizardIndiceActual < total - 1) {
           wizardIndiceActual += 1;
           renderizarWizard(estado);
@@ -1353,7 +2096,6 @@
       });
     }
 
-    // Exportar / Importar Perfil JSON (sin secretos)
     const btnExport = document.getElementById('btn-export-json');
     if (btnExport) {
       btnExport.addEventListener('click', function () {
@@ -1364,10 +2106,12 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `geokatu_wa_perfil_${estado.comercioId}.json`;
+        a.download = `katu_whatsapp_respaldo_${estado.comercioId}.json`;
         a.click();
-        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        mostrarToast('Perfil JSON exportado sin secretos.');
+        window.setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1000);
+        mostrarToast('Respaldo descargado (sin claves privadas).');
       });
     }
 
@@ -1390,10 +2134,12 @@
             if (importado.playbooks.length > 0) estado.playbooks = importado.playbooks;
             wizardIndiceActual = 0;
             guardarEstado(estado);
+            resincronizarAuditorTinder(estado);
+            programarGuardadoTenantRemoto(estado);
             renderizar(estado);
-            mostrarToast('Perfil JSON importado y validado correctamente.');
+            mostrarToast('Respaldo cargado correctamente.');
           } catch (_) {
-            mostrarToast('El archivo JSON no tiene un formato válido.');
+            mostrarToast('El archivo seleccionado no es un respaldo válido.');
           }
         };
         reader.readAsText(file);
@@ -1401,7 +2147,6 @@
       });
     }
 
-    // Botón fabricar playbooks
     const btnRegen = document.getElementById('btn-regenerar-playbooks');
     if (btnRegen) {
       btnRegen.addEventListener('click', function () {
@@ -1409,7 +2154,6 @@
       });
     }
 
-    // Simulador de chat
     const formSim = document.getElementById('form-simulador');
     if (formSim) {
       formSim.addEventListener('submit', function (ev) {
@@ -1426,11 +2170,10 @@
       btnSimReset.addEventListener('click', function () {
         const box = document.getElementById('sim-messages');
         if (box) box.textContent = '';
-        mostrarToast('Simulación reiniciada.');
+        mostrarToast('Chat de prueba limpio.');
       });
     }
 
-    // Formulario de configuración base
     const form = document.getElementById('form-config');
     if (form) {
       form.addEventListener('submit', function (ev) {
@@ -1441,16 +2184,43 @@
         estado.variables_negocio.horarios = estado.config.horarios;
         const areasRaw = document.getElementById('input-areas').value;
         const etiqRaw = document.getElementById('input-etiquetas').value;
-        estado.areas_transferencia = areasRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-        estado.etiquetas_cierre = etiqRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        estado.areas_transferencia = areasRaw
+          .split(',')
+          .map(function (s) {
+            return s.trim();
+          })
+          .filter(Boolean);
+        estado.etiquetas_cierre = etiqRaw
+          .split(',')
+          .map(function (s) {
+            return s.trim();
+          })
+          .filter(Boolean);
         estado.colaOffline.push({ tipo: 'actualizar_config', config: estado.config, ts: Date.now() });
         guardarEstado(estado);
         renderizar(estado);
-        mostrarToast('Configuración guardada en almacenamiento local.');
+        vaciarColaOffline(estado);
+        mostrarToast('Cambios guardados.');
       });
     }
 
-    // Bóveda Write-Only GWA-09 + Webhook copy
+    const btnVincularEdt = document.getElementById('btn-vincular-edt');
+    if (btnVincularEdt) {
+      btnVincularEdt.addEventListener('click', function () {
+        const inp = document.getElementById('input-proyecto-edt-id');
+        const val = inp ? inp.value.trim() : '';
+        if (val && !/^[A-Za-z0-9_-]{2,80}$/.test(val)) {
+          mostrarToast('Código de proyecto KATU inválido.');
+          return;
+        }
+        estado.proyecto_edt_id = val || null;
+        guardarEstado(estado);
+        programarGuardadoTenantRemoto(estado);
+        renderizar(estado);
+        mostrarToast(val ? `Conectado al proyecto KATU ${val}.` : 'Modo independiente activado.');
+      });
+    }
+
     document.querySelectorAll('[data-save]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         guardarYProbarCredencial(estado, btn.getAttribute('data-save'));
@@ -1462,11 +2232,14 @@
       btnCopyWebhook.addEventListener('click', function () {
         const url = construirUrlWebhook(estado.comercioId);
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(url).then(function () {
-            mostrarToast('URL del webhook copiada al portapapeles.');
-          }).catch(function () {
-            mostrarToast('Copia manualmente la URL mostrada en pantalla.');
-          });
+          navigator.clipboard
+            .writeText(url)
+            .then(function () {
+              mostrarToast('URL del webhook copiada.');
+            })
+            .catch(function () {
+              mostrarToast('Copia manualmente la URL mostrada en pantalla.');
+            });
         } else {
           mostrarToast('Copia manualmente la URL mostrada en pantalla.');
         }
@@ -1486,8 +2259,13 @@
       });
     }
 
-    window.addEventListener('online', function () { renderizar(estado); });
-    window.addEventListener('offline', function () { renderizar(estado); });
+    window.addEventListener('online', function () {
+      renderizar(estado);
+      vaciarColaOffline(estado);
+    });
+    window.addEventListener('offline', function () {
+      renderizar(estado);
+    });
   }
 
   if (document.readyState === 'loading') {
