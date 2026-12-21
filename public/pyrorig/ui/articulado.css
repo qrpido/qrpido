@@ -14,3 +14,6 @@
 
 #montaje2d{z-index:20}
 #elenco.oculto-submodal{display:none!important}
+
+#montaje2d .hist-btn{display:inline-flex;align-items:center;justify-content:center;min-width:42px;color:#eaf4ff;background:#163152;border:1px solid #55acff}
+#montaje2d .hist-btn:disabled{opacity:.35;border-color:#3a4f6b;background:#101c2e}

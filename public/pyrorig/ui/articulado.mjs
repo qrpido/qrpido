@@ -24,10 +24,13 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   }
   const fila=()=>crear(panel,'div');
   const top=fila();crear(top,'strong','2D articulado');
-  const bUndo=accion(top,'↶',()=>{if(!pilaDeshacer.length)return;pilaRehacer.push(snapEstado());restaurarEstado(pilaDeshacer.pop());actualizar();aviso.textContent='Cambio deshecho.';});
-  bUndo.title='Deshacer';
-  const bRedo=accion(top,'↷',()=>{if(!pilaRehacer.length)return;pilaDeshacer.push(snapEstado());restaurarEstado(pilaRehacer.pop());actualizar();aviso.textContent='Cambio rehecho.';});
-  bRedo.title='Rehacer';
+  const svgHist=d=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  const bUndo=accion(top,'',()=>{if(!pilaDeshacer.length)return;pilaRehacer.push(snapEstado());restaurarEstado(pilaDeshacer.pop());actualizar();aviso.textContent='Cambio deshecho.';});
+  bUndo.className='hist-btn';bUndo.title='Deshacer';bUndo.setAttribute('aria-label','Deshacer');
+  bUndo.innerHTML=svgHist('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
+  const bRedo=accion(top,'',()=>{if(!pilaRehacer.length)return;pilaDeshacer.push(snapEstado());restaurarEstado(pilaRehacer.pop());actualizar();aviso.textContent='Cambio rehecho.';});
+  bRedo.className='hist-btn';bRedo.title='Rehacer';bRedo.setAttribute('aria-label','Rehacer');
+  bRedo.innerHTML=svgHist('<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>');
   accion(top,'Revisar',()=>{
     const hall=[];
     for(const b of m.huesos){
@@ -436,6 +439,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       }));
       accion(prop,'Copiar pose',()=>{
         globalThis.__pyrorigPosePortapapeles=capturarPoseCuadro(m,frame,giroEn);
+        actualizar();
         aviso.textContent='Pose del cuadro '+frame+' copiada (compatible entre actores).';
       });
       if(globalThis.__pyrorigPosePortapapeles)accion(prop,'Pegar pose',()=>{
