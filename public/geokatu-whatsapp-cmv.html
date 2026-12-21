@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>GEOKATU · WhatsApp CMV v2.4</title>
+  <link rel="manifest" href="./wa-cmv/manifest.json" />
   <link rel="stylesheet" href="./wa-cmv/styles.css" />
 </head>
 <body>
@@ -380,7 +384,7 @@
         </div>
       </section>
 
-      <!-- VISTA 5: CONEXIONES (Bóveda Write-Only GWA-09 + Auth GWA-09b intactos) -->
+      <!-- VISTA 5: CONEXIONES (Bóveda Write-Only GWA-09 + Vínculo KATU EDT opcional) -->
       <section class="tab-view scroll-container-y" data-view="conexiones" id="view-conexiones" aria-label="Conexiones y bóveda">
         <div class="view-inner">
           <article class="card glass" id="card-conexiones" aria-labelledby="heading-conexiones">
@@ -399,7 +403,7 @@
             <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
               <div>
                 <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
-                <p class="auth-banner-text">Autentícate con tu cuenta para guardar y verificar tus claves en la bóveda segura.</p>
+                <p class="auth-banner-text">Autentícate con tu cuenta para sincronizar tus datos reales y guardar claves en tu bóveda segura.</p>
               </div>
               <a href="./index.html" class="btn-secondary" id="link-auth-return">Ir a GEOKATU</a>
             </div>
@@ -478,6 +482,28 @@
               </div>
             </div>
           </article>
+
+          <!-- Puente opcional con Super App KATU (EDT) -->
+          <article class="card glass" id="card-puente-edt" aria-labelledby="heading-puente-edt">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                </svg>
+                <h2 id="heading-puente-edt">Vínculo con Proyecto KATU (Opcional)</h2>
+              </div>
+              <span class="badge" id="edt-vinculo-badge">Independiente</span>
+            </div>
+            <p class="row-meta">Esta app opera de forma autónoma. Si creaste un proyecto de Ventas y Atención en KATU (/edt), vincula su ID aquí.</p>
+            <div class="vault-inputs">
+              <input type="text" class="vault-input" id="input-proyecto-edt-id" maxlength="80" placeholder="ID de espacio KATU (opcional)" />
+              <button type="button" class="btn-secondary" id="btn-vincular-edt">Guardar vínculo</button>
+            </div>
+            <div class="action-row">
+              <a href="/edt" class="btn-ghost" id="link-abrir-edt">Abrir Super App KATU</a>
+            </div>
+          </article>
         </div>
       </section>
     </main>
@@ -548,6 +574,7 @@
 
   <script src="/__/firebase/firebase-app-compat.js" defer></script>
   <script src="/__/firebase/firebase-auth-compat.js" defer></script>
+  <script src="/__/firebase/firebase-firestore-compat.js" defer></script>
   <script src="/__/firebase/init.js" defer></script>
   <script src="./wa-cmv/wizard.js" defer></script>
   <script src="./wa-cmv/auditor-tinder.js" defer></script>
