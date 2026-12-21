@@ -29,6 +29,7 @@
         ".git",
         "firebase-debug.log",
         "firebase-debug.*.log",
+        ".env*",
         "*.local",
         "test"
       ]
@@ -44,6 +45,24 @@
       "**/node_modules/**"
     ],
     "headers": [
+      {
+        "source": "/edt",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
+        "source": "/edt.html",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
       {
         "source": "**",
         "headers": [
@@ -66,6 +85,24 @@
           {
             "key": "Permissions-Policy",
             "value": "geolocation=(self), camera=(self), microphone=()"
+          }
+        ]
+      },
+      {
+        "source": "/edt",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          }
+        ]
+      },
+      {
+        "source": "/edt.html",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
           }
         ]
       },
@@ -167,6 +204,41 @@
         "source": "/edt-api/inicio/crear",
         "function": {
           "functionId": "edtInicioCreate",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/cuenta/sync",
+        "function": {
+          "functionId": "edtCuentaSync",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/agente/vinculos",
+        "function": {
+          "functionId": "edtAgenteVinculos",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/agente/ejecucion",
+        "function": {
+          "functionId": "edtAgenteEjecucion",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/puente/orden",
+        "function": {
+          "functionId": "edtPuenteOrden",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/edt-api/puente/llaves",
+        "function": {
+          "functionId": "edtPuenteLlaves",
           "region": "us-central1"
         }
       },
