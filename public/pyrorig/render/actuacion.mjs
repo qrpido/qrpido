@@ -39,9 +39,13 @@ export function sincronizar({energia,zcr=[],alto,umbral,dt},texto){
   return {cuadros,dt,energia,zcr,alto,umbral};
 }
 export function interpretar(a,c,t,pista){
-  const fase=t%7;
+  // Mismo reloj en el editor y en salida. La pieza ocular identifica el dibujo.
+  let semilla=17;
+  for(const ch of String(c.ojos_abiertos?.pieza||''))semilla=(Math.imul(31,semilla)+ch.charCodeAt(0))>>>0;
+  const vida=t+(semilla%4093)/1024;
+  const fase=vida%7;
   const cerrar=a.parpadeo&&((fase>=2.2&&fase<2.34)||(fase>=5.85&&fase<6));
-  const direccion=a.mirada==='auto'?['centro','izquierda','centro','derecha'][Math.floor(t/1.65)%4]:a.mirada;
+  const direccion=a.mirada==='auto'?['centro','izquierda','centro','derecha'][Math.floor(vida/1.65)%4]:a.mirada;
   let ojos=cerrar&&c.ojos_cerrados?'ojos_cerrados':c['ojos_'+direccion]?'ojos_'+direccion:'ojos_abiertos';
   let cejas=c['cejas_'+a.emocion]?'cejas_'+a.emocion:'cejas';
   let reposo=c['boca_'+a.emocion]?'boca_'+a.emocion:'boca_mbp';
@@ -52,12 +56,12 @@ export function interpretar(a,c,t,pista){
   const {eventos}=extraerEtiquetasExpr(a.texto||'');
   const claveExpr=eventos.length?eventos[eventos.length-1].clave:(a.expresion||'neutra');
   const intensidadExpr=eventos.length?eventos[eventos.length-1].intensidad:1;
-  let pose=evaluarExpresionMeme(claveExpr,t,{intensidad:intensidadExpr,parpadeo:a.parpadeo!==false});
+  let pose=evaluarExpresionMeme(claveExpr,t,{intensidad:intensidadExpr,semilla,parpadeo:false});
   const reaccion=expresionEn(a.intenciones,t,'escena');
   const voz=expresionEn(a.intenciones,tP);
   const cue=reaccion?.peso>0?reaccion:voz;
   if(cue&&cue.peso>0){
-    const objetivo=evaluarExpresionMeme(cue.expresion,t,{parpadeo:a.parpadeo!==false});
+    const objetivo=evaluarExpresionMeme(cue.expresion,t,{semilla,parpadeo:false});
     pose.clave=cue.expresion==='neutra'?claveExpr:cue.expresion;
     
     // Use authored sprites for expression and gaze; never fabricate mouth geometry.
@@ -73,6 +77,14 @@ export function interpretar(a,c,t,pista){
       for(const k of Object.keys(pose[grupo]))if(typeof pose[grupo][k]==='number')
         pose[grupo][k]+=(objetivo[grupo][k]-pose[grupo][k])*cue.peso;
   }
+  // Evita un segundo parpadeo independiente en las capas de párpado.
+  if(a.parpadeo&&!c.ojos_cerrados){
+    const pulso=x=>Math.max(0,Math.min(1,1.45-Math.abs(fase-x)/.09));
+    const cierre=Math.max(pulso(2.27),pulso(5.92));
+    pose.parpado.supL=Math.max(pose.parpado.supL,cierre);
+    pose.parpado.supR=Math.max(pose.parpado.supR,cierre);
+  }
+  pose.selloLabial=pedido==='boca_mbp';
   pose.miradaRegistrada=['ojos_izquierda','ojos_derecha','ojos_arriba','ojos_abajo'].includes(ojos);
   pose.miradaForzada=pose.miradaRegistrada&&a.mirada!=='auto';
   if(cue&&cue.peso>0&&!pose.miradaRegistrada&&pose.clave==='neutra')pose.clave=cue.expresion;

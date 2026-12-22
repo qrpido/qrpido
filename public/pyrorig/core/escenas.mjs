@@ -13,11 +13,15 @@ export function validarEscenas(lista,elenco=[],fotos){
   for(const e of lista){
     exigir(e&&typeof e.id==='string'&&/^[0-9a-f]{32}$/.test(e.id)&&!ids.has(e.id)&&typeof e.nombre==='string'&&e.nombre.trim()&&e.nombre.length<=70,'Revisa el nombre del escenario.');
     ids.add(e.id);
+    for(const k of ["episodio","secuenciaNombre"])if(e[k]!==undefined)exigir(typeof e[k]==="string"&&e[k].trim()&&e[k].length<=60,"Nombre de producción inválido.");
+    if(e.corteBloque!==undefined)exigir(typeof e.corteBloque==="boolean","Corte de bloque inválido.");
     exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
     validarMontaje(e);
     if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
     if(e.cine!==undefined){
       exigir(e.cine&&typeof e.cine==='object'&&!Array.isArray(e.cine),'Dirección de cámara inválida.');
+      if(e.cine.profundidad!==undefined)exigir(['natural','estudio','sol','luna'].includes(e.cine.profundidad),'Profundidad inválida.');
+      if(e.cine.tercios!==undefined)exigir([-1,0,1].includes(e.cine.tercios),'Composición inválida.');
       if(e.cine.anatomica!==undefined)exigir(typeof e.cine.anatomica==='boolean','Encuadre inválido.');
       if(e.cine.foco!==undefined)exigir(['apagado','izquierda','derecha','alarma'].includes(e.cine.foco),'Foco inválido.');
       if(e.cine.potencia!==undefined)exigir(rango(e.cine.potencia,0,100),'Intensidad inválida.');

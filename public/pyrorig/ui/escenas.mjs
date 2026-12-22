@@ -1,3 +1,4 @@
+import {produccion} from './produccion.mjs';
 import {editarToma,ensayo} from './montaje.mjs';
 import {dirigirDialogo} from './dialogo.mjs';
 import {mostrarAnuncioRecompensado} from './anuncio.mjs';
@@ -88,8 +89,17 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     crear(menu,'h2','Cine');
     const mini=crear(menu,'canvas');
     mini.width=cv.width;mini.height=cv.height;
+    let guias=false;
     function ver(){
       if(recursos)componerEscena(mini.getContext('2d'),{...e,cine:cur},recursos,tiempo);
+      if(guias&&recursos){
+        const q=mini.getContext('2d'),w=mini.width,h=mini.height;
+        q.save();q.lineWidth=2;q.strokeStyle='#ffffffaa';q.beginPath();
+        for(const f of [1/3,2/3]){
+          q.moveTo(w*f,0);q.lineTo(w*f,h);q.moveTo(0,h*f);q.lineTo(w,h*f);
+        }
+        q.stroke();q.setLineDash([10,8]);q.strokeRect(.05*w,.05*h,.9*w,.9*h);q.restore();
+      }
     }
     const grid=crear(menu,'div');
     function selector(nombre,campo,opciones){
@@ -112,6 +122,10 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     selector('Aire de mirada','aire',[[-1,'Izquierda'],[0,'Centro'],[1,'Derecha']]);
     selector('Ambiente','luz',Object.values(PRESETS_LUZ).map(p=>[p.id,p.nombre]));
     selector('Foco','foco',[['apagado','Apagado'],['izquierda','Azul izquierdo'],['derecha','Ámbar derecho'],['alarma','Alarma móvil']]);
+    selector('Profundidad','profundidad',[['natural','Original'],['estudio','Estudio frío'],['sol','Sol bajo'],['luna','Luna azul']]);
+    selector('Composición','tercios',[[0,'Usar aire de mirada'],[-1,'Tercio izquierdo'],[1,'Tercio derecho']]);
+    const guia=btn(grid,'Guías · ⅓ y margen 5 %',()=>{guias=!guias;guia.setAttribute('aria-pressed',String(guias));ver()},false);
+    crear(grid,'small','Tercios para encuadre anatómico individual. Las guías solo aparecen aquí.');
     selector('Actuación','fpsActuacion',[[12,'12 FPS'],[24,'24 FPS']]);
     selector('Sombras','sombras',[[true,'Sí'],[false,'No']]);
     for(const [campo,nombre,max] of [['potencia','Intensidad',100],['desenfoque','Fondo · px',10]]){
@@ -123,7 +137,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     const pie=crear(menu,'footer');
     btn(pie,'Cancelar',()=>menu.close());
     btn(pie,'Aplicar',()=>{recordar();e.cine=cur;menu.close();actualizarCabecera();pintar()}).className='primary';
-    menu.onclose=()=>menu.remove();menu.showModal();ver();
+    menu.onclose=()=>{mini.width=mini.height=1;menu.remove()};menu.showModal();ver();
   });
   btn(cab,'Revisar',()=>{
     if(!recursos){aviso.textContent='Espera a que cargue la escena.';return;}
@@ -144,13 +158,14 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     if(previo.restaurar)previo.restaurar();
     lista[lista.indexOf(e)]=e=previo.escena;c=e.capas.at(-1);seleccionar(e,false);
   });
-  btn(cab,'Cerrar',()=>d.close());
+  btn(cab,'Cerrar',pedirSalida);
   const biblioteca=fila('sceneList'),titulo=fila(),nombre=crear(titulo,'input');
   nombre.maxLength=70;nombre.setAttribute('aria-label','Nombre del escenario');
   nombre.oninput=()=>{e.nombre=nombre.value;biblioteca.children[lista.indexOf(e)].textContent=e.nombre};
   const direccion=fila();
   btn(direccion,'Acabado',()=>{detener();editarToma(d,e,tiempo,tmp=>{recordar();Object.assign(e,tmp);sincronizarTexto();pintar()})});
   btn(direccion,'Ver montaje',()=>{detener();ensayo(d,lista,elenco,fotos)});
+  btn(direccion,'Producción',()=>{detener();produccion(d,lista,e,elenco,fotos,seleccionar,respaldo,obra)});direccion.classList.add("barra67");
   const subFila=fila(),subtituloInput=crear(subFila,'input');
   function sincronizarTexto(){
     const segmentos=Boolean(e.rotulos?.length);
@@ -323,7 +338,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   });
   const salvar=btn(acciones,'Guardar',async()=>{
     ocupado=true;salvar.disabled=true;
-    try{await guardar(structuredClone(lista),reparado?structuredClone(elenco):undefined);d.close()}
+    try{await guardar(structuredClone(lista),reparado?structuredClone(elenco):undefined);terminar();d.close()}
     catch(error){aviso.textContent=error.message;salvar.disabled=false}
     finally{ocupado=false}
   });salvar.className='primary';
@@ -563,10 +578,88 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     a.y=limitar(y+(ev.clientY-v)*f/b.height,-max,max);pintar();
   };
   cv.onlostpointercapture=()=>{drag=null};
-  d.oncancel=ev=>{if(ocupado)ev.preventDefault()};
-  d.onclose=()=>{turno++;exportCtrl?.abort();exportCtrl=null;detener();for(const u of urls.values())URL.revokeObjectURL(u);recursos=null;voces=null;d.replaceChildren();d.onclose=d.oncancel=null};
+  const claveTemporal='pyrorig:escenas:'+obra.id+':'+(obra.rev??0);
+  const serializar=()=>JSON.stringify({lista,elenco:reparado?elenco:null});
+  const inicial=serializar();
+  let anterior=null,finalizado=false,temporizador;
+  const indicador=crear(d,'small');
+  function respaldo(){
+    if(finalizado)return;
+    try{
+      const datos=serializar();
+      if(datos===inicial&&anterior===null)return;
+      if(localStorage.getItem(claveTemporal)!==anterior)throw Error('Conflicto');
+      if(datos===anterior)return;
+      if(datos===inicial){localStorage.removeItem(claveTemporal);anterior=null;indicador.textContent='';return}
+      localStorage.setItem(claveTemporal,datos);anterior=datos;
+      indicador.textContent='Borrador local · Pulsa Guardar para incluirlo en la obra';
+    }catch{indicador.textContent='Sin respaldo automático. Guarda la obra antes de salir.'}
+  }
+  function programar(){
+    clearTimeout(temporizador);
+    temporizador=setTimeout(respaldo,350);
+  }
+  function terminar(){
+    finalizado=true;
+    try{if(anterior&&localStorage.getItem(claveTemporal)===anterior)localStorage.removeItem(claveTemporal)}catch{}
+  }
+  function opciones(titulo,acciones){
+    const panel=crear(d,'dialog');panel.className='opciones foto-selector';
+    crear(panel,'h2',titulo);
+    for(const [texto,accion] of acciones)btn(panel,texto,()=>{panel.close();accion()});
+    panel.onclose=()=>panel.remove();panel.showModal();
+    return panel;
+  }
+  function pedirSalida(){
+    if(ocupado)return;
+    if(serializar()===inicial){terminar();d.close();return}
+    respaldo();detener();
+    opciones('Cambios sin guardar',[
+      ['Seguir editando',()=>{}],['Guardar y cerrar',()=>salvar.click()],
+      ['Descartar cambios',()=>{terminar();d.close()}]
+    ]);
+  }
+  const eventos=['input','change','click','pointerup','keydown'];
+  eventos.forEach(k=>d.addEventListener(k,programar,true));
+  window.addEventListener('pagehide',respaldo);
+  document.addEventListener('visibilitychange',respaldo);
+  d.oncancel=ev=>{ev.preventDefault();pedirSalida()};
+  d.onclose=()=>{
+    clearTimeout(temporizador);
+    eventos.forEach(k=>d.removeEventListener(k,programar,true));
+    window.removeEventListener('pagehide',respaldo);
+    document.removeEventListener('visibilitychange',respaldo);
+    turno++;exportCtrl?.abort();exportCtrl=null;detener();for(const u of urls.values())URL.revokeObjectURL(u);recursos=null;voces=null;d.replaceChildren();d.onclose=d.oncancel=null};
   d.showModal();seleccionar(e);
   const elegido={png,webm:webmBtn,short:cortoWebmBtn,tar:tarBtn,archive:cortoTarBtn}[formatoInicial];
   if(elegido)elegido.classList.add('preferred');
   alternar(Boolean(elegido));
+  try{
+    const raw=localStorage.getItem(claveTemporal);
+    if(raw){
+      const copia=JSON.parse(raw);
+      if(!Array.isArray(copia.lista)||!copia.lista.length)throw Error();
+      anterior=raw;
+      const panel=opciones('Hay una edición interrumpida',[
+        ['Recuperar borrador',()=>{
+          lista.splice(0,lista.length,...copia.lista);
+          if(copia.elenco){
+            for(const a of copia.elenco){
+              const origA=(obra.elenco||[]).find(x=>x.id===a.id);
+              for(const v of a.vistas||[]){
+                if(v.rostro&&'voz' in v.rostro&&!(v.rostro.voz instanceof Blob)){
+                  const origV=origA?.vistas?.find(x=>x.k===v.k)?.rostro?.voz;
+                  if(origV instanceof Blob)v.rostro.voz=origV; else delete v.rostro.voz;
+                }
+              }
+            }
+            elenco.splice(0,elenco.length,...copia.elenco);reparado=true;
+          }
+          seleccionar(lista[0]);indicador.textContent='Borrador recuperado · Pulsa Guardar';
+        }],
+        ['Descartar borrador',()=>{localStorage.removeItem(claveTemporal);anterior=null}]
+      ]);
+      panel.oncancel=ev=>ev.preventDefault();
+    }
+  }catch{indicador.textContent='No se pudo leer el respaldo local.'}
 }

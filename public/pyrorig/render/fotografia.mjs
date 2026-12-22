@@ -48,7 +48,7 @@ export function encuadrar(e,transforms,w,h,t){
   const arriba=Math.min(...puntos.map(p=>p.y-p.alto/2)),abajo=Math.max(...puntos.map(p=>p.y+p.alto/2));
   const fraccion=cine.plano==='primer_plano'?.62:cine.plano==='contraplano'?.46:cine.plano==='medio'?.23:.31;
   const z=limitar(Math.min(h*fraccion/alto,w*.84/Math.max(1,der-izq),h*.76/Math.max(1,abajo-arriba)),.02,16);
-  const aire=puntos.length===1?limitar(Number(cine.aire)||0,-1,1)*Math.min(w*.13,(w-(der-izq)*z)/2):0;
+  const aire=puntos.length===1&&cine.tercios?-cine.tercios*Math.min(w/6,Math.max(0,(w-(der-izq)*z)/2-w*.06)):puntos.length===1?limitar(Number(cine.aire)||0,-1,1)*Math.min(w*.13,(w-(der-izq)*z)/2):0;
   for(const [c,tr] of transforms){
     const {pt,im}=tr;
     tr.s*=z;pt.z*=z;
@@ -75,9 +75,13 @@ export function fuente(cine,w,h,t){
     fuerza:limitar(Number(cine.potencia??55)/100,0,1)};
 }
 // Dos pasadas sobre la silueta ya dibujada. Un solo búfer reutilizado por destino.
-export function iluminar(ctx,w,h,t,cine,contacto,dibujar){
+export function iluminar(ctx,w,h,t,cine,contacto,dibujar,amb=null){
   const g=superficie(ctx,w,h),l=fuente(cine,w,h,t);
   g.save();try{dibujar(g)}finally{g.restore()}
+  if(amb){
+    contraluz(g,w,h,amb,cine.foco==='izquierda'||(!cine.foco||cine.foco==='apagado')&&cine.profundidad==='sol');
+    if(!cine.foco||cine.foco==='apagado'){ctx.drawImage(g.canvas,0,0);return}
+  }
   if(contacto){
     const {sx,sy,escalaVuelo}=contacto;
     ctx.save();
@@ -92,4 +96,41 @@ export function iluminar(ctx,w,h,t,cine,contacto,dibujar){
   grad.addColorStop(0,l.color);grad.addColorStop(.58,l.color+'42');grad.addColorStop(1,'#06122eac');
   g.globalAlpha=l.fuerza;g.fillStyle=grad;g.fillRect(0,0,w,h);g.restore();
   ctx.drawImage(g.canvas,0,0);
+}
+
+const ambientes={
+  estudio:['#0b1d38','#8adaff','#071327',.21],
+  sol:['#ec9139','#ffe8a3','#451d32',.15],
+  luna:['#172756','#99eafa','#010720',.38]
+};
+export function ambienteCine(cine){
+  return ambientes[cine?.profundidad]||null;
+}
+// Velo entre planos, una pasada. Respeta el orden manual de oclusión.
+export function separarFondo(ctx,w,h,amb){
+  ctx.save();
+  ctx.fillStyle=amb[0];ctx.globalAlpha=amb[3];ctx.fillRect(0,0,w,h);
+  ctx.restore();
+}
+export function acabadoOptico(ctx,w,h,amb){
+  ctx.save();
+  ctx.translate(w/2,h*.43);ctx.scale(w,h);
+  const g=ctx.createRadialGradient(0,0,.25,0,0,.8);
+  g.addColorStop(0,amb[2]+'00');g.addColorStop(1,amb[2]+'92');
+  ctx.fillStyle=g;ctx.fillRect(-.5,-.43,1,1);ctx.restore();
+}
+// Recorta la luz al alfa del actor. Reutiliza la máscara entre actores.
+function contraluz(g,w,h,amb,desdeDerecha){
+  const m=superficie(g,w,h);
+  m.save();
+  try{
+    m.drawImage(g.canvas,0,0);
+    m.globalCompositeOperation='destination-out';
+    const d=Math.max(1,Math.round(Math.min(w,h)/300));
+    m.drawImage(g.canvas,desdeDerecha?-d:d,d);
+    m.globalCompositeOperation='source-in';
+    m.fillStyle=amb[1];m.fillRect(0,0,w,h);
+    g.save();g.globalCompositeOperation='source-atop';g.globalAlpha=.52;
+    g.drawImage(m.canvas,0,0);g.restore();
+  }finally{m.restore()}
 }

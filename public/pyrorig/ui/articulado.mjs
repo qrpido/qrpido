@@ -499,7 +499,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null,g
           try{
             const res=aplicarIntencionMontaje(m,id,frame,Math.min(m.frames-1,frame+(pct===90?36:24)),pct/100);
             guardarHistorial();restaurarEstado({...snapEstado(),huesos:res.montaje.huesos});
-            estadoClip=res.claves+' claves editables · '+res.pistas+' pistas. Apoyos intactos; revisa el movimiento.';
+            estadoClip=!res.claves?'Tramo con claves protegidas. Elige otro instante.':res.claves+' claves editables · '+res.pistas+' pistas. Apoyos intactos; revisa el movimiento.';
           }catch(e){estadoClip=e.message}
         });
       }));

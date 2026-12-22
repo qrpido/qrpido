@@ -116,7 +116,7 @@ export async function ensayo(p,escenas,elenco,fotos){
     c.tramos.forEach((tr,i)=>boton(tomas,(i+1)+' · '+tr.escena.nombre,()=>ir(tr.inicioMs)));
     const archivo=srt(escenas);
     if(archivo)boton(d,'Guardar SRT',()=>descargar(new Blob([archivo],{type:'text/plain;charset=utf-8'}),'pyrorig.srt'));
-    estado.textContent=c.avisos.join(' · ')||c.tramos.length+' tomas · '+c.formato+' · 24 FPS';
+    estado.textContent=c.avisos.join(' · ')||c.tramos.length+(c.tramos.length===1?' toma · ':' tomas · ')+c.formato+' · 24 FPS';
     cuadro(0);
   }catch(err){if(d.open)estado.textContent=err.message}
 }

@@ -51,3 +51,14 @@
 #escena .montaje57 output{display:block;overflow-wrap:anywhere}
 
 #escena div[hidden]{display:none!important}
+#escena .barra67{flex-wrap:wrap}
+#escena .prod67{width:min(95vw,520px);max-height:92dvh;overflow:auto;padding:16px;border:1px solid #405c81;border-radius:20px;background:#101e32;color:#edf6ff;overflow-wrap:anywhere}
+#escena .prod67 section,#escena .prod67 details[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0}
+#escena .prod67 .acciones67,#escena .prod67 .bloques67{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#escena .prod67 .bloques67{overflow-x:auto;flex-wrap:nowrap;position:relative}
+#escena .prod67 button{height:auto;min-height:42px;padding:9px;white-space:normal;overflow-wrap:anywhere}
+#escena .prod67 .bloques67 button{flex:none}
+#escena .prod67 button[aria-pressed=true]{background:#194474;color:#cdf0ff;border-color:#66baff}
+#escena .prod67 summary{padding:10px 0;color:#99cdff;cursor:pointer}
+#escena .prod67 input:not([type=checkbox]){width:100%;display:block}
+#escena .prod67 output{display:block;color:#a6dbff;position:sticky;bottom:0;background:#101e32}

@@ -8,11 +8,12 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
   const {trufa_fija:t,mandibula_mascara:m}=r.zonas;
   const avisos=[];
   const rect=b=>ctx.rect(b.x,b.y,b.w,b.h);
-  const coart=extras?.coarticulacion||null;
+  const sellada=boca==="boca_mbp"||pose?.selloLabial;
+  const coart=sellada?null:extras?.coarticulacion||null;
   const miradaObj=extras?.miradaObjetivo||null;
   if(base)ctx.drawImage(imagenes.get(v.pieza).img,0,0,v.w,v.h);
 
-  const canalesBocaInterna=['boca_interior','boca_lengua','boca_dientes'].filter(k=>r.capas[k]);
+  const canalesBocaInterna=sellada?[]:['boca_interior','boca_lengua','boca_dientes'].filter(k=>r.capas[k]);
   const canalesParpado=['parpado_izq','parpado_der'].filter(k=>r.capas[k]);
   if(miradaObj&&!pose?.miradaForzada&&ojos!=='ojos_cerrados'&&r.capas.ojos_abiertos)ojos='ojos_abiertos';
   const lista=[ojos,...canalesParpado,cejas,...canalesBocaInterna,boca];
@@ -31,7 +32,7 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
         ctx.beginPath();rect(m);ctx.clip();
         if(k===boca&&(b.x<m.x||b.y<m.y||b.x+b.w>m.x+m.w||b.y+b.h>m.y+m.h))avisos.push('La máscara limita la boca. Revisa sus bordes.');
       }
-      if(mandibula&&esBoca){
+      if(!sellada&&mandibula&&esBoca){
         const bisagra=v.puntos?.find(p=>p.k==='mandibula_bisagra');
         const aperturaBase={boca_aa:1,boca_oh:.8,boca_oo:.52,boca_ee:.38,boca_fv:.18,boca_sh:.25}[boca]??0;
         const apertura=coart?coart.apertura:aperturaBase;

@@ -1,6 +1,9 @@
 import {giroEn} from './articulado.mjs';
 import {EXPRESIONES_MEME} from './expresiones-meme.mjs';
 export const INTENCIONES=Object.freeze({
+  afirmar:{nombre:'Asentir',cara:'neutra',torso:2,cabeza:11,hombro:1,codo:3},
+  preguntar:{nombre:'Preguntar con la mano',cara:'ceja_incredula',torso:-2,cabeza:6,hombro:13,codo:28},
+  detener:{nombre:'Pedir una pausa',cara:'ojos_plato',torso:-4,cabeza:-4,hombro:19,codo:24},
   escucha:{nombre:'Escucha atenta',cara:'neutra',torso:2,cabeza:-5,hombro:3,codo:6},
   duda:{nombre:'Duda contenida',cara:'ceja_incredula',torso:-3,cabeza:8,hombro:7,codo:12},
   alerta:{nombre:'Alerta',cara:'ojos_plato',torso:-5,cabeza:-7,hombro:12,codo:18},
@@ -41,12 +44,21 @@ export function aplicarIntencionMontaje(m,id,inicio,fin,intensidad=.65){
     // Evita invadir intervalos ya animados por el autor.
     if(originales.some(k=>k.f>inicio&&k.f<fin))continue;
     const total=fin-inicio;
-    for(const [u,peso] of [[0,0],[.2,.3],[.48,1],[.72,.72],[1,0]]){
-      const brazo=b.id.startsWith('brazo_');
-      const desfase=brazo&&total>=16?Number(lado>0)+Number(b.id.endsWith('_muneca')):0;
+    const brazo=b.id.startsWith('brazo_');
+    const mano=b.id.endsWith('_muneca');
+    const principal=lado===(id==='preguntar'?-1:1);
+    const fuerza=brazo&&!principal?({detener:.18,preguntar:.22,explicar:.47,duda:.36}[id]??.82):1;
+    const patron={
+      afirmar:[-.14,1,-.26],preguntar:[-.13,1,.88],detener:[-.08,1,.92],
+      alerta:[-.12,1,.64],escucha:[.22,.89,1],calma:[.3,.8,.95],duda:[-.08,1,.82],explicar:[-.15,1,.58]
+    }[id];
+    // Anticipación, ataque y asentamiento con arrastre distal.
+    for(const [u,peso] of [[0,0],[.2,patron[0]],[.48,patron[1]],[.72,patron[2]],[1,0]]){
+
+      const desfase=brazo&&total>=16?Number(lado>0)+(mano?2:Number(b.id.endsWith('_codo'))):0;
       const f=inicio+Math.round(total*u)+(u>0&&u<1?desfase:0);
       if(b.claves.some(k=>k.f===f))continue;
-      b.claves.push({f,curva:u===.2&&id==='alerta'?'golpe':u===.2?'frenar':'suave',a:clamp(giroEn(originales,f,m.frames)+a*intensidad*peso,b.min??-360,b.max??360)});
+      b.claves.push({f,curva:u===.2&&(id==='alerta'||id==='detener')?'golpe':u===.2?'frenar':'suave',a:clamp(giroEn(originales,f,m.frames)+a*intensidad*fuerza*(mano&&u===.72?Math.min(1,peso+.16):peso),b.min??-360,b.max??360)});
       claves++;
     }
     b.claves.sort((a,b)=>a.f-b.f);pistas++;

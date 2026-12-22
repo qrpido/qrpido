@@ -23,6 +23,8 @@ const smooth = u => { const t = acotar(u, 0, 1); return t * t * (3 - 2 * t); };
 
 export function crearCine(opts = {}) {
   return {
+    profundidad:['estudio','sol','luna'].includes(opts.profundidad)?opts.profundidad:'natural',
+    tercios:[-1,1].includes(opts.tercios)?opts.tercios:0,
     anatomica:opts.anatomica===true,
     sujeto:typeof opts.sujeto==='string'?opts.sujeto:'',
     aire:[-1,1].includes(opts.aire)?opts.aire:0,

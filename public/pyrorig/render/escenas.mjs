@@ -1,4 +1,4 @@
-import {medirCabeza,encuadrar,iluminar} from './fotografia.mjs';
+import {ambienteCine,separarFondo,acabadoOptico,medirCabeza,encuadrar,iluminar} from './fotografia.mjs';
 import {inspeccionarMontaje} from '../factory/integridad.mjs';
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
@@ -210,7 +210,10 @@ export function prepararInstante(e,recursos,t){
 export function componerEscena(ctx,e,recursos,t,opts={}){
   const {w,h,orden,transforms,porCapa,tAct}=prepararInstante(e,recursos,t);
   ctx.fillStyle='#0a1426';ctx.fillRect(0,0,w,h);
+  const amb=ambienteCine(e.cine);
+  let fondo=false;
   for(const c of orden){
+    if(amb&&!fondo&&(c.actor||c.plano>=2)){separarFondo(ctx,w,h,amb);fondo=true}
     const {im,pt,s}=transforms.get(c);
     const inter=porCapa?.get(c)||null;
     const dx=inter?.propOffset?.dx||0,dy=inter?.propOffset?.dy||0;
@@ -227,12 +230,13 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
     };
     ctx.save();
     try{
-      if((c.actor||c.plano>=2)&&e.cine?.foco&&e.cine.foco!=='apagado'&&typeof document!=='undefined')
-        iluminar(ctx,w,h,t,e.cine,contacto,dibujar);
+      if(((amb&&c.actor)||((c.actor||c.plano>=2)&&e.cine?.foco&&e.cine.foco!=='apagado'))&&typeof document!=='undefined')
+        iluminar(ctx,w,h,t,e.cine,contacto,dibujar,c.actor?amb:null);
       else dibujar(ctx);
     }finally{ctx.restore()}
   }
   aplicarIluminacionEscena(ctx,e,w,h);
+  if(amb)acabadoOptico(ctx,w,h,amb);
   const texto=textoEn(e,t);
   if(texto)dibujarSubtitulo(ctx,texto,w,h);
   const alfa=opacidadNegro(e,t);
