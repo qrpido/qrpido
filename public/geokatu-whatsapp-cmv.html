@@ -200,8 +200,8 @@
               <span class="row-meta" id="audit-counter-label">0 de 0 revisadas (0%)</span>
               <div class="tinder-meta-controls">
                 <label class="toggle-mini">
-                  <input type="checkbox" id="chk-audit-solo-aprobadas" />
-                  <span>Usar solo aprobadas</span>
+                  <input type="checkbox" id="chk-audit-solo-aprobadas" checked disabled />
+                  <span>Solo aprobadas o editadas · obligatorio</span>
                 </label>
                 <button type="button" class="btn-ghost btn-xs" id="btn-audit-pause">Seguir luego</button>
               </div>
@@ -378,7 +378,17 @@
       <!-- VISTA 4: CHATS (Handoff humano) -->
       <section class="tab-view scroll-container-y" data-view="handoff" id="view-handoff" aria-label="Chats con clientes">
         <div class="view-inner">
-          <article class="card glass">
+          <article class="card glass" id="wa11">
+  <div class="card-header"><h2>Chats activos</h2><span class="badge" id="v-count">0</span></div>
+  <p class="row-meta" id="v-note" role="status">Inicia sesión para ver los mensajes de las últimas 24 horas.</p>
+  <div class="v-grid"><div><select id="v-filter" aria-label="Mostrar chats"><option value="">Todos</option><option value="alert">Requieren atención</option><option value="human">Atiendes tú</option><option value="bot">Asistente</option></select><div id="v-list"></div></div>
+  <div id="v-thread" hidden><div class="card-header"><strong id="v-title"></strong><button class="btn-secondary btn-xs" id="v-control">Atender yo</button></div>
+  <button class="btn-ghost" id="v-prev" hidden>Ver anteriores</button>
+  <div id="v-log" role="log"></div>
+  <form id="v-form" hidden><textarea id="v-text" maxlength="3500" rows="2" placeholder="Escribe tu respuesta" aria-label="Mensaje" required></textarea><button class="btn-primary" id="v-send">Enviar</button></form></div></div>
+  <p class="row-meta">Solo texto · Acceso temporal de 24 h. Los adjuntos requieren seguimiento. El historial abierto se limpia al cerrar sesión.</p>
+  </article>
+  <article hidden style="display:none">
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -402,7 +412,7 @@
           <!-- Banner de sesión Google -->
           <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
             <div>
-              <p class="auth-banner-title">Inicia sesión con tu cuenta</p>
+              <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
               <p class="auth-banner-text">Entra con Google para guardar tu número de WhatsApp y activar el asistente.</p>
             </div>
             <button type="button" class="btn-google" data-google-login="1">
@@ -422,13 +432,10 @@
               <span class="badge" id="activacion-badge">Sin conectar</span>
             </div>
 
-            <ol class="activation-steps">
-              <li>Escribe el <strong>número de WhatsApp</strong> donde atenderá tu asistente (ideal una línea dedicada).</li>
-              <li>Pulsa <strong>Activar mi WhatsApp</strong>. No necesitas configurar claves ni herramientas técnicas.</li>
-              <li>Nuestro equipo lo enlaza en pocos minutos: solo confirmas el <strong>código de 6 dígitos</strong> que llega a tu teléfono.</li>
-            </ol>
-
-            <form id="form-activar-whatsapp" class="form-stack" novalidate>
+            <p>Entra con tu cuenta de Meta, selecciona el negocio y verifica tu línea en la ventana oficial. Si te piden un código o QR, úsalo solo allí.</p>
+  <button class="btn-primary" id="v-meta" disabled>Conectar con Meta</button>
+  <p id="v-meta-note" class="row-meta" role="status">Primero inicia sesión con Google.</p>
+  <form hidden style="display:none" id="form-activar-whatsapp" class="form-stack" novalidate>
               <label class="field">
                 <span>Número de WhatsApp de tu negocio (con indicativo de país)</span>
                 <div class="vault-inputs">
@@ -481,7 +488,7 @@
           </article>
 
           <!-- Configuración técnica avanzada (OCULTA POR DEFECTO — Bóveda Write-Only intacta para soporte/admin) -->
-          <details class="tech-accordion glass" id="accordion-config-tecnica">
+          <details hidden style="display:none" class="tech-accordion glass" id="accordion-config-tecnica">
             <summary>
               <span>Configuración técnica avanzada (Solo soporte)</span>
               <span class="badge" id="conexiones-resumen">0 / 4</span>
@@ -633,12 +640,13 @@
 
   <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
 
-  <script src="/__/firebase/firebase-app-compat.js" defer></script>
-  <script src="/__/firebase/firebase-auth-compat.js" defer></script>
-  <script src="/__/firebase/firebase-firestore-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-app-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-auth-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-firestore-compat.js" defer></script>
   <script src="/__/firebase/init.js" defer></script>
   <script src="./wa-cmv/wizard.js" defer></script>
   <script src="./wa-cmv/auditor-tinder.js" defer></script>
   <script src="./wa-cmv/app.js" defer></script>
+<script src="./wa-cmv/portal.js" defer></script>
 </body>
 </html>

@@ -304,6 +304,10 @@
         }
       },
       {
+        "source": "/api/wa/v11/**",
+        "function": { "functionId": "waPortalApi", "region": "us-central1" }
+      },
+      {
         "source": "/api/wa/credenciales",
         "function": {
           "functionId": "waCredencialesApi",

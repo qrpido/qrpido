@@ -12,7 +12,7 @@ const admin = require('firebase-admin');
 const TOKENS_ESTIMADOS_POR_TURNO_IA = 411;
 
 function obtenerPeriodoMensual(ahoraMs = Date.now()) {
-  const d = new Date(ahoraMs);
+  const d = new Date(ahoraMs - 5*3600000);
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;

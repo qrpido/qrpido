@@ -47,7 +47,7 @@ async function registrarMensajeEntranteVentana24h(db, { comercioId, waId, nombre
 
 function estaEnVentana24h(conversacion, nowMs = Date.now()) {
   const expira = conversacion?.ventana_24h_expira_en_ms;
-  return typeof expira === 'number' && Number.isFinite(expira) && nowMs <= expira;
+  return typeof expira === 'number' && Number.isFinite(expira) && nowMs < expira;
 }
 
 function puedeEnviarSaliente(tenant, conversacion, { tipoMensaje = 'texto', nowMs = Date.now() } = {}) {

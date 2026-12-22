@@ -10,9 +10,9 @@
     atencion_general: 'General',
   };
   const PRESETS_LIMITES = {
-    piloto: { max_conversaciones_mes: 500, max_tokens_mes: 1500000 },
-    base: { max_conversaciones_mes: 1500, max_tokens_mes: 5000000 },
-    pro: { max_conversaciones_mes: 3500, max_tokens_mes: 12000000 },
+    piloto: { conversaciones_24h_mes: 500, tokens_mes: 1500000 },
+    base: { conversaciones_24h_mes: 1500, tokens_mes: 5000000 },
+    pro: { conversaciones_24h_mes: 3500, tokens_mes: 12000000 },
   };
 
   const state = {
@@ -26,8 +26,8 @@
     configGlobal: {
       wa_soporte_numero: '',
       wa_msg_codigo:
-        'Hola, te escribimos de soporte KATU para activar tu asistente en {{telefono}}. ¿Estás listo para confirmar el código de 6 dígitos de WhatsApp?',
-      wa_modelo_ia_default: 'gemini-2.5-flash-lite',
+        'Hola, te escribimos de soporte KATU para activar tu asistente en {{telefono}}. Abre WhatsApp en KATU y pulsa Conectar con Meta. Verifica tu línea únicamente en Meta.',
+      wa_modelo_ia_default: 'off',
       wa_trm_cop: 4100,
       wa_limite_conv_default: 1500,
       wa_limite_tokens_default: 5000000,
@@ -47,8 +47,8 @@
   }
 
   function periodoActual() {
-    const d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const d = new Date(Date.now()-18000000);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
   }
 
   function mostrarToast(msg) {
@@ -155,8 +155,8 @@
         const d = cfgSnap.data() || {};
         state.configGlobal = Object.assign({}, state.configGlobal, {
           wa_soporte_numero: String(d.wa_soporte_numero || ''),
-          wa_msg_codigo: String(d.wa_msg_codigo || state.configGlobal.wa_msg_codigo),
-          wa_modelo_ia_default: String(d.wa_modelo_ia_default || 'gemini-2.5-flash-lite'),
+          wa_msg_codigo: String(/c[oó]digo|d[ií]gitos/i.test(d.wa_msg_codigo||'') ? state.configGlobal.wa_msg_codigo : d.wa_msg_codigo || state.configGlobal.wa_msg_codigo),
+          wa_modelo_ia_default: String(d.wa_modelo_ia_default || 'off'),
           wa_trm_cop: Number(d.wa_trm_cop || 4100),
           wa_limite_conv_default: Number(d.wa_limite_conv_default || 1500),
           wa_limite_tokens_default: Number(d.wa_limite_tokens_default || 5000000),
@@ -188,7 +188,7 @@
           proyecto_edt_id: d.proyecto_edt_id || '',
           playbooks_count: Array.isArray(d.playbooks) ? d.playbooks.length : 0,
           auditoria_pct: (d.auditoria_playbooks && Number(d.auditoria_playbooks.porcentaje || 0)) || 0,
-          limites: d.limites || {},
+          ia:d.ia_habilitada===true,suspend:d.servicio_suspendido===true,limites: d.limites || {},
           actualizado_en_ms: Number(d.actualizado_en_ms || d.creado_en_ms || 0),
         });
       });
@@ -216,7 +216,7 @@
           mensajes_entrantes: Number(d.mensajes_entrantes || 0),
           mensajes_salientes: Number(d.mensajes_salientes || 0),
           sesiones_ventana_24h: Number(d.sesiones_ventana_24h || 0),
-          tokens_totales_gemini: Number(d.tokens_totales_gemini || 0),
+          costo:Number(d.costo_micro_usd||0), tokens_totales_gemini: Number(d.tokens_ia ?? d.tokens_totales_gemini ?? 0),
           turnos_capa0_cero_tokens: Number(d.turnos_capa0_cero_tokens || 0),
           turnos_capa1_playbook: Number(d.turnos_capa1_playbook || 0),
           turnos_capa2_ia: Number(d.turnos_capa2_ia || 0),
@@ -370,8 +370,8 @@
     });
 
     const pct0 = turnos > 0 ? Math.round((capa0 / turnos) * 100) : 0;
-    // Estimado conservador Flash-Lite mezcla 85% in / 15% out (~$0.145 USD por 1M tokens)
-    const costoCop = Math.round((tokens / 1000000) * 0.145 * (state.configGlobal.wa_trm_cop || 4100));
+    // Coste registrado por proveedor, en millonésimas de USD.
+    const costoCop = Math.round(state.telemetria.reduce((v,t)=>v+t.costo,0)/1000000 * (state.configGlobal.wa_trm_cop || 4100));
 
     setTxt('adm-tel-msgs', msgs.toLocaleString('es-CO'));
     setTxt('adm-tel-tokens', tokens.toLocaleString('es-CO'));
@@ -403,7 +403,7 @@
       title.textContent = (cli && cli.nombre) || t.comercioId;
       const meta = document.createElement('p');
       meta.className = 'row-meta';
-      const cCop = Math.round((t.tokens_totales_gemini / 1000000) * 0.145 * (state.configGlobal.wa_trm_cop || 4100));
+      const cCop = Math.round(t.costo/1000000 * (state.configGlobal.wa_trm_cop || 4100));
       meta.textContent = `Msgs: ${t.mensajes_entrantes}/${t.mensajes_salientes} · Sesiones: ${t.sesiones_ventana_24h} · Tokens: ${t.tokens_totales_gemini.toLocaleString('es-CO')} (~$${cCop} COP)`;
       main.appendChild(title);
       main.appendChild(meta);
@@ -420,7 +420,7 @@
     };
     setVal('cfg-soporte-wa', c.wa_soporte_numero);
     setVal('cfg-msg-codigo', c.wa_msg_codigo);
-    setVal('cfg-modelo-ia', c.wa_modelo_ia_default);
+    // El modelo efectivo se carga desde el endpoint protegido del portal.
     setVal('cfg-trm', c.wa_trm_cop);
     setVal('cfg-lim-conv', c.wa_limite_conv_default);
     setVal('cfg-lim-tokens', c.wa_limite_tokens_default);
@@ -497,8 +497,8 @@
     setVal('cli-phone-id', cli.phone_number_id);
     setVal('cli-modo', cli.modo_operativo);
     setVal('cli-edt-id', cli.proyecto_edt_id);
-    setVal('cli-lim-conv', (cli.limites && cli.limites.max_conversaciones_mes) || state.configGlobal.wa_limite_conv_default);
-    setVal('cli-lim-tokens', (cli.limites && cli.limites.max_tokens_mes) || state.configGlobal.wa_limite_tokens_default);
+    document.getElementById('v-ai').checked=cli.ia; document.getElementById('v-suspend').checked=cli.suspend; setVal('cli-lim-conv', (cli.limites && (cli.limites.conversaciones_24h_mes ?? cli.limites.max_conversaciones_mes)) || state.configGlobal.wa_limite_conv_default);
+    setVal('cli-lim-tokens', (cli.limites && (cli.limites.tokens_mes ?? cli.limites.max_tokens_mes)) || state.configGlobal.wa_limite_tokens_default);
 
     const whUrl = WEBHOOK_DIRECTO_GEN2 + '?comercioId=' + encodeURIComponent(cli.comercioId);
     setTxt('cli-webhook-url', whUrl);
@@ -673,8 +673,8 @@
         if (!p) return;
         const cEl = document.getElementById('cli-lim-conv');
         const tEl = document.getElementById('cli-lim-tokens');
-        if (cEl) cEl.value = String(p.max_conversaciones_mes);
-        if (tEl) tEl.value = String(p.max_tokens_mes);
+        if (cEl) cEl.value = String(p.conversaciones_24h_mes);
+        if (tEl) tEl.value = String(p.tokens_mes);
       });
     });
 
@@ -691,15 +691,15 @@
           .collection('wa_tenants')
           .doc(state.clienteActivo.docId)
           .update({
-            estado_activacion: document.getElementById('cli-estado-activacion').value,
+            ia_habilitada: document.getElementById('v-ai').checked, servicio_suspendido:document.getElementById('v-suspend').checked, estado_activacion: document.getElementById('cli-estado-activacion').value,
             activo: document.getElementById('cli-bot-activo').value === 'true',
             telefono_solicitado: (document.getElementById('cli-telefono')?.value || '').trim(),
             phone_number_id: phoneId || null,
             modo_operativo: document.getElementById('cli-modo').value,
             proyecto_edt_id: (document.getElementById('cli-edt-id')?.value || '').trim() || null,
             limites: {
-              max_conversaciones_mes: maxConv,
-              max_tokens_mes: maxTok,
+              conversaciones_24h_mes: maxConv,
+              tokens_mes: maxTok,
             },
             actualizado_en_ms: Date.now(),
           });
@@ -775,8 +775,8 @@
               estado_activacion: tel ? 'pendiente_activacion' : 'no_iniciado',
               phone_number_id: null,
               limites: {
-                max_conversaciones_mes: state.configGlobal.wa_limite_conv_default,
-                max_tokens_mes: state.configGlobal.wa_limite_tokens_default,
+                conversaciones_24h_mes: state.configGlobal.wa_limite_conv_default,
+                tokens_mes: state.configGlobal.wa_limite_tokens_default,
               },
               creado_en_ms: Date.now(),
               actualizado_en_ms: Date.now(),
@@ -801,7 +801,7 @@
       try {
         const num = (document.getElementById('cfg-soporte-wa')?.value || '').replace(/[^\d]/g, '');
         const msg = (document.getElementById('cfg-msg-codigo')?.value || '').trim();
-        const mod = (document.getElementById('cfg-modelo-ia')?.value || 'gemini-2.5-flash-lite').trim();
+        const mod = (document.getElementById('cfg-modelo-ia')?.value || 'off').trim();
         const trm = Math.max(1000, parseInt(document.getElementById('cfg-trm')?.value || '4100', 10) || 4100);
         const lConv = Math.max(50, parseInt(document.getElementById('cfg-lim-conv')?.value || '1500', 10) || 1500);
         const lTok = Math.max(100000, parseInt(document.getElementById('cfg-lim-tokens')?.value || '5000000', 10) || 5000000);

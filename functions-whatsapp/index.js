@@ -43,11 +43,13 @@ function createWebhookHandler(deps) {
       if (req.method === 'POST') {
         const rawBody = Buffer.isBuffer(req.rawBody)
           ? req.rawBody
-          : (typeof req.rawBody === 'string' ? Buffer.from(req.rawBody, 'utf8') : null);
+          : typeof req.rawBody === 'string'
+            ? Buffer.from(req.rawBody, 'utf8')
+            : null;
         const signatureHeader =
           typeof req.get === 'function'
             ? req.get('x-hub-signature-256')
-            : (req.headers?.['x-hub-signature-256'] || req.headers?.['X-Hub-Signature-256']);
+            : req.headers?.['x-hub-signature-256'] || req.headers?.['X-Hub-Signature-256'];
 
         const out = await manejarWebhookPost({
           rawBody,
@@ -84,19 +86,32 @@ const getGeminiApiKey = (comercioId) =>
     fallback: process.env.GEMINI_API_KEY || '',
   });
 
-const procesadorCmv = crearProcesadorCmv({
-  db,
-  getGeminiApiKey,
-  getDefaultAccessToken: (comercioId) =>
-    leerSecretoBoveda({
-      db,
-      comercioId,
-      item: 'meta_whatsapp',
-      vaultKey: resolverVaultKey(),
-      fallback: process.env.WA_META_ACCESS_TOKEN || '',
-    }),
-});
-
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { handler } = require('./src/v11/portal');
+const key = resolverVaultKey;
+const route = require('./src/v11/router').router({ db, key });
+const box = require('./src/v11/inbox').inbox({ db, key, route });
+const verify = (token) => admin.auth().verifyIdToken(token, true);
+const options = { region: 'us-central1', secrets: [WA_VAULT_KEY], maxInstances: 10, memory: '256MiB' };
+const waPortalApi = onRequest(options, handler({ db, key, box, verify }));
+const waAtender = onDocumentCreated(
+  { ...options, document: 'wa11_inbox/{uid}/wa11_chats/{chat}/wa11_text/{item}', retry: true },
+  async ({ data, params: { uid, chat, item } }) => {
+    if (data?.data()?.status !== 'queued') return;
+    await box.work(uid, chat, item);
+  },
+);
+const simulate = async ({ tenant, mensaje }) => {
+  const d = await route(tenant, mensaje.texto, true);
+  return {
+    respuesta: d.text,
+    capaEjecutada: d.layer,
+    plantillaId: d.ids?.join(','),
+    handoffActivado: d.human,
+    tokensEntrada: d.incoming || 0,
+    tokensSalida: d.out || 0,
+  };
+};
 const waWebhook = onRequest(
   {
     region: 'us-central1',
@@ -112,7 +127,7 @@ const waWebhook = onRequest(
         comercioId,
         item: 'meta_firma',
         vaultKey: resolverVaultKey(),
-        fallback: comercioId ? '' : (process.env.WA_META_APP_SECRET || ''),
+        fallback: comercioId ? '' : process.env.WA_META_APP_SECRET || '',
         soloScopeComercio: Boolean(comercioId),
       }),
     getVerifyToken: (comercioId) =>
@@ -121,7 +136,7 @@ const waWebhook = onRequest(
         comercioId,
         item: 'webhook_token',
         vaultKey: resolverVaultKey(),
-        fallback: comercioId ? '' : (process.env.WA_META_VERIFY_TOKEN || ''),
+        fallback: comercioId ? '' : process.env.WA_META_VERIFY_TOKEN || '',
         soloScopeComercio: Boolean(comercioId),
       }),
     getDefaultAccessToken: (comercioId) =>
@@ -132,8 +147,8 @@ const waWebhook = onRequest(
         vaultKey: resolverVaultKey(),
         fallback: process.env.WA_META_ACCESS_TOKEN || '',
       }),
-    onMensajeValidado: procesadorCmv,
-  })
+    inbox: box,
+  }),
 );
 
 const waCredencialesApi = onRequest(
@@ -146,8 +161,8 @@ const waCredencialesApi = onRequest(
   createCredentialsApiHandler({
     db,
     getVaultKey: resolverVaultKey,
-    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
-  })
+    verifyIdToken: verify,
+  }),
 );
 
 const waPlaybookGenerarApi = onRequest(
@@ -159,8 +174,8 @@ const waPlaybookGenerarApi = onRequest(
   },
   createPlaybookGeneratorApiHandler({
     db,
-    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
-  })
+    verifyIdToken: verify,
+  }),
 );
 
 const waSimuladorApi = onRequest(
@@ -172,12 +187,15 @@ const waSimuladorApi = onRequest(
   },
   createChatSimulatorApiHandler({
     db,
-    verifyIdToken: (token) => admin.auth().verifyIdToken(token),
+    verifyIdToken: verify,
     getGeminiApiKey,
-  })
+    simulate,
+  }),
 );
 
 module.exports = {
+  waPortalApi,
+  waAtender,
   waWebhook,
   waCredencialesApi,
   waPlaybookGenerarApi,

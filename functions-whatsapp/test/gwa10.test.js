@@ -320,6 +320,8 @@ test('GWA-10A / V-04: Compatibilidad hacia atrás, interpolador seguro y Cascada
 test('GWA-10D / V-05: Seguridad 401/403/200 de waPlaybookGenerarApi y waSimuladorApi (0 efectos secundarios)', async (t) => {
   const db = initFirestore();
   const verifyIdToken = crearVerifyIdTokenMock();
+  await db.doc('Usuarios_Admin/admin_uid').set({rol:'superadmin'});
+  t.after(()=>db.doc('Usuarios_Admin/admin_uid').delete());
   const genHandler = createPlaybookGeneratorApiHandler({ db, verifyIdToken });
   const simHandler = createChatSimulatorApiHandler({
     db,
@@ -400,6 +402,10 @@ test('GWA-10D / V-05: Seguridad 401/403/200 de waPlaybookGenerarApi y waSimulado
     assert.equal(res403.out.statusCode, 403);
 
     const ahoraMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+    // GWA-11 genera el banco en modo estricto. La prueba del motor anterior requiere aprobación previa.
+    const ficha=db.doc('wa_tenants/comercio_gwa10_a')
+    const plantillas=(await ficha.get()).data().playbooks
+    await ficha.update({playbooks:plantillas.map(p=>p.id==='pb_confirmar_cita'?{...p,estado_auditoria:'aprobada'}:p)})
     const usoAntes = await leerUsoMensual({ db, comercioId: 'comercio_gwa10_a', ahoraMs });
 
     const res200 = crearMockRes();
@@ -573,7 +579,9 @@ test('GWA-10 r6: Auditoría Humana tipo Tinder (auditor-tinder.js), Rewind 20 ni
 
     // 4. Simulador devuelve estado_auditoria_plantilla y respeta solo_aprobadas
     const verifyIdToken = crearVerifyIdTokenMock();
-    const genHandler = createPlaybookGeneratorApiHandler({ db, verifyIdToken });
+    await db.doc('Usuarios_Admin/admin_uid').set({rol:'superadmin'});
+  t.after(()=>db.doc('Usuarios_Admin/admin_uid').delete());
+  const genHandler = createPlaybookGeneratorApiHandler({ db, verifyIdToken });
     const resGen = crearMockRes();
     await genHandler(
       {

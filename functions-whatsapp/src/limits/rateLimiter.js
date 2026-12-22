@@ -60,6 +60,7 @@ async function verificarYConsumirRateLimit({
         bucket_minuto: bucket,
         conteo: countCli + 1,
         expira_en_ms: (bucket + 2) * 60000,
+        expiresAt: new Date((bucket + 2) * 60000),
       },
       { merge: true }
     );
@@ -72,6 +73,7 @@ async function verificarYConsumirRateLimit({
         bucket_minuto: bucket,
         conteo: countCom + 1,
         expira_en_ms: (bucket + 2) * 60000,
+        expiresAt: new Date((bucket + 2) * 60000),
       },
       { merge: true }
     );

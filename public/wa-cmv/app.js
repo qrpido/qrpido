@@ -50,9 +50,9 @@
   }
 
   function periodoActualYYYYMM() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const d = new Date(Date.now()-18000000);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
   }
 
@@ -115,7 +115,7 @@
       variables_negocio: {
         nombre_negocio: esDemo ? 'Mi Negocio' : '',
         nombre_agente: 'Asistente',
-        horarios: 'Lun-Sab 8:00 a 19:00',
+        horarios: esDemo ? 'Lun-Sab 8:00 a 19:00' : '',
       },
       areas_transferencia: ['Asesor humano', 'Soporte'],
       etiquetas_cierre: ['@Pedido', '@Consulta', '@Transferencia'],
@@ -129,7 +129,7 @@
       playbooks: [],
       auditoria_playbooks: {
         habilitada: true,
-        solo_aprobadas: false,
+        solo_aprobadas: true,
         estado: 'pendiente',
         total: 0,
         revisadas: 0,
@@ -143,7 +143,7 @@
       config: {
         tono: 'amable, claro y conciso',
         mensaje_bienvenida: 'Hola, gracias por escribirnos. ¿En qué te podemos ayudar hoy?',
-        horarios: 'Lun-Sab 8:00 a 19:00',
+        horarios: esDemo ? 'Lun-Sab 8:00 a 19:00' : '',
       },
       telemetria: {
         periodo: periodoActualYYYYMM(),
@@ -258,7 +258,7 @@
   function guardarEstado(estado) {
     const key = STORAGE_PREFIX + estado.comercioId;
     try {
-      window.localStorage.setItem(key, JSON.stringify(estado));
+      window.localStorage.setItem(key, JSON.stringify({...estado,conversaciones:[],gestiones:[],preordenes:[]}));
     } catch (_) {
       // Ignorar cuota llena en modo privado
     }
@@ -441,6 +441,7 @@
       const snap = await ref.get();
       if (snap.exists) {
         const updatePayload = Object.assign({}, payload);
+        if(snap.data()?.wa11){delete updatePayload.estado_activacion;delete updatePayload.telefono_solicitado;}
         if (updatePayload.estado_activacion === 'activo') {
           delete updatePayload.estado_activacion;
         }
@@ -612,7 +613,7 @@
     // 2. Telemetría mensual real (wa_telemetria_uso)
     try {
       const periodo = periodoActualYYYYMM();
-      const telSnap = await db.collection('wa_telemetria_uso').doc(`${comercioId}__${periodo}`).get();
+      const telSnap = await db.collection('wa_telemetria_uso').doc(`${comercioId}_${periodo}`).get();
       if (telSnap.exists) {
         const td = telSnap.data() || {};
         estado.telemetria = {
@@ -620,7 +621,7 @@
           mensajes_entrantes: Number(td.mensajes_entrantes || 0),
           mensajes_salientes: Number(td.mensajes_salientes || 0),
           sesiones_ventana_24h: Number(td.sesiones_ventana_24h || 0),
-          tokens_totales_gemini: Number(td.tokens_totales_gemini || 0),
+          tokens_totales_gemini: Number(td.tokens_ia ?? td.tokens_totales_gemini ?? 0),
           preordenes_creadas: Number(td.preordenes_creadas || 0),
           turnos_capa0_cero_tokens: Number(td.turnos_capa0_cero_tokens || 0),
           turnos_capa1_playbook: Number(td.turnos_capa1_playbook || 0),
@@ -669,54 +670,7 @@
       // Mantener caché local
     }
 
-    // 4. Conversaciones y gestiones tipificadas reales (wa_conversaciones)
-    try {
-      const cvSnap = await db
-        .collection('wa_conversaciones')
-        .where('comercioId', '==', comercioId)
-        .limit(40)
-        .get();
-      const convReales = [];
-      const gestionesReales = [];
-      cvSnap.forEach(function (doc) {
-        const c = doc.data() || {};
-        const itemConv = {
-          conversacionId: doc.id,
-          comercioId: c.comercioId || comercioId,
-          nombre_cliente: c.nombre_cliente || c.wa_id || doc.id,
-          ultimo_mensaje: c.ultimo_mensaje || c.resumen_rodante || '',
-          ultima_etiqueta_cierre: c.ultima_etiqueta_cierre || null,
-          handoff_activo: c.handoff_activo === true,
-          actualizado_en_ms: Number(c.actualizado_en_ms || 0),
-        };
-        convReales.push(itemConv);
-        if (c.ultima_etiqueta_cierre || c.reporte_crm) {
-          gestionesReales.push({
-            casoId: doc.id.slice(-8),
-            comercioId: itemConv.comercioId,
-            cliente_nombre: itemConv.nombre_cliente,
-            etiqueta_cierre: c.ultima_etiqueta_cierre || '@Seguimiento',
-            resumen:
-              (c.reporte_crm && c.reporte_crm.gestion_realizada) ||
-              c.resumen_rodante ||
-              c.ultimo_mensaje ||
-              'Gestión registrada',
-            actualizado_en_ms: itemConv.actualizado_en_ms,
-          });
-        }
-      });
-      convReales.sort(function (a, b) {
-        return (b.actualizado_en_ms || 0) - (a.actualizado_en_ms || 0);
-      });
-      gestionesReales.sort(function (a, b) {
-        return (b.actualizado_en_ms || 0) - (a.actualizado_en_ms || 0);
-      });
-      estado.conversaciones = convReales;
-      estado.gestiones = gestionesReales;
-    } catch (_) {
-      // Mantener caché local
-    }
-
+    estado.conversaciones=[]; estado.gestiones=[];
     guardarEstado(estado);
     resincronizarAuditorTinder(estado);
     renderizar(estado);
@@ -767,11 +721,13 @@
       try {
         window.firebase.auth().getRedirectResult().catch(function () {});
         window.firebase.auth().onAuthStateChanged(function (user) {
+          if (sesionUsuarioActual?.uid !== user?.uid) tenantDocIdRemoto=null;
+          if (!user && sesionUsuarioActual) onCambioComercio('demo_comercio_local');
           sesionUsuarioActual = user || null;
           if (user) {
             actualizarBannerSesion(true, user);
             verificarAccesoSuperAdmin(user);
-            if (estado.comercioId === 'demo_comercio_local' && user.uid && /^[A-Za-z0-9_-]{2,64}$/.test(user.uid)) {
+            if (estado.comercioId !== user.uid && user.uid && /^[A-Za-z0-9_-]{2,64}$/.test(user.uid)) {
               onCambioComercio(user.uid);
             } else {
               sincronizarEstadoConexiones(estado);
@@ -867,16 +823,16 @@
       if (est === 'activo') {
         box.hidden = false;
         box.classList.add('is-active');
-        titulo.textContent = 'Tu WhatsApp está conectado y atendiendo 24/7';
+        titulo.textContent = 'Línea vinculada';
         const telInfo = estado.telefono_solicitado ? `Número: ${estado.telefono_solicitado} · ` : '';
-        detalle.textContent = `${telInfo}Tu asistente responde automáticamente incluso si cierras esta app.`;
+        detalle.textContent = `${telInfo}Verifica la recepción y el envío con un chat de prueba.`;
         if (btnSoporte) btnSoporte.hidden = true;
       } else if (est === 'pendiente_activacion') {
         box.hidden = false;
         box.classList.add('is-pending');
         titulo.textContent = `Solicitud recibida para ${estado.telefono_solicitado || 'tu número'}`;
         detalle.textContent =
-          'Estamos preparando tu enlace oficial. En pocos minutos te contactaremos para validar el código de 6 dígitos de WhatsApp.';
+          'Continúa con Meta para verificar tu línea.';
         if (btnSoporte) btnSoporte.hidden = false;
       } else {
         box.hidden = true;
@@ -1371,7 +1327,7 @@
     if (aud) {
       estado.auditoria_playbooks = aud.calcularResumenAuditoria(estado.playbooks, {
         habilitada: true,
-        solo_aprobadas: Boolean(estado.auditoria_playbooks && estado.auditoria_playbooks.solo_aprobadas),
+        solo_aprobadas: true,
         ultimo_indice: 0,
       });
     }
@@ -1461,45 +1417,7 @@
       // Fallback local en modo sin sesión
     }
 
-    const norm = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-    const match = (estado.playbooks || []).find(function (pb) {
-      return (
-        pb &&
-        pb.activa !== false &&
-        pb.estado_auditoria !== 'descartada' &&
-        Array.isArray(pb.disparadores) &&
-        pb.disparadores.some(function (d) {
-          const dn = String(d || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          return dn && (norm === dn || norm.includes(dn));
-        })
-      );
-    });
-
-    if (match) {
-      agregarBurbujaSimulador({
-        rol: 'bot',
-        texto: match.texto,
-        meta: {
-          capa_ejecutada: 'CAPA_0',
-          plantilla_id: match.id,
-          etiqueta_cierre: match.etiqueta_cierre || null,
-          tokens_usados: 0,
-          latencia_ms: Date.now() - inicio,
-        },
-      });
-    } else {
-      agregarBurbujaSimulador({
-        rol: 'bot',
-        texto: 'Inicia sesión con Google para probar respuestas completas con inteligencia artificial.',
-        meta: {
-          capa_ejecutada: 'CAPA_2',
-          plantilla_id: null,
-          etiqueta_cierre: null,
-          tokens_usados: 0,
-          latencia_ms: Date.now() - inicio,
-        },
-      });
-    }
+    agregarBurbujaSimulador({rol:'bot',texto:sesionUsuarioActual?'No fue posible consultar el servidor. Revisa tu conexión e inténtalo de nuevo.':'Inicia sesión para probar las respuestas aprobadas.'});
   }
 
   function renderizar(estado) {
@@ -1941,7 +1859,7 @@
             guardarEstado(estado);
           }
           renderizar(estado);
-          mostrarToast('Solicitud guardada. Te contactaremos para validar el código de 6 dígitos.');
+          mostrarToast('Continúa con Meta.');
         } finally {
           if (btn) {
             btn.disabled = false;

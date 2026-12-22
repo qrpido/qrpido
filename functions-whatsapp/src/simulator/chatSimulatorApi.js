@@ -16,11 +16,12 @@ function createChatSimulatorApiHandler({
   verifyIdToken,
   getGeminiApiKey,
   geminiClient,
+  simulate,
   model,
   timeoutMs,
   now = () => Date.now(),
 }) {
-  const procesadorSimulacion = crearProcesadorCmv({
+  const procesadorSimulacion = simulate || crearProcesadorCmv({
     db,
     getGeminiApiKey,
     geminiClient,
@@ -69,7 +70,7 @@ function createChatSimulatorApiHandler({
     try {
       const snap = await db.collection('wa_tenants').doc(comercioId).get();
       if (snap.exists) {
-        tenant = Object.assign({ comercioId }, snap.data() || {});
+        tenant = Object.assign({}, snap.data() || {}, {comercioId});
       }
     } catch (_) {
       // Continuar con tenant base en memoria

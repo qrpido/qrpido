@@ -1,0 +1,234 @@
+{
+  "firebase.json": {
+    "before": "7242fc4d5f6958561d6a24ee5702ebbf8c2cd10bc51e84c7e068ffd29910f183",
+    "after": "6e13b3277a6cf4a5df566a774039a6069ccde51c0251e26b37e9ffa48da89fae"
+  },
+  "firestore.rules": {
+    "before": "850691570c16f8ec7561d0052fabdceeab1fb8cfa1b7c96bcd2952ba5a8e77f4",
+    "after": "e63c61b97fa007e5607d7626b8d2056793408bae16248e051247fcbf81fc7893"
+  },
+  "functions-whatsapp/.gitignore": {
+    "before": "509a93d9b5b132c5ad264309cabe86a59137dded3fb9c960395477f284170852",
+    "after": "509a93d9b5b132c5ad264309cabe86a59137dded3fb9c960395477f284170852"
+  },
+  "functions-whatsapp/package-lock.json": {
+    "before": "229c0076e0f35c962614ff6a539da422a30f5d93d41fc4f64528259dafa1bd25",
+    "after": "62022c77e0d2357e203e43f672069ecff4d39a2873d7996eea68a9f01c50394a"
+  },
+  "functions-whatsapp/index.js": {
+    "before": "0701e55d6eab441de1997be7c7372ee616ac537cdec731e75ba2c671935db0aa",
+    "after": "0cd713f4478b16b3834fa35dc104554b4cc41a179cb7b301eb0b18cddea628a9"
+  },
+  "functions-whatsapp/package.json": {
+    "before": "bf477aaa921f6d2553a6a0903bd7733d9fcc39affd92b8d089494cd7d921ce51",
+    "after": "1e054354fe9e1b0bb667e83d6a067bbb249f2effa10d7615e3edd377cee75771"
+  },
+  "public/geokatu-whatsapp-admin.html": {
+    "before": "56bf2b44f8a86b48309dcfd711498866c330bd326fbcba2d11b6fa6eeafa1d82",
+    "after": "80a2edd79cceff4bda8a0f0baebf1e01de9841365599a20517a05c535487e750"
+  },
+  "public/geokatu-whatsapp-cmv.html": {
+    "before": "3a8a772f8ccb9630c3a56d5323be814e7e3090adb5624de8cb194dd34cb8b778",
+    "after": "f6b21ad1a2eeeb456100a2d23f8f4a44c12bea4d49a078504775adbc9b762212"
+  },
+  "functions-whatsapp/test/emulator.test.js": {
+    "before": "efcffedc7ac5aa5adaa227d436d1bfdb5f3d0a9298091035a08177e5e5d84625",
+    "after": "efcffedc7ac5aa5adaa227d436d1bfdb5f3d0a9298091035a08177e5e5d84625"
+  },
+  "functions-whatsapp/test/gwa10.test.js": {
+    "before": "47007541d3d85934e129fbe7f84dcdf8e0f2851b3f8ec208a59df0a6b7794313",
+    "after": "67c283a4ff3abd02f10b3cc8bce8a7d0e3429282e5d9427da1d9d9bca096beea"
+  },
+  "functions-whatsapp/test/gwa09.vault.test.js": {
+    "before": "e686882264a03285a7cd6e4a32b78583fee819594368400379a158c57cd90054",
+    "after": "e686882264a03285a7cd6e4a32b78583fee819594368400379a158c57cd90054"
+  },
+  "functions-whatsapp/test/gwa03.test.js": {
+    "before": "4b8ea75d3f8bb446de9c69fc2348142826bd2435e046306f6c84c5428233c1c4",
+    "after": "4b8ea75d3f8bb446de9c69fc2348142826bd2435e046306f6c84c5428233c1c4"
+  },
+  "functions-whatsapp/test/v11.test.js": {
+    "before": null,
+    "after": "377ed2f7fd2f36c605214702f9376acda441d7529b430bb3ea79d643592e15da"
+  },
+  "functions-whatsapp/test/gwa09b.byok.test.js": {
+    "before": "4c492c4f46424efb15af4d6836a69a144a7801be899389d339dd5fb21ec5812f",
+    "after": "4c492c4f46424efb15af4d6836a69a144a7801be899389d339dd5fb21ec5812f"
+  },
+  "functions-whatsapp/test/gwa05.test.js": {
+    "before": "7738ea650a5117b256ce55ac4dc74a32e0e732ad8d7bb008ab273ff390a21ba2",
+    "after": "7738ea650a5117b256ce55ac4dc74a32e0e732ad8d7bb008ab273ff390a21ba2"
+  },
+  "functions-whatsapp/test/unit.test.js": {
+    "before": "3e540b4fcf156e4abf4b0ebe0eed8e02cf2ab4895f1cd4ad519c706c9698e310",
+    "after": "3e540b4fcf156e4abf4b0ebe0eed8e02cf2ab4895f1cd4ad519c706c9698e310"
+  },
+  "functions-whatsapp/test/gwa07.e2e.test.js": {
+    "before": "2c34b68dbcf528381ced51a93529f0231eb50404f5f875533ccc4321b1decb93",
+    "after": "2c34b68dbcf528381ced51a93529f0231eb50404f5f875533ccc4321b1decb93"
+  },
+  "functions-whatsapp/test/gwa06.test.js": {
+    "before": "0e2b54be2e4bb3f5ebfdf951fb5b4d06fb897298cfbf9aeaf1c7e8dd0e904e09",
+    "after": "cab627ee22c451b564b46700989548c7a7fd213cb4f04378f151a3ed35133c28"
+  },
+  "functions-whatsapp/test/gwa07.rules.test.js": {
+    "before": "4aa8d1042a9d94d6e5ce946a962b9e10c3f5d5f39395c5c543cdf9707b1f85db",
+    "after": "4aa8d1042a9d94d6e5ce946a962b9e10c3f5d5f39395c5c543cdf9707b1f85db"
+  },
+  "functions-whatsapp/test/gwa04.test.js": {
+    "before": "c23dc7e36e14f6d901d4a226048ca5e3da3cae7c46ceae1143f91112b775c1fd",
+    "after": "c23dc7e36e14f6d901d4a226048ca5e3da3cae7c46ceae1143f91112b775c1fd"
+  },
+  "functions-whatsapp/src/telemetry/usageCounters.js": {
+    "before": "b77882546162151dcb97b56adb1644c01e2071dd93c0b212780722540db777ae",
+    "after": "40b99cd610469d055b6f116133a16dd07c58d14d664c9a4e6e8da023365d588a"
+  },
+  "functions-whatsapp/src/cmv/cmvPipeline.js": {
+    "before": "21087feb29a6905eb507bc1a9dfa597faf50b29e20d61489ace1d2d959209147",
+    "after": "21087feb29a6905eb507bc1a9dfa597faf50b29e20d61489ace1d2d959209147"
+  },
+  "functions-whatsapp/src/limits/rateLimiter.js": {
+    "before": "aa0aa112eeee632da3144744091d409b53a98c0845a2fc27035c3f20c184e64b",
+    "after": "3ddf5862825055cf24824d3cfc8cf83fb96ce98d67a3ff2117522f9d0b13821c"
+  },
+  "functions-whatsapp/src/limits/limitEvaluator.js": {
+    "before": "cbeb44cb4cc5eb9b826b09974911fdf5bcd8b7db79cee7b65e1eb28ef3124615",
+    "after": "cbeb44cb4cc5eb9b826b09974911fdf5bcd8b7db79cee7b65e1eb28ef3124615"
+  },
+  "functions-whatsapp/src/playbooks/playbookGeneratorApi.js": {
+    "before": "073d11067d2a0663e996f05659257a61ae88964c1516a8ca3deb784b6bf151ed",
+    "after": "fd059e18bdd7c546d319953ad91359bffb89be264d392544847117ad1acb14d3"
+  },
+  "functions-whatsapp/src/playbooks/playbookEngine.js": {
+    "before": "5d7d7c22a111d91cf372660f55773ea1702326b3334ba7114d23e50e75078dff",
+    "after": "57d772cd00e956c86ff0d977d0d624be74edbaab0fadc41c7e831e1ac034b947"
+  },
+  "functions-whatsapp/src/ai/geminiOrchestrator.js": {
+    "before": "20abdaf9b41b2e2156e94cfaaa013f056a290dc02827c94b85cee32e7021344d",
+    "after": "20abdaf9b41b2e2156e94cfaaa013f056a290dc02827c94b85cee32e7021344d"
+  },
+  "functions-whatsapp/src/ai/memory.js": {
+    "before": "6324e2cc6c2847ce07c3d97206745e4f9e9c44d1417b9af2a5b85178751e8870",
+    "after": "6324e2cc6c2847ce07c3d97206745e4f9e9c44d1417b9af2a5b85178751e8870"
+  },
+  "functions-whatsapp/src/ai/promptShield.js": {
+    "before": "b48702551ab1c8fb89cc854e8f9a89c2cd26922097467914c554915b2af914cc",
+    "after": "b48702551ab1c8fb89cc854e8f9a89c2cd26922097467914c554915b2af914cc"
+  },
+  "functions-whatsapp/src/v11/portal.js": {
+    "before": null,
+    "after": "9b6eb3f5f31e00d83b11d9fe2e263ac47d865762b08afa23a83307efc19faeb3"
+  },
+  "functions-whatsapp/src/v11/graph.js": {
+    "before": null,
+    "after": "ff85bff0dc4eca69833f04cdba59b95a0a606c869713058a5c36bf1a4184578f"
+  },
+  "functions-whatsapp/src/v11/signup.js": {
+    "before": null,
+    "after": "79be44cd22a9d86c0e02cad520243263eae2f01da8275d9948f869af17229e2a"
+  },
+  "functions-whatsapp/src/v11/inbox.js": {
+    "before": null,
+    "after": "e0d352da98e3f4b5bee52ecfc59deff46894f32593bffc243a61e7cc4d0e4f6f"
+  },
+  "functions-whatsapp/src/v11/router.js": {
+    "before": null,
+    "after": "d0111266f9a0b905f9ef69118850ad9948589ec29a9ba29a4fc83ba2d09489b5"
+  },
+  "functions-whatsapp/src/handoff/handoffManager.js": {
+    "before": "30b04c0b917e6cc3b0db9b16aa71b91223bcc607278a9bd57d67024602402f25",
+    "after": "30b04c0b917e6cc3b0db9b16aa71b91223bcc607278a9bd57d67024602402f25"
+  },
+  "functions-whatsapp/src/security/credentialsApi.js": {
+    "before": "3421ceea4bf9f9d06619fd3e5d056406e5f7a69118eb717d8b3cc8bf5ce0303c",
+    "after": "8c628c384b76a92458f5a30d10dfbf491c9dc85ae7082aaf7409a29eb21c725f"
+  },
+  "functions-whatsapp/src/security/hmac.js": {
+    "before": "7c6e9721e37aa1f7c320597d7376a254e0f3ab46f825628493afbe3e765c010e",
+    "after": "7c6e9721e37aa1f7c320597d7376a254e0f3ab46f825628493afbe3e765c010e"
+  },
+  "functions-whatsapp/src/security/tenantGate.js": {
+    "before": "4aa16b357525537b69d19b419942f0cc2d812e24edd94f41b52a0fe684012f2a",
+    "after": "de13edf4d03e8843539cb5bd53c47cb144243572bc5da015154c9dbf88470793"
+  },
+  "functions-whatsapp/src/security/credentialsVault.js": {
+    "before": "3a7e1a77e163bd2b654a5fcdac69c2263c2d35060568ac5d16130d1721970ff7",
+    "after": "05736528d3c00afa04ab7a2932d5d37e162851b1e172bd916e632f237dffb60c"
+  },
+  "functions-whatsapp/src/meta/tokenAdapter.js": {
+    "before": "6436c47744c9bb46b8cd0cd05db215c026284a886706cc17c89f36816f8fd63d",
+    "after": "6436c47744c9bb46b8cd0cd05db215c026284a886706cc17c89f36816f8fd63d"
+  },
+  "functions-whatsapp/src/meta/client.js": {
+    "before": "bdf67f98686ba9c0976ad35afb322ba0ab56ea5dd816601a75e75edef335a468",
+    "after": "acbd310c87df0b0c583ca0051733117dd83a76803577a31aec4ce60e170f75ad"
+  },
+  "functions-whatsapp/src/catalog/catalogTools.js": {
+    "before": "c1bcd81c0cf55b30f5b65201c378a25d3e4798d91845658e6c7fff6d1129be39",
+    "after": "c1bcd81c0cf55b30f5b65201c378a25d3e4798d91845658e6c7fff6d1129be39"
+  },
+  "functions-whatsapp/src/orders/cartAndPreorder.js": {
+    "before": "badbbb618798751cc8f0640a9bedd5f229d70598e6c41693aa75fe63c5403ef5",
+    "after": "badbbb618798751cc8f0640a9bedd5f229d70598e6c41693aa75fe63c5403ef5"
+  },
+  "functions-whatsapp/src/webhook/ventana24h.js": {
+    "before": "58c4c6ffae306bb288fb378d64dd2eb2720e4e511c4117d7fe86ff66f2510035",
+    "after": "a306383f1665944b95386f9c435051d8221ac7ce1123817aef00a574e9d830d3"
+  },
+  "functions-whatsapp/src/webhook/ingestPost.js": {
+    "before": "a0718f898f0152adc790266f1971af54eec61c0556fb5552ec4609ddedcb280c",
+    "after": "d680626a3636ecdd59eaad3ec34b26bafc4e2df53611325f82ee97d4dcb0e142"
+  },
+  "functions-whatsapp/src/webhook/dedupe.js": {
+    "before": "77083e70a7d0183d8edf22487412fe9b31d6418af45c2c7f1c6b6ba119ff22ce",
+    "after": "77083e70a7d0183d8edf22487412fe9b31d6418af45c2c7f1c6b6ba119ff22ce"
+  },
+  "functions-whatsapp/src/webhook/verifyGet.js": {
+    "before": "fa953f183f154214e820c84cfa7a72e352863988763e9dd65c50995b3533bc16",
+    "after": "fa953f183f154214e820c84cfa7a72e352863988763e9dd65c50995b3533bc16"
+  },
+  "functions-whatsapp/src/simulator/chatSimulatorApi.js": {
+    "before": "b4242e399f7c3811b1d59fabb19ac385b4e935a959b324c636b4e99ab236e701",
+    "after": "eaa5bfd8117397583818b18fb5f5ba9705f1ab66b915630e5f8ea524a5b2d16b"
+  },
+  "public/wa-cmv/portal.js": {
+    "before": null,
+    "after": "b22881a8547102697a8c215258e85da8cdfd706c80b97c7769e9bed789bf1100"
+  },
+  "public/wa-cmv/admin.js": {
+    "before": "9a640feb71b3879c14d31c9733ba9e97428afb06740fc01feb3fc5afb6eddcf2",
+    "after": "052f8a841d9e73b02ea77381d469bb6e2290057c07c5b06e0ed3fa96d6ed50dc"
+  },
+  "public/wa-cmv/styles.css": {
+    "before": "23c39d6211d16d2ee208b14cd0242a0fbb2c37b925cc8524b0827263f1c87e2d",
+    "after": "f86eca33f1a2ed07820437ffc3919e91379fd89fd3dd1538eac4e4bb7c1e99f1"
+  },
+  "public/wa-cmv/wizard.js": {
+    "before": "bea5f465ad8e53f3fbc60b395b8d7ed9053ff6af4f86b2c10d4aebc8a2088111",
+    "after": "bea5f465ad8e53f3fbc60b395b8d7ed9053ff6af4f86b2c10d4aebc8a2088111"
+  },
+  "public/wa-cmv/auditor-tinder.js": {
+    "before": "3323562691a174db4a92542acf9bf5a5468061593da34688944dac7f80fea50f",
+    "after": "418f0c19b633a11b5bb1735fe57b9daa7bf3bf0c8a9e7e70786e72413635a3c3"
+  },
+  "public/wa-cmv/manifest.json": {
+    "before": "7f1f93d96a8dc76b34f181e0fc738fae76291810aec26ce7e5eb8d4b069e33be",
+    "after": "7f1f93d96a8dc76b34f181e0fc738fae76291810aec26ce7e5eb8d4b069e33be"
+  },
+  "public/wa-cmv/app.js": {
+    "before": "0709509ede05d8cbf6068bafed48340b4bc30ef656dae9f6e94f5453926ccff6",
+    "after": "75a3114a34f2fb43c118f7208b5bee07e55248523b375ccfff1e033e479103b5"
+  },
+  "public/wa-cmv/sdk/firebase-app-compat.js": {
+    "before": null,
+    "after": "2ac3f051aa8c357f050c18b6a8d57867f59ed85b61949acf21142139581f5cc4"
+  },
+  "public/wa-cmv/sdk/firebase-firestore-compat.js": {
+    "before": null,
+    "after": "a0f75faf230ae93e1618625b89d32497fed320eae790227c06aace4fc127d9ae"
+  },
+  "public/wa-cmv/sdk/firebase-auth-compat.js": {
+    "before": null,
+    "after": "444be4c9e8bb4d16d2778177bb35fcad0f7b5b3927a81e6095a4978bad324572"
+  }
+}

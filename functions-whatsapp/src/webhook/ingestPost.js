@@ -52,7 +52,7 @@ function extraerMensajesMeta(payload) {
           from: m.from.trim(),
           phoneNumberId: typeof phoneNumberId === 'string' ? phoneNumberId.trim() : '',
           type: typeof m.type === 'string' ? m.type : 'unknown',
-          text: m.type === 'text' ? String(m.text?.body || '') : '',
+          text: m.type === 'text' ? String(m.text?.body || '') : String(m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || ''),
           nombreCliente: contactByWaId.get(m.from) || '',
           timestampMs,
         });
@@ -98,6 +98,7 @@ async function manejarWebhookPost({ rawBody, signatureHeader, comercioIdEsperado
     return { status: 400, body: { ok: false, error: extraccion.error } };
   }
 
+  if (deps.inbox) return deps.inbox.accept(extraccion.mensajes, payload, checkScope.comercioId);
   const db = deps.db;
   const nowMs = typeof deps.now === 'function' ? deps.now() : Date.now();
   const procesados = [];

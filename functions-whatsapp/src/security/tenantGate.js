@@ -22,8 +22,8 @@ function normalizarLimitesTenant(rawLimites) {
     return fallback;
   };
   return {
-    conversaciones_24h_mes: numONull(src.conversaciones_24h_mes, DEFAULTS_LIMITES_TECNICOS.conversaciones_24h_mes),
-    tokens_mes: numONull(src.tokens_mes, DEFAULTS_LIMITES_TECNICOS.tokens_mes),
+    conversaciones_24h_mes: numONull(src.conversaciones_24h_mes ?? src.max_conversaciones_mes, DEFAULTS_LIMITES_TECNICOS.conversaciones_24h_mes),
+    tokens_mes: numONull(src.tokens_mes ?? src.max_tokens_mes, DEFAULTS_LIMITES_TECNICOS.tokens_mes),
     permitir_fuera_ventana_24h: src.permitir_fuera_ventana_24h === true,
     rate_limit_cliente_min: numONull(src.rate_limit_cliente_min, DEFAULTS_LIMITES_TECNICOS.rate_limit_cliente_min),
     rate_limit_comercio_min: numONull(src.rate_limit_comercio_min, DEFAULTS_LIMITES_TECNICOS.rate_limit_comercio_min),
@@ -60,7 +60,7 @@ async function resolverTenantActivo(db, phoneNumberId) {
     ? data.comercioId.trim()
     : tenantDoc.id;
 
-  if (data.activo !== true) {
+  if (data.servicio_suspendido === true || (data.activo !== true && !data.wa11)) {
     return { ok: false, codigo: 'TENANT_INACTIVO', comercioId };
   }
   if (data.bot_pausado_global === true) {
@@ -71,12 +71,12 @@ async function resolverTenantActivo(db, phoneNumberId) {
   }
 
   const dirSnap = await db.collection('Directorio').doc(comercioId).get();
-  if (!dirSnap.exists) {
+  if (!dirSnap.exists && !(data.wa11 === true && data.independiente === true && data.estado_activacion === 'activo')) {
     return { ok: false, codigo: 'COMERCIO_INEXISTENTE_DIRECTORIO', comercioId };
   }
   const dirData = dirSnap.data() || {};
   const estadoMod = String(dirData.estado_moderacion || 'pendiente').toLowerCase().trim();
-  if (ESTADOS_MODERACION_BLOQUEADOS.has(estadoMod)) {
+  if (dirSnap.exists && ESTADOS_MODERACION_BLOQUEADOS.has(estadoMod)) {
     return { ok: false, codigo: 'COMERCIO_MODERACION_NO_ACTIVA', comercioId, estadoMod };
   }
 

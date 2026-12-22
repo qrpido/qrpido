@@ -321,7 +321,7 @@
       const btnRewind = contenedor.querySelector('#btn-audit-rewind');
       const chkSolo = contenedor.querySelector('#chk-audit-solo-aprobadas');
 
-      if (chkSolo) chkSolo.checked = sesion.resumen.solo_aprobadas === true;
+      if (chkSolo) chkSolo.checked = true;
       if (btnRewind) btnRewind.disabled = sesion.historial.length === 0;
 
       if (barrasHost) {

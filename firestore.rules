@@ -636,6 +636,30 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
 
     // 1. wa_tenants: configuración del canal por comercio (soporta App independiente + Nivel 4 + KATU).
     //    limites, phone_number_id y estado_activacion='activo' siguen sellados para servidor/SuperAdmin.
+    // Solo el titular puede consultar los índices de su bandeja. Textos por API.
+    match /wa11_inbox/{owner}/wa11_chats/{chat} {
+      allow read: if isAuthenticated() && request.auth.uid == owner;
+      allow write: if false;
+    }
+    // Huellas agregadas de botones/logros por comercio y mes (0 PII, lectura en 1 doc).
+    match /wa11_stats/{docId} {
+      allow get: if isAuthenticated() && (
+        isSuperAdmin() ||
+        docId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}$') ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow list: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(resource.data.comercioId) ||
+        isEmployeeOf(resource.data.comercioId)
+      );
+      allow write: if false;
+    }
+    // Inteligencia de mercado agregada por nicho (100% anonima, solo SuperAdmin).
+    match /wa11_mercado/{docId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
     match /wa_tenants/{tenantId} {
       allow get: if isAuthenticated() && (
         isSuperAdmin() ||
@@ -650,7 +674,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
       allow create: if isSuperAdmin() || (
         isOwner(tenantId) &&
         request.resource.data.comercioId == tenantId &&
-        !request.resource.data.keys().hasAny(['limites']) &&
+        !request.resource.data.keys().hasAny(['limites','verificacion_comercio','wa11','independiente','waba_id','servicio_suspendido','ia_habilitada','registro','coexistencia','bot_pausado_global']) &&
         request.resource.data.get('phone_number_id', null) == null &&
         request.resource.data.get('estado_activacion', 'no_iniciado') in ['no_iniciado', 'pendiente_activacion']
       );
@@ -659,6 +683,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
         isOwner(resource.data.comercioId) &&
         request.resource.data.comercioId == resource.data.comercioId &&
         request.resource.data.get('phone_number_id', null) == resource.data.get('phone_number_id', null) &&
+        (!resource.data.get('wa11', false) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['estado_activacion'])) &&
         request.resource.data.get('estado_activacion', resource.data.get('estado_activacion', 'no_iniciado')) in ['no_iniciado', 'pendiente_activacion', resource.data.get('estado_activacion', 'no_iniciado')] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'activo',
@@ -736,7 +761,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
     match /wa_telemetria_uso/{docId} {
       allow get: if isAuthenticated() && (
         isSuperAdmin() ||
-        docId.matches('^' + request.auth.uid + '__[0-9]{4}-[0-9]{2}$') ||
+        docId.matches('^' + request.auth.uid + '__?[0-9]{4}-[0-9]{2}$') ||
         (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
       );
       allow list: if isAuthenticated() && (

@@ -1,0 +1,432 @@
+'use strict';
+const { createHash } = require('node:crypto');
+const {
+  FieldValue: { increment: inc },
+} = require('firebase-admin/firestore');
+const { resolverTenantActivo } = require('../security/tenantGate');
+const { leerSecretoBoveda, cifrarValor, descifrarValor } = require('../security/credentialsVault');
+const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
+const { verificarYConsumirRateLimit } = require('../limits/rateLimiter');
+const { graph, check } = require('./graph');
+const { handoff } = require('./router');
+const { registrarHuellaEnBatch, normalizarEtiquetaCierre } = require('./huellas');
+const day = 86400000,
+  hash = (x) => createHash('sha256').update(x).digest('hex');
+const phase = { accepted: 1, sent: 2, failed: 3, delivered: 4, read: 5 };
+function inbox({ db, key, route, api = graph, now = Date.now }) {
+  const head = (uid, c) => db.doc('wa11_inbox/' + uid + '/wa11_chats/' + c);
+  const msg = (h, id) => h.collection('wa11_text').doc(id);
+  const counter = (uid, p) => db.doc('wa_telemetria_uso/' + uid + '_' + p);
+  async function accept(messages, payload, scope) {
+    for (const entry of payload.entry)
+      for (const change of entry.changes) {
+        const value = change.value || {},
+          pid = value.metadata?.phone_number_id;
+        if (change.field === 'smb_message_echoes' && pid) {
+          const resolved = await resolverTenantActivo(db, pid);
+          if (
+            resolved.ok &&
+            resolved.tenant.coexistencia &&
+            (!scope || resolved.tenant.comercioId === scope)
+          ) {
+            const uid = resolved.tenant.comercioId;
+            for (const e of value.message_echoes || []) {
+              if (!e.id || !/^\d{6,18}$/.test(e.to)) continue;
+              const h = head(uid, hash(uid + ':' + e.to)),
+                r = msg(h, hash('echo:' + e.id)),
+                at = Number(e.timestamp) * 1000;
+              if (!Number.isFinite(at) || at + day <= now() || at > now() + 60000) continue;
+              await db.runTransaction(async (tx) => {
+                const a = (await tx.get(h)).data();
+                if (!a || a.until <= now() || (await tx.get(r)).exists) return;
+                tx.create(r, {
+                  dir: 'owner',
+                  status: 'sent',
+                  at,
+                  text: cifrarValor(e.text?.body?.trim() || '[Adjunto desde WhatsApp]', key()),
+                  expiresAt: new Date(at + day),
+                });
+                tx.update(h, { human: true, epoch: inc(1), reason: 'manual', revision: inc(1) });
+              });
+            }
+          }
+        }
+        for (const st of value.statuses || []) {
+          if (!Object.hasOwn(phase, st.status) || !st.id) continue;
+          const lookup = await db.doc('wa11_receipts/' + hash(st.id)).get();
+          const data = lookup.data();
+          if (!data || data.pid !== pid || (scope && scope !== data.uid)) continue;
+          const h = head(data.uid, data.chat),
+            r = msg(h, data.item);
+          await db.runTransaction(async (tx) => {
+            const m = (await tx.get(r)).data(),
+              a = (await tx.get(h)).data();
+            if (!m || !a || phase[m.status] >= phase[st.status]) return;
+            tx.update(r, { status: st.status });
+            tx.update(h, {
+              revision: inc(1),
+              ...(st.status === 'failed' ? { human: true, reason: 'fallo_entrega' } : {}),
+            });
+          });
+        }
+      }
+    for (const m of messages) {
+      const resolved = await resolverTenantActivo(db, m.phoneNumberId);
+      if (!resolved.ok) continue;
+      const t = resolved.tenant,
+        uid = t.comercioId;
+      if (scope && uid !== scope) return { status: 403, body: { ok: false } };
+      if (
+        !/^\d{6,18}$/.test(m.from) ||
+        !m.wamid ||
+        !m.timestampMs ||
+        m.timestampMs > now() + 60000 ||
+        m.timestampMs + day <= now()
+      )
+        continue;
+      const chat = hash(uid + ':' + m.from),
+        item = hash(m.phoneNumberId + ':' + m.wamid);
+      const h = head(uid, chat),
+        r = msg(h, item),
+        time = now(),
+        p = obtenerPeriodoMensual(time),
+        usage = counter(uid, p);
+      const ts = Math.min(time, m.timestampMs);
+      const dedupe = db.doc('wa_eventos_dedupe/' + item);
+      await db.runTransaction(async (tx) => {
+        if ((await tx.get(dedupe)).exists) return;
+        const a = (await tx.get(h)).data() || {};
+        const fresh = ts >= (a.sessionUntil || 0);
+        const used = fresh ? (await tx.get(usage)).data()?.sesiones_ventana_24h || 0 : 0;
+        const over = fresh ? used >= (t.limites.conversaciones_24h_mes ?? 500) : !!a.over;
+        const latest = ts >= (a.last || 0),
+          last = Math.max(ts, a.last || 0);
+        const human =
+          (!!a.human && (!fresh || !['cuota', 'pausa', 'frecuencia'].includes(a.reason))) ||
+          over ||
+          !t.activo;
+        tx.create(dedupe, { comercioId: uid, expiresAt: new Date(time + 3 * day) });
+        tx.set(
+          h,
+          {
+            last,
+            until: last + day,
+            expiresAt: new Date(last + 2 * day),
+            sessionUntil: fresh ? ts + day : a.sessionUntil,
+            over,
+            pid: m.phoneNumberId,
+            masked: '•••• ' + m.from.slice(-4),
+            recipient: cifrarValor(m.from, key()),
+            latest: latest ? item : a.latest,
+            human,
+            reason: over ? 'cuota' : !t.activo ? 'pausa' : a.reason || '',
+            revision: inc(1),
+          },
+          { merge: true },
+        );
+        tx.set(
+          usage,
+          {
+            periodo: p,
+            comercioId: uid,
+            mensajes_entrantes: inc(1),
+            sesiones_ventana_24h: inc(fresh ? 1 : 0),
+          },
+          { merge: true },
+        );
+        tx.create(r, {
+          at: ts,
+          received: time,
+          expiresAt: new Date(ts + day),
+          dir: 'in',
+          kind: m.type || 'text',
+          text: cifrarValor(m.text.trim() || '[Adjunto o mensaje no textual]', key()),
+          status: latest && !human ? 'queued' : 'manual',
+          epoch: a.epoch || 0,
+        });
+      });
+    }
+    return { status: 200, body: { ok: true } };
+  }
+  async function dispatch(uid, chat, item, text, mode, expected, decision = {}) {
+    const h = head(uid, chat),
+      r = msg(h, item),
+      a = (await h.get()).data();
+    check(a, 'CHAT_NO_DISPONIBLE');
+    const resolved = await resolverTenantActivo(db, a.pid);
+    check(resolved.ok && resolved.tenant.comercioId === uid, 'LINEA_NO_DISPONIBLE');
+    const token = await leerSecretoBoveda({
+      db,
+      comercioId: uid,
+      item: 'meta_whatsapp',
+      vaultKey: key(),
+      soloScopeComercio: true,
+    });
+    check(token, 'FALTA_TOKEN');
+    const auto = mode === 'bot',
+      time = now();
+    const claimed = await db.runTransaction(async (tx) => {
+      const curr = (await tx.get(h)).data(),
+        old = (await tx.get(r)).data();
+      if (old) return false;
+      const tenant = (await tx.get(db.doc('wa_tenants/' + resolved.tenant.id))).data();
+      check(
+        tenant &&
+          tenant.phone_number_id === a.pid &&
+          !tenant.servicio_suspendido &&
+          !tenant.bot_pausado_global,
+        'LINEA_NO_DISPONIBLE',
+      );
+      check(curr && curr.until > now() + 2000 && curr.pid === a.pid, 'VENTANA_CERRADA');
+      check((curr.busyUntil || 0) <= now(), 'ENVIO_EN_CURSO');
+      if (auto) {
+        if (
+          !tenant.activo ||
+          curr.human ||
+          curr.latest !== expected.item ||
+          (curr.epoch || 0) !== expected.epoch
+        )
+          return false;
+        if (
+          JSON.stringify(tenant.playbooks) !== JSON.stringify(expected.plays) ||
+          JSON.stringify(tenant.variables_negocio) !== JSON.stringify(expected.vars)
+        )
+          return false;
+      } else check(curr.human && curr.epoch === expected.epoch, 'TOMA_EL_CHAT');
+      tx.create(r, {
+        at: time,
+        expiresAt: new Date(time + day),
+        dir: mode,
+        text: cifrarValor(text, key()),
+        status: 'sending',
+        layer: decision.layer || 'MANUAL',
+      });
+      tx.update(h, {
+        revision: inc(1),
+        busyUntil: time + 16000,
+        ...(decision.human ? { human: true, reason: decision.why } : {}),
+      });
+      return true;
+    });
+    if (!claimed) return { duplicate: true, status: (await r.get()).data()?.status || 'skipped' };
+    let status = 'uncertain',
+      id;
+    try {
+      if (now() + 500 >= a.until) status = 'failed';
+      else {
+        const result = await api(a.pid + '/messages', token, {
+          messaging_product: 'whatsapp',
+          to: descifrarValor(a.recipient, key()),
+          type: 'text',
+          text: { body: text, preview_url: false },
+        });
+        id = result.messages?.[0]?.id;
+        if (id) status = 'accepted';
+      }
+    } catch (e) {
+      if (e.publicCode?.startsWith('META_RECHAZO')) status = 'failed';
+    }
+    const p = obtenerPeriodoMensual(time),
+      batch = db.batch();
+    batch.update(r, { status });
+    batch.update(h, {
+      busyUntil: 0,
+      revision: inc(1),
+      ...(!id ? { human: true, reason: status } : {}),
+    });
+    if (id)
+      batch.set(db.doc('wa11_receipts/' + hash(id)), {
+        uid,
+        chat,
+        item,
+        pid: a.pid,
+        expiresAt: new Date(time + day),
+      });
+    batch.set(
+      counter(uid, p),
+      {
+        comercioId: uid,
+        periodo: p,
+        mensajes_salientes: inc(id ? 1 : 0),
+        fallos_envio: inc(id ? 0 : 1),
+        turnos_capa0_cero_tokens: inc(decision.layer === 'CAPA_0' ? 1 : 0),
+        turnos_capa1_playbook: inc(decision.layer === 'CAPA_1' ? 1 : 0),
+      },
+      { merge: true },
+    );
+    registrarHuellaEnBatch({
+      db,
+      batch,
+      comercioId: uid,
+      tenant: resolved.tenant,
+      tsMs: time,
+      capa: decision.layer || (auto ? 'HUMANO' : 'MANUAL'),
+      botones: Array.isArray(decision.ids) ? decision.ids : [],
+      motivoHumano: decision.human ? (decision.why || 'revision') : (!id ? status : ''),
+      etiquetasCierre: Array.isArray(decision.tags) ? decision.tags : [],
+    });
+    await batch.commit();
+    return { status };
+  }
+  async function work(uid, chat, item) {
+    const h = head(uid, chat),
+      r = msg(h, item);
+    const m = (await r.get()).data();
+    if (!m || m.dir !== 'in' || m.status !== 'queued' || m.expiresAt.toMillis() <= now()) return;
+    const a = (await h.get()).data();
+    if (!a || a.human || a.latest !== item || a.until <= now()) return;
+    const outbox = msg(h, hash('bot:' + item));
+    const prior = (await outbox.get()).data();
+    if (prior) {
+      if (prior.status === 'sending') {
+        if (prior.at + 18000 > now()) throw Error('ENVIO_PENDIENTE');
+        await outbox.update({ status: 'uncertain' });
+        await h.update({ human: true, reason: 'uncertain', revision: inc(1) });
+      }
+      await r.update({ status: prior.status === 'sending' ? 'uncertain' : prior.status });
+      return;
+    }
+    const resolved = await resolverTenantActivo(db, a.pid);
+    if (!resolved.ok || resolved.tenant.comercioId !== uid) {
+      await h.update({ human: true, reason: 'linea', revision: inc(1) });
+      return;
+    }
+    const t = resolved.tenant;
+    const rate = await verificarYConsumirRateLimit({
+      db,
+      comercioId: uid,
+      clienteWaId: chat,
+      limitesTenant: t.limites,
+    });
+    if (!rate.permitido) {
+      await h.update({ human: true, reason: 'frecuencia', revision: inc(1) });
+      return;
+    }
+    // Agrupar fragmentos pendientes. Nunca usar el historial completo como prompt.
+    const history = await h
+      .collection('wa11_text')
+      .where('at', '>=', m.at - 3500)
+      .orderBy('at', 'desc')
+      .limit(8)
+      .get();
+    const parts = history.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter(
+        (x) =>
+          x.dir === 'in' && x.status === 'queued' && x.epoch === m.epoch && x.received <= m.received,
+      )
+      .sort((x, y) => x.at - y.at || x.received - y.received);
+    const decision =
+      parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))
+        ? await route(t, parts.map((x) => descifrarValor(x.text, key())).join(' '))
+        : handoff('adjunto');
+    let out;
+    try {
+      out = await dispatch(
+        uid,
+        chat,
+        hash('bot:' + item),
+        decision.text,
+        'bot',
+        { item, epoch: m.epoch, plays: t.playbooks, vars: t.variables_negocio },
+        decision,
+      );
+    } catch (e) {
+      if (!e.publicCode || e.publicCode === 'ENVIO_EN_CURSO') throw e;
+      await h.update({ human: true, reason: e.publicCode, revision: inc(1) });
+      await r.update({ status: 'manual' });
+      return;
+    }
+    if (out.status === 'skipped' && (await h.get()).data()?.latest === item)
+      await h.update({ human: true, reason: 'revision', revision: inc(1) });
+    await r.update({ status: out.status });
+  }
+  async function portal(uid, action, b) {
+    check(/^[a-f0-9]{64}$/.test(b.chat), 'CHAT_INVALIDO');
+    const h = head(uid, b.chat);
+    if (action === 'historial') {
+      const a = (await h.get()).data();
+      check(a && a.until > now(), 'VENTANA_CERRADA');
+      let q = h.collection('wa11_text').orderBy('at', 'desc').orderBy('__name__', 'desc');
+      if (b.before) {
+        check(Number.isSafeInteger(b.before.at) && /^[a-f0-9]{64}$/.test(b.before.id));
+        q = q.startAfter(b.before.at, b.before.id);
+      }
+      const items = (await q.limit(60).get()).docs
+        .filter((x) => x.data().expiresAt.toMillis() > now())
+        .map((x) => {
+          const { dir, text, at, status } = x.data();
+          return {
+            id: x.id,
+            dir,
+            at,
+            status: status === 'sending' && now() > at + 18000 ? 'uncertain' : status,
+            text: descifrarValor(text, key()),
+          };
+        });
+      return { items: items.reverse(), human: a.human, epoch: a.epoch || 0, until: a.until };
+    }
+    if (action === 'control') {
+      check(typeof b.human === 'boolean');
+      await db.runTransaction(async (tx) => {
+        const a = (await tx.get(h)).data();
+        check(a && a.until > now(), 'VENTANA_CERRADA');
+        check((a.epoch || 0) === b.epoch, 'ACTUALIZAR_CHAT');
+        check(!(a.busyUntil > now()), 'ENVIO_EN_CURSO');
+        check(b.human || !a.over, 'LIMITE_SESIONES');
+        tx.update(h, {
+          human: b.human,
+          reason: b.human ? 'manual' : '',
+          epoch: inc(1),
+          revision: inc(1),
+        });
+      });
+      return { changed: true };
+    }
+    if (action === 'cerrar') {
+      const etiqueta = normalizarEtiquetaCierre(b.etiqueta);
+      check(Boolean(etiqueta), 'ETIQUETA_INVALIDA');
+      const devolver = b.devolver !== false;
+      const time = now();
+      const tSnap = await db.doc('wa_tenants/' + uid).get();
+      const tenantData = tSnap.exists ? tSnap.data() || {} : {};
+      await db.runTransaction(async (tx) => {
+        const a = (await tx.get(h)).data();
+        check(a && a.until > time, 'VENTANA_CERRADA');
+        check((a.epoch || 0) === b.epoch, 'ACTUALIZAR_CHAT');
+        check(!(a.busyUntil > time), 'ENVIO_EN_CURSO');
+        const nextHuman = devolver && !a.over ? false : a.human;
+        tx.update(h, {
+          human: nextHuman,
+          reason: nextHuman ? (a.over ? 'cuota' : a.reason || 'manual') : '',
+          lastTag: '@' + etiqueta,
+          epoch: inc(1),
+          revision: inc(1),
+        });
+      });
+      const batch = db.batch();
+      registrarHuellaEnBatch({
+        db,
+        batch,
+        comercioId: uid,
+        tenant: tenantData,
+        tsMs: time,
+        capa: 'MANUAL',
+        etiquetasCierre: [etiqueta],
+        soloCierreManual: true,
+      });
+      await batch.commit();
+      return { closed: true, etiqueta: '@' + etiqueta };
+    }
+    check(
+      action === 'enviar' &&
+        typeof b.text === 'string' &&
+        b.text.trim() &&
+        b.text.length <= 3500 &&
+        /^[a-zA-Z0-9-]{16,70}$/.test(b.id),
+    );
+    return dispatch(uid, b.chat, hash('manual:' + b.id), b.text.trim(), 'owner', { epoch: b.epoch });
+  }
+  return { accept, work, portal };
+}
+module.exports = { inbox, hash };

@@ -110,7 +110,7 @@
                 <strong class="kpi-value" id="adm-tel-msgs">0</strong>
               </div>
               <div class="kpi-tile">
-                <span class="kpi-label">Tokens Gemini</span>
+                <span class="kpi-label">Tokens IA</span>
                 <strong class="kpi-value" id="adm-tel-tokens">0</strong>
               </div>
               <div class="kpi-tile kpi-accent">
@@ -142,23 +142,31 @@
               <h2>Soporte WhatsApp y Parámetros Globales</h2>
               <span class="badge badge-ok">Sistema/Configuracion</span>
             </div>
-            <p class="row-meta">El botón "Confirmar activación con soporte" de todos tus clientes leerá automáticamente este número.</p>
+            <p class="row-meta">Configura Meta y el proveedor una sola vez para todos tus clientes.</p>
 
-            <form id="form-admin-global" class="form-stack admin-list-gap" novalidate>
+            <div class="form-stack"><h2>Conexión oficial de Meta</h2>
+<p class="row-meta">Configuración única de la plataforma. Solo cambia los secretos al instalarlos o rotarlos.</p>
+<input class="vault-input" id="v-app" inputmode="numeric" placeholder="App ID">
+<input class="vault-input" id="v-config" inputmode="numeric" placeholder="Configuration ID · Embedded Signup v4">
+<input class="vault-input" id="v-secret" type="password" autocomplete="new-password" placeholder="App Secret de Meta">
+<input class="vault-input" id="v-verify" type="password" autocomplete="new-password" placeholder="Token de verificación del webhook">
+<label><input type="checkbox" id="v-coex"> Habilitar coexistencia si Meta lo permite</label>
+<button class="btn-secondary" type="button" id="v-apply">Guardar configuración de Meta</button><p id="v-platform" role="status" class="row-meta"></p><h2>Proveedor de respuestas</h2><select id="v-provider"><option value="off">Solo reglas</option><option value="openai">OpenAI · GPT-6 Luna</option><option value="gemini">Google · Gemini 3.5 Flash-Lite</option></select>
+  <input id="v-key" class="vault-input" type="password" autocomplete="off" placeholder="Clave nueva o vacío para reutilizar"><button id="v-save" class="btn-secondary">Aplicar proveedor global</button><p id="v-result" class="row-meta" role="status"></p></div><form id="form-admin-global" class="form-stack admin-list-gap" novalidate>
               <label class="field">
                 <span>Tu número de WhatsApp de Soporte (con indicativo, sin espacios ni +)</span>
                 <input type="tel" inputmode="numeric" id="cfg-soporte-wa" maxlength="18" placeholder="573001234567" />
               </label>
 
               <label class="field">
-                <span>Plantilla de saludo al pedir código de 6 dígitos al cliente</span>
-                <textarea id="cfg-msg-codigo" rows="2" maxlength="280" placeholder="Hola, te escribimos de soporte KATU para activar tu asistente en {{telefono}}. ¿Estás listo para recibir el código de 6 dígitos de Meta?"></textarea>
+                <span>Mensaje de ayuda para la conexión oficial</span>
+                <textarea id="cfg-msg-codigo" rows="2" maxlength="280" placeholder="Hola, te escribimos de soporte KATU para activar tu asistente en {{telefono}}. Abre la pestaña WhatsApp y sigue las instrucciones de Meta."></textarea>
               </label>
 
               <div class="admin-grid-2">
                 <label class="field">
-                  <span>Modelo IA por defecto</span>
-                  <input type="text" id="cfg-modelo-ia" maxlength="64" placeholder="gemini-2.5-flash-lite" />
+                  <span>Modelo configurado aparte</span>
+                  <input type="text" readonly id="cfg-modelo-ia" maxlength="64" placeholder="Solo reglas" />
                 </label>
                 <label class="field">
                   <span>TRM referencial (COP/USD)</span>
@@ -224,7 +232,7 @@
       </div>
 
       <div class="action-row admin-sheet-links">
-        <button type="button" class="btn-secondary btn-xs" id="btn-sheet-wa-cliente">Pedir código 6 dígitos por WA</button>
+        <button type="button" class="btn-secondary btn-xs" id="btn-sheet-wa-cliente">Enviar guía de conexión</button>
         <a href="./geokatu-whatsapp-cmv.html" target="_blank" rel="noopener" class="btn-ghost btn-xs" id="link-sheet-abrir-panel">Abrir panel cliente</a>
       </div>
 
@@ -249,7 +257,8 @@
         </div>
 
         <div class="admin-grid-2">
-          <label class="field">
+          <label><input type="checkbox" id="v-ai"> Autorizar IA subvencionada</label>
+  <label><input type="checkbox" id="v-suspend"> Suspender servicio de esta línea</label><label class="field">
             <span>Teléfono WhatsApp</span>
             <input type="tel" id="cli-telefono" placeholder="+573001234567" />
           </label>
@@ -351,7 +360,7 @@
 
           <div class="vault-item" data-adm-item="gemini_ia">
             <div class="vault-item-head">
-              <p class="vault-title">Gemini API Key (Opcional si usa maestra)</p>
+              <p class="vault-title">Gemini heredado · GWA-11 usa Global</p>
               <span class="conn-badge conn-pending" data-adm-badge="gemini_ia">Pendiente</span>
             </div>
             <div class="vault-inputs">
@@ -402,10 +411,11 @@
 
   <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
 
-  <script src="/__/firebase/firebase-app-compat.js" defer></script>
-  <script src="/__/firebase/firebase-auth-compat.js" defer></script>
-  <script src="/__/firebase/firebase-firestore-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-app-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-auth-compat.js" defer></script>
+  <script src="/wa-cmv/sdk/firebase-firestore-compat.js" defer></script>
   <script src="/__/firebase/init.js" defer></script>
   <script src="./wa-cmv/admin.js" defer></script>
+<script src="./wa-cmv/portal.js" defer></script>
 </body>
 </html>

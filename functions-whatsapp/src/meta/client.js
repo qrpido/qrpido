@@ -3,7 +3,7 @@
 const { obtenerTokenMeta } = require('./tokenAdapter');
 const { puedeEnviarSaliente } = require('../webhook/ventana24h');
 
-const GRAPH_API_VERSION = 'v21.0';
+const GRAPH_API_VERSION = require('../v11/graph').version;
 const GRAPH_API_BASE = 'https://graph.facebook.com';
 
 /**

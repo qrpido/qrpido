@@ -790,19 +790,8 @@ async function autorizarSolicitudApi({ req, db, verifyIdToken }) {
 
   const uid = decoded?.uid || '';
   const email = String(decoded?.email || '').toLowerCase();
-  let isSuperAdmin = decoded?.superadmin === true || decoded?.role === 'superadmin';
-
-  if (!isSuperAdmin && email && db) {
-    try {
-      const adminSnap = await db.collection('Usuarios_Admin').doc(email).get();
-      if (adminSnap.exists && adminSnap.data()?.rol === 'superadmin') {
-        isSuperAdmin = true;
-      }
-    } catch (_) {
-      // Continuar validación por comercio
-    }
-  }
-
+  if (!uid) return {ok:false,status:401,error:'SESION_INVALIDA'};
+  const isSuperAdmin = db ? (await db.collection('Usuarios_Admin').doc(uid).get()).data()?.rol === 'superadmin' : false;
   return { ok: true, uid, email, isSuperAdmin };
 }
 

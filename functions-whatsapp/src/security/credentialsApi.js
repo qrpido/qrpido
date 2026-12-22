@@ -46,8 +46,8 @@ async function verificarClaveEnVivo({ item, valor, phoneNumberId = '', fetchImpl
       return { ok: false, error: 'El ID de número de Meta debe contener solo dígitos.' };
     }
     const endpoint = cleanPhoneId
-      ? `https://graph.facebook.com/v21.0/${cleanPhoneId}?fields=display_phone_number,verified_name`
-      : 'https://graph.facebook.com/v21.0/me?fields=id,name';
+      ? `https://graph.facebook.com/${require('../v11/graph').version}/${cleanPhoneId}?fields=display_phone_number,verified_name`
+      : `https://graph.facebook.com/${require('../v11/graph').version}/me?fields=id,name`;
     try {
       const res = await fetchImpl(endpoint, {
         method: 'GET',
@@ -104,19 +104,8 @@ async function autorizarSolicitud({ req, db, verifyIdToken }) {
 
   const uid = decoded?.uid || '';
   const email = String(decoded?.email || '').toLowerCase();
-  let isSuperAdmin = decoded?.superadmin === true || decoded?.role === 'superadmin';
-
-  if (!isSuperAdmin && email && db) {
-    try {
-      const adminSnap = await db.collection('Usuarios_Admin').doc(email).get();
-      if (adminSnap.exists && adminSnap.data()?.rol === 'superadmin') {
-        isSuperAdmin = true;
-      }
-    } catch (_) {
-      // Continuar verificación como dueño de comercio
-    }
-  }
-
+  if (!uid) return {ok:false,status:401,error:'SESION_INVALIDA'};
+  const isSuperAdmin = db ? (await db.collection('Usuarios_Admin').doc(uid).get()).data()?.rol === 'superadmin' : false;
   return { ok: true, uid, email, isSuperAdmin };
 }
 
@@ -167,7 +156,7 @@ function createCredentialsApiHandler({
     }
 
     const permitido = await verificarPermisoScope({ db, auth, scopeId });
-    if (!permitido) {
+    if (!permitido || (!auth.isSuperAdmin && req.method==='POST' && req.body?.item!=='gemini_ia')) {
       return res.status(403).json({ ok: false, error: 'PERMISO_DENEGADO' });
     }
 
@@ -178,7 +167,7 @@ function createCredentialsApiHandler({
 
     if (req.method === 'POST') {
       const { item, valor, phone_number_id: phoneNumberId } = req.body || {};
-      if (!ITEMS_PERMITIDOS.includes(item)) {
+      if (['registro_meta_pin','openai_ia'].includes(item) || !ITEMS_PERMITIDOS.includes(item)) {
         return res.status(400).json({ ok: false, error: 'ITEM_NO_SOPORTADO' });
       }
 

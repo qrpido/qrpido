@@ -1,0 +1,510 @@
+(node:87) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:94) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Firebase Emulator Suite (Firestore): flujo completo GWA-02, dedupe wamid y fail-closed
+    # Subtest: POST con firma invalida o ausente retorna 401 fail-closed sin tocar Firestore
+    ok 1 - POST con firma invalida o ausente retorna 401 fail-closed sin tocar Firestore
+      ---
+      duration_ms: 33.526638
+      type: 'test'
+      ...
+    # Subtest: POST valido procesa 1 vez, registra ventana 24h y reintentos concurrentes del mismo wamid no duplican envio
+    ok 2 - POST valido procesa 1 vez, registra ventana 24h y reintentos concurrentes del mismo wamid no duplican envio
+      ---
+      duration_ms: 217.302831
+      type: 'test'
+      ...
+    # Subtest: Tenant inactivo o desconocido es rechazado fail-closed sin invocar procesamiento ni enviar a Meta
+    ok 3 - Tenant inactivo o desconocido es rechazado fail-closed sin invocar procesamiento ni enviar a Meta
+      ---
+      duration_ms: 22.243936
+      type: 'test'
+      ...
+    1..3
+ok 1 - Firebase Emulator Suite (Firestore): flujo completo GWA-02, dedupe wamid y fail-closed
+  ---
+  duration_ms: 2278.287236
+  type: 'test'
+  ...
+# (node:95) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-03 (Emulator): Motor Gemini, aislamiento multi-tenant, anti prompt-injection, memoria rodante y fallback
+    # Subtest: Consulta catálogo y stock reales de comercio A sin ver comercio B ni inventar disponibilidad
+    ok 1 - Consulta catálogo y stock reales de comercio A sin ver comercio B ni inventar disponibilidad
+      ---
+      duration_ms: 220.952954
+      type: 'test'
+      ...
+    # Subtest: Bloquea prompt-injection, intento cross-tenant y manipulación de precios sin llamar a Gemini
+    ok 2 - Bloquea prompt-injection, intento cross-tenant y manipulación de precios sin llamar a Gemini
+      ---
+      duration_ms: 79.741939
+      type: 'test'
+      ...
+    # Subtest: Memoria rodante compacta turnos excedentes y preserva últimos N turnos
+    ok 3 - Memoria rodante compacta turnos excedentes y preserva últimos N turnos
+      ---
+      duration_ms: 197.483413
+      type: 'test'
+      ...
+    # Subtest: Fallback seguro ante error de API o timeout de Gemini
+    ok 4 - Fallback seguro ante error de API o timeout de Gemini
+      ---
+      duration_ms: 36.768558
+      type: 'test'
+      ...
+    1..4
+ok 2 - GWA-03 (Emulator): Motor Gemini, aislamiento multi-tenant, anti prompt-injection, memoria rodante y fallback
+  ---
+  duration_ms: 2707.64187
+  type: 'test'
+  ...
+# (node:96) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-04 (Emulator): Carrito y pre-órdenes calculadas en servidor + flujo handoff completo
+    # Subtest: Pre-orden en wa_preordenes ignora precios manipulados del modelo y no descuenta stock definitivo
+    ok 1 - Pre-orden en wa_preordenes ignora precios manipulados del modelo y no descuenta stock definitivo
+      ---
+      duration_ms: 123.420966
+      type: 'test'
+      ...
+    # Subtest: Flujo completo: consulta -> cotización -> pre-orden -> pausa handoff -> reactivación sin pérdida de historial
+    ok 2 - Flujo completo: consulta -> cotización -> pre-orden -> pausa handoff -> reactivación sin pérdida de historial
+      ---
+      duration_ms: 697.282564
+      type: 'test'
+      ...
+    1..2
+ok 3 - GWA-04 (Emulator): Carrito y pre-órdenes calculadas en servidor + flujo handoff completo
+  ---
+  duration_ms: 2893.822774
+  type: 'test'
+  ...
+# (node:102) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-05 (Emulator): Contadores atómicos, límites dinámicos, rate-limit y bloqueo fuera de ventana 24h
+    # Subtest: Contadores atómicos concurrentes en wa_telemetria_uso sin colisiones
+    ok 1 - Contadores atómicos concurrentes en wa_telemetria_uso sin colisiones
+      ---
+      duration_ms: 2063.219759
+      type: 'test'
+      ...
+    # Subtest: Cambiar wa_tenants.limites dinámicamente degrada a humano sin llamar a Gemini ni redesplegar
+    ok 2 - Cambiar wa_tenants.limites dinámicamente degrada a humano sin llamar a Gemini ni redesplegar
+      ---
+      duration_ms: 130.538536
+      type: 'test'
+      ...
+    # Subtest: Rate-limit anti-spam por cliente/min bloquea exceso y bloqueo por defecto fuera de ventana 24h
+    ok 3 - Rate-limit anti-spam por cliente/min bloquea exceso y bloqueo por defecto fuera de ventana 24h
+      ---
+      duration_ms: 311.104694
+      type: 'test'
+      ...
+    1..3
+ok 4 - GWA-05 (Emulator): Contadores atómicos, límites dinámicos, rate-limit y bloqueo fuera de ventana 24h
+  ---
+  duration_ms: 2571.716603
+  type: 'test'
+  ...
+# (node:103) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-06 + GWA-09b + GWA-10 r6: Auditoría estricta de UI Zero-Scroll 100dvh (0 CDN, Auth /__/firebase/, 0 emojis, 0 dialogs, 0 secretos)
+    # Subtest: Cero dependencias CDN externas (scripts/links solo locales o /__/firebase/)
+    ok 1 - Cero dependencias CDN externas (scripts/links solo locales o /__/firebase/)
+      ---
+      duration_ms: 3.158912
+      type: 'test'
+      ...
+    # Subtest: Auth nativo de Firebase Hosting sin CDN y carga de módulos desacoplados (wizard.js + auditor-tinder.js)
+    ok 2 - Auth nativo de Firebase Hosting sin CDN y carga de módulos desacoplados (wizard.js + auditor-tinder.js)
+      ---
+      duration_ms: 0.576125
+      type: 'test'
+      ...
+    # Subtest: Cero emojis nativos Unicode en HTML, CSS, app.js, wizard.js y auditor-tinder.js
+    ok 3 - Cero emojis nativos Unicode en HTML, CSS, app.js, wizard.js y auditor-tinder.js
+      ---
+      duration_ms: 0.678729
+      type: 'test'
+      ...
+    # Subtest: Cero llamadas a alert(), confirm() o prompt()
+    ok 4 - Cero llamadas a alert(), confirm() o prompt()
+      ---
+      duration_ms: 1.640513
+      type: 'test'
+      ...
+    # Subtest: Cero exposición de secretos Meta/Gemini y aislamiento estricto por comercioId
+    ok 5 - Cero exposición de secretos Meta/Gemini y aislamiento estricto por comercioId
+      ---
+      duration_ms: 0.375414
+      type: 'test'
+      ...
+    # Subtest: Cumple arquitectura 100dvh Zero-Scroll, dark glassmorphism \#07090e/\#ff6b00, dock 5 pestañas y mecánica Tinder inmueble.html
+    ok 6 - Cumple arquitectura 100dvh Zero-Scroll, dark glassmorphism \#07090e/\#ff6b00, dock 5 pestañas y mecánica Tinder inmueble.html
+      ---
+      duration_ms: 0.505278
+      type: 'test'
+      ...
+    1..6
+ok 5 - GWA-06 + GWA-09b + GWA-10 r6: Auditoría estricta de UI Zero-Scroll 100dvh (0 CDN, Auth /__/firebase/, 0 emojis, 0 dialogs, 0 secretos)
+  ---
+  duration_ms: 11.715055
+  type: 'test'
+  ...
+# (node:109) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-07 (E2E Integral Emulator): Catálogo realista, pre-orden, prompt-injection, rate-limit, handoff y métricas reales
+ok 6 - GWA-07 (E2E Integral Emulator): Catálogo realista, pre-orden, prompt-injection, rate-limit, handoff y métricas reales
+  ---
+  duration_ms: 2913.767122
+  type: 'test'
+  ...
+# (node:110) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-07 (Rules Engine Emulator): Denegación por defecto, aislamiento multi-tenant y escritura exclusiva de servidor
+    # Subtest: Usuario NO autenticado recibe 403 en todas las colecciones wa_* y en rutas arbitrarias
+    ok 1 - Usuario NO autenticado recibe 403 en todas las colecciones wa_* y en rutas arbitrarias
+      ---
+      duration_ms: 615.331787
+      type: 'test'
+      ...
+    # Subtest: Aislamiento multi-tenant: Dueño B recibe 403 al leer o escribir documentos de Comercio A
+    ok 2 - Aislamiento multi-tenant: Dueño B recibe 403 al leer o escribir documentos de Comercio A
+      ---
+      duration_ms: 301.810783
+      type: 'test'
+      ...
+    # Subtest: Dueño A puede leer sus datos y alternar handoff/config, pero NO alterar totales, límites, dedupe ni telemetría
+    ok 3 - Dueño A puede leer sus datos y alternar handoff/config, pero NO alterar totales, límites, dedupe ni telemetría
+      ---
+      duration_ms: 169.967398
+      type: 'test'
+      ...
+    # Subtest: SuperAdmin puede calibrar wa_tenants.limites pero sigue bloqueado en wa_eventos_dedupe
+    ok 4 - SuperAdmin puede calibrar wa_tenants.limites pero sigue bloqueado en wa_eventos_dedupe
+      ---
+      duration_ms: 57.535209
+      type: 'test'
+      ...
+    1..4
+ok 7 - GWA-07 (Rules Engine Emulator): Denegación por defecto, aislamiento multi-tenant y escritura exclusiva de servidor
+  ---
+  duration_ms: 3368.475636
+  type: 'test'
+  ...
+# (node:112) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-09: Bóveda AES-256-GCM cifra, descifra y detecta manipulación
+ok 8 - GWA-09: Bóveda AES-256-GCM cifra, descifra y detecta manipulación
+  ---
+  duration_ms: 2.945281
+  type: 'test'
+  ...
+# Subtest: GWA-09: Cualquier usuario dueño verifica clave en vivo, obtiene "Conectado" y nunca expone texto plano
+ok 9 - GWA-09: Cualquier usuario dueño verifica clave en vivo, obtiene "Conectado" y nunca expone texto plano
+  ---
+  duration_ms: 3.325832
+  type: 'test'
+  ...
+# Subtest: GWA-09: Clave rechazada por proveedor devuelve 422 y NO guarda estado conectado
+ok 10 - GWA-09: Clave rechazada por proveedor devuelve 422 y NO guarda estado conectado
+  ---
+  duration_ms: 0.878679
+  type: 'test'
+  ...
+# (node:158) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-09b: HMAC BYOK fail-closed en waWebhook con ?comercioId y modo plataforma
+    # Subtest: 1. ?comercioId malformado devuelve HTTP 400 antes de tocar Firestore
+    ok 1 - 1. ?comercioId malformado devuelve HTTP 400 antes de tocar Firestore
+      ---
+      duration_ms: 1.535676
+      type: 'test'
+      ...
+    # Subtest: 2. GET con ?comercioId válido verifica con token exclusivo del comercio
+    ok 2 - 2. GET con ?comercioId válido verifica con token exclusivo del comercio
+      ---
+      duration_ms: 35.685992
+      type: 'test'
+      ...
+    # Subtest: 3. POST con ?comercioId válido, firma HMAC correcta y tenant coincidente -> HTTP 200
+    ok 3 - 3. POST con ?comercioId válido, firma HMAC correcta y tenant coincidente -> HTTP 200
+      ---
+      duration_ms: 93.650569
+      type: 'test'
+      ...
+    # Subtest: 4. POST con ?comercioId y firma HMAC inválida -> HTTP 401
+    ok 4 - 4. POST con ?comercioId y firma HMAC inválida -> HTTP 401
+      ---
+      duration_ms: 16.851681
+      type: 'test'
+      ...
+    # Subtest: 5. ?comercioId sin secreto en bóveda NO cae a plataforma (fail-closed 401/403)
+    ok 5 - 5. ?comercioId sin secreto en bóveda NO cae a plataforma (fail-closed 401/403)
+      ---
+      duration_ms: 17.108107
+      type: 'test'
+      ...
+    # Subtest: 6. Cruce entre tenants (?comercioId=comercio_byok_a con phone_number_id de comercio_byok_b) -> HTTP 403
+    ok 6 - 6. Cruce entre tenants (?comercioId=comercio_byok_a con phone_number_id de comercio_byok_b) -> HTTP 403
+      ---
+      duration_ms: 31.96349
+      type: 'test'
+      ...
+    # Subtest: 7. Modo plataforma (sin ?comercioId) usa scope plataforma correctamente
+    ok 7 - 7. Modo plataforma (sin ?comercioId) usa scope plataforma correctamente
+      ---
+      duration_ms: 76.306813
+      type: 'test'
+      ...
+    1..7
+ok 11 - GWA-09b: HMAC BYOK fail-closed en waWebhook con ?comercioId y modo plataforma
+  ---
+  duration_ms: 2157.244866
+  type: 'test'
+  ...
+# (node:159) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GWA-10 V-01/V-02/V-03: Encuesta Dual Duolingo (12/54 en 6 bloques), ramificación estricta, migración ascendente y JSON sin secretos
+    # Subtest: Conteo exacto: 12 en Rápido y 54 en Profesional (6 bloques x 9) para todos los modos
+    ok 1 - Conteo exacto: 12 en Rápido y 54 en Profesional (6 bloques x 9) para todos los modos
+      ---
+      duration_ms: 1.074563
+      type: 'test'
+      ...
+    # Subtest: Ramificación estricta: soporte_campana y servicios_citas omiten domicilios, carrito, pagos retail y stock en ambos modos
+    ok 2 - Ramificación estricta: soporte_campana y servicios_citas omiten domicilios, carrito, pagos retail y stock en ambos modos
+      ---
+      duration_ms: 0.569034
+      type: 'test'
+      ...
+    # Subtest: Compatibilidad ascendente Rápido -> Profesional conserva 100% de respuestas sin pérdida ni duplicación
+    ok 3 - Compatibilidad ascendente Rápido -> Profesional conserva 100% de respuestas sin pérdida ni duplicación
+      ---
+      duration_ms: 0.407892
+      type: 'test'
+      ...
+    # Subtest: Exportar / Importar Perfil JSON excluye secretos y rechaza JSON malformado
+    ok 4 - Exportar / Importar Perfil JSON excluye secretos y rechaza JSON malformado
+      ---
+      duration_ms: 2.685581
+      type: 'test'
+      ...
+    1..4
+ok 12 - GWA-10 V-01/V-02/V-03: Encuesta Dual Duolingo (12/54 en 6 bloques), ramificación estricta, migración ascendente y JSON sin secretos
+  ---
+  duration_ms: 5.757172
+  type: 'test'
+  ...
+# Subtest: GWA-10A / V-04: Compatibilidad hacia atrás, interpolador seguro y Cascada BLIB 3 Capas en Emulador
+    # Subtest: Tenant legacy sin capacidades asume comercio_ventas por defecto; soporte_campana desactiva retail
+    ok 1 - Tenant legacy sin capacidades asume comercio_ventas por defecto; soporte_campana desactiva retail
+      ---
+      duration_ms: 0.565769
+      type: 'test'
+      ...
+    # Subtest: Interpolador {{clave}} y armador compuesto omiten claves sensibles e indefinidas
+    ok 2 - Interpolador {{clave}} y armador compuesto omiten claves sensibles e indefinidas
+      ---
+      duration_ms: 0.493391
+      type: 'test'
+      ...
+    # Subtest: Capa 0 ($0 tokens): "confirmo cita" resuelve con 0 llamadas a Gemini, registra @Confirma y suma ahorro
+    ok 3 - Capa 0 ($0 tokens): "confirmo cita" resuelve con 0 llamadas a Gemini, registra @Confirma y suma ahorro
+      ---
+      duration_ms: 2070.755147
+      type: 'test'
+      ...
+    # Subtest: Capa 1 (Enrutador JSON) y Capa 2 condicional en soporte_campana sin tocar catálogo
+    ok 4 - Capa 1 (Enrutador JSON) y Capa 2 condicional en soporte_campana sin tocar catálogo
+      ---
+      duration_ms: 281.398113
+      type: 'test'
+      ...
+    1..4
+ok 13 - GWA-10A / V-04: Compatibilidad hacia atrás, interpolador seguro y Cascada BLIB 3 Capas en Emulador
+  ---
+  duration_ms: 2392.481168
+  type: 'test'
+  ...
+# Subtest: GWA-10D / V-05: Seguridad 401/403/200 de waPlaybookGenerarApi y waSimuladorApi (0 efectos secundarios)
+    # Subtest: waPlaybookGenerarApi: 401 anónimo, 403 comercio ajeno, 200 dueño (8-12 rápido / >=20 profesional)
+    ok 1 - waPlaybookGenerarApi: 401 anónimo, 403 comercio ajeno, 200 dueño (8-12 rápido / >=20 profesional)
+      ---
+      duration_ms: 117.044463
+      type: 'test'
+      ...
+    # Subtest: waSimuladorApi: 401/403/200 y 0 efectos secundarios en Meta y Firestore productivo
+    ok 2 - waSimuladorApi: 401/403/200 y 0 efectos secundarios en Meta y Firestore productivo
+      ---
+      duration_ms: 85.729767
+      type: 'test'
+      ...
+    1..2
+ok 14 - GWA-10D / V-05: Seguridad 401/403/200 de waPlaybookGenerarApi y waSimuladorApi (0 efectos secundarios)
+  ---
+  duration_ms: 220.592929
+  type: 'test'
+  ...
+# Subtest: GWA-10 r6: Auditoría Humana tipo Tinder (auditor-tinder.js), Rewind 20 niveles, pausa/reanudación y enforcement en Cascada 3 Capas
+    # Subtest: auditor-tinder.js: aprobar, personalizar, descartar, Rewind hasta 20 niveles y pausa/reanudación exacta
+    ok 1 - auditor-tinder.js: aprobar, personalizar, descartar, Rewind hasta 20 niveles y pausa/reanudación exacta
+      ---
+      duration_ms: 4.428411
+      type: 'test'
+      ...
+    # Subtest: Cascada 3 Capas: ignora descartada siempre y restringe a aprobada/personalizada cuando solo_aprobadas === true
+    ok 2 - Cascada 3 Capas: ignora descartada siempre y restringe a aprobada/personalizada cuando solo_aprobadas === true
+      ---
+      duration_ms: 75.783307
+      type: 'test'
+      ...
+    1..2
+ok 15 - GWA-10 r6: Auditoría Humana tipo Tinder (auditor-tinder.js), Rewind 20 niveles, pausa/reanudación y enforcement en Cascada 3 Capas
+  ---
+  duration_ms: 89.896435
+  type: 'test'
+  ...
+# (node:211) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: GET webhook: acepta subscribe con token valido y devuelve challenge
+ok 16 - GET webhook: acepta subscribe con token valido y devuelve challenge
+  ---
+  duration_ms: 5.631969
+  type: 'test'
+  ...
+# Subtest: GET webhook: rechaza fail-closed token invalido, modo invalido o secreto ausente
+ok 17 - GET webhook: rechaza fail-closed token invalido, modo invalido o secreto ausente
+  ---
+  duration_ms: 0.482024
+  type: 'test'
+  ...
+# Subtest: HMAC-SHA256: valida firma correcta y rechaza fail-closed ausente, manipulada o invalida
+ok 18 - HMAC-SHA256: valida firma correcta y rechaza fail-closed ausente, manipulada o invalida
+  ---
+  duration_ms: 3.101258
+  type: 'test'
+  ...
+# Subtest: extraerMensajesMeta: rechaza payloads malformados y extrae mensaje valido
+ok 19 - extraerMensajesMeta: rechaza payloads malformados y extrae mensaje valido
+  ---
+  duration_ms: 0.471819
+  type: 'test'
+  ...
+# Subtest: normalizarLimitesTenant: defaults tecnicos permisivos (null = sin tope comercial)
+ok 20 - normalizarLimitesTenant: defaults tecnicos permisivos (null = sin tope comercial)
+  ---
+  duration_ms: 0.261052
+  type: 'test'
+  ...
+# Subtest: obtenerTokenMeta: usa WA_META_ACCESS_TOKEN por defecto y soporta hook embedded_signup
+ok 21 - obtenerTokenMeta: usa WA_META_ACCESS_TOKEN por defecto y soporta hook embedded_signup
+  ---
+  duration_ms: 0.756776
+  type: 'test'
+  ...
+# Subtest: ventana 24h y cliente Meta: permite dentro de 24h y bloquea texto fuera de ventana
+ok 22 - ventana 24h y cliente Meta: permite dentro de 24h y bloquea texto fuera de ventana
+  ---
+  duration_ms: 0.616436
+  type: 'test'
+  ...
+# (node:219) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Compuestas, saludo aislado, exclusiones y datos ausentes
+ok 23 - Compuestas, saludo aislado, exclusiones y datos ausentes
+  ---
+  duration_ms: 4.905448
+  type: 'test'
+  ...
+# Subtest: Adaptadores sin herramientas, sin estado y consumo completo
+ok 24 - Adaptadores sin herramientas, sin estado y consumo completo
+  ---
+  duration_ms: 2.086495
+  type: 'test'
+  ...
+# Subtest: Compatibilidad de topes y calendario de Pereira
+ok 25 - Compatibilidad de topes y calendario de Pereira
+  ---
+  duration_ms: 0.327422
+  type: 'test'
+  ...
+# Subtest: Integración GWA-11 aislada
+    # Subtest: Alta por OAuth, registro, suscripción y nonce de un solo uso
+    ok 1 - Alta por OAuth, registro, suscripción y nonce de un solo uso
+      ---
+      duration_ms: 215.339438
+      type: 'test'
+      ...
+    # Subtest: Coexistencia omite registro y un eco del dueño pausa el bot
+    ok 2 - Coexistencia omite registro y un eco del dueño pausa el bot
+      ---
+      duration_ms: 195.834592
+      type: 'test'
+      ...
+    # Subtest: Webhook firmado, rechazo de firma errónea y persistencia antes de responder
+    ok 3 - Webhook firmado, rechazo de firma errónea y persistencia antes de responder
+      ---
+      duration_ms: 48.52218
+      type: 'test'
+      ...
+    # Subtest: Dedupe, envío, estados y lectura temporal
+    ok 4 - Dedupe, envío, estados y lectura temporal
+      ---
+      duration_ms: 237.765092
+      type: 'test'
+      ...
+    # Subtest: Si el humano interviene antes del envío, no sale la respuesta automática
+    ok 5 - Si el humano interviene antes del envío, no sale la respuesta automática
+      ---
+      duration_ms: 112.573062
+      type: 'test'
+      ...
+    # Subtest: Envío manual idempotente y rechazo visible
+    ok 6 - Envío manual idempotente y rechazo visible
+      ---
+      duration_ms: 112.531058
+      type: 'test'
+      ...
+    # Subtest: La última sesión admitida cuenta una vez y el exceso queda manual
+    ok 7 - La última sesión admitida cuenta una vez y el exceso queda manual
+      ---
+      duration_ms: 66.854441
+      type: 'test'
+      ...
+    # Subtest: Subsidio, simulación separada, límites y respuesta inválida
+    ok 8 - Subsidio, simulación separada, límites y respuesta inválida
+      ---
+      duration_ms: 66.164731
+      type: 'test'
+      ...
+    1..8
+ok 26 - Integración GWA-11 aislada
+  ---
+  duration_ms: 1390.031116
+  type: 'test'
+  ...
+# Subtest: Reglas v11 para titular, tercero y escritura exclusiva del servidor
+ok 27 - Reglas v11 para titular, tercero y escritura exclusiva del servidor
+  ---
+  duration_ms: 68.157654
+  type: 'test'
+  ...
+# Subtest: Operaciones administrativas usan UID y no correo ni rol del cuerpo
+ok 28 - Operaciones administrativas usan UID y no correo ni rol del cuerpo
+  ---
+  duration_ms: 1.293021
+  type: 'test'
+  ...
+1..28
+# tests 77
+# suites 0
+# pass 77
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4399.038647

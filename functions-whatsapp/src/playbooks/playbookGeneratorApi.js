@@ -74,7 +74,7 @@ function createPlaybookGeneratorApiHandler({
       playbooks,
       {
         habilitada: body.auditoria_playbooks?.habilitada !== false,
-        solo_aprobadas: body.auditoria_playbooks?.solo_aprobadas === true,
+        solo_aprobadas: true,
       },
       ts
     );

@@ -25,17 +25,16 @@ test('GWA-06 + GWA-09b + GWA-10 r6: Auditoría estricta de UI Zero-Scroll 100dvh
     assert.equal(/@import\s+[^;]*https?:\/\//i.test(css), false, 'Se detectó @import CDN en CSS');
     const urls = combined.match(/https?:\/\/[^\s'"`<>]+/gi) || [];
     for (const u of urls) {
-      assert.equal(
-        u,
-        'https://us-central1-geo-katu.cloudfunctions.net/waWebhook',
+      assert.ok(
+        ['https://wawebhook-ue4kncjvcq-uc.a.run.app','https://wa.me/'].includes(u),
         `URL externa no autorizada en UI: ${u}`
       );
     }
   });
 
   await t.test('Auth nativo de Firebase Hosting sin CDN y carga de módulos desacoplados (wizard.js + auditor-tinder.js)', () => {
-    assert.match(html, /src="\/__\/firebase\/firebase-app-compat\.js"/);
-    assert.match(html, /src="\/__\/firebase\/firebase-auth-compat\.js"/);
+    assert.match(html, /src="\/wa-cmv\/sdk\/firebase-app-compat\.js"/);
+    assert.match(html, /src="\/wa-cmv\/sdk\/firebase-auth-compat\.js"/);
     assert.match(html, /src="\/__\/firebase\/init\.js"/);
     assert.match(html, /src="\.\/wa-cmv\/wizard\.js"/);
     assert.match(html, /src="\.\/wa-cmv\/auditor-tinder\.js"/);

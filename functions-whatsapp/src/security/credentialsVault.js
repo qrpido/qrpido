@@ -13,6 +13,8 @@ const COLECCION_VAULT = 'wa_credenciales_vault';
 const SCOPE_PLATAFORMA = 'plataforma';
 const ITEMS_PERMITIDOS = Object.freeze([
   'gemini_ia',
+  'openai_ia',
+  'registro_meta_pin',
   'meta_whatsapp',
   'meta_firma',
   'webhook_token',
@@ -125,6 +127,7 @@ async function obtenerEstadoSeguroBoveda({ db, scopeId }) {
   const resultado = {};
 
   for (const item of ITEMS_PERMITIDOS) {
+    if(item==='registro_meta_pin'||item==='openai_ia') continue;
     const entry = rawItems[item];
     if (entry && entry.estado === 'conectado') {
       resultado[item] = {
