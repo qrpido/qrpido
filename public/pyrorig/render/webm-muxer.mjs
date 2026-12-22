@@ -1,3 +1,4 @@
+import {busVocal,conectarVoz} from './mezcla.mjs';
 // Muxer WebM (EBML/Matroska) puro zero-CDN + exportador determinista WebCodecs (24 FPS reales)
 const TE = new TextEncoder();
 
@@ -68,6 +69,7 @@ export function muxerWebm({ width, height, fps = 24, duracionMs, codecVideo = 'V
   }
   if (audio?.chunks?.length) {
     for (const c of audio.chunks) {
+      // El vaciado de Opus puede devolver un paquete de relleno en el límite.
       if (duracionMs > 0 && c.timeMs >= duracionMs) continue;
       todos.push({ track: 2, timeMs: Math.max(0, Math.round(c.timeMs)), key: true, data: c.data });
     }
@@ -89,8 +91,8 @@ export function muxerWebm({ width, height, fps = 24, duracionMs, codecVideo = 'V
     todos.reduce((fin,c)=>Math.max(fin,c.timeMs+(c.track===1?pasoMs:20)),0);
   const info = el([0x15, 0x49, 0xa9, 0x66], [
     el([0x2a, 0xd7, 0xb1], uInt(1000000)),
-    el([0x4d, 0x80], TE.encode('PYRORIG')),
-    el([0x57, 0x41], TE.encode('PYRORIG-v47')),
+    el([0x4d, 0x80], TE.encode('PYRORIG-v59')),
+    el([0x57, 0x41], TE.encode('PYRORIG-v59')),
     el([0x44, 0x89], f64(durFinal))
   ]);
 
@@ -163,11 +165,12 @@ async function codificarAudioOpus(buffers, durSec) {
 
   const totalFrames = Math.max(1, Math.ceil(durSec * sampleRate));
   const offCtx = new Off(channels, totalFrames, sampleRate);
+  const bus=busVocal(offCtx,offCtx.destination);
   for (const item of buffers) {
     if (!item?.buffer) continue;
     const src = offCtx.createBufferSource();
     src.buffer = item.buffer;
-    src.connect(offCtx.destination);
+    conectarVoz(offCtx,src,bus,item.ganancia);
     const ini = Math.max(0, Number(item.inicio) || 0);
     const dur = Math.min(item.buffer.duration, Number(item.durSec) || item.buffer.duration);
     if (ini < durSec && dur > 0.005) src.start(ini, 0, Math.min(dur, durSec - ini));

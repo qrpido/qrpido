@@ -23,6 +23,11 @@ const smooth = u => { const t = acotar(u, 0, 1); return t * t * (3 - 2 * t); };
 
 export function crearCine(opts = {}) {
   return {
+    anatomica:opts.anatomica===true,
+    sujeto:typeof opts.sujeto==='string'?opts.sujeto:'',
+    aire:[-1,1].includes(opts.aire)?opts.aire:0,
+    foco:['izquierda','derecha','alarma'].includes(opts.foco)?opts.foco:'apagado',
+    potencia:Number.isFinite(opts.potencia)?acotar(opts.potencia,0,100):55,
     plano: PLANOS_CINE.some(p => p.id === opts.plano) ? opts.plano : 'libre',
     luz: PRESETS_LUZ[opts.luz] ? opts.luz : 'ninguna',
     sombras: opts.sombras !== undefined ? Boolean(opts.sombras) : true,

@@ -16,6 +16,38 @@
 #escena small{flex:none;white-space:nowrap;font-size:12px;color:#bcdafa}
 #escena .fps-badge{padding:3px 8px;border-radius:999px;background:#173d67;border:1px solid #399aff;color:#b7deff;font-weight:700}
 
-#escena .fuentes button.reparar,#escena dialog.opciones button{white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left;line-height:1.35}
+#escena .fuentes button.reparar,#escena dialog.opciones button{
+  white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left;line-height:1.35
+}
 #escena .fuentes button.reparar{width:min(230px,85%);border-color:#569fff;color:#bae0ff}
 #escena dialog.opciones button img{display:inline-block;vertical-align:middle;margin-right:8px}
+#escena .foto49{width:min(95vw,510px);padding:14px;max-height:94dvh;overflow:auto;background:#101e32;color:#eef6ff;border:1px solid #406388;border-radius:18px}
+#escena .foto49 canvas{max-height:24dvh;cursor:default}
+#escena .foto49 div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow:visible}
+#escena .foto49 label{display:grid;gap:3px;min-width:0;color:#b3d4fa;font-size:13px}
+#escena .foto49 label button,#escena .foto49 input{width:100%;min-width:0;height:40px;font:inherit;color:white;background:#192e48;border:1px solid #385579;border-radius:10px;padding:4px}
+#escena .foto49 footer{position:sticky;bottom:-14px;display:flex;padding:9px 0;background:#101e32}
+
+#escena .foto49 label button{height:auto;min-height:40px;overflow-wrap:anywhere;text-align:left}
+#escena .foto-selector{width:min(90vw,360px);max-height:75dvh;overflow:auto;background:#101e32;color:#eef6ff;border:1px solid #406388;border-radius:16px}
+#escena .foto-selector button{display:block;width:100%;margin:5px 0}
+#escena .dialogo53,#actuar .editor53{width:min(94vw,440px);max-height:85dvh;overflow:auto;background:#101e32;color:#edf6ff;border:1px solid #406388;border-radius:16px;padding:14px}
+#escena .dialogo53 article{display:grid;gap:6px;margin:10px 0;padding:10px;border-radius:12px;background:#192e48}
+#escena .dialogo53 section{display:block;overflow:visible;max-height:none}
+#escena .dialogo53 label,#actuar .editor53 label{display:grid;gap:4px}
+#escena .dialogo53 input,#actuar .editor53 input{width:100%;min-width:0}
+#escena .dialogo53 button,#actuar .editor53 button{margin:3px;white-space:normal}
+#actuar .onda53{display:block;width:100%;height:52px;touch-action:pan-y;background:#09182b}
+#actuar .onda53[hidden]{display:none}
+
+#escena .montaje57{width:min(94vw,580px);max-height:92dvh;overflow:auto;background:#111f33;color:#eef6ff;padding:14px;border:1px solid #39587a;border-radius:18px}
+#escena .montaje57::backdrop{background:#030914eb}
+#escena .montaje57 input,#escena .montaje57 textarea{display:block;width:100%;margin:5px 0}
+#escena .montaje57 label{flex:1;min-width:0}
+#escena .montaje57 section{max-height:20dvh;overflow:auto}
+#escena .montaje57 section button{display:block;max-width:100%;width:100%;text-align:left;margin:4px 0}
+#escena .montaje57 canvas{cursor:default;touch-action:auto;max-height:38dvh}
+#escena .montaje57 button{padding:8px;min-height:44px}
+#escena .montaje57 output{display:block;overflow-wrap:anywhere}
+
+#escena div[hidden]{display:none!important}

@@ -183,7 +183,7 @@ $('#undo').onclick=()=>{
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const nombre=$('form input').value.trim();
-  if(nombre){const o=obra(nombre,metaBrief.trim());o.meta=leerMetaCreacion();metaBrief='';pintarOpcionesProyecto();navegar(o.id,o).then(()=>{if(navigator?.onLine)abrirPromptIa();});}
+  if(nombre){const o=obra(nombre,metaBrief.trim());o.meta=leerMetaCreacion();metaBrief='';pintarOpcionesProyecto();navegar(o.id,o);}
 };
 $('#close').onclick=()=>$('#photo').close();
 const configurarRegistro=montarRegistro({contexto:()=>({db,actual}),mostrarPiezas});
@@ -247,6 +247,10 @@ const dbListo=new Promise(r=>{listoDbResolve=r;});
 conectar('pyrorig-local').then(d=>{db=d;listoDbResolve(d);navegar()}).catch(error);
 
 montarElenco({
+  guardarPieza:(id,p)=>encolar(async()=>{
+    if(bloqueado||actual?.id!==id)throw Error('La obra cambió.');
+    await agregar(db,id,p);await mostrarPiezas();
+  }),
   leer:()=>encolar(async()=>{
     if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
     const {id,rev=0,elenco=[]}=actual;
@@ -255,7 +259,7 @@ montarElenco({
   guardar:(id,rev,lista)=>encolar(async()=>{
     if(bloqueado||actual?.id!==id||(actual.rev??0)!==rev)throw Error('La obra cambió. Vuelve a abrir la ficha.');
     actual=await guardarElenco(db,actual,lista);
-    aviso('Personaje guardado · revisión '+actual.rev);
+    aviso('Personaje guardado · revisión '+actual.rev);return actual.rev;
   })
 });
 

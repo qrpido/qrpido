@@ -1,3 +1,5 @@
+import {acentoVocal} from '../factory/dialogo.mjs';
+import {expresionEn} from '../factory/intenciones.mjs';
 import {extraerEtiquetasExpr,evaluarExpresionMeme} from '../factory/expresiones-meme.mjs';
 import {palabraAVisemasPiro} from './visemas.mjs';
 import {evaluarCoarticulacion} from '../factory/coarticulacion.mjs';
@@ -40,17 +42,49 @@ export function interpretar(a,c,t,pista){
   const fase=t%7;
   const cerrar=a.parpadeo&&((fase>=2.2&&fase<2.34)||(fase>=5.85&&fase<6));
   const direccion=a.mirada==='auto'?['centro','izquierda','centro','derecha'][Math.floor(t/1.65)%4]:a.mirada;
-  const ojos=cerrar&&c.ojos_cerrados?'ojos_cerrados':c['ojos_'+direccion]?'ojos_'+direccion:'ojos_abiertos';
-  const cejas=c['cejas_'+a.emocion]?'cejas_'+a.emocion:'cejas';
-  const reposo=c['boca_'+a.emocion]?'boca_'+a.emocion:'boca_mbp';
+  let ojos=cerrar&&c.ojos_cerrados?'ojos_cerrados':c['ojos_'+direccion]?'ojos_'+direccion:'ojos_abiertos';
+  let cejas=c['cejas_'+a.emocion]?'cejas_'+a.emocion:'cejas';
+  let reposo=c['boca_'+a.emocion]?'boca_'+a.emocion:'boca_mbp';
   const tP=t-(pista?.inicio||0);
-  const pedido=(pista&&tP>=0)?pista.cuadros[Math.floor(tP/pista.dt)]:null;
-  const boca=!pedido?reposo:pedido==='boca_mbp'?(c.boca_mbp?pedido:reposo):c[pedido]?pedido:
+  const pedido=(pista&&tP>=0)?pista.cuadros[Math.floor(tP/pista.dt+1e-7)]:null;
+  let boca=!pedido?reposo:pedido==='boca_mbp'?(c.boca_mbp?pedido:reposo):c[pedido]?pedido:
     ['boca_ee','boca_aa','boca_oh','boca_oo','boca_fv','boca_sh'].find(k=>c[k])||reposo;
   const {eventos}=extraerEtiquetasExpr(a.texto||'');
   const claveExpr=eventos.length?eventos[eventos.length-1].clave:(a.expresion||'neutra');
   const intensidadExpr=eventos.length?eventos[eventos.length-1].intensidad:1;
-  const pose=evaluarExpresionMeme(claveExpr,t,{intensidad:intensidadExpr,parpadeo:a.parpadeo!==false});
+  let pose=evaluarExpresionMeme(claveExpr,t,{intensidad:intensidadExpr,parpadeo:a.parpadeo!==false});
+  const reaccion=expresionEn(a.intenciones,t,'escena');
+  const voz=expresionEn(a.intenciones,tP);
+  const cue=reaccion?.peso>0?reaccion:voz;
+  if(cue&&cue.peso>0){
+    const objetivo=evaluarExpresionMeme(cue.expresion,t,{parpadeo:a.parpadeo!==false});
+    pose.clave=cue.expresion==='neutra'?claveExpr:cue.expresion;
+    
+    // Use authored sprites for expression and gaze; never fabricate mouth geometry.
+    if(cue.peso>=.45){
+      const em=objetivo.boca.emocion;
+      if(c['cejas_'+em])cejas='cejas_'+em;
+      if(!pedido&&c['boca_'+em])boca=reposo='boca_'+em;
+      const dir=Math.abs(objetivo.pupila.x)>.4?(objetivo.pupila.x>0?'derecha':'izquierda'):
+        objetivo.pupila.y<-.4?'arriba':objetivo.pupila.y>.4?'abajo':'centro';
+      if(!cerrar&&a.mirada==='auto'&&dir!=='centro'&&c['ojos_'+dir])ojos='ojos_'+dir;
+    }
+    for(const grupo of ['pupila','parpado','ceja','boca','cabeza'])
+      for(const k of Object.keys(pose[grupo]))if(typeof pose[grupo][k]==='number')
+        pose[grupo][k]+=(objetivo[grupo][k]-pose[grupo][k])*cue.peso;
+  }
+  pose.miradaRegistrada=['ojos_izquierda','ojos_derecha','ojos_arriba','ojos_abajo'].includes(ojos);
+  pose.miradaForzada=pose.miradaRegistrada&&a.mirada!=='auto';
+  if(cue&&cue.peso>0&&!pose.miradaRegistrada&&pose.clave==='neutra')pose.clave=cue.expresion;
+  if(a.acentoVoz){
+    const acento=acentoVocal(pista,tP)*(1-(cue?.peso||0));
+    if(acento>.001){
+      pose.ceja.yL+=.45*acento;pose.ceja.yR+=.36*acento;
+      pose.acentoVocal=acento;
+    }
+  }
+  pose.parpadoL=Math.max(0,Math.min(1,pose.parpado.supL+pose.parpado.infL));
+  pose.parpadoR=Math.max(0,Math.min(1,pose.parpado.supR+pose.parpado.infR));
   const coarticulacion=evaluarCoarticulacion(pista,t,{reposo});
   return {boca,ojos,cejas,pose,coarticulacion};
 }

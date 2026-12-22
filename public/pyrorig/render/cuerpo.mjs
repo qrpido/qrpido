@@ -68,7 +68,7 @@ export function dibujarCuerpo(ctx,v,r,m,t,imagenes,guia,cara,escena=false){
     capa({...q[kA],s:c.s,giro,f,img:prep.img,piv:anc.piv,puente});visibles++;
     if(id==='cabeza'&&cara){
       ctx.save();ctx.translate(q[kA].x,q[kA].y);ctx.rotate(giro);ctx.translate(-p[kA].x,-p[kA].y);
-      const av=componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
+      const av=componer(ctx,v,v.rostro,imagenes,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null,0,cara);
       if(av)avisosCara.push(av);
       ctx.restore();
     }

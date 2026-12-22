@@ -14,6 +14,7 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
 
   const canalesBocaInterna=['boca_interior','boca_lengua','boca_dientes'].filter(k=>r.capas[k]);
   const canalesParpado=['parpado_izq','parpado_der'].filter(k=>r.capas[k]);
+  if(miradaObj&&!pose?.miradaForzada&&ojos!=='ojos_cerrados'&&r.capas.ojos_abiertos)ojos='ojos_abiertos';
   const lista=[ojos,...canalesParpado,cejas,...canalesBocaInterna,boca];
 
   for(const k of lista){
@@ -64,7 +65,7 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
             ctx.globalAlpha=prevA;
           }
         }
-      }else if((pose&&pose.clave!=='neutra')||miradaObj){
+      }else if((pose&&(pose.clave!=='neutra'||(pose.acentoVocal&&grupo(k)==='cejas')))||miradaObj){
         ctx.translate(cx,cy);
         if(grupo(k)==='cejas'&&pose){
           const yL=pose.ceja?.yL??0,yR=pose.ceja?.yR??0;
@@ -72,9 +73,9 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
           const dy=-((yL+yR)/2)*b.h*0.28;
           const ang=((rL-rR)/2+(yL-yR)*0.25)*0.18;
           ctx.translate(0,dy);ctx.rotate(ang);
-        }else if(k===ojos){
-          const px=(pose?.pupila?.x??0)+(miradaObj?.x??0);
-          const py=(pose?.pupila?.y??0)+(miradaObj?.y??0);
+        }else if(k===ojos&&ojos!=='ojos_cerrados'&&(!pose?.miradaRegistrada||(miradaObj&&!pose.miradaForzada&&ojos==='ojos_abiertos'))){
+          const px=miradaObj?.x??pose?.pupila?.x??0;
+          const py=miradaObj?.y??pose?.pupila?.y??0;
           const dx=Math.max(-1,Math.min(1,px))*b.w*0.07;
           const dy=Math.max(-1,Math.min(1,py))*b.h*0.07;
           ctx.translate(dx,dy);

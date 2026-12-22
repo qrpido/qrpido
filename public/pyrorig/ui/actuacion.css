@@ -8,3 +8,8 @@
 #actuar input[type=range]{padding:0;accent-color:#58afff;flex:1}
 #actuar output{color:#b6d8ff;font-size:13px;margin:4px 0}
 #actuar .primary{margin-left:auto}
+#actuar .onda55{position:relative;display:block;border:0;padding:0;margin:6px 0;overflow:hidden;border-radius:10px}
+#actuar .onda55[hidden]{display:none}
+#actuar .onda55 canvas{margin:0;border-radius:0}
+#actuar .onda55 span{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:#fff;box-shadow:0 0 4px #001429;pointer-events:none}
+#actuar .onda55 span:before{content:"";position:absolute;left:-4px;border:5px solid transparent;border-top:7px solid white}

@@ -20,13 +20,13 @@ function boton(t,accion){
 function seleccionar(b,v){b.setAttribute('aria-pressed',String(v))}
 function rotulo(s){return s.replace(/Del$/,' delantero').replace(/Tras$/,' trasero').replace('muneca','muñeca').replace('mandibula','mandíbula').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())}
 
-export function montarElenco({leer,guardar}){
+export function montarElenco({leer,guardar,guardarPieza}){
   const d=$('#elenco'),aviso=$('#avisoActor'),plano=$('#plano');
   let datos,f,angulo,indice,urls=[],ocupado=false;
   const vista=()=>f.vistas.find(v=>v.k===angulo);
   $('#montarN').onclick=()=>abrirMontaje(vista(),f.rigUniversal??vista().rigUniversal,datos.fotos,()=>{
-    aviso.textContent='Montaje actualizado. Guarda el personaje.';
-  },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico',f.adn||null);
+    aviso.textContent=vista().montaje?.borrador?'Borrador aplicado sin piezas. Guarda el personaje para conservarlo.':'Montaje actualizado. Guarda el personaje.';
+  },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico',f.adn||null,guardarPieza?p=>guardarPieza(datos.id,p):null);
   $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};
@@ -146,6 +146,9 @@ export function montarElenco({leer,guardar}){
     boca(f.boca);pintarConstructorRig();pestana(false);
   }
   function dibujar(){
+    const modelo=$('#modelo');
+    modelo.style.visibility='hidden';modelo.removeAttribute('src');
+    $('#puntos').replaceChildren();
     liberar();
     $('#angulos').replaceChildren(...vistas.map(k=>{
       const b=boton(rotulo(k)+(f.vistas.some(v=>v.k===k)?' •':''),()=>{angulo=k;dibujar()});
@@ -162,12 +165,17 @@ export function montarElenco({leer,guardar}){
         const b=boton(p.nombre,()=>{
           f.vistas.push({k:angulo,pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});dibujar();
         });
-        const img=new Image();img.alt='';img.src=imagen(p.mini);b.prepend(img);lista.append(b);
+        const img=new Image();img.alt='';img.onerror=()=>{img.onerror=null;img.src=imagen(p.original)};
+        img.src=imagen(p.mini?.size?p.mini:p.original);b.prepend(img);lista.append(b);
       }
       return;
     }
     const foto=datos.fotos.find(p=>(p.clave||p.sha)===v.pieza);
-    $('#modelo').src=imagen(foto.original);
+    if(!foto){aviso.textContent='Referencia ausente. Desvincula la vista y elige otra imagen.';return}
+    const url=imagen(foto.original);
+    modelo.src=url;
+    modelo.decode().then(()=>{if(modelo.src===url)modelo.style.visibility='visible'})
+      .catch(()=>{if(modelo.src===url)aviso.textContent='Imagen ilegible.'});
     pintar();
   }
   function pintar(){
@@ -203,8 +211,13 @@ export function montarElenco({leer,guardar}){
     ocupado=true;$('#ficha').inert=true;
     try{
       const lista=datos.lista.filter(x=>x.id!==f.id);
-      await guardar(datos.id,datos.rev,[...lista,structuredClone(f)]);
-      d.close();
+      const siguiente=[...lista,structuredClone(f)];
+      datos.rev=await guardar(datos.id,datos.rev,siguiente);
+      datos.lista=siguiente;
+      aviso.textContent='Personaje guardado · '+f.nombre;
+      $('#reparto').replaceChildren(boton('+ Crear personaje',()=>editar(nuevo())),
+        ...siguiente.map(p=>boton(p.nombre+' · '+p.vistas.length+' vistas',()=>editar(structuredClone(p)))));
+      $('#reparto').hidden=false;
     }catch(e){aviso.textContent=e.message}
     finally{ocupado=false;$('#ficha').inert=false}
   };

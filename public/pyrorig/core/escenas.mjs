@@ -1,3 +1,4 @@
+import {validarMontaje} from './montaje.mjs';
 import {uid,exigir} from './base.mjs';
 export const formatos={'16:9':[1280,720],'9:16':[720,1280],'1:1':[1080,1080]};
 export const planos=['Horizonte','Fondo','Medio','Acción','Primer plano'];
@@ -13,9 +14,15 @@ export function validarEscenas(lista,elenco=[],fotos){
     exigir(e&&typeof e.id==='string'&&/^[0-9a-f]{32}$/.test(e.id)&&!ids.has(e.id)&&typeof e.nombre==='string'&&e.nombre.trim()&&e.nombre.length<=70,'Revisa el nombre del escenario.');
     ids.add(e.id);
     exigir(Object.hasOwn(formatos,e.formato)&&rango(e.duracion,1,90)&&Array.isArray(e.capas)&&e.capas.length<=24,'Formato, duración o capas inválidos.');
+    validarMontaje(e);
     if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
     if(e.cine!==undefined){
       exigir(e.cine&&typeof e.cine==='object'&&!Array.isArray(e.cine),'Dirección de cámara inválida.');
+      if(e.cine.anatomica!==undefined)exigir(typeof e.cine.anatomica==='boolean','Encuadre inválido.');
+      if(e.cine.foco!==undefined)exigir(['apagado','izquierda','derecha','alarma'].includes(e.cine.foco),'Foco inválido.');
+      if(e.cine.potencia!==undefined)exigir(rango(e.cine.potencia,0,100),'Intensidad inválida.');
+      if(e.cine.aire!==undefined)exigir([-1,0,1].includes(e.cine.aire),'Aire inválido.');
+      if(e.cine.sujeto!==undefined)exigir(typeof e.cine.sujeto==='string','Sujeto inválido.');
       if(e.cine.fpsActuacion!==undefined)exigir([12,24].includes(e.cine.fpsActuacion),'FPS de actuación debe ser 12 o 24.');
       if(e.cine.desenfoque!==undefined)exigir(rango(e.cine.desenfoque,0,10),'Desenfoque fuera de rango.');
       if(e.cine.sombras!==undefined)exigir(typeof e.cine.sombras==='boolean','Sombras inválidas.');
@@ -33,6 +40,7 @@ export function validarEscenas(lista,elenco=[],fotos){
     for(const p of [e.inicio,e.fin])exigir(p&&rango(p.x,-3,3)&&rango(p.y,-3,3)&&rango(p.z,.5,4),'Cámara fuera de rango.');
     for(const c of e.capas){
       exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');
+      if(c.vozNivel!==undefined)exigir(c.actor&&rango(c.vozNivel,0,1.5),'Nivel de voz inválido.');
       if(c.vozInicio!==undefined)exigir(c.actor!==undefined&&rango(c.vozInicio,0,90),'Inicio de voz fuera de rango.');
       if(c.giroInicio!==undefined)exigir(c.actor!==undefined&&rango(c.giroInicio,-360,720),'Giro inicial fuera de rango.');
       if(c.giroFin!==undefined)exigir(c.actor!==undefined&&rango(c.giroFin,-360,720),'Giro final fuera de rango.');

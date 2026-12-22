@@ -27,11 +27,11 @@ export function evaluarCoarticulacion(pista, t, { reposo = 'boca_mbp' } = {}) {
   const energias = Array.isArray(pista.energia) ? pista.energia : [];
   const alto = Math.max(0.004, Number(pista.alto) || 0.1);
 
-  if (tp < -0.08 || tp > cuadros.length * dt + 0.08) {
+  if (tp < 0 || tp > cuadros.length * dt + 0.08) {
     return { apertura: baseRep, mejillas: 0, siguiente: null, pesoSiguiente: 0, energiaNorm: 0 };
   }
 
-  const idx = Math.floor(tp / dt);
+  const idx = Math.floor(tp / dt + 1e-7);
   const frac = (tp / dt) - idx;
   const rawCur = idx >= 0 && idx < cuadros.length ? cuadros[idx] : null;
 

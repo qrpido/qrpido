@@ -1,3 +1,5 @@
+import {abrirDespiece} from "./despiece.mjs";
+import {INTENCIONES,aplicarIntencionMontaje} from '../factory/intenciones.mjs';
 import {cadena,resolverIK,fijarIK,sugerirExtremo,espejarFlexionTramo,analizarTrayectoriaExtremo} from '../factory/anatomia.mjs';
 import {poseEn,retimarGrupo,TIPOS_MARCA} from '../factory/articulado.mjs';
 import {interpretar} from '../render/actuacion.mjs';
@@ -12,7 +14,7 @@ import {ETIQUETAS_CURVA,capturarPoseCuadro,aplicarPoseCuadro,espejarActuacionCom
 const LABEL_FLEX = { 0: 'Auto', 1: 'Hacia delante', '-1': 'Hacia atrás' };
 const COLOR_MARCA = { impulso: '#f97316', contacto: '#34d399', asentado: '#38bdf8', saludo: '#c084fc', nota: '#fbbf24' };
 
-export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
+export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null,guardarPieza=null){
   const m=structuredClone(v.montaje??crearMontaje(rig?.receta??rig??'humano'));
   const panel=document.createElement('dialog');
   panel.id='montaje2d';
@@ -65,7 +67,9 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   const pilaDeshacer=[],pilaRehacer=[];
   const snapEstado=()=>({organico:structuredClone(m.organico),relojFijo:m.relojFijo,contrapeso:m.contrapeso,frames:m.frames,huesos:structuredClone(m.huesos),flexiones:m.flexiones?structuredClone(m.flexiones):undefined,marcas:m.marcas?structuredClone(m.marcas):undefined});
   const restaurarEstado=st=>{
-    for(const campo of ['organico','relojFijo','contrapeso']){if(st[campo]===undefined)delete m[campo];else m[campo]=structuredClone(st[campo]);}
+    for(const campo of ['organico','relojFijo','contrapeso']){
+      if(st[campo]===undefined)delete m[campo];else m[campo]=structuredClone(st[campo]);
+    }
     m.frames=st.frames;m.huesos=structuredClone(st.huesos);
     if(st.flexiones)m.flexiones=structuredClone(st.flexiones);else delete m.flexiones;
     if(st.marcas)m.marcas=structuredClone(st.marcas);else delete m.marcas;
@@ -82,7 +86,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   const aplicar=accion(pie,'Aplicar',()=>{
     try{
       previaFlex=null;
-      m.activo=true;validarMontaje(m,indice);
+      m.activo=m.huesos.some(b=>b.pieza);m.borrador=!m.activo;validarMontaje(m,indice);
       if(m.huesos.some(b=>b.pieza&&!imagenes.has(b.pieza)))throw Error('Espera a que carguen las piezas.');
       v.montaje=m;panel.close();hecho();
     }catch(e){aviso.textContent=e.message}
@@ -135,8 +139,9 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     ctx.clearRect(0,0,v.w,v.h);
     const montar=modo==='Montar';
     const fuente=previaFlex?.montajePreview||m;
-    if(montar&&imagenes.has(v.pieza)){
-      ctx.globalAlpha=.22;ctx.drawImage(imagenes.get(v.pieza).img,0,0,v.w,v.h);ctx.globalAlpha=1;
+    const guia=!fuente.huesos.some(b=>b.pieza);
+    if((guia||montar)&&imagenes.has(v.pieza)){
+      ctx.globalAlpha=guia?.48:.22;ctx.drawImage(imagenes.get(v.pieza).img,0,0,v.w,v.h);ctx.globalAlpha=1;
     }
     const base=montar?{...fuente,huesos:fuente.huesos.map(b=>({...b,claves:[]}))}:fuente;
     if(base.huesos.some(b=>b.pieza&&!imagenes.has(b.pieza)))return;
@@ -153,7 +158,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     let metricas=null;
     const pose=pintarMontaje(ctx,base,v.w,v.h,t,imagenes,cara?dest=>
       componer(dest,v,r,imagenes,cara.boca,cara.ojos,hocico,cara.cejas,false,cara.pose||null,fuente.mandibula,{coarticulacion:cara.coarticulacion}):null,{adn,crudo,onMetricas:x=>{metricas=x;}});
-    if(modo==='Ver')return;
+    if(modo==='Ver'&&!guia)return;
     const radio=v.w/67;
     if(modo==='Vida'&&metricas){
       const cg=metricas.centroGravedad;
@@ -183,11 +188,11 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     }
     for(const [id,p] of pose){
       const a=pose.get(p.base.padre);
-      if(a&&(montar||modo==='IK')){
+      if(a&&(guia||montar||modo==='IK')){
         ctx.strokeStyle='#93d8ff99';ctx.lineWidth=radio*.45;
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(p.x,p.y);ctx.stroke();
       }
-      if(montar||id===hueso.id||(modo==='IK'&&cadena(fuente,id))){
+      if(guia||montar||id===hueso.id||(modo==='IK'&&cadena(fuente,id))){
         ctx.fillStyle=id===hueso.id?'#ffbf55':'#68e1ff';
         ctx.beginPath();ctx.arc(p.x,p.y,radio*(id===hueso.id?1.6:1),0,7);ctx.fill();
       }
@@ -201,13 +206,17 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     Object.assign(i,{type:'number',min,max,step:paso,value:valor});
     i.onchange=()=>{if(i.value!==''&&i.checkValidity())fn(i.valueAsNumber);actualizar()};
   }
+  function curvaEnCuadro(){
+    return [...hueso.claves].reverse().find(k=>k.f<=frame)?.curva??'suave';
+  }
   function clave(a,curvaNueva){
+    const heredada=curvaEnCuadro();
     guardarHistorial();
     const prevK=hueso.claves.find(k=>k.f===frame);
     hueso.claves=hueso.claves.filter(k=>k.f!==frame);
     if(a!==null){
       const nk={f:frame,a};
-      const cVal=curvaNueva!==undefined?curvaNueva:prevK?.curva;
+      const cVal=curvaNueva!==undefined?curvaNueva:prevK?.curva??heredada;
       if(cVal&&cVal!=='suave')nk.curva=cVal;
       hueso.claves.push(nk);
     }
@@ -220,6 +229,7 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
   }
   function actualizar(){
     bUndo.disabled=!pilaDeshacer.length;bRedo.disabled=!pilaRehacer.length;
+    aplicar.textContent=m.huesos.some(b=>b.pieza)?'Aplicar':'Aplicar borrador';
     prop.replaceChildren();pintar();
     for(const b of barra.children)b.setAttribute('aria-pressed',String(b.textContent===modo));
     if(modo==='Ver'){aviso.textContent='Ciclo de '+(m.frames/(24*ritmoMontaje(m,adn))).toFixed(2)+' s · 24 fps';return}
@@ -307,8 +317,20 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
     if(modo==='Vida'){
       const org=m.organico??(m.organico=crearOrganico({activo:false}));
       aviso.textContent='Interruptores independientes para comparar biomecánica, apoyos IK y física secundaria (24 fps).';
-      accion(prop,(m.relojFijo?'Tiempo fijo':'Ritmo ADN')+' · '+(m.frames/(24*ritmoMontaje(m,adn))).toFixed(2)+' s',()=>{guardarHistorial();m.relojFijo=!m.relojFijo;actualizar();});
-      if(org.activo&&org.usarBiomecanica!==false)numero('Contrapeso %',m.contrapeso??0,0,100,1,x=>{guardarHistorial();m.contrapeso=x});
+      accion(prop,(m.relojFijo?'Tiempo fijo':'Ritmo ADN')+' · '+(m.frames/(24*ritmoMontaje(m,adn))).toFixed(2)+' s',()=>{
+        guardarHistorial();m.relojFijo=!m.relojFijo;actualizar();
+      });
+      if(org.activo&&org.usarBiomecanica!==false){
+        const l=crear(prop,'label'),texto=crear(l,'span'),r=crear(l,'input');
+        Object.assign(r,{type:'range',min:0,max:100,step:1,value:m.contrapeso??0});
+        r.setAttribute('aria-label','Contrapeso %');
+        r.style.width='100%';r.style.accentColor='#479bff';
+        let gesto=false;
+        const mostrar=()=>texto.textContent='Contrapeso '+r.value+' %';
+        mostrar();
+        r.oninput=()=>{if(!gesto)guardarHistorial();gesto=true;m.contrapeso=Number(r.value);mostrar();pintar()};
+        r.onchange=()=>{gesto=false};
+      }
       const bAct=accion(prop,org.activo?'Orgánico · Activo':'Orgánico · Apagado',()=>{org.activo=!org.activo;actualizar()});
       bAct.setAttribute('aria-pressed',String(org.activo));
       const bBio=accion(prop,org.usarBiomecanica!==false?'Biomecánica · Sí':'Biomecánica · No',()=>{org.usarBiomecanica=!(org.usarBiomecanica!==false);actualizar()});
@@ -395,6 +417,22 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       aviso.textContent='Arrastra cada punto sobre la guía. Solo se exportan las piezas asignadas.';
       accion(prop,(indice.get(hueso.pieza)?.nombre||'Pieza')+' ▾',()=>elegir('Biblioteca',
         [['','Sin pieza'],...fotos.map(p=>[p.clave||p.sha,p.nombre])],id=>{hueso.pieza=id;if(!id)delete hueso.piel;cargar(id)}));
+      if(guardarPieza&&indice.has(v.pieza))accion(prop,'Separar de la vista',()=>{
+        const ref=indice.get(v.pieza),im=imagenes.get(v.pieza)?.img;
+        if(!im){aviso.textContent='Espera a que cargue la referencia.';return}
+        const objetivo=hueso;
+        abrirDespiece(panel,ref,im,objetivo,async(p,piv)=>{
+          await guardarPieza(p);
+          const id=p.clave||p.sha;
+          if(!indice.has(id)){fotos.push(p);indice.set(id,p)}
+          await cargar(id);
+          if(!imagenes.has(id))throw Error('No se pudo cargar el recorte.');
+          guardarHistorial();
+          objetivo.pieza=id;objetivo.x=piv.x/ref.w;objetivo.y=piv.y/ref.h;
+          objetivo.s=1;objetivo.giro=0;delete objetivo.piel;
+          actualizar();aviso.textContent='Pieza separada. Guarda el montaje y el personaje.';
+        });
+      });
       numero('Escala %',Math.round(hueso.s*100),1,2000,1,x=>hueso.s=x/100);
       numero('Giro °',hueso.giro,-360,360,1,x=>hueso.giro=x);
       numero('Mínimo °',hueso.min??-360,-360,hueso.max??360,1,x=>hueso.min=x);
@@ -452,9 +490,18 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null){
       accion(prop,'Fijar clave',()=>{clave(angulo);actualizar()});
       accion(prop,'Quitar clave',()=>{clave(null);actualizar()});
       const kAct=hueso.claves.find(k=>k.f===frame);
-      const curCurva=typeof kAct?.curva==='string'?kAct.curva:'suave';
+      const curCurva=curvaEnCuadro();
       accion(prop,'Curva · '+(ETIQUETAS_CURVA[curCurva]||'Suave')+' ▾',()=>elegir('Curva Bézier desde c'+frame,Object.entries(ETIQUETAS_CURVA),cid=>{
         clave(angulo,cid);
+      }));
+      accion(prop,'+ Intención ▾',()=>elegir('Actuación desde c'+frame,Object.entries(INTENCIONES).map(([id,p])=>[id,p.nombre]),id=>{
+        elegir('Intensidad y duración (hasta el final)',[ [25,'Sutil · 1 s'],[60,'Natural · 1 s'],[90,'Enérgica · 1,5 s'] ],pct=>{
+          try{
+            const res=aplicarIntencionMontaje(m,id,frame,Math.min(m.frames-1,frame+(pct===90?36:24)),pct/100);
+            guardarHistorial();restaurarEstado({...snapEstado(),huesos:res.montaje.huesos});
+            estadoClip=res.claves+' claves editables · '+res.pistas+' pistas. Apoyos intactos; revisa el movimiento.';
+          }catch(e){estadoClip=e.message}
+        });
       }));
       accion(prop,'Copiar pose',()=>{
         globalThis.__pyrorigPosePortapapeles=capturarPoseCuadro(m,frame,giroEn);

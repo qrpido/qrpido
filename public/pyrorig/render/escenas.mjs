@@ -1,9 +1,11 @@
+import {medirCabeza,encuadrar,iluminar} from './fotografia.mjs';
 import {inspeccionarMontaje} from '../factory/integridad.mjs';
 import {validarMontaje,conMovimiento} from '../factory/articulado.mjs';
 import {pintarMontaje} from './articulado.mjs';
 import {resolverInteraccionesEscena} from '../factory/interacciones.mjs';
 import {estimarSueloMontaje,referenciaSombraMontaje} from '../factory/organico.mjs';
 import {resolverCamaraCine,tiempoCuantizado,dibujarSombraContacto,aplicarIluminacionEscena} from '../factory/cine.mjs';
+import {opacidadNegro,textoEn} from '../core/montaje.mjs';
 import {formatos,limitar} from '../core/escenas.mjs';
 import {prepararMarcha} from './marcha.mjs';
 import {medirSuela,puntos,resolverAnclajeCapa} from '../factory/cuerpo.mjs';
@@ -27,16 +29,19 @@ export function proyectar(c,p,w,h){
 export function escala(c,w,h,im){
   return c.s*(c.actor?h*.68/im.h:c.plano<=1?Math.max(w/im.w,h/im.h):.62*Math.min(w/im.w,h/im.h));
 }
-export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=null){
+export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=null,decodificadas=new Map()){
   const idx=new Map(fotos.map(f=>[f.clave||f.sha,f])),imgs=new Map(),recursos=new Map();
   async function cargar(id){
     if(!vigente())throw Error('Cambio de escena');
     if(imgs.has(id))return imgs.get(id);
+    if(decodificadas.has(id)){
+      const f=decodificadas.get(id);imgs.set(id,f);return f;
+    }
     const p=idx.get(id);
     if(!p)throw Error('Falta una pieza. Abre + Actor para revisar las referencias.');
     const img=new Image(),url=URL.createObjectURL(p.original);
     try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
-    const f={p,img,piv:p.rig?.pivote,rig:p.rig};imgs.set(id,f);return f;
+    const f={p,img,piv:p.rig?.pivote,rig:p.rig};imgs.set(id,f);decodificadas.set(id,f);return f;
   }
   for(const c of e.capas){
     if(!c.visible)continue;
@@ -72,8 +77,8 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       }
       const sueloLocalY=estimarSueloMontaje(m,v.w,v.h,f.adn);
       const integridad=inspeccionarMontaje(m,imgs,v.w,v.h);
-      avisosCara.push(...integridad.problemas.map(x=>f.nombre+' · '+x));
-      recursos.set(c,{w:v.w,h:v.h,montaje:m,integridad,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
+      avisosCara.push(...integridad.problemas.map(x=>f.nombre+" · "+x));
+      recursos.set(c,{w:v.w,h:v.h,cabeza:medirCabeza(v,m,imgs),montaje:m,integridad,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
         textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
         dibujar(ctx,t,opts={}){
           const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
@@ -115,7 +120,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       for(const vv of (f.vistas||[])){try{const ld=await cargar(vv.pieza);vistasImg3d.set(vv.k,ld.img);}catch{}}
     }
     const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
-    recursos.set(c,{w:v.w,h:v.h,auditoria,dibujar(ctx,t,opts={}){
+    recursos.set(c,{w:v.w,h:v.h,cabeza:medirCabeza(v),auditoria,dibujar(ctx,t,opts={}){
       const usarMotor3d=Boolean(f.malla3d?.activo&&c.usar3d!==false);
       if(usarMotor3d){
         let mallaFrame=f.malla3d;
@@ -142,7 +147,7 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         const gIni=c.giroInicio!==undefined?Number(c.giroInicio):(Number(f.malla3d.anguloY)||0);
         const gFin=c.giroFin!==undefined?Number(c.giroFin):gIni;
         const yawT=gIni+(gFin-gIni)*fG;
-        const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
+        const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
         const onCabeza=cara?(ctx3,cab)=>{
           if(!cab?.rostroVisible)return;
           const pCab=v.puntos?.find(q=>q.k==='cabeza_pivote')||{x:v.w*.5,y:v.h*.22};
@@ -152,16 +157,16 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
           const scR=Math.max(0.35,Math.min(1.6,cab.s||1));
           ctx3.scale(scR,scR);
           ctx3.translate(-pCab.x,-pCab.y);
-          componer(ctx3,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null);
+          componer(ctx3,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,false,cara.pose||null,0,cara);
           ctx3.restore();
         }:null;
         renderizarMalla3D(ctx,mallaFrame,v.w,v.h,{yawDeg:yawT,vistasImg:vistasImg3d,modo:f.malla3d.modoRender,mostrarMalla:false,mostrarNodos:false,salida:Boolean(opts?.salida),onCabeza});
         return;
       }
       const soloSalida=Boolean(opts?.salida);
-      const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico'};
+      const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
-      else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,true,cara.pose||null);
+      else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,true,cara.pose||null,0,cara);
       else ctx.drawImage(img,0,0,v.w,v.h);
       if(esCriatura&&!motor){
         dibujarRigUniversal(ctx,rigU,v.w,v.h,t,{accion:v.cuerpo?.accion||'caminar',ritmo:v.cuerpo?.ritmo||1,capas:v.cuerpo?.capas,imagenes:imgs,guia:!soloSalida,salida:soloSalida});
@@ -190,6 +195,7 @@ export function auditarEscenaSalida(e,recursos,voces=null){
 export function prepararInstante(e,recursos,t){
   const [w,h]=formatos[e.formato],p=resolverCamaraCine(e,t,camara(e,t));
   const tAct=tiempoCuantizado(t,e.cine?.fpsActuacion||24);
+
   const orden=[...e.capas].filter(c=>c.visible&&recursos.has(c)).sort((a,b)=>a.plano-b.plano);
   const transforms=new Map();
   for(const c of orden){
@@ -197,6 +203,7 @@ export function prepararInstante(e,recursos,t){
     const pt=proyectar(c,p,w,h),s=escala(c,w,h,im)*pt.z;
     transforms.set(c,{im,pt,s});
   }
+  encuadrar(e,transforms,w,h,tAct);
   const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,tAct):null;
   return {w,h,orden,transforms,porCapa,tAct};
 }
@@ -207,20 +214,29 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
     const {im,pt,s}=transforms.get(c);
     const inter=porCapa?.get(c)||null;
     const dx=inter?.propOffset?.dx||0,dy=inter?.propOffset?.dy||0;
+    let contacto=null;
     if(c.actor&&c.sombra!==false&&e.cine?.sombras!==false&&im.w&&im.h){
       const refS=im.montaje?referenciaSombraMontaje(im.montaje,im.w,im.h,tAct,{adn:im.adn,restricciones:inter?.restricciones||null,sueloLocalY:im.sueloLocalY}):null;
-      dibujarSombraContacto(ctx,{x:pt.x+dx,y:pt.y+dy},w,h,s,im,refS);
+      contacto=dibujarSombraContacto(ctx,{x:pt.x+dx,y:pt.y+dy},w,h,s,im,refS);
     }
-    ctx.save();
-    try{
-      const blur=c.plano<=1?Number(e.cine?.desenfoque)||0:0;
+    const dibujar=ctx=>{
+      const blur=!c.actor&&c.plano<=1?Number(e.cine?.desenfoque)||0:0;
       if(blur>0&&'filter' in ctx)ctx.filter='blur('+blur+'px)';
       ctx.translate(pt.x+dx,pt.y+dy);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
       im.dibujar(ctx,c.actor?tAct:t,inter?{...opts,interaccion:inter}:opts);
+    };
+    ctx.save();
+    try{
+      if((c.actor||c.plano>=2)&&e.cine?.foco&&e.cine.foco!=='apagado'&&typeof document!=='undefined')
+        iluminar(ctx,w,h,t,e.cine,contacto,dibujar);
+      else dibujar(ctx);
     }finally{ctx.restore()}
   }
   aplicarIluminacionEscena(ctx,e,w,h);
-  if(e.subtitulo)dibujarSubtitulo(ctx,e.subtitulo,w,h);
+  const texto=textoEn(e,t);
+  if(texto)dibujarSubtitulo(ctx,texto,w,h);
+  const alfa=opacidadNegro(e,t);
+  if(alfa){ctx.save();ctx.globalAlpha=alfa;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.restore()}
 }
 
 function dibujarSubtitulo(ctx,texto,w,h){
@@ -239,18 +255,20 @@ function dibujarSubtitulo(ctx,texto,w,h){
       else act=cand;
     }
     if(act)lineas.push(act);
-    const vis=lineas.slice(0,2),lh=Math.round(sz*1.28);
+    const vis=lineas,aj=Math.max(14,Math.min(sz,Math.floor(h*.24/(1.28*vis.length))));
+    ctx.font='700 '+aj+'px EDTInter,system-ui,sans-serif';
+    const lh=Math.round(aj*1.28);
     let maxL=0;
     for(const l of vis)maxL=Math.max(maxL,ctx.measureText(l).width);
-    const px=Math.round(sz*.65),py=Math.round(sz*.38);
+    const px=Math.round(aj*.65),py=Math.round(aj*.38);
     const bw=Math.min(w-24,Math.round(maxL+px*2)),bh=vis.length*lh+py*2;
-    const cy=Math.round(h*(h>w?.84:.88)),bx=Math.round((w-bw)/2),by=Math.round(cy-bh/2);
+    const cy=Math.round(Math.min(h*(h>w?.84:.88),h*.96-bh/2)),bx=Math.round((w-bw)/2),by=Math.round(cy-bh/2);
     ctx.fillStyle='rgba(7,9,14,.78)';
     if(typeof ctx.roundRect==='function'){ctx.beginPath();ctx.roundRect(bx,by,bw,bh,12);ctx.fill();}
     else ctx.fillRect(bx,by,bw,bh);
     ctx.fillStyle='#f8fafc';
-    ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=Math.max(3,Math.round(sz*.16));ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=Math.max(2,Math.round(aj*.16));ctx.lineJoin='round';
     const y0=cy-((vis.length-1)*lh)/2;
-    vis.forEach((l,i)=>{const ly=Math.round(y0+i*lh);ctx.strokeText(l,w/2,ly);ctx.fillText(l,w/2,ly);});
+    vis.forEach((l,i)=>{const ly=Math.round(y0+i*lh);ctx.strokeText(l,w/2,ly,maxW);ctx.fillText(l,w/2,ly,maxW);});
   }finally{ctx.restore();}
 }

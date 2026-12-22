@@ -1,3 +1,4 @@
+import {limitarPCM} from './mezcla.mjs';
 // P4-07. Máster local reproducible: PNG secuenciales + WAV PCM estéreo + manifiesto USTAR.
 // No abre IndexedDB ni toca el compositor; la vista provee un render de su compositor real.
 const FPS_VALIDOS = new Set([24,30]);
@@ -58,7 +59,7 @@ function audioWavPCM(buffer, reloj) {
   d16(20,1);d16(22,canales);d32(24,reloj.sample_rate);d32(28,reloj.sample_rate*canales*2);
   d16(32,canales*2);d16(34,16);txt(36,'data');d32(40,bytes);
   const pistas=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
-  const pcm=x=>{const a=Number.isFinite(x)?Math.max(-1,Math.min(1,x)):0;return Math.round(a*(a<0?32768:32767));};
+  const pcm=x=>{const a=limitarPCM(x);return Math.round(a*(a<0?32768:32767));};
   for(let n=0,p=44;n<frames;n++,p+=4){
     let l=0,r=0;
     for(let i=0;i<pistas.length;i+=2){l+=pistas[i][n];r+=pistas[i+1][n];}
