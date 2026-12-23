@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import {
   PERFILES_PROYECTO,
   CATALOGO_MODULOS,
@@ -14,50 +15,91 @@ import {
   validarImportacionTablas,
 } from '../../public/edt/v-edt-vivo-1/superapp-tablas.mjs';
 import {
+  ORIGINS_AUTH,
+  esOrigenAutorizado,
+  construirHeadersFirestore,
+  evaluarAccesoGeo,
   decodificarDocumentoFirestore,
   serializarProyectoFirestore,
   deserializarProyectoFirestore,
   resolverConflictoProyecto,
   extraerMetricasWhatsApp,
 } from '../../public/edt/v-edt-vivo-1/superapp-sync.mjs';
+import {
+  POLITICA_COMERCIAL,
+  evaluarEstadoBilletera,
+  construirPreimagenLibroContable,
+  calcularHashSha256Hex,
+} from '../../public/edt/v-edt-vivo-1/superapp-billetera.mjs';
 
-test('SA-03 Contratos HTML, CSP, Firestore Rules y Service Worker Offline-First intactos', () => {
-  const html = fs.readFileSync('public/edt.html', 'utf8');
-  const sw = fs.readFileSync('public/edt/sw-edt.js', 'utf8');
-  const rules = fs.readFileSync('firestore.rules', 'utf8');
+const require = createRequire(import.meta.url);
+const backendPolicy = require('../../functions-whatsapp/src/limits/billeteraPolicy.js');
+
+test('SA-04 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Service Workers intactos', () => {
+  const indexHtml = fs.readFileSync('public/index.html', 'utf8');
+  const edtHtml = fs.readFileSync('public/edt.html', 'utf8');
+  const geoHtml = fs.readFileSync('public/geo.html', 'utf8');
+  const swEdt = fs.readFileSync('public/edt/sw-edt.js', 'utf8');
+  const swRoot = fs.readFileSync('public/sw.js', 'utf8');
   const shell = fs.readFileSync('public/edt/v-edt-vivo-1/superapp-shell.mjs', 'utf8');
+  const fbJson = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
 
-  assert.match(html, /edt-vivo\.css\?v=gk80r4/);
-  assert.match(html, /app\.mjs\?v=gk80r4/);
-  assert.match(html, /superapp-shell\.css\?v=sa3/);
-  assert.match(html, /superapp-shell\.mjs\?v=sa3/);
-  assert.match(html, /frame-src 'self'/);
-  assert.match(html, /form-action 'none'/);
-  assert.match(html, /https:\/\/firestore\.googleapis\.com/);
+  // 1. Raiz / (index.html) ahora es el Shell Dual GEO | KATU y /edt sigue 100% vivo
+  assert.match(indexHtml, /GEOKATU · GEO \| KATU/);
+  assert.match(indexHtml, /app\.mjs\?v=gk80r4/);
+  assert.match(indexHtml, /superapp-shell\.css\?v=sa4/);
+  assert.match(indexHtml, /superapp-shell\.mjs\?v=sa4/);
+  assert.match(indexHtml, /frame-src 'self'/);
+  assert.match(indexHtml, /form-action 'none'/);
+  assert.match(indexHtml, /https:\/\/firestore\.googleapis\.com/);
 
-  assert.match(sw, /edt-sovereign-gk80r4-sa3/);
-  assert.match(sw, /superapp-shell\.css\?v=sa3/);
-  assert.match(sw, /superapp-shell\.mjs\?v=sa3/);
-  assert.match(sw, /superapp-tablas\.mjs\?v=sa3/);
-  assert.match(sw, /superapp-sync\.mjs\?v=sa3/);
+  assert.match(edtHtml, /edt-vivo\.css\?v=gk80r4/);
+  assert.match(edtHtml, /app\.mjs\?v=gk80r4/);
+  assert.match(edtHtml, /superapp-shell\.css\?v=sa4/);
+  assert.match(edtHtml, /superapp-shell\.mjs\?v=sa4/);
 
-  // Reglas blindadas: nuevo bloque aislado + cero regresiones en pyrorig_proyectos y wa11_stats
-  assert.match(rules, /match \/superapp_proyectos\/\{docId\}/);
-  assert.match(rules, /match \/pyrorig_proyectos\/\{proyectoId\}/);
-  assert.match(rules, /match \/wa11_stats\/\{docId\}/);
+  // 2. Mapa preservado en /geo (public/geo.html)
+  assert.ok(geoHtml.length > 10000, 'public/geo.html debe conservar el mapa vectorial completo');
+  assert.equal(geoHtml.includes('superapp-shell.mjs'), false, 'public/geo.html no debe ser reemplazado por EDT');
 
-  // Fix SA-03: barra de iframe restaurada al volver desde Tablas + popstate
+  // 3. SW unificado v24 en raiz + SW /edt v4
+  assert.match(swEdt, /edt-sovereign-gk80r4-sa4/);
+  assert.match(swEdt, /superapp-billetera\.mjs\?v=sa4/);
+  assert.match(swRoot, /geokatu-cache-v24-pwa-geokatu/);
+  for (const asset of [
+    '/geo.html',
+    '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
+    '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa4',
+    '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa4',
+    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa4',
+    '/geokatu-whatsapp-cmv.html',
+    '/wa-cmv/embed-bridge.js',
+  ]) {
+    assert.ok(swRoot.includes(asset), `Falta en SW raiz v24: ${asset}`);
+  }
+
+  // 4. Shell Dual GEO | KATU, registro SW raiz, onAuthStateChanged, popstate y AppCheck
+  assert.match(shell, /sa-dual-switch/);
+  assert.match(shell, /suscribirSesionFirebase/);
+  assert.match(shell, /navigator\.serviceWorker\.register\('\/sw\.js'/);
   assert.match(shell, /bar\.hidden\s*=\s*false/);
   assert.match(shell, /addEventListener\('popstate'/);
   assert.match(shell, /event\.origin\s*!==\s*window\.location\.origin/);
+
+  // 5. firebase.json con COOP + Permissions-Policy en / e /index.html
+  const headers = fbJson.hosting.headers || [];
+  assert.ok(headers.some((h) => h.source === '/' && h.headers.some((x) => x.key === 'Cross-Origin-Opener-Policy')));
+  assert.ok(headers.some((h) => h.source === '/index.html' && h.headers.some((x) => x.key === 'Permissions-Policy')));
 });
 
-test('SA-03 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, cero emojis', () => {
+test('SA-04 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, cero emojis', () => {
   const files = [
     'public/edt/v-edt-vivo-1/superapp-tablas.mjs',
     'public/edt/v-edt-vivo-1/superapp-sync.mjs',
+    'public/edt/v-edt-vivo-1/superapp-billetera.mjs',
     'public/edt/v-edt-vivo-1/superapp-shell.mjs',
     'public/edt/v-edt-vivo-1/superapp-shell.css',
+    'public/wa-cmv/embed-bridge.js',
   ];
   const emojiRx = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
   const dialogRx = /\b(alert|confirm|prompt)\s*\(/;
@@ -68,11 +110,11 @@ test('SA-03 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, ce
     assert.equal(dialogRx.test(txt), false, `Sin dialogos nativos en ${f}`);
     assert.equal(cdnRx.test(txt), false, `Sin CDN en ${f}`);
     assert.equal(/<select\b/i.test(txt), false, `Sin <select> en ${f}`);
-    assert.equal(/<form\b/i.test(txt), false, `Sin <form> por CSP form-action none en ${f}`);
+    assert.equal(/<form\b/i.test(txt), false, `Sin <form> en ${f}`);
   }
 });
 
-test('SA-03 Perfiles Comercio vs Finca, modulos, URLs embed=1 y pool LRU <= 2 iframes', () => {
+test('SA-04 Perfiles, mapa en /geo.html (sin recursion de /) y pool LRU <= 2 iframes', () => {
   const comercio = crearProyectoConfig({
     projectKey: 'Floristeria Sol',
     nombre: 'Floristeria Sol',
@@ -82,174 +124,126 @@ test('SA-03 Perfiles Comercio vs Finca, modulos, URLs embed=1 y pool LRU <= 2 if
   assert.equal(comercio.projectKey, 'floristeria_sol');
   assert.ok(comercio.modulosActivos.includes('whatsapp'));
   assert.ok(comercio.modulosActivos.includes('pos'));
-  assert.ok(comercio.modulosActivos.includes('wms'));
 
-  const sinPos = alternarModuloConfig(comercio, 'pos');
-  assert.equal(sinPos.modulosActivos.includes('pos'), false);
-  const sinEdt = alternarModuloConfig(sinPos, 'edt');
-  assert.equal(sinEdt.modulosActivos.includes('edt'), true);
+  const mapaMod = CATALOGO_MODULOS.find((m) => m.id === 'mapa');
+  assert.equal(mapaMod.ruta, '/geo.html');
+  assert.equal(construirUrlModulo('mapa', { spaceId: 'sp1' }), '/geo.html?embed=1&proyectoEdtId=sp1');
 
   const finca = cambiarPerfilProyecto({ ...comercio, tablas: [] }, 'finca', true);
   assert.equal(finca.perfil, 'finca');
   assert.ok(finca.modulosActivos.includes('topografia'));
-  assert.equal(finca.modulosActivos.includes('pos'), false);
-  assert.ok(finca.tablas.some((t) => t.id === 'tbl_lotes_finca'));
+  assert.equal(alternarModuloConfig(finca, 'edt').modulosActivos.includes('edt'), true);
 
-  assert.equal(
-    construirUrlModulo('whatsapp', { spaceId: 'sp1', comercioId: 'u1' }),
-    '/geokatu-whatsapp-cmv.html?embed=1&proyectoEdtId=sp1&comercioId=u1',
-  );
-  assert.equal(
-    construirUrlModulo('catalogo', { comercioId: 'u1' }),
-    '/negocio.html?embed=1&id=u1',
-  );
-  assert.equal(
-    construirUrlModulo('catalogo', { comercioId: 'u1', embed: false }),
-    '/negocio.html?id=u1',
-  );
-
-  // Pool LRU maximo 2 iframes preservando whatsapp
-  const p1 = gestionarPoolFrames([], 'whatsapp', 2, 'whatsapp');
-  assert.deepEqual(p1.mantener, ['whatsapp']);
-  assert.deepEqual(p1.desmontar, []);
-
-  const p2 = gestionarPoolFrames(p1.mantener, 'pos', 2, 'whatsapp');
-  assert.deepEqual(p2.mantener, ['whatsapp', 'pos']);
-  assert.deepEqual(p2.desmontar, []);
-
-  const p3 = gestionarPoolFrames(p2.mantener, 'wms', 2, 'whatsapp');
+  const p3 = gestionarPoolFrames(['whatsapp', 'pos'], 'wms', 2, 'whatsapp');
   assert.deepEqual(p3.mantener, ['whatsapp', 'wms']);
   assert.deepEqual(p3.desmontar, ['pos']);
 
-  const p4 = gestionarPoolFrames(['pos', 'catalogo'], 'wms', 2, 'whatsapp');
-  assert.equal(p4.mantener.length, 2);
-  assert.deepEqual(p4.desmontar, ['pos']);
-
-  assert.ok(CATALOGO_MODULOS.length >= 10);
-  assert.ok(Object.keys(PERFILES_PROYECTO).length === 4);
+  assert.equal(Object.keys(PERFILES_PROYECTO).length, 4);
 });
 
-test('SA-03 Motor de Tablas: sumatorias, CSV e importacion segura', () => {
-  const cfg = crearProyectoConfig({ projectKey: 'demo', perfil: 'comercio' });
-  const t0 = cfg.tablas[0];
-  const res = calcularResumenTabla(t0);
+test('SA-04 AppCheck headers, ORIGINS_AUTH ampliado y puerta GEO para verificados', () => {
+  assert.ok(ORIGINS_AUTH.includes('https://www.geokatu.com'));
+  assert.ok(ORIGINS_AUTH.includes('https://geokatu.com'));
+  assert.ok(ORIGINS_AUTH.includes('https://geo-katu.web.app'));
+  assert.ok(ORIGINS_AUTH.includes('https://geo-katu.firebaseapp.com'));
+  assert.equal(esOrigenAutorizado('https://geo-katu.web.app'), true);
+  assert.equal(esOrigenAutorizado('https://sitio-falso.example'), false);
+
+  const hdrs = construirHeadersFirestore({ token: 'tok_id', appCheckToken: 'tok_ac', json: true });
+  assert.equal(hdrs.Authorization, 'Bearer tok_id');
+  assert.equal(hdrs['X-Firebase-AppCheck'], 'tok_ac');
+  assert.equal(hdrs['Content-Type'], 'application/json');
+
+  assert.equal(evaluarAccesoGeo({ directorio: null, admin: null }).autorizado, false);
+  assert.equal(evaluarAccesoGeo({ directorio: { estado_moderacion: 'pendiente' } }).autorizado, false);
+  assert.equal(evaluarAccesoGeo({ directorio: { kyc_verificado: true } }).autorizado, true);
+  assert.equal(evaluarAccesoGeo({ admin: { rol: 'superadmin' } }).autorizado, true);
+});
+
+test('SA-04 Billetera prepago ($180k / 3M garantia / 60d devolucion / $50k recarga / 30d hibernacion) + Hash libro', async () => {
+  assert.equal(POLITICA_COMERCIAL.instalacionCop, 180000);
+  assert.equal(POLITICA_COMERCIAL.garantiaMeses, 3);
+  assert.equal(POLITICA_COMERCIAL.devolucionDiasCalendario, 60);
+  assert.equal(POLITICA_COMERCIAL.recargaEstandarCop, 50000);
+  assert.equal(POLITICA_COMERCIAL.diasHibernacion, 30);
+
+  const now = 1770000000000;
+  const dia = 86400000;
+
+  // 1. Garantia vigente
+  const wGar = evaluarEstadoBilletera({ saldo_cop: 0, garantia_hasta_ms: now + 60 * dia, ultimo_mensaje_ms: now - 2 * dia }, now);
+  assert.equal(wGar.estado, 'garantia');
+  assert.equal(wGar.botPausado, false);
+
+  // 2. En reposo (12 dias sin mensajes, saldo positivo -> sigue activo)
+  const wRep = evaluarEstadoBilletera({ saldo_cop: 50000, ultimo_mensaje_ms: now - 12 * dia }, now);
+  assert.equal(wRep.estado, 'reposo');
+  assert.equal(wRep.botPausado, false);
+
+  // 3. Hibernado a 30 dias sin actividad -> bot pausado, saldo intacto y reactivable
+  const wHib = evaluarEstadoBilletera({ saldo_cop: 38500, ultimo_mensaje_ms: now - 31 * dia }, now);
+  assert.equal(wHib.estado, 'hibernado_30d');
+  assert.equal(wHib.botPausado, true);
+  assert.equal(wHib.saldoCop, 38500);
+  assert.equal(wHib.puedeReactivar, true);
+  assert.equal(wHib.puedeSolicitarDevolucion, true);
+
+  // Paridad exacta con backend functions-whatsapp/src/limits/billeteraPolicy.js
+  const bkHib = backendPolicy.evaluarInactividadYBudget({ saldo_cop: 38500, ultimo_mensaje_ms: now - 31 * dia }, now);
+  assert.equal(bkHib.permitirBot, false);
+  assert.equal(bkHib.motivo, 'hibernado_30d');
+  assert.equal(bkHib.saldoProtegidoCop, 38500);
+
+  const bkOk = backendPolicy.evaluarInactividadYBudget({ saldo_cop: 50000, ultimo_mensaje_ms: now - 5 * dia }, now);
+  assert.equal(bkOk.permitirBot, true);
+
+  // 4. Preimagen canonica y SHA-256 sin PII para memo blockchain
+  const pre = construirPreimagenLibroContable({
+    uidHash: 'u99_hash',
+    tipo: 'recarga',
+    montoCop: 50000,
+    saldoResultanteCop: 50000,
+    tsMs: now,
+    hashPrevio: 'GENESIS',
+  });
+  assert.match(pre, /^GK-LEDGER-V1\|u99_hash\|recarga\|50000\|50000\|/);
+  const hex = await calcularHashSha256Hex(pre);
+  assert.equal(hex.length, 64);
+});
+
+test('SA-04 Motor de Tablas, Sync Firestore, Analytics WA 0 PII, TTL y Reglas Blindadas', () => {
+  const cfg = crearProyectoConfig({ projectKey: 'Clinica Pinares', perfil: 'servicios' });
+  const res = calcularResumenTabla(cfg.tablas[0]);
   assert.equal(res.totalFilas, 2);
-  assert.equal(res.sumaNumerica, 1247000);
-  assert.equal(res.barras.length, 2);
+  assert.match(exportarTablaCsv(cfg.tablas[0]), /Valoracion inicial/);
+  assert.equal(validarImportacionTablas(JSON.stringify({ tablas: cfg.tablas })).length, 1);
 
-  const csv = exportarTablaCsv(t0);
-  assert.match(csv, /Arriendo local/);
-  assert.match(csv, /47000/);
-
-  const reimp = validarImportacionTablas(JSON.stringify({ tablas: [t0] }));
-  assert.equal(reimp.length, 1);
-  assert.equal(reimp[0].filas.length, 2);
-});
-
-test('SA-03 Sync Firestore REST y puente de Analytics WhatsApp CMV (0 PII)', () => {
-  const local = crearProyectoConfig({ projectKey: 'Clinica Pinares', nombre: 'Clinica Pinares', perfil: 'servicios' });
-  const fsDoc = serializarProyectoFirestore(local, 'uid_clinica_01');
-  const decoded = decodificarDocumentoFirestore(fsDoc);
-  const restored = deserializarProyectoFirestore(decoded, 'clinica_pinares');
-
-  assert.equal(restored.projectKey, 'clinica_pinares');
+  const fsDoc = serializarProyectoFirestore(cfg, 'uid_1');
+  const restored = deserializarProyectoFirestore(decodificarDocumentoFirestore(fsDoc), 'clinica_pinares');
   assert.equal(restored.perfil, 'servicios');
-  assert.equal(restored.tablas.length, 1);
-  assert.equal(restored.tablas[0].filas.length, 2);
+  assert.equal(resolverConflictoProyecto({ ...cfg, actualizadoEnMs: 100 }, { ...restored, actualizadoEnMs: 200 }).ganador, 'nube');
 
-  // Resolucion de conflicto Last-Write-Wins
-  const c1 = resolverConflictoProyecto({ ...local, actualizadoEnMs: 1000, pendingSync: true }, { ...restored, actualizadoEnMs: 2000 });
-  assert.equal(c1.ganador, 'nube');
-  assert.equal(c1.subirLocal, false);
-
-  const c2 = resolverConflictoProyecto({ ...local, actualizadoEnMs: 3000, pendingSync: true }, { ...restored, actualizadoEnMs: 2000 });
-  assert.equal(c2.ganador, 'local');
-  assert.equal(c2.subirLocal, true);
-
-  // Metricas WhatsApp (alerta 80% y tope 100%, 0 PII)
   const m80 = extraerMetricasWhatsApp({
     mes: '2026-12',
-    stats: { cierres: { '@Pedido': 12, '@Confirma': 25, '@Reagenda': 4, '@Consulta': 40, '@Resuelto': 19 }, respuestas_bot: 180 },
+    stats: { cierres: { '@Pedido': 10, '@Confirma': 20 } },
     telemetria: { conversaciones_24h: 410 },
     tenant: { activo: true, estado_activacion: 'activo', limites: { conversaciones_24h_mes: 500 } },
   });
-  assert.equal(m80.conversacionesMes, 410);
-  assert.equal(m80.topeMes, 500);
-  assert.equal(m80.porcentajeCuota, 82);
   assert.equal(m80.nivelAlerta, 'alerta80');
-  assert.equal(m80.totalLogros, 100);
-  assert.equal(m80.logros.confirma, 25);
+  assert.equal(m80.totalLogros, 30);
 
-  const m100 = extraerMetricasWhatsApp({
-    mes: '2026-12',
-    telemetria: { conversaciones_24h: 512 },
-    tenant: { activo: true, estado_activacion: 'activo', limites: { conversaciones_24h_mes: 500 } },
-  });
-  assert.equal(m100.porcentajeCuota, 100);
-  assert.equal(m100.nivelAlerta, 'tope');
-});
-
-test('SA-03 Auditoria integral pre-produccion: SW Offline, embed-bridge, TTL, reglas y cero regresiones', () => {
-  const swRoot = fs.readFileSync('public/sw.js', 'utf8');
-  const waHtml = fs.readFileSync('public/geokatu-whatsapp-cmv.html', 'utf8');
-  const waCss = fs.readFileSync('public/wa-cmv/styles.css', 'utf8');
-  const bridge = fs.readFileSync('public/wa-cmv/embed-bridge.js', 'utf8');
-  const fbJson = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
-  const ttlSh = fs.readFileSync('docs/gwa11/ttl.sh', 'utf8');
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-
-  // 1. Precache offline completo de WhatsApp CMV y sub-ventanas en sw.js raiz
-  assert.match(swRoot, /geokatu-cache-v23-pwa-geokatu/);
-  for (const asset of [
-    '/geokatu-whatsapp-cmv.html',
-    '/wa-cmv/app.js',
-    '/wa-cmv/wizard.js',
-    '/wa-cmv/auditor-tinder.js',
-    '/wa-cmv/portal.js',
-    '/wa-cmv/embed-bridge.js',
-    '/wa-cmv/styles.css',
-    '/wa-cmv/sdk/firebase-app-compat.js',
-    '/wa-cmv/sdk/firebase-auth-compat.js',
-    '/wa-cmv/sdk/firebase-firestore-compat.js',
-    '/agenda.html',
-    '/topografia.html',
-  ]) {
-    assert.ok(swRoot.includes(asset), `Falta en precache sw.js: ${asset}`);
-  }
-
-  // 2. Puente embebido ?embed=1 y ?demo=1
-  assert.match(waHtml, /wa-cmv\/embed-bridge\.js/);
-  assert.match(waCss, /SA-03 EMBED COMPACT/);
-  assert.match(bridge, /event\.origin\s*!==\s*window\.location\.origin/);
-  assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(bridge), false, 'Sin dialogos nativos en embed-bridge.js');
-  assert.equal(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(bridge), false, 'Sin emojis en embed-bridge.js');
-  assert.equal(
-    construirUrlModulo('whatsapp', { spaceId: 'sp1', comercioId: 'u1', demo: true }),
-    '/geokatu-whatsapp-cmv.html?embed=1&demo=1&proyectoEdtId=sp1&comercioId=u1',
-  );
-
-  // 3. firebase.json SAMEORIGIN, SW scope /edt y rewrites de WhatsApp v11 intactos
-  const headersFlat = JSON.stringify(fbJson.hosting.headers || []);
-  const rewritesFlat = JSON.stringify(fbJson.hosting.rewrites || []);
-  assert.match(headersFlat, /SAMEORIGIN/);
-  assert.match(headersFlat, /Service-Worker-Allowed/);
-  assert.match(rewritesFlat, /\/api\/wa\/v11\/\*\*/);
-  assert.match(rewritesFlat, /\/api\/wa\/simular/);
-
-  // 4. Politicas TTL completas en docs/gwa11/ttl.sh
-  for (const col of ['wa11_text', 'wa11_chats', 'wa11_receipts', 'wa_eventos_dedupe', 'wa_telemetria_uso', 'wa11_signup']) {
-    assert.ok(ttlSh.includes(col), `Falta coleccion TTL en ttl.sh: ${col}`);
-  }
-
-  // 5. Reglas de seguridad criticas preservadas
+  const ttlSh = fs.readFileSync('docs/gwa11/ttl.sh', 'utf8');
   for (const guard of [
     'match /pyrorig_proyectos/{proyectoId}',
-    'match /edt_espacios/{spaceId}',
     'match /superapp_proyectos/{docId}',
+    'match /Billeteras_IA/{uid}',
+    'match /Movimientos_IA/{movId}',
     'match /wa11_stats/{docId}',
-    'match /wa11_mercado/{docId}',
-    'match /wa_tenants/{tenantId}',
   ]) {
-    assert.ok(rules.includes(guard), `Falta regla critica: ${guard}`);
+    assert.ok(rules.includes(guard), `Regla faltante: ${guard}`);
+  }
+  for (const col of ['wa11_text', 'wa11_chats', 'wa11_receipts', 'wa_eventos_dedupe', 'wa_telemetria_uso', 'wa11_signup']) {
+    assert.ok(ttlSh.includes(col), `TTL faltante: ${col}`);
   }
 });

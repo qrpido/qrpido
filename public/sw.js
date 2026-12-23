@@ -1,10 +1,10 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v23-pwa-geokatu
+ * Versión: geokatu-cache-v24-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v23-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v24-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
@@ -26,6 +26,26 @@ const urlsToCache = [
     '/wa-cmv/auditor-tinder.js', '/wa-cmv/portal.js', '/wa-cmv/embed-bridge.js',
     '/wa-cmv/sdk/firebase-app-compat.js', '/wa-cmv/sdk/firebase-auth-compat.js', '/wa-cmv/sdk/firebase-firestore-compat.js',
     '/agenda', '/agenda.html', '/topografia', '/topografia.html', '/metricas', '/metricas.html',
+    // SA-04: Shell Dual GEO | KATU en / + motor EDT completo Offline-First
+    '/index.html', '/geo', '/geo.html', '/edt', '/edt.html',
+    '/edt/v-edt-vivo-1/manifest-edt.json', '/edt/v-edt-vivo-1/marca-geokatu.svg',
+    '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4', '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
+    '/edt/v-edt-vivo-1/superapp-shell.css?v=sa4', '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa4',
+    '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa4', '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa4',
+    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa4', '/edt/v-edt-vivo-1/api.mjs',
+    '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2', '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',
+    '/edt/v-edt-vivo-1/p2p-sync.mjs?v=gk80r4', '/edt/v-edt-vivo-1/drive61.mjs?v=gk62c3',
+    '/edt/v-edt-vivo-1/centro-visual.mjs?v=gk59c2', '/edt/v-edt-vivo-1/centro-informacion.mjs',
+    '/edt/v-edt-vivo-1/hierarchy.mjs?v=gk45', '/edt/v-edt-vivo-1/katu.mjs?v=katu09',
+    '/edt/v-edt-vivo-1/katu-personaje.mjs', '/edt/v-edt-vivo-1/annotator.mjs?v=gk39',
+    '/edt/v-edt-vivo-1/evidencia.mjs?v=gk37', '/edt/v-edt-vivo-1/reabrir-punto.mjs?v=gk38',
+    '/edt/v-edt-vivo-1/maps.mjs?v=rd3', '/edt/v-edt-vivo-1/cambios-diff.mjs?v=rd5',
+    '/edt/v-edt-vivo-1/lienzo-ui.mjs?v=lz2', '/edt/v-edt-vivo-1/cache-local.mjs?v=gk46',
+    '/edt/v-edt-vivo-1/ficha-tipo-ui.mjs?v=tt2', '/edt/v-edt-vivo-1/tipos-ticket.mjs?v=tt1',
+    '/edt/v-edt-vivo-1/offline-deltas.mjs?v=gk60b', '/edt/v-edt-vivo-1/offline-ui.mjs?v=gk60b',
+    '/edt/v-edt-vivo-1/EDT-Studio.es-en.json?v=gk618m',
+    '/edt/v-edt-vivo-1/inter-400-latino.woff', '/edt/v-edt-vivo-1/inter-700-latino.woff',
+    '/edt/v-edt-vivo-1/edt-inspector.js',
     ...['app','firestore','auth','analytics','storage','database','functions','app-check'].map(name =>
         'https://www.gstatic.com/firebasejs/10.8.0/firebase-' + name + '.js')
 ];

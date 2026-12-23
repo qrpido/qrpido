@@ -1,4 +1,4 @@
-// GEOKATU Super App · Sync Offline-First de Tablas + Puente Real de Logros WhatsApp CMV (SA-03)
+// GEOKATU Super App · Sync Offline-First + AppCheck + onAuthStateChanged + Billeteras_IA + GEO Verificado (SA-04)
 // Cero CDN extra, 0 PII, degrade 100% limpio en modo avion o sin sesion.
 
 import {
@@ -8,12 +8,27 @@ import {
   validarImportacionTablas,
   cargarStatsCacheLocal,
   guardarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa3';
+} from './superapp-tablas.mjs?v=sa4';
+
+import { evaluarEstadoBilletera } from './superapp-billetera.mjs?v=sa4';
 
 export const FIRESTORE_PROJECT_ID = 'geo-katu';
 export const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/(default)/documents`;
-const ORIGINS_AUTH = new Set(['https://www.geokatu.com', 'https://geokatu.com']);
+export const ORIGINS_AUTH = Object.freeze([
+  'https://www.geokatu.com',
+  'https://geokatu.com',
+  'https://geo-katu.web.app',
+  'https://geo-katu.firebaseapp.com',
+]);
+const ORIGINS_AUTH_SET = new Set(ORIGINS_AUTH);
+const APP_CHECK_SITE_KEY = '6LdAZJItAAAAAARScdcSbAMVHuxp8JXuF6WRu-18';
 const DEFAULT_TOPE_CONV = 500;
+const GEO_CACHE_KEY = 'geokatu.superapp.geo_access.v1';
+const BILLETERA_CACHE_PREFIX = 'geokatu.superapp.wallet.v1.';
+
+export function esOrigenAutorizado(origin = '') {
+  return ORIGINS_AUTH_SET.has(String(origin || ''));
+}
 
 export function obtenerMesActual(date = new Date()) {
   const y = date.getUTCFullYear();
@@ -51,6 +66,35 @@ export function decodificarDocumentoFirestore(doc) {
     out[k] = decodificarValorFirestore(val);
   }
   return out;
+}
+
+export function evaluarAccesoGeo({ directorio = null, admin = null } = {}) {
+  const admRol = String(admin?.rol || '').toLowerCase();
+  if (['superadmin', 'admin', 'moderador'].includes(admRol)) {
+    return { autorizado: true, motivo: 'admin', nivel: admRol };
+  }
+  const d = directorio && typeof directorio === 'object' ? directorio : null;
+  if (!d) return { autorizado: false, motivo: 'sin_registro', nivel: 'invitado' };
+  const kycOk = d.kyc_verificado === true;
+  const premiumOk = d.premium === true;
+  const mod = String(d.estado_moderacion || '').toLowerCase();
+  const modOk = mod === 'aprobado' || mod === 'verificado' || mod === 'activo';
+  if (kycOk || premiumOk || modOk) {
+    return {
+      autorizado: true,
+      motivo: kycOk ? 'kyc_verificado' : premiumOk ? 'premium' : 'comercio_verificado',
+      nivel: 'verificado',
+    };
+  }
+  return { autorizado: false, motivo: 'verificacion_pendiente', nivel: mod || 'pendiente' };
+}
+
+export function construirHeadersFirestore({ token, appCheckToken = '', json = false } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (appCheckToken) headers['X-Firebase-AppCheck'] = appCheckToken;
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
 }
 
 export function serializarProyectoFirestore(config, ownerUid) {
@@ -145,9 +189,6 @@ function leerNumeroSeguro(obj, claves) {
   return 0;
 }
 
-/**
- * Extrae exclusivamente contadores agregados (0 PII) de wa11_stats, wa_telemetria_uso y wa_tenants.
- */
 export function extraerMetricasWhatsApp({ stats = null, telemetria = null, tenant = null, mes = '' } = {}) {
   const mesStr = mes || obtenerMesActual();
   const s = stats && typeof stats === 'object' ? stats : {};
@@ -198,7 +239,8 @@ export function extraerMetricasWhatsApp({ stats = null, telemetria = null, tenan
     leerNumeroSeguro(s, ['respuestas_bot', 'respuestas', 'total_interacciones', 'total']),
   );
 
-  const huecosDetectados = leerNumeroSeguro(s, ['huecos_total', 'sin_coincidencia', 'fallback_count']) ||
+  const huecosDetectados =
+    leerNumeroSeguro(s, ['huecos_total', 'sin_coincidencia', 'fallback_count']) ||
     (s.huecos && typeof s.huecos === 'object' ? Object.keys(s.huecos).length : 0);
 
   const estadoActivacion = String(ten.estado_activacion || (stats || telemetria ? 'activo' : 'sin_vincular'));
@@ -223,32 +265,80 @@ export function extraerMetricasWhatsApp({ stats = null, telemetria = null, tenan
 }
 
 let cachedAuthRef = null;
+let cachedAuthMod = null;
+let cachedAppCheckInst = null;
+let cachedAppCheckMod = null;
 
-async function obtenerSesionFirebase() {
-  if (typeof window === 'undefined' || !ORIGINS_AUTH.has(window.location.origin)) return null;
+async function asegurarSdksFirebase() {
+  if (typeof window === 'undefined' || !esOrigenAutorizado(window.location.origin)) return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   try {
-    if (!cachedAuthRef) {
-      const [{ app }, authMod] = await Promise.all([
+    if (!cachedAuthRef || !cachedAuthMod) {
+      const [{ app }, authMod, checkMod] = await Promise.all([
         import('/firebase-config.js'),
         import('https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.8.0/firebase-app-check.js').catch(() => null),
       ]);
+      cachedAuthMod = authMod;
       cachedAuthRef = authMod.getAuth(app);
+      if (checkMod) {
+        cachedAppCheckMod = checkMod;
+        try {
+          cachedAppCheckInst = checkMod.initializeAppCheck(app, {
+            provider: new checkMod.ReCaptchaV3Provider(APP_CHECK_SITE_KEY),
+            isTokenAutoRefreshEnabled: true,
+          });
+        } catch {
+          // Ya inicializado previamente por api.mjs
+        }
+      }
     }
-    const user = cachedAuthRef?.currentUser;
-    if (!user || !user.uid) return null;
-    const token = await user.getIdToken();
-    return { uid: user.uid, token };
+    return {
+      auth: cachedAuthRef,
+      authMod: cachedAuthMod,
+      appCheckInst: cachedAppCheckInst,
+      appCheckMod: cachedAppCheckMod,
+    };
   } catch {
     return null;
   }
 }
 
-async function fetchDocFirestore(rutaRelativa, token, fetchImpl = globalThis.fetch) {
+export async function suscribirSesionFirebase(onCambio) {
+  const sdks = await asegurarSdksFirebase();
+  if (!sdks || typeof sdks.authMod?.onAuthStateChanged !== 'function') return () => {};
+  return sdks.authMod.onAuthStateChanged(sdks.auth, (user) => {
+    try {
+      onCambio(user || null);
+    } catch {
+      // No bloquear listener
+    }
+  });
+}
+
+async function obtenerSesionFirebase() {
+  const sdks = await asegurarSdksFirebase();
+  if (!sdks) return null;
+  const user = sdks.auth?.currentUser;
+  if (!user || !user.uid) return null;
+  try {
+    const token = await user.getIdToken();
+    let appCheckToken = '';
+    if (sdks.appCheckMod && sdks.appCheckInst && typeof sdks.appCheckMod.getToken === 'function') {
+      const ac = await sdks.appCheckMod.getToken(sdks.appCheckInst, false).catch(() => null);
+      appCheckToken = String(ac?.token || '');
+    }
+    return { uid: user.uid, token, appCheckToken };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchDocFirestore(rutaRelativa, sesion, fetchImpl = globalThis.fetch) {
   const res = await fetchImpl(`${FIRESTORE_BASE}/${rutaRelativa}`, {
     method: 'GET',
     cache: 'no-store',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: construirHeadersFirestore({ token: sesion.token, appCheckToken: sesion.appCheckToken }),
   });
   if (res.status === 404 || res.status === 403) return null;
   if (!res.ok) throw new Error('FS_GET_' + res.status);
@@ -256,14 +346,11 @@ async function fetchDocFirestore(rutaRelativa, token, fetchImpl = globalThis.fet
   return decodificarDocumentoFirestore(raw);
 }
 
-async function patchDocFirestore(rutaRelativa, payload, token, fetchImpl = globalThis.fetch) {
+async function patchDocFirestore(rutaRelativa, payload, sesion, fetchImpl = globalThis.fetch) {
   const res = await fetchImpl(`${FIRESTORE_BASE}/${rutaRelativa}`, {
     method: 'PATCH',
     cache: 'no-store',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: construirHeadersFirestore({ token: sesion.token, appCheckToken: sesion.appCheckToken, json: true }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('FS_PATCH_' + res.status);
@@ -278,13 +365,13 @@ export async function sincronizarProyectoNube(localConfig, { fetchImpl = globalT
   const key = normalizarClaveProyecto(localConfig?.projectKey);
   const docPath = `superapp_proyectos/${encodeURIComponent(`${sesion.uid}__${key}`)}`;
   try {
-    const remotoRaw = await fetchDocFirestore(docPath, sesion.token, fetchImpl);
+    const remotoRaw = await fetchDocFirestore(docPath, sesion, fetchImpl);
     const remotoCfg = remotoRaw ? deserializarProyectoFirestore(remotoRaw, key) : null;
     const decision = resolverConflictoProyecto(localConfig, remotoCfg);
 
     if (decision.subirLocal) {
       const body = serializarProyectoFirestore(decision.config, sesion.uid);
-      await patchDocFirestore(docPath, body, sesion.token, fetchImpl);
+      await patchDocFirestore(docPath, body, sesion, fetchImpl);
       return {
         ok: true,
         estado: 'subido',
@@ -317,14 +404,14 @@ export async function cargarAnalyticsWhatsApp(projectKey, { comercioId = '', fet
 
   try {
     const [stats, tel1, tenant] = await Promise.all([
-      fetchDocFirestore(`wa11_stats/${safeId}_${mes}`, sesion.token, fetchImpl).catch(() => null),
-      fetchDocFirestore(`wa_telemetria_uso/${safeId}_${mes}`, sesion.token, fetchImpl).catch(() => null),
-      fetchDocFirestore(`wa_tenants/${safeId}`, sesion.token, fetchImpl).catch(() => null),
+      fetchDocFirestore(`wa11_stats/${safeId}_${mes}`, sesion, fetchImpl).catch(() => null),
+      fetchDocFirestore(`wa_telemetria_uso/${safeId}_${mes}`, sesion, fetchImpl).catch(() => null),
+      fetchDocFirestore(`wa_tenants/${safeId}`, sesion, fetchImpl).catch(() => null),
     ]);
 
     let telemetria = tel1;
     if (!telemetria) {
-      telemetria = await fetchDocFirestore(`wa_telemetria_uso/${safeId}__${mes}`, sesion.token, fetchImpl).catch(() => null);
+      telemetria = await fetchDocFirestore(`wa_telemetria_uso/${safeId}__${mes}`, sesion, fetchImpl).catch(() => null);
     }
 
     const resumen = extraerMetricasWhatsApp({ stats, telemetria, tenant, mes });
@@ -334,5 +421,75 @@ export async function cargarAnalyticsWhatsApp(projectKey, { comercioId = '', fet
     return cacheado
       ? { ...cacheado, fuente: 'cache_offline' }
       : extraerMetricasWhatsApp({ mes });
+  }
+}
+
+export function cargarBilleteraCacheLocal(projectKey, storage = globalThis.localStorage) {
+  const k = BILLETERA_CACHE_PREFIX + normalizarClaveProyecto(projectKey);
+  try {
+    const raw = storage?.getItem(k);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function cargarBilleteraCliente(projectKey, { fetchImpl = globalThis.fetch, storage = globalThis.localStorage } = {}) {
+  const cacheado = cargarBilleteraCacheLocal(projectKey, storage);
+  const sesion = await obtenerSesionFirebase();
+  if (!sesion) {
+    return cacheado
+      ? evaluarEstadoBilletera({ ...cacheado, _fuente: 'cache_offline' })
+      : evaluarEstadoBilletera({});
+  }
+  const safeUid = encodeURIComponent(sesion.uid);
+  try {
+    const doc = await fetchDocFirestore(`Billeteras_IA/${safeUid}`, sesion, fetchImpl);
+    if (doc) {
+      try {
+        storage?.setItem(BILLETERA_CACHE_PREFIX + normalizarClaveProyecto(projectKey), JSON.stringify(doc));
+      } catch {
+        // Ignorar cuota llena
+      }
+      return evaluarEstadoBilletera({ ...doc, _fuente: 'nube' });
+    }
+    return evaluarEstadoBilletera({});
+  } catch {
+    return cacheado
+      ? evaluarEstadoBilletera({ ...cacheado, _fuente: 'cache_offline' })
+      : evaluarEstadoBilletera({});
+  }
+}
+
+export function cargarAccesoGeoCacheLocal(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem(GEO_CACHE_KEY);
+    return raw ? JSON.parse(raw) : { autorizado: false, motivo: 'sin_verificar', nivel: 'invitado' };
+  } catch {
+    return { autorizado: false, motivo: 'sin_verificar', nivel: 'invitado' };
+  }
+}
+
+export async function verificarAccesoGeo({ fetchImpl = globalThis.fetch, storage = globalThis.localStorage } = {}) {
+  const cacheado = cargarAccesoGeoCacheLocal(storage);
+  const sesion = await obtenerSesionFirebase();
+  if (!sesion) {
+    return { ...cacheado, offline: true };
+  }
+  const safeUid = encodeURIComponent(sesion.uid);
+  try {
+    const [directorio, admin] = await Promise.all([
+      fetchDocFirestore(`Directorio/${safeUid}`, sesion, fetchImpl).catch(() => null),
+      fetchDocFirestore(`Usuarios_Admin/${safeUid}`, sesion, fetchImpl).catch(() => null),
+    ]);
+    const resultado = evaluarAccesoGeo({ directorio, admin });
+    try {
+      storage?.setItem(GEO_CACHE_KEY, JSON.stringify({ ...resultado, uid: sesion.uid, verificadoEnMs: Date.now() }));
+    } catch {
+      // Ignorar cuota
+    }
+    return { ...resultado, offline: false };
+  } catch {
+    return { ...cacheado, offline: true };
   }
 }

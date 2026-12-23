@@ -46,6 +46,24 @@
     ],
     "headers": [
       {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
         "source": "/edt",
         "headers": [
           {
@@ -243,6 +261,24 @@
             "value": "/pyrorig"
           }
         ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=(self)"
+          }
+        ]
       }
     ],
     "rewrites": [
@@ -305,7 +341,10 @@
       },
       {
         "source": "/api/wa/v11/**",
-        "function": { "functionId": "waPortalApi", "region": "us-central1" }
+        "function": {
+          "functionId": "waPortalApi",
+          "region": "us-central1"
+        }
       },
       {
         "source": "/api/wa/credenciales",

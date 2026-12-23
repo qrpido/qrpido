@@ -1,6 +1,13 @@
-# GEOKATU Super App · Despliegue Unico y Protocolo de Prueba en Produccion (SA-03)
+# GEOKATU · Shell Dual `GEO | KATU` · Despliegue Unico y Prueba en Produccion (SA-04)
 
-## 1. Despliegue unico a `geo-katu` (ejecutar solo cuando decidas publicar)
+## Arquitectura definitiva
+- **`/` (`public/index.html`)**: Shell Dual `GEO | KATU` (arranca en **KATU**: EDT + Agente WhatsApp CMV + POS + WMS + Catalogo + Tablas/Analytics + Billetera Prepago).
+- **`/geo` (`public/geo.html`)**: Mapa vectorial offline (`colombia.pmtiles`, `motor-mapa.js`) accesible para clientes verificados KYC/comercio y SuperAdmin.
+- **`/edt` (`public/edt.html`)**: Preservado 100 % compatible para agentes DOT/Astra y enlaces historicos.
+- **Un solo Service Worker raiz (`/sw.js` v24)**: precachea `KATU`, `GEO`, `WhatsApp CMV` y sub-ventanas desde la primera visita a `www.geokatu.com`.
+- **Modelo comercial**: `$180.000 COP` instalacion + garantia operativa de `3 meses` (devolucion `60 dias calendario`) + recargas prepago de `$50.000 COP` en tokens + **hibernacion automatica a los 30 dias sin actividad** con saldo 100 % protegido.
+
+## 1. Despliegue unico a `geo-katu` (cuando decidas publicar)
 
 ```sh
 cd ~/qrpido && \
@@ -9,11 +16,9 @@ firebase use geo-katu && \
 firebase deploy --only firestore:rules,hosting,functions:whatsapp
 ```
 
-> Si tambien cambiaste funciones de EDT en otro corte, incluye `functions:edt`. Este comando NO toca `pyrorig_proyectos` ni rompe POS/WMS.
+## 2. Activacion unica de politicas TTL (Google Cloud Shell en Chrome)
 
-## 2. Activacion unica de politicas TTL (obligatorio antes del primer cliente pago)
-
-`./docs/gwa11/ttl.sh` necesita `gcloud`. Como trabajas desde celular (Alpine sin `gcloud`), abre **Google Cloud Shell** en Chrome (`https://shell.cloud.google.com`), selecciona el proyecto `geo-katu` y ejecuta:
+Abre `https://shell.cloud.google.com`, selecciona `geo-katu` y ejecuta:
 
 ```sh
 for group in wa11_text wa11_chats wa11_receipts wa_eventos_dedupe wa_telemetria_uso wa11_signup; do
@@ -29,30 +34,10 @@ done
 gcloud firestore fields ttls list --project="geo-katu" --database='(default)'
 ```
 
-## 3. Ruta de activacion asistida (enero-febrero, pre-Meta Tech Provider)
+## 3. Verificacion real en movil (Xiaomi Redmi Note 13)
 
-Mientras sale tu Matricula Mercantil en Camara de Comercio de Pereira y la verificacion de Meta Embedded Signup v4:
-
-1. El comercio crea su cuenta en `www.geokatu.com/edt` (o `/geokatu-whatsapp-cmv.html`) y carga su JSON prefabricado (`geokatu_wa_perfil_v2_3`) en **Cargar respaldo**.
-2. Desliza las tarjetas Tinder para aprobar sus respuestas y solicita activacion (`estado_activacion = pendiente_activacion`).
-3. En `www.geokatu.com/geokatu-whatsapp-admin.html` (SuperAdmin):
-   - Filtra **Pendientes**, abre **Gestionar cliente**.
-   - Define explícitamente `limites.conversaciones_24h_mes` segun el plan de `$47.000 COP/mes` (ej. `500` conversaciones/mes) para que el corte suave al 100 % y la alerta del 80 % operen desde el dia 1.
-   - Vincula el `phone_number_id` temporal o WABA del cliente y guarda sobre el mismo `uid`.
-4. Cuando Embedded Signup v4 quede aprobado en febrero, la migracion reutiliza exactamente el mismo `uid`, los mismos playbooks y el historial de logros de `wa11_stats/{uid}_{YYYY-MM}` sin perder datos.
-
-## 4. Primera prueba real en celular: Clinica Dental Sonrisa Pinares
-
-1. **Con internet (primera carga para poblar cache SW):**
-   - Abre `https://www.geokatu.com/edt`, inicia sesion y abre el panel lateral (icono cuadricula).
-   - Cambia el perfil del proyecto a **Clinica / Servicios** y verifica que aparezcan *Memoria y Tickets*, *Tablas y Analytics*, *Agente WhatsApp CMV*, *Agenda y Citas*, *Empleados y Oficina* y *Mapa GEOKATU*.
-   - Verifica en la parte inferior del panel lateral: `En linea · Cache Offline lista`.
-   - Abre **Agente WhatsApp CMV**, verifica la barra compacta (`?embed=1`) sin doble cabecera invasiva.
-   - Ve a **Cargar respaldo** y selecciona `cmv_clinica_dental_sonrisa_pinares.json` (22 playbooks).
-   - Prueba deslizar 3 tarjetas en **Auditar (Tinder)** y pulsa **Ver demostracion en vivo**.
-2. **En modo avion real (prueba de calle en local sin senal):**
-   - Activa **Modo avion** en el Xiaomi Redmi Note 13.
-   - Recarga `/edt`, entra en modo local, abre el panel lateral -> **Abrir Demo Agente WhatsApp** y corre el **Demostrador Guiado** + **Tarjetas Tinder** + edita una fila en **Tablas y Analytics** (verifica la grafica SVG y el estado `Offline · pendiente sync`).
-   - Prueba el boton **Atras** de Android: debe cerrar el drawer o volver a EDT sin sacarte de la app.
-3. **Al recuperar internet:**
-   - Desactiva Modo avion y verifica que **Tablas y Analytics** pase automaticamente a `Respaldado en nube` y que la tarjeta **Pulso Agente WhatsApp CMV** muestre cuota y logros 0 PII.
+1. Abre `https://www.geokatu.com/` (verifica el selector superior **`GEO | KATU`** arrancando en **KATU**).
+2. Toca **GEO**: con cuenta verificada/SuperAdmin abre `/geo` embebido; sin verificacion muestra la puerta KYC limpia.
+3. En **KATU -> panel lateral**, cambia el perfil a **Clinica / Servicios**, abre **Agente WhatsApp CMV** y carga `cmv_clinica_dental_sonrisa_pinares.json`.
+4. Abre **Tablas y Analytics**: verifica las tarjetas **Billetera KATU y Garantia** y **Pulso Agente WhatsApp CMV**, mas el respaldo automatico en nube al iniciar sesion (con `X-Firebase-AppCheck`).
+5. Activa **Modo avion**, recarga `https://www.geokatu.com/` y valida que **Abrir Demo Agente WhatsApp**, tarjetas Tinder, Demostrador Guiado y Tablas corran a 0 ms sin red y que el boton Atras de Android navegue dentro del cascaron.

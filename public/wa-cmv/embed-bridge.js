@@ -1,4 +1,4 @@
-// GEOKATU Super App · Puente Embebido WhatsApp CMV (SA-03)
+// GEOKATU Super App · Puente Embebido WhatsApp CMV (SA-04)
 // Se activa solo cuando la vista corre dentro del cascaron EDT (?embed=1 o iframe SAMEORIGIN).
 // 0 dependencias externas, 0 dialogos nativos, 0 almacenamiento de chats.
 (function () {
@@ -21,8 +21,10 @@
     '/oficina': 'oficina',
     '/agenda.html': 'agenda',
     '/agenda': 'agenda',
-    '/index.html': 'mapa',
-    '/': 'mapa',
+    '/geo.html': 'mapa',
+    '/geo': 'mapa',
+    '/index.html': 'edt',
+    '/': 'edt',
     '/topografia.html': 'topografia',
     '/topografia': 'topografia',
     '/metricas.html': 'metricas',

@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-03)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-04)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,12 +16,22 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa3';
+} from './superapp-tablas.mjs?v=sa4';
 
 import {
   sincronizarProyectoNube,
   cargarAnalyticsWhatsApp,
-} from './superapp-sync.mjs?v=sa3';
+  suscribirSesionFirebase,
+  cargarBilleteraCliente,
+  cargarBilleteraCacheLocal,
+  verificarAccesoGeo,
+  cargarAccesoGeoCacheLocal,
+} from './superapp-sync.mjs?v=sa4';
+
+import {
+  POLITICA_COMERCIAL,
+  evaluarEstadoBilletera,
+} from './superapp-billetera.mjs?v=sa4';
 
 const ICONOS_SVG = {
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -40,6 +50,7 @@ const ICONOS_SVG = {
   reload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
   expand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
   cloud: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
 };
 
 const state = {
@@ -61,6 +72,10 @@ const state = {
   historyGuardActive: false,
   demoModeRequest: false,
   swReadyCount: 0,
+  wallet: null,
+  walletLoading: false,
+  geoAccess: { autorizado: false, motivo: 'sin_verificar', nivel: 'invitado' },
+  geoChecking: false,
 };
 
 function formatearNumero(n) {
@@ -144,6 +159,245 @@ async function refrescarMetricasWhatsApp({ forzar = false } = {}) {
   if (state.activeModule === 'tablas') renderTablasVista();
 }
 
+
+async function refrescarBilletera({ forzar = false } = {}) {
+  if (!state.config) return;
+  if (state.walletLoading && !forzar) return;
+  const key = state.projectKey;
+  state.walletLoading = true;
+  if (!state.wallet) {
+    const raw = cargarBilleteraCacheLocal(key);
+    state.wallet = raw ? evaluarEstadoBilletera({ ...raw, _fuente: 'cache_offline' }) : evaluarEstadoBilletera({});
+  }
+  const data = await cargarBilleteraCliente(key);
+  state.walletLoading = false;
+  if (state.projectKey !== key) return;
+  state.wallet = data;
+  if (state.activeModule === 'tablas') renderTablasVista();
+}
+
+async function refrescarAccesoGeo({ forzar = false } = {}) {
+  if (state.geoChecking && !forzar) return;
+  state.geoChecking = true;
+  const res = await verificarAccesoGeo();
+  state.geoChecking = false;
+  state.geoAccess = res;
+  actualizarSwitcherDual();
+  if (state.activeModule === 'mapa') {
+    renderModuloGeo();
+  }
+}
+
+function actualizarSwitcherDual() {
+  const sw = document.getElementById('sa-dual-switch');
+  if (!sw) return;
+  const enGeo = state.activeModule === 'mapa';
+  const btnGeo = sw.querySelector('[data-shell="geo"]');
+  const btnKatu = sw.querySelector('[data-shell="katu"]');
+  if (btnGeo) btnGeo.setAttribute('aria-pressed', String(enGeo));
+  if (btnKatu) btnKatu.setAttribute('aria-pressed', String(!enGeo));
+}
+
+function asegurarSwitcherDualTopbar() {
+  const topbar = document.querySelector('#app-shell .topbar');
+  const actions = document.getElementById('hdr-actions');
+  if (!topbar || !actions || document.getElementById('sa-dual-switch')) return;
+
+  const nav = document.createElement('div');
+  nav.id = 'sa-dual-switch';
+  nav.className = 'sa-dual-switch';
+  nav.setAttribute('role', 'group');
+  nav.setAttribute('aria-label', 'Cambiar ventana GEO o KATU');
+
+  const btnGeo = document.createElement('button');
+  btnGeo.type = 'button';
+  btnGeo.className = 'sa-dual-btn';
+  btnGeo.dataset.shell = 'geo';
+  btnGeo.setAttribute('aria-pressed', 'false');
+  btnGeo.textContent = 'GEO';
+  btnGeo.addEventListener('click', () => activarModulo('mapa'));
+
+  const btnKatu = document.createElement('button');
+  btnKatu.type = 'button';
+  btnKatu.className = 'sa-dual-btn';
+  btnKatu.dataset.shell = 'katu';
+  btnKatu.setAttribute('aria-pressed', 'true');
+  btnKatu.textContent = 'KATU';
+  btnKatu.addEventListener('click', () => {
+    if (state.activeModule === 'mapa') activarModulo('edt');
+  });
+
+  nav.append(btnGeo, btnKatu);
+  topbar.insertBefore(nav, actions);
+  actualizarSwitcherDual();
+}
+
+function renderModuloGeo() {
+  if (state.geoAccess?.autorizado) {
+    const gate = document.querySelector('#sa-stage #sa-geo-gate');
+    if (gate) gate.hidden = true;
+    renderIframeModulo('mapa');
+    return;
+  }
+
+  const host = document.getElementById('sa-stage');
+  if (!host) return;
+  const frameWrap = host.querySelector('#sa-frame-wrap');
+  if (frameWrap) frameWrap.hidden = true;
+  const barOld = host.querySelector('#sa-stage-bar');
+  if (barOld) barOld.hidden = true;
+  const gateOld = host.querySelector('#sa-geo-gate');
+  if (gateOld) gateOld.hidden = true;
+  const tablasWrap = host.querySelector('#sa-tablas-root');
+  if (tablasWrap) tablasWrap.hidden = true;
+
+  let gate = host.querySelector('#sa-geo-gate');
+  if (!gate) {
+    gate = document.createElement('div');
+    gate.id = 'sa-geo-gate';
+    gate.className = 'sa-geo-gate';
+    host.append(gate);
+  }
+  gate.hidden = false;
+  gate.replaceChildren();
+
+  const card = document.createElement('section');
+  card.className = 'card sa-geo-card';
+
+  const ico = document.createElement('div');
+  ico.className = 'sa-geo-ico';
+  ico.innerHTML = ICONOS_SVG.shield;
+
+  const pill = document.createElement('span');
+  pill.className = 'sa-stat-pill';
+  pill.textContent = 'Acceso exclusivo clientes verificados';
+
+  const h2 = document.createElement('h2');
+  h2.className = 'sa-geo-title';
+  h2.textContent = 'Ventana GEO · Territorio real GEOKATU';
+
+  const p = document.createElement('p');
+  p.className = 'sa-geo-desc';
+  p.textContent = 'GEO muestra el mapa vectorial offline y los comercios verificados en terreno. Completa tu verificacion KYC o inicia sesion con tu cuenta verificada para desbloquearlo.';
+
+  const actions = document.createElement('div');
+  actions.className = 'sa-geo-actions';
+
+  const linkKyc = document.createElement('a');
+  linkKyc.className = 'btn sm primary sa-link-btn';
+  linkKyc.href = '/kyc.html';
+  linkKyc.textContent = 'Verificar cuenta (KYC)';
+
+  const btnRetry = document.createElement('button');
+  btnRetry.type = 'button';
+  btnRetry.className = 'btn sm ghost';
+  btnRetry.textContent = state.geoChecking ? 'Verificando...' : 'Comprobar acceso';
+  btnRetry.addEventListener('click', () => void refrescarAccesoGeo({ forzar: true }));
+
+  const btnBack = document.createElement('button');
+  btnBack.type = 'button';
+  btnBack.className = 'btn sm ghost';
+  btnBack.textContent = 'Volver a KATU';
+  btnBack.addEventListener('click', () => activarModulo('edt'));
+
+  actions.append(linkKyc, btnRetry, btnBack);
+  card.append(ico, pill, h2, p, actions);
+  gate.append(card);
+}
+
+function construirTarjetaBilleteraPrepago() {
+  const card = document.createElement('section');
+  card.className = 'card sa-wallet-card';
+  const w = state.wallet || evaluarEstadoBilletera({});
+
+  const head = document.createElement('div');
+  head.className = 'row-between';
+
+  const left = document.createElement('div');
+  const h3 = document.createElement('h3');
+  h3.className = 'sa-wa-title';
+  h3.textContent = 'Billetera KATU y Garantia';
+  const sub = document.createElement('small');
+  sub.className = 'sa-wa-sub';
+  sub.textContent = `Plan prepago · Instalacion $${formatearNumero(POLITICA_COMERCIAL.instalacionCop)} (3 meses garantia) · Recargas $${formatearNumero(POLITICA_COMERCIAL.recargaEstandarCop)}`;
+  left.append(h3, sub);
+
+  const badge = document.createElement('span');
+  badge.className = 'sa-wallet-badge sa-wallet-' + w.estado;
+  badge.textContent = w.etiqueta;
+
+  head.append(left, badge);
+  card.append(head);
+
+  const grid = document.createElement('div');
+  grid.className = 'sa-wallet-grid';
+  const items = [
+    ['Saldo protegido', '$' + formatearNumero(w.saldoCop) + ' COP'],
+    ['Tokens disponibles', formatearNumero(w.tokensDisponibles)],
+    ['Inactividad (limite 30d)', `${w.diasInactivo} / ${POLITICA_COMERCIAL.diasHibernacion} dias`],
+    ['Devolucion garantizada', `${POLITICA_COMERCIAL.devolucionDiasCalendario} dias calendario`],
+  ];
+  for (const [lbl, val] of items) {
+    const box = document.createElement('div');
+    box.className = 'sa-wallet-stat';
+    const sp = document.createElement('span');
+    sp.textContent = lbl;
+    const st = document.createElement('strong');
+    st.textContent = val;
+    box.append(sp, st);
+    grid.append(box);
+  }
+  card.append(grid);
+
+  const msg = document.createElement('p');
+  msg.className = 'sa-wallet-msg';
+  msg.textContent = w.mensaje;
+  card.append(msg);
+
+  if (w.ultimoTxSui || w.ultimoHashLibro) {
+    const proof = document.createElement('small');
+    proof.className = 'sa-wallet-proof';
+    const tx = w.ultimoTxSui ? `SUI: ${w.ultimoTxSui.slice(0, 18)}...` : '';
+    const h = w.ultimoHashLibro ? `Hash: ${w.ultimoHashLibro.slice(0, 16)}...` : '';
+    proof.textContent = ['Libro inmutable', tx, h].filter(Boolean).join(' · ');
+    card.append(proof);
+  }
+
+  const foot = document.createElement('div');
+  foot.className = 'row-between sa-wa-foot';
+
+  const btnSync = document.createElement('button');
+  btnSync.type = 'button';
+  btnSync.className = 'btn sm ghost';
+  btnSync.textContent = state.walletLoading ? '...' : 'Actualizar saldo';
+  btnSync.addEventListener('click', () => void refrescarBilletera({ forzar: true }));
+
+  const rightBtns = document.createElement('div');
+  rightBtns.className = 'row-gap';
+
+  if (w.puedeReactivar) {
+    const btnReact = document.createElement('button');
+    btnReact.type = 'button';
+    btnReact.className = 'btn sm primary';
+    btnReact.textContent = 'Reactivar Agente';
+    btnReact.addEventListener('click', () => activarModulo('whatsapp'));
+    rightBtns.append(btnReact);
+  } else {
+    const btnRecarga = document.createElement('button');
+    btnRecarga.type = 'button';
+    btnRecarga.className = 'btn sm primary';
+    btnRecarga.textContent = 'Recargar $50.000';
+    btnRecarga.addEventListener('click', () => {
+      mostrarAviso('Recarga prepago ($50.000 COP) se acredita con sello contable en Billeteras_IA.');
+    });
+    rightBtns.append(btnRecarga);
+  }
+
+  foot.append(btnSync, rightBtns);
+  card.append(foot);
+  return card;
+}
+
 function notificarContextoAFrames() {
   if (!state.config) return;
   const payload = {
@@ -219,6 +473,7 @@ function asegurarBotonesTopbar() {
     establecerDrawer(!state.drawerOpen, { registrarHistorial: true });
   });
   actions.prepend(btn);
+  asegurarSwitcherDualTopbar();
 }
 
 function empujarHistorialSiHaceFalta(vista) {
@@ -268,7 +523,13 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
     if (moduloId === 'tablas') {
       renderTablasVista();
       void refrescarMetricasWhatsApp();
+      void refrescarBilletera();
+    } else if (moduloId === 'mapa') {
+      renderModuloGeo();
+      if (!state.geoAccess?.autorizado) void refrescarAccesoGeo();
     } else {
+      const gateOld = stage.querySelector('#sa-geo-gate');
+      if (gateOld) gateOld.hidden = true;
       renderIframeModulo(moduloId);
     }
   }
@@ -277,6 +538,7 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
     state.drawerOpen = false;
     actualizarEstadoDrawer();
   }
+  actualizarSwitcherDual();
   renderSidebar();
 }
 
@@ -680,6 +942,9 @@ function renderTablasVista() {
     kpis.append(tile);
   }
   body.append(kpis);
+
+  // Tarjeta de Billetera Prepago, Garantia 3M/60D e Hibernacion 30 dias
+  body.append(construirTarjetaBilleteraPrepago());
 
   // Tarjeta de puente real con Agente WhatsApp CMV (cuando el modulo esta activo)
   if (state.config.modulosActivos.includes('whatsapp')) {
@@ -1164,13 +1429,25 @@ function montarCascaron() {
   registrarPuentesVentana();
   asegurarBotonesTopbar();
   sincronizarProyectoDesdeEdt();
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  state.geoAccess = cargarAccesoGeoCacheLocal();
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+    // Garantizar SW raiz unificado en / (cubre KATU + GEO + WhatsApp CMV en telefonos nuevos)
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
     navigator.serviceWorker.getRegistrations().then((regs) => {
       state.swReadyCount = Array.isArray(regs) ? regs.filter((r) => Boolean(r.active)).length : 0;
       renderSidebar();
     }).catch(() => {});
   }
-  window.setTimeout(() => void ejecutarSyncNube({ silencioso: true }), 1800);
+  // Fix SA-04: escuchar onAuthStateChanged en vez de depender de un timeout fijo (adios carrera 4G lento)
+  void suscribirSesionFirebase((user) => {
+    if (!user) return;
+    void ejecutarSyncNube({ silencioso: true });
+    void refrescarAccesoGeo({ forzar: true });
+    void refrescarBilletera({ forzar: true });
+    if (state.activeModule === 'tablas') {
+      void refrescarMetricasWhatsApp({ forzar: true });
+    }
+  });
 }
 
 if (typeof document !== 'undefined') {
