@@ -145,6 +145,7 @@
         mensaje_bienvenida: 'Hola, gracias por escribirnos. ¿En qué te podemos ayudar hoy?',
         horarios: esDemo ? 'Lun-Sab 8:00 a 19:00' : '',
       },
+      stats: null,
       telemetria: {
         periodo: periodoActualYYYYMM(),
         mensajes_entrantes: esDemo ? 24 : 0,
@@ -631,6 +632,15 @@
       }
     } catch (_) {
       // Mantener telemetría local
+    }
+
+    // 2b. Huellas agregadas de botones y logros (wa11_stats, 1 lectura)
+    try {
+      const periodoStats = periodoActualYYYYMM();
+      const stSnap = await db.collection('wa11_stats').doc(`${comercioId}_${periodoStats}`).get();
+      estado.stats = stSnap.exists ? stSnap.data() || null : null;
+    } catch (_) {
+      // Mantener stats en null si no existe aun
     }
 
     // 3. Pre-órdenes reales (wa_preordenes)
@@ -1697,6 +1707,7 @@
     if (auditorTinderCtrl) auditorTinderCtrl.refrescar();
     renderizarConexiones(estado);
     renderizarUrlWebhook(estado.comercioId);
+    renderizarAnalyticsYDemo(estado);
   }
 
   function renderizarTarjetaAuditoria(estado) {
@@ -1731,6 +1742,240 @@
           : resumen.estado === 'completada'
             ? 'Ver mis respuestas'
             : 'Continuar revisión';
+    }
+  }
+
+  const MOTIVOS_HUMANO_LABELS = {
+    pago: 'Verificación de pagos o comprobantes',
+    cambios: 'Cambios, reagendamientos o cancelaciones',
+    reclamo: 'Quejas o reclamos',
+    humano: 'Solicitud directa de persona',
+    adjunto: 'Adjuntos (audios, fotos o PDF)',
+    duda: 'Consultas sin respuesta clara (duda)',
+    sin_coincidencia: 'Preguntas nuevas sin plantilla',
+    sin_saludo: 'Saludo sin plantilla aprobada',
+    cuota: 'Límite mensual alcanzado',
+    failed: 'Envíos rechazados por Meta',
+    revision: 'Revisión manual preventiva',
+  };
+
+  let demoTimerId = null;
+
+  function interpolarTextoDemo(texto, vars) {
+    return String(texto || '').replace(/\{\{\s*([\w.-]+)\s*\}\}/g, function (_, k) {
+      return vars && vars[k] ? String(vars[k]) : '';
+    }).replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function detenerDemoGuiada() {
+    if (demoTimerId) {
+      window.clearTimeout(demoTimerId);
+      demoTimerId = null;
+    }
+    const btnPlay = document.getElementById('btn-demo-play');
+    const btnStop = document.getElementById('btn-demo-stop');
+    if (btnPlay) btnPlay.hidden = false;
+    if (btnStop) btnStop.hidden = true;
+  }
+
+  function ejecutarDemoGuiada(estado) {
+    detenerDemoGuiada();
+    const stage = document.getElementById('demo-stage');
+    const feed = document.getElementById('demo-chat-feed');
+    const titleEl = document.getElementById('demo-stage-title');
+    const stepEl = document.getElementById('demo-stage-step');
+    const btnPlay = document.getElementById('btn-demo-play');
+    const btnStop = document.getElementById('btn-demo-stop');
+    if (!stage || !feed) return;
+
+    const pbs = (Array.isArray(estado.playbooks) ? estado.playbooks : []).filter(function (p) {
+      return p && p.activa !== false && p.texto;
+    });
+    if (!pbs.length) {
+      mostrarToast('Primero carga un respaldo JSON o crea tus respuestas.');
+      return;
+    }
+
+    // Elegir hasta 5 turnos representativos del perfil cargado
+    const muestra = [];
+    const saludo = pbs.find(function (p) { return p.id === 'pb_saludo'; });
+    if (saludo) muestra.push(saludo);
+    pbs.forEach(function (p) {
+      if (muestra.length >= 5) return;
+      if (p.id === 'pb_saludo' || p.id === 'pb_gracias_cierre') return;
+      muestra.push(p);
+    });
+    const cierre = pbs.find(function (p) { return p.id === 'pb_gracias_cierre'; });
+    if (cierre && muestra.length < 5) muestra.push(cierre);
+
+    const vars = estado.variables_negocio || {};
+    const nombreNeg = vars.nombre_negocio || 'Tu negocio';
+    if (titleEl) titleEl.textContent = 'Demo en vivo · ' + nombreNeg;
+    stage.hidden = false;
+    feed.replaceChildren();
+    if (btnPlay) btnPlay.hidden = true;
+    if (btnStop) btnStop.hidden = false;
+
+    let idx = 0;
+    function siguienteTurno() {
+      if (idx >= muestra.length) {
+        detenerDemoGuiada();
+        if (stepEl) stepEl.textContent = 'Demo completa (' + muestra.length + '/' + muestra.length + ')';
+        return;
+      }
+      const pb = muestra[idx];
+      idx += 1;
+      if (stepEl) stepEl.textContent = idx + ' / ' + muestra.length;
+
+      const pregunta = pb.ejemplo_cliente || (Array.isArray(pb.disparadores) && pb.disparadores[0]) || pb.titulo || 'Hola';
+      const cliMsg = document.createElement('div');
+      cliMsg.className = 'demo-bubble demo-bubble-in';
+      cliMsg.textContent = pregunta;
+      feed.appendChild(cliMsg);
+      feed.scrollTop = feed.scrollHeight;
+
+      demoTimerId = window.setTimeout(function () {
+        const partes = [pb.encabezado_opc, pb.texto, pb.cierre_opc]
+          .map(function (t) { return interpolarTextoDemo(t, vars); })
+          .filter(Boolean);
+        const botMsg = document.createElement('div');
+        botMsg.className = 'demo-bubble demo-bubble-out';
+        const pTxt = document.createElement('p');
+        pTxt.textContent = partes.join(' ');
+        const meta = document.createElement('small');
+        const capaTxt = pb.dispara_handoff ? 'Paso a humano' : 'Capa 0 · $0 tokens';
+        meta.textContent = capaTxt + (pb.etiqueta_cierre ? ' · ' + pb.etiqueta_cierre : '');
+        botMsg.appendChild(pTxt);
+        botMsg.appendChild(meta);
+        feed.appendChild(botMsg);
+        feed.scrollTop = feed.scrollHeight;
+
+        demoTimerId = window.setTimeout(siguienteTurno, 1700);
+      }, 850);
+    }
+
+    siguienteTurno();
+  }
+
+  function renderizarAnalyticsYDemo(estado) {
+    const st = estado.stats || {};
+    const setTxt = function (id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+
+    const turnos = Number(st.turnos_total || 0);
+    const cierresTotal = Number(st.cierres_total || 0);
+    const fueraHorario = Number(st.fuera_horario_total || 0);
+    setTxt('stats-turnos-total', String(turnos));
+    setTxt('stats-cierres-total', String(cierresTotal));
+    setTxt('stats-fuera-horario', String(fueraHorario));
+    if (st.nicho) {
+      setTxt('stats-nicho-badge', String(st.nicho).replace(/_/g, ' ') + ' · 0 PII');
+    }
+
+    const resumenEl = document.getElementById('stats-resumen-texto');
+    if (resumenEl) {
+      resumenEl.textContent =
+        turnos > 0
+          ? `${turnos} atenciones medidas este mes · ${fueraHorario} fuera de horario rescatadas sin almacenar chats privados.`
+          : 'Aún sin tráfico real este mes. Cada respuesta automática y cada cierre manual sumarán aquí a $0 tokens.';
+    }
+
+    // Etiquetas de cierre
+    const chipsHost = document.getElementById('stats-cierres-chips');
+    if (chipsHost) {
+      chipsHost.replaceChildren();
+      const cierresMap = st.cierres && typeof st.cierres === 'object' ? st.cierres : {};
+      const entries = Object.entries(cierresMap).sort(function (a, b) { return Number(b[1]) - Number(a[1]); });
+      if (!entries.length) {
+        const empty = document.createElement('span');
+        empty.className = 'row-meta';
+        empty.textContent = 'Sin logros cerrados todavía (@Pedido, @Confirma, @Consulta...).';
+        chipsHost.appendChild(empty);
+      } else {
+        entries.forEach(function (pair) {
+          const chip = document.createElement('span');
+          chip.className = 'stats-chip';
+          chip.textContent = '@' + pair[0] + ' · ' + pair[1];
+          chipsHost.appendChild(chip);
+        });
+      }
+    }
+
+    // Mapa de titulos de playbooks
+    const pbTitles = {};
+    (Array.isArray(estado.playbooks) ? estado.playbooks : []).forEach(function (p) {
+      if (p && p.id) pbTitles[p.id] = p.titulo || p.id;
+    });
+
+    // Top botones disparados
+    const topHost = document.getElementById('stats-top-botones');
+    if (topHost) {
+      topHost.replaceChildren();
+      const botMap = st.botones && typeof st.botones === 'object' ? st.botones : {};
+      const topEntries = Object.entries(botMap)
+        .sort(function (a, b) { return Number(b[1]) - Number(a[1]); })
+        .slice(0, 5);
+      if (!topEntries.length) {
+        const p = document.createElement('p');
+        p.className = 'row-meta';
+        p.textContent = 'Aquí verás qué respuestas automáticas presionan más tus clientes.';
+        topHost.appendChild(p);
+      } else {
+        topEntries.forEach(function (pair) {
+          const row = document.createElement('div');
+          row.className = 'stats-row';
+          const nm = document.createElement('span');
+          nm.textContent = pbTitles[pair[0]] || pair[0];
+          const cnt = document.createElement('strong');
+          cnt.textContent = pair[1] + 'x';
+          row.appendChild(nm);
+          row.appendChild(cnt);
+          topHost.appendChild(row);
+        });
+      }
+    }
+
+    // Calibrador de huecos (motivos humano)
+    const huecosHost = document.getElementById('stats-huecos-list');
+    if (huecosHost) {
+      huecosHost.replaceChildren();
+      const motMap = st.motivos_humano && typeof st.motivos_humano === 'object' ? st.motivos_humano : {};
+      const motEntries = Object.entries(motMap)
+        .sort(function (a, b) { return Number(b[1]) - Number(a[1]); })
+        .slice(0, 4);
+      if (!motEntries.length) {
+        const p = document.createElement('p');
+        p.className = 'row-meta';
+        p.textContent = 'Sin derivaciones pendientes por calibrar.';
+        huecosHost.appendChild(p);
+      } else {
+        motEntries.forEach(function (pair) {
+          const row = document.createElement('div');
+          row.className = 'stats-row stats-row-warn';
+          const nm = document.createElement('span');
+          nm.textContent = MOTIVOS_HUMANO_LABELS[pair[0]] || pair[0];
+          const cnt = document.createElement('strong');
+          cnt.textContent = pair[1] + ' veces';
+          row.appendChild(nm);
+          row.appendChild(cnt);
+          huecosHost.appendChild(row);
+        });
+      }
+    }
+
+    // Badge y enlaces del ecosistema GEOKATU
+    const totalPbs = Array.isArray(estado.playbooks) ? estado.playbooks.length : 0;
+    setTxt('demo-playbooks-badge', totalPbs + (totalPbs === 1 ? ' respuesta' : ' respuestas'));
+    const cid = encodeURIComponent(estado.comercioId || '');
+    const linkCat = document.getElementById('eco-link-catalogo');
+    if (linkCat && cid && estado.comercioId !== 'demo_comercio_local') {
+      linkCat.setAttribute('href', '/negocio.html?id=' + cid);
+    }
+    const linkEdt = document.getElementById('eco-link-edt');
+    if (linkEdt && estado.proyecto_edt_id) {
+      linkEdt.setAttribute('href', '/edt.html?spaceId=' + encodeURIComponent(estado.proyecto_edt_id));
     }
   }
 
@@ -2174,6 +2419,24 @@
           navigator.clipboard.writeText(generado).catch(function () {});
         }
         mostrarToast('Token generado. Pulsa Guardar y probar para activarlo.');
+      });
+    }
+
+    const btnDemoPlay = document.getElementById('btn-demo-play');
+    if (btnDemoPlay) {
+      btnDemoPlay.addEventListener('click', function () {
+        ejecutarDemoGuiada(estado);
+      });
+    }
+    const btnDemoStop = document.getElementById('btn-demo-stop');
+    if (btnDemoStop) {
+      btnDemoStop.addEventListener('click', detenerDemoGuiada);
+    }
+    const btnCalibrar = document.getElementById('btn-stats-calibrar');
+    if (btnCalibrar) {
+      btnCalibrar.addEventListener('click', function () {
+        activarPestana('cerebro');
+        activarSubtab('playbooks');
       });
     }
 

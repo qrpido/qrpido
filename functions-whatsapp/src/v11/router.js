@@ -137,6 +137,41 @@ async function classify(provider, model, key, input, transport = fetch) {
   } catch {}
   return { ids, incoming, out, model: d.model || d.modelVersion || model };
 }
+const STOP_WORDS = new Set([
+  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'a', 'en',
+  'con', 'por', 'para', 'que', 'como', 'cuando', 'donde', 'cual', 'cuales', 'tiene',
+  'tienen', 'hay', 'son', 'es', 'me', 'mi', 'mis', 'te', 'tu', 'tus', 'se', 'su', 'sus',
+  'hola', 'buenas', 'buenos', 'dias', 'tardes', 'noches', 'favor', 'gracias', 'quisiera',
+  'quiero', 'saber', 'puede', 'pueden', 'hacen', 'hacemos', 'esta', 'estan', 'muy',
+]);
+function tokenizar(texto) {
+  return [...new Set(n(texto).split(' ').filter((w) => w.length >= 3 && !STOP_WORDS.has(w)))];
+}
+function rankearCandidatos(q, bank, matches = [], limit = 15) {
+  const tokensQ = tokenizar(q);
+  const matchSet = new Set(matches);
+  const baseList = bank.filter((p) => !['pb_saludo', 'pb_gracias_cierre'].includes(p.id));
+  return baseList
+    .map((p, idx) => {
+      let score = matchSet.has(p) ? 100 : 0;
+      const tituloN = n(p.title);
+      const keysJoined = p.keys.join(' ');
+      const textoN = n(p.text).slice(0, 320);
+      for (const k of p.keys) {
+        if (k && (' ' + q + ' ').includes(' ' + k + ' ')) score += 35;
+      }
+      for (const tok of tokensQ) {
+        if (p.keys.some((k) => k === tok || k.includes(tok))) score += 18;
+        else if (keysJoined.includes(tok)) score += 12;
+        if (tituloN.includes(tok)) score += 10;
+        if (textoN.includes(tok)) score += 4;
+      }
+      return { p, score, idx };
+    })
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .slice(0, limit)
+    .map((x) => x.p);
+}
 function router({ db, key, call = classify }) {
   return async function route(t, message, sim = false) {
     const s = String(message || '').trim(),
@@ -183,10 +218,7 @@ function router({ db, key, call = classify }) {
       vaultKey: key(),
     });
     if (!token) return handoff('sin_clave');
-    const candidates = bank
-      .filter((p) => !['pb_saludo', 'pb_gracias_cierre'].includes(p.id))
-      .sort((a, b) => Number(matches.includes(b)) - Number(matches.includes(a)))
-      .slice(0, 12);
+    const candidates = rankearCandidatos(q, bank, matches, 15);
     if (!candidates.length) return handoff();
     const masked = s.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d .()-]{5,}\d/gi, '[dato]');
     const input = JSON.stringify({
@@ -255,4 +287,4 @@ function router({ db, key, call = classify }) {
     };
   };
 }
-module.exports = { router, classify, providers, approved, handoff };
+module.exports = { router, classify, providers, approved, handoff, rankearCandidatos };

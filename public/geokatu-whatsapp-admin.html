@@ -131,6 +131,15 @@
             </div>
             <div class="list-stack" id="admin-telemetria-list"></div>
           </article>
+
+          <article class="card glass">
+            <div class="card-header">
+              <h2>Radar de mercado por nicho (0 PII)</h2>
+              <span class="badge badge-ok" id="adm-mercado-count">0 nichos</span>
+            </div>
+            <p class="row-meta">Inteligencia agregada de botones, logros y huecos por rubro (colección wa11_mercado).</p>
+            <div class="list-stack" id="admin-mercado-list"></div>
+          </article>
         </div>
       </section>
 
@@ -152,7 +161,7 @@
 <input class="vault-input" id="v-verify" type="password" autocomplete="new-password" placeholder="Token de verificación del webhook">
 <label><input type="checkbox" id="v-coex"> Habilitar coexistencia si Meta lo permite</label>
 <button class="btn-secondary" type="button" id="v-apply">Guardar configuración de Meta</button><p id="v-platform" role="status" class="row-meta"></p><h2>Proveedor de respuestas</h2><select id="v-provider"><option value="off">Solo reglas</option><option value="openai">OpenAI · GPT-6 Luna</option><option value="gemini">Google · Gemini 3.5 Flash-Lite</option></select>
-  <input id="v-key" class="vault-input" type="password" autocomplete="off" placeholder="Clave nueva o vacío para reutilizar"><button id="v-save" class="btn-secondary">Aplicar proveedor global</button><p id="v-result" class="row-meta" role="status"></p></div><form id="form-admin-global" class="form-stack admin-list-gap" novalidate>
+  <input id="v-model" class="vault-input" type="text" autocomplete="off" placeholder="Modelo opcional (ej. gemini-2.5-flash-lite o vacío para default)"><input id="v-key" class="vault-input" type="password" autocomplete="off" placeholder="Clave nueva o vacío para reutilizar"><button id="v-save" class="btn-secondary">Aplicar proveedor global</button><p id="v-result" class="row-meta" role="status"></p></div><form id="form-admin-global" class="form-stack admin-list-gap" novalidate>
               <label class="field">
                 <span>Tu número de WhatsApp de Soporte (con indicativo, sin espacios ni +)</span>
                 <input type="tel" inputmode="numeric" id="cfg-soporte-wa" maxlength="18" placeholder="573001234567" />

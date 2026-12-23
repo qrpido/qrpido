@@ -59,7 +59,8 @@
       $('config').value = data.meta?.configId || '';
       $('coex').checked = !!data.meta?.coexistence;
       $('provider').value = data.provider;
-      const model = data.providers[data.provider]?.model || 'Solo reglas';
+      const model = data.model || data.providers[data.provider]?.model || 'Solo reglas';
+      if ($('model')) $('model').value = data.model || '';
       document.getElementById('cfg-modelo-ia').value = model;
       say('result', 'Proveedor activo · ' + model + '. Cada comercio requiere autorización de IA.');
     }
@@ -76,7 +77,7 @@
       const secret = $('key').value.trim();
       $('key').value = '';
       try {
-        show(await post('configurar', { provider: $('provider').value, secret }));
+        show(await post('configurar', { provider: $('provider').value, model: $('model') ? $('model').value.trim() : '', secret }));
       } catch (e) {
         say('result', e.message);
       } finally {
@@ -165,6 +166,7 @@
       epoch = d.epoch;
       $('thread').hidden = false;
       $('form').hidden = !d.human;
+      if ($('close-bar')) $('close-bar').hidden = !d.human;
       say('title', heads.find((h) => h.id === chat)?.masked || 'Chat');
       say('control', d.human ? 'Devolver al asistente' : 'Atender yo');
       say('note', 'Ventana hasta ' + new Date(d.until).toLocaleString('es-CO'));
@@ -198,6 +200,30 @@
     }
   }
   $('filter').onchange = render;
+  document.querySelectorAll('[data-vfilter]').forEach((btn) => {
+    btn.onclick = () => {
+      $('filter').value = btn.getAttribute('data-vfilter') || '';
+      document.querySelectorAll('[data-vfilter]').forEach((x) => x.classList.toggle('is-active', x === btn));
+      render();
+    };
+  });
+  document.querySelectorAll('[data-vtag]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (busy || !selected) return;
+      const etiqueta = btn.getAttribute('data-vtag') || '';
+      if (!etiqueta) return;
+      busy = true;
+      try {
+        const res = await post('cerrar', { chat: selected, etiqueta, epoch, devolver: true });
+        say('note', 'Chat cerrado con ' + (res.etiqueta || '@' + etiqueta) + ' y devuelto al asistente.');
+        await refresh();
+      } catch (e) {
+        say('note', e.message);
+      } finally {
+        busy = false;
+      }
+    };
+  });
   $('prev').onclick = () => refresh(true);
   $('control').onclick = async () => {
     if (busy) return;

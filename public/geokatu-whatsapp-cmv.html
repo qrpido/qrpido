@@ -133,6 +133,100 @@
               <button type="button" class="btn-secondary" id="btn-ir-simulador">Probar chat</button>
             </div>
           </article>
+          <!-- ETAPA 1: ANALYTICS POR LOGROS + CALIBRADOR DE HUECOS (1 lectura wa11_stats) -->
+          <article class="card glass" id="card-analytics-huellas" aria-labelledby="heading-analytics-huellas">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <line x1="18" y1="20" x2="18" y2="10"/>
+                  <line x1="12" y1="20" x2="12" y2="4"/>
+                  <line x1="6" y1="20" x2="6" y2="14"/>
+                </svg>
+                <h2 id="heading-analytics-huellas">Analytics por logros</h2>
+              </div>
+              <span class="badge badge-ok" id="stats-nicho-badge">0 PII · $0 tokens</span>
+            </div>
+            <p class="row-meta" id="stats-resumen-texto">Huella de botones y cierres del mes actual sin almacenar conversaciones privadas.</p>
+
+            <div class="kpi-grid">
+              <div class="kpi-tile kpi-ok">
+                <span class="kpi-label">Logros cerrados</span>
+                <strong class="kpi-value" id="stats-cierres-total">0</strong>
+              </div>
+              <div class="kpi-tile kpi-accent">
+                <span class="kpi-label">Fuera de horario</span>
+                <strong class="kpi-value" id="stats-fuera-horario">0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Turnos totales</span>
+                <strong class="kpi-value" id="stats-turnos-total">0</strong>
+              </div>
+            </div>
+
+            <div class="stats-section">
+              <strong class="stats-subtitle">Etiquetas de logro</strong>
+              <div class="stats-chips" id="stats-cierres-chips"></div>
+            </div>
+
+            <div class="stats-section">
+              <strong class="stats-subtitle">Respuestas más activadas</strong>
+              <div class="list-stack" id="stats-top-botones"></div>
+            </div>
+
+            <div class="stats-section">
+              <div class="card-header">
+                <strong class="stats-subtitle">Calibrador de huecos (pasos a humano)</strong>
+                <button type="button" class="btn-ghost btn-xs" id="btn-stats-calibrar">Ajustar respuestas</button>
+              </div>
+              <div class="list-stack" id="stats-huecos-list"></div>
+            </div>
+          </article>
+
+          <!-- ETAPA 1: DEMOSTRADOR EN VIVO + ECOSISTEMA GEOKATU -->
+          <article class="card glass demo-eco-card" id="card-demo-ecosistema" aria-labelledby="heading-demo-eco">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+                <h2 id="heading-demo-eco">Demostración y ecosistema GEOKATU</h2>
+              </div>
+              <span class="badge" id="demo-playbooks-badge">0 respuestas</span>
+            </div>
+            <p class="row-meta">Muestra en vivo cómo responde tu agente con el perfil cargado y vincula los módulos que multiplican tus ventas.</p>
+
+            <div class="action-row">
+              <button type="button" class="btn-primary" id="btn-demo-play">Ver demostración en vivo</button>
+              <button type="button" class="btn-secondary" id="btn-demo-stop" hidden>Detener</button>
+            </div>
+
+            <div class="demo-stage" id="demo-stage" hidden>
+              <div class="demo-stage-head">
+                <strong id="demo-stage-title">Simulación guiada</strong>
+                <span class="badge badge-ok" id="demo-stage-step">0 / 0</span>
+              </div>
+              <div class="demo-chat-feed" id="demo-chat-feed" aria-live="polite"></div>
+            </div>
+
+            <div class="eco-grid" aria-label="Módulos del ecosistema GEOKATU">
+              <a class="eco-tile" id="eco-link-mapa" href="/index.html">
+                <strong>Mapa GEOKATU</strong>
+                <span>Exhibidor local conectado al agente</span>
+              </a>
+              <a class="eco-tile" id="eco-link-catalogo" href="/negocio.html">
+                <strong>Catálogo y Carrito</strong>
+                <span>Vitrina virtual online y offline</span>
+              </a>
+              <a class="eco-tile" id="eco-link-pos" href="/pos.html">
+                <strong>POS + WMS Simple</strong>
+                <span>Caja, bodega y piso de venta</span>
+              </a>
+              <a class="eco-tile" id="eco-link-edt" href="/edt.html">
+                <strong>EDT · Memoria</strong>
+                <span>Proyectos, tareas y control</span>
+              </a>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -381,10 +475,11 @@
           <article class="card glass" id="wa11">
   <div class="card-header"><h2>Chats activos</h2><span class="badge" id="v-count">0</span></div>
   <p class="row-meta" id="v-note" role="status">Inicia sesión para ver los mensajes de las últimas 24 horas.</p>
-  <div class="v-grid"><div><select id="v-filter" aria-label="Mostrar chats"><option value="">Todos</option><option value="alert">Requieren atención</option><option value="human">Atiendes tú</option><option value="bot">Asistente</option></select><div id="v-list"></div></div>
+  <div class="v-grid"><div><input type="hidden" id="v-filter" value="" /><div class="v-filter-chips" id="v-filter-chips" role="group" aria-label="Filtrar chats"><button type="button" class="v-chip is-active" data-vfilter="">Todos</button><button type="button" class="v-chip" data-vfilter="alert">Atención</button><button type="button" class="v-chip" data-vfilter="human">Tú</button><button type="button" class="v-chip" data-vfilter="bot">Asistente</button></div><div id="v-list"></div></div>
   <div id="v-thread" hidden><div class="card-header"><strong id="v-title"></strong><button class="btn-secondary btn-xs" id="v-control">Atender yo</button></div>
   <button class="btn-ghost" id="v-prev" hidden>Ver anteriores</button>
   <div id="v-log" role="log"></div>
+  <div class="v-close-bar" id="v-close-bar" hidden><span class="row-meta">Cerrar con logro:</span><div class="v-close-chips"><button type="button" class="v-tag-btn" data-vtag="Pedido">@Pedido</button><button type="button" class="v-tag-btn" data-vtag="Confirma">@Confirma</button><button type="button" class="v-tag-btn" data-vtag="Reagenda">@Reagenda</button><button type="button" class="v-tag-btn" data-vtag="Consulta">@Consulta</button><button type="button" class="v-tag-btn" data-vtag="Resuelto">@Resuelto</button></div></div>
   <form id="v-form" hidden><textarea id="v-text" maxlength="3500" rows="2" placeholder="Escribe tu respuesta" aria-label="Mensaje" required></textarea><button class="btn-primary" id="v-send">Enviar</button></form></div></div>
   <p class="row-meta">Solo texto · Acceso temporal de 24 h. Los adjuntos requieren seguimiento. El historial abierto se limpia al cerrar sesión.</p>
   </article>

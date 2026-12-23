@@ -22,6 +22,7 @@
     busqueda: '',
     clientes: [],
     telemetria: [],
+    mercado: [],
     clienteActivo: null,
     configGlobal: {
       wa_soporte_numero: '',
@@ -229,6 +230,30 @@
       state.telemetria = tel;
     } catch (_) {}
 
+    // 4. wa11_mercado (inteligencia anonima por nicho del mes actual)
+    try {
+      const perM = periodoActual();
+      const mSnap = await fs.collection('wa11_mercado').where('periodo', '==', perM).limit(50).get();
+      const merc = [];
+      mSnap.forEach(function (doc) {
+        const d = doc.data() || {};
+        merc.push({
+          nicho: d.nicho || doc.id.split('_')[0] || 'general',
+          turnos: Number(d.turnos_total || 0),
+          fuera_horario: Number(d.fuera_horario_total || 0),
+          cierres_total: Number(d.cierres_total || 0),
+          capas: d.capas || {},
+          botones: d.botones || {},
+          motivos_humano: d.motivos_humano || {},
+          cierres: d.cierres || {},
+        });
+      });
+      merc.sort(function (a, b) {
+        return b.turnos - a.turnos;
+      });
+      state.mercado = merc;
+    } catch (_) {}
+
     renderizarTodo();
   }
 
@@ -426,9 +451,46 @@
     setVal('cfg-lim-tokens', c.wa_limite_tokens_default);
   }
 
+  function renderizarMercado() {
+    const list = document.getElementById('admin-mercado-list');
+    setTxt('adm-mercado-count', state.mercado.length + (state.mercado.length === 1 ? ' nicho' : ' nichos'));
+    if (!list) return;
+    list.replaceChildren();
+    if (!state.mercado.length) {
+      const p = document.createElement('p');
+      p.className = 'row-meta';
+      p.textContent = 'Aún no hay huellas por nicho este mes.';
+      list.appendChild(p);
+      return;
+    }
+    state.mercado.forEach(function (m) {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      const title = document.createElement('strong');
+      title.textContent = String(m.nicho).replace(/_/g, ' ').toUpperCase();
+      const topBtn = Object.entries(m.botones || {}).sort(function (a, b) { return b[1] - a[1]; })[0];
+      const topMot = Object.entries(m.motivos_humano || {}).sort(function (a, b) { return b[1] - a[1]; })[0];
+      const capa0 = Number((m.capas && m.capas.CAPA_0) || 0);
+      const pct0 = m.turnos ? Math.round((capa0 / m.turnos) * 100) : 0;
+      const meta = document.createElement('p');
+      meta.className = 'row-meta';
+      meta.textContent =
+        `Turnos: ${m.turnos} · Capa 0: ${pct0}% · Fuera horario: ${m.fuera_horario} · Logros: ${m.cierres_total}` +
+        (topBtn ? ` · Top botón: ${topBtn[0]} (${topBtn[1]})` : '') +
+        (topMot ? ` · Top hueco: ${topMot[0]} (${topMot[1]})` : '');
+      main.appendChild(title);
+      main.appendChild(meta);
+      row.appendChild(main);
+      list.appendChild(row);
+    });
+  }
+
   function renderizarTodo() {
     renderizarClientes();
     renderizarConsumo();
+    renderizarMercado();
     renderizarConfigGlobal();
   }
 

@@ -420,3 +420,48 @@ test('Operaciones administrativas usan UID y no correo ni rol del cuerpo', async
   );
   assert.equal(res.r.error, 'PERMISO_DENEGADO');
 });
+
+test('Etapa 1 Ranker $0: selecciona top 15 relevante dentro de un banco de 120 respuestas', () => {
+  const { rankearCandidatos } = require('../src/v11/router');
+  const bank = [];
+  for (let i = 0; i < 120; i++) {
+    bank.push({
+      id: 'pb_item_' + i,
+      title: i === 114 ? 'Ortodoncia y alineadores invisibles' : 'Tema generico ' + i,
+      text: i === 114 ? 'Manejamos brackets metalicos y alineadores transparentes.' : 'Informacion general ' + i,
+      keys: i === 114 ? ['ortodoncia', 'brackets', 'alineadores'] : ['clave' + i],
+    });
+  }
+  const top = rankearCandidatos('cuanto cuestan los brackets o alineadores', bank, [], 15);
+  assert.equal(top.length, 15);
+  assert.equal(top[0].id, 'pb_item_114');
+});
+
+test('Etapa 1 Huellas $0: horario Colombia, cierre tipificado y cero PII', () => {
+  const {
+    construirPayloadHuella,
+    esFueraDeHorario,
+    normalizarEtiquetaCierre,
+  } = require('../src/v11/huellas');
+  assert.equal(normalizarEtiquetaCierre('@pedido'), 'Pedido');
+  assert.equal(normalizarEtiquetaCierre('CONFIRMA'), 'Confirma');
+  assert.equal(esFueraDeHorario(21, 'Lun-Sab 8:00 a 19:00'), true);
+  assert.equal(esFueraDeHorario(14, 'Lun-Sab 8:00 a 19:00'), false);
+
+  const h = construirPayloadHuella({
+    comercioId: 'u_demo_1',
+    nicho: 'Clínica Dental',
+    tsMs: Date.parse('2026-12-23T02:30:00Z'), // 21:30 hora Colombia (fuera de horario)
+    horariosTexto: 'Lun-Sab 8:00 a 19:00',
+    capa: 'CAPA_0',
+    botones: ['pb_limpieza_profilaxis'],
+    motivoHumano: '',
+    etiquetasCierre: ['@Valoracion'],
+  });
+  assert.equal(h.nicho, 'clinica_dental');
+  assert.equal(h.statsId, 'u_demo_1_2026-12');
+  assert.equal(h.mercadoId, 'clinica_dental_2026-12');
+  assert.ok(h.statsDoc.botones.pb_limpieza_profilaxis);
+  assert.ok(h.statsDoc.fuera_horario_total);
+  assert.equal('comercioId' in h.mercadoDoc, false);
+});
