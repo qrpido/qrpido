@@ -1,4 +1,4 @@
-// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-04)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-05)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
 export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';
@@ -56,17 +56,17 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Bodega y piso de venta',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/stock.html',
+    ruta: '/wms.html',
     grupo: 'comercio',
   }),
   Object.freeze({
-    id: 'oficina',
-    titulo: 'Empleados y Oficina',
-    subtitulo: 'Turnos, accesos y administracion',
-    tipo: 'iframe',
+    id: 'config',
+    titulo: 'Configuracion y Branding',
+    subtitulo: 'Identidad, equipo, sedes y puentes',
+    tipo: 'nativo',
     fijo: false,
-    ruta: '/oficina.html',
-    grupo: 'operacion',
+    ruta: '',
+    grupo: 'nucleo',
   }),
   Object.freeze({
     id: 'agenda',
@@ -111,7 +111,7 @@ export const PERFILES_PROYECTO = Object.freeze({
     id: 'comercio',
     titulo: 'Comercio',
     descripcion: 'Agente WhatsApp, POS, WMS bodega/piso, Catalogo, Empleados y Mapa.',
-    modulosDefault: Object.freeze(['edt', 'tablas', 'whatsapp', 'catalogo', 'pos', 'wms', 'oficina', 'mapa']),
+    modulosDefault: Object.freeze(['edt', 'tablas', 'whatsapp', 'catalogo', 'pos', 'wms', 'config', 'mapa']),
     tablasIniciales: () => [
       {
         id: 'tbl_gastos_comercio',
@@ -180,7 +180,7 @@ export const PERFILES_PROYECTO = Object.freeze({
     id: 'servicios',
     titulo: 'Clinica / Servicios',
     descripcion: 'Agente WhatsApp, Agenda de citas, Empleados, Tablas y Mapa.',
-    modulosDefault: Object.freeze(['edt', 'tablas', 'whatsapp', 'agenda', 'oficina', 'mapa']),
+    modulosDefault: Object.freeze(['edt', 'tablas', 'whatsapp', 'agenda', 'config', 'mapa']),
     tablasIniciales: () => [
       {
         id: 'tbl_tarifario',

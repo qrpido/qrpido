@@ -1,4 +1,4 @@
-// GEOKATU Super App · Sync Offline-First + AppCheck + onAuthStateChanged + Billeteras_IA + GEO Verificado (SA-04)
+// GEOKATU Super App · Sync Offline-First + AppCheck + onAuthStateChanged + Billeteras_IA + GEO Verificado (SA-05)
 // Cero CDN extra, 0 PII, degrade 100% limpio en modo avion o sin sesion.
 
 import {
@@ -8,9 +8,9 @@ import {
   validarImportacionTablas,
   cargarStatsCacheLocal,
   guardarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa4';
+} from './superapp-tablas.mjs?v=sa5';
 
-import { evaluarEstadoBilletera } from './superapp-billetera.mjs?v=sa4';
+import { evaluarEstadoBilletera } from './superapp-billetera.mjs?v=sa5';
 
 export const FIRESTORE_PROJECT_ID = 'geo-katu';
 export const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/(default)/documents`;

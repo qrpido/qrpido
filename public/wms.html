@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07090e">
+  <title>GEOKATU · WMS Produccion</title>
+  <link rel="stylesheet" href="/katu/katu-wms.css?v=sa5">
+</head>
+<body>
+  <div class="wms-app">
+    <header class="wms-topbar">
+      <div class="wms-brand">
+        <strong>WMS Bodega y Piso</strong>
+        <small id="wms-sede-sub">GEOKATU · Offline-First</small>
+      </div>
+      <div class="wms-actions">
+        <button type="button" id="btn-wms-scan" class="wms-btn ghost sm" aria-label="Escanear codigo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+          <span>Escanear</span>
+        </button>
+        <button type="button" id="btn-wms-nuevo" class="wms-btn primary sm">+ SKU</button>
+      </div>
+    </header>
+
+    <main class="wms-main">
+      <section class="wms-kpi-grid" aria-label="Resumen de inventario">
+        <div class="wms-kpi"><span>SKUs activos</span><strong id="kpi-skus">0</strong></div>
+        <div class="wms-kpi"><span>En piso</span><strong id="kpi-piso">0</strong></div>
+        <div class="wms-kpi"><span>En bodega</span><strong id="kpi-bodega">0</strong></div>
+        <div class="wms-kpi"><span>Stock bajo</span><strong id="kpi-alertas">0</strong></div>
+      </section>
+
+      <section id="wms-scanner-box" class="wms-scanner" hidden>
+        <div class="wms-row-between">
+          <strong>Lector optico QR / Barras</strong>
+          <button type="button" id="btn-wms-scan-stop" class="wms-btn ghost sm">Cerrar camara</button>
+        </div>
+        <div id="wms-qr-reader"></div>
+      </section>
+
+      <div class="wms-chips" role="tablist" aria-label="Vistas WMS">
+        <button type="button" class="wms-chip" data-wms-tab="inventario" aria-pressed="true">Inventario vivo</button>
+        <button type="button" class="wms-chip" data-wms-tab="kardex" aria-pressed="false">Kardex inmutable</button>
+      </div>
+
+      <section id="wms-panel-inventario">
+        <div class="wms-search-row">
+          <input id="wms-search" type="search" placeholder="Buscar por SKU, nombre, categoria o estante..." autocomplete="off">
+        </div>
+        <div class="wms-chips" style="margin-top:8px;margin-bottom:8px">
+          <button type="button" class="wms-chip" data-wms-filter="todos" aria-pressed="true">Todos</button>
+          <button type="button" class="wms-chip" data-wms-filter="bajo" aria-pressed="false">Stock bajo</button>
+          <button type="button" class="wms-chip" data-wms-filter="piso" aria-pressed="false">Con piso</button>
+          <button type="button" class="wms-chip" data-wms-filter="bodega" aria-pressed="false">Con bodega</button>
+        </div>
+        <div id="wms-lista" class="wms-list"></div>
+      </section>
+
+      <section id="wms-panel-kardex" hidden>
+        <div class="wms-row-between" style="margin-bottom:8px">
+          <strong style="font-size:.9rem">Bitacora auditable de movimientos</strong>
+          <button type="button" id="btn-kdx-csv" class="wms-btn ghost sm">Exportar CSV</button>
+        </div>
+        <div id="wms-kardex-lista" class="wms-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="wms-sheet-sku" class="wms-sheet-bg" hidden role="dialog" aria-modal="true" aria-labelledby="wms-sheet-title">
+    <div class="wms-sheet">
+      <div class="wms-row-between">
+        <strong id="wms-sheet-title">Nuevo producto / SKU</strong>
+        <button type="button" id="btn-sku-cancel" class="wms-btn ghost sm">Cerrar</button>
+      </div>
+      <div class="wms-grid-2">
+        <label class="wms-field"><span>Codigo / SKU</span><input id="sku-codigo" type="text" placeholder="SKU-001"></label>
+        <label class="wms-field"><span>Ubicacion / Estante</span><input id="sku-ubicacion" type="text" placeholder="B1-A1"></label>
+      </div>
+      <label class="wms-field"><span>Nombre del producto</span><input id="sku-nombre" type="text" placeholder="Ej. Cafe especial 500g"></label>
+      <div class="wms-grid-2">
+        <label class="wms-field"><span>Categoria</span><input id="sku-categoria" type="text" placeholder="General"></label>
+        <label class="wms-field"><span>Precio venta (COP)</span><input id="sku-precio" type="number" min="0" placeholder="0"></label>
+      </div>
+      <div class="wms-grid-2">
+        <label class="wms-field"><span>Stock Piso</span><input id="sku-piso" type="number" min="0" value="0"></label>
+        <label class="wms-field"><span>Stock Bodega</span><input id="sku-bodega" type="number" min="0" value="0"></label>
+      </div>
+      <label class="wms-field"><span>Stock minimo alerta</span><input id="sku-minimo" type="number" min="0" value="3"></label>
+      <button type="button" id="btn-sku-save" class="wms-btn primary full">Guardar producto</button>
+    </div>
+  </div>
+
+  <div id="wms-toast" class="wms-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/html5-qrcode.min.js" defer></script>
+  <script src="/katu/katu-embed.js?v=sa5" defer></script>
+  <script type="module" src="/katu/katu-wms-ui.mjs?v=sa5"></script>
+</body>
+</html>

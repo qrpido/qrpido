@@ -1,10 +1,10 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v24-pwa-geokatu
+ * Versión: geokatu-cache-v25-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v24-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v25-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
@@ -30,9 +30,9 @@ const urlsToCache = [
     '/index.html', '/geo', '/geo.html', '/edt', '/edt.html',
     '/edt/v-edt-vivo-1/manifest-edt.json', '/edt/v-edt-vivo-1/marca-geokatu.svg',
     '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4', '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
-    '/edt/v-edt-vivo-1/superapp-shell.css?v=sa4', '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa4',
-    '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa4', '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa4',
-    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa4', '/edt/v-edt-vivo-1/api.mjs',
+    '/edt/v-edt-vivo-1/superapp-shell.css?v=sa5', '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa5',
+    '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa5', '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa5',
+    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa5', '/edt/v-edt-vivo-1/api.mjs',
     '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2', '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',
     '/edt/v-edt-vivo-1/p2p-sync.mjs?v=gk80r4', '/edt/v-edt-vivo-1/drive61.mjs?v=gk62c3',
     '/edt/v-edt-vivo-1/centro-visual.mjs?v=gk59c2', '/edt/v-edt-vivo-1/centro-informacion.mjs',
@@ -46,6 +46,11 @@ const urlsToCache = [
     '/edt/v-edt-vivo-1/EDT-Studio.es-en.json?v=gk618m',
     '/edt/v-edt-vivo-1/inter-400-latino.woff', '/edt/v-edt-vivo-1/inter-700-latino.woff',
     '/edt/v-edt-vivo-1/edt-inspector.js',
+    // SA-05: Nucleo limpio KATU (Bus + Embed + Configuracion/Branding + WMS Produccion)
+    '/wms', '/wms.html',
+    '/katu/katu-bus.mjs?v=sa5', '/katu/katu-embed.js?v=sa5',
+    '/katu/katu-config.mjs?v=sa5', '/katu/katu-wms.mjs?v=sa5',
+    '/katu/katu-wms-ui.mjs?v=sa5', '/katu/katu-wms.css?v=sa5',
     ...['app','firestore','auth','analytics','storage','database','functions','app-check'].map(name =>
         'https://www.gstatic.com/firebasejs/10.8.0/firebase-' + name + '.js')
 ];

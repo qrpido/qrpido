@@ -1,0 +1,86 @@
+// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-05)
+// Cero dependencias externas, 0 CDN, 0 dialogos nativos, 0 emojis.
+(function () {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  var qs = new URLSearchParams(window.location.search);
+  var isEmbedded = qs.get('embed') === '1' || window.self !== window.top;
+  if (!isEmbedded) return;
+
+  document.documentElement.dataset.saEmbed = '1';
+
+  var RUTA_A_MODULO = {
+    '/geokatu-whatsapp-cmv.html': 'whatsapp',
+    '/geokatu-whatsapp-cmv': 'whatsapp',
+    '/negocio.html': 'catalogo',
+    '/negocio': 'catalogo',
+    '/pos.html': 'pos',
+    '/pos': 'pos',
+    '/wms.html': 'wms',
+    '/wms': 'wms',
+    '/stock.html': 'wms',
+    '/stock': 'wms',
+    '/inventario.html': 'wms',
+    '/inventario': 'wms',
+    '/oficina.html': 'config',
+    '/oficina': 'config',
+    '/gestion-negocio.html': 'config',
+    '/agenda.html': 'agenda',
+    '/agenda': 'agenda',
+    '/geo.html': 'mapa',
+    '/geo': 'mapa',
+    '/topografia.html': 'topografia',
+    '/topografia': 'topografia',
+    '/index.html': 'edt',
+    '/': 'edt',
+  };
+
+  function avisarPadre(payload) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(payload, window.location.origin);
+      }
+    } catch {
+      // Ignorar si no existe padre
+    }
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin) return;
+    var msg = event.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'geokatu:superapp:context') {
+      document.documentElement.dataset.saProject = String(msg.projectKey || '');
+      if (msg.theme === 'light' || msg.theme === 'dark') {
+        document.documentElement.dataset.saTheme = msg.theme;
+      }
+    }
+  });
+
+  document.addEventListener('click', function (ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+    if (!link) return;
+    if (link.target === '_blank') return;
+    try {
+      var targetUrl = new URL(link.getAttribute('href'), window.location.origin);
+      if (targetUrl.origin !== window.location.origin) return;
+      var modId = RUTA_A_MODULO[targetUrl.pathname];
+      if (modId) {
+        ev.preventDefault();
+        avisarPadre({ type: 'geokatu:superapp:navigate', modulo: modId });
+      }
+    } catch {
+      // Mantener navegacion estandar si URL no es valida
+    }
+  });
+
+  window.GEOKATU_EMBED = Object.freeze({
+    activo: true,
+    navegar: function (modulo) {
+      avisarPadre({ type: 'geokatu:superapp:navigate', modulo: String(modulo || 'edt') });
+    },
+    avisar: function (texto) {
+      avisarPadre({ type: 'geokatu:superapp:toast', text: String(texto || '').slice(0, 120) });
+    },
+  });
+})();

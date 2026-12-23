@@ -1,4 +1,4 @@
-// GEOKATU Super App · Motor de Billetera Prepago, Garantia 3M/60D e Hibernacion 30 Dias (SA-04)
+// GEOKATU Super App · Motor de Billetera Prepago, Garantia 3M/60D e Hibernacion 30 Dias (SA-05)
 // 100% puro, sin dependencias externas, 0 PII en huellas contables.
 
 export const POLITICA_COMERCIAL = Object.freeze({

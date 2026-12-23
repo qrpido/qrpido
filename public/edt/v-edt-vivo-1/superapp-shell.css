@@ -1,4 +1,4 @@
-/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-04) */
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-05) */
 .sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
 .sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
 .sa-drawer{
@@ -106,11 +106,11 @@
   .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Seccion Demo Puerta a Puerta y salud Offline (SA-04) */
+/* Seccion Demo Puerta a Puerta y salud Offline (SA-05) */
 .sa-demo-sec{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .sa-offline-meta{display:block;font-size:.72rem;color:var(--muted);line-height:1.3}
 
-/* Shell Dual GEO | KATU (SA-04) */
+/* Shell Dual GEO | KATU (SA-05) */
 .sa-dual-switch{
   display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
   background:var(--surface2);border:1px solid var(--line);flex:none
@@ -158,3 +158,21 @@
 .sa-wallet-stat strong{font-size:.92rem}
 .sa-wallet-msg{margin:0;font-size:.8rem;color:var(--muted);line-height:1.4}
 .sa-wallet-proof{font-size:.72rem;color:#34d399;font-family:monospace;word-break:break-all}
+
+/* Modulo Nativo Configuracion y Branding KATU (SA-05) */
+.sa-cfg-card{display:flex;flex-direction:column;gap:12px;margin-bottom:0}
+.sa-cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.sa-cfg-grid{grid-template-columns:1fr}}
+.sa-field{display:flex;flex-direction:column;gap:4px}
+.sa-field span{font-size:.72rem;color:var(--muted)}
+.sa-cfg-list{display:flex;flex-direction:column;gap:8px}
+.sa-cfg-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)
+}
+.sa-cfg-item strong{display:block;font-size:.86rem}
+.sa-cfg-item small{display:block;font-size:.73rem;color:var(--muted)}
+.sa-cfg-pre{
+  margin:0;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);
+  font-size:.74rem;color:var(--txt);overflow-x:auto;font-family:monospace
+}
