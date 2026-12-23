@@ -1,0 +1,77 @@
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics (SA-01) */
+.sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
+.sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
+.sa-drawer{
+  position:fixed;top:0;left:0;bottom:0;z-index:45;width:min(320px,86vw);
+  background:rgba(16,19,27,.94);backdrop-filter:blur(18px);
+  border-right:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:14px;overflow-y:auto;
+  transform:translateX(-105%);transition:transform .2s ease;box-shadow:12px 0 36px rgba(0,0,0,.45)
+}
+:root[data-theme="light"] .sa-drawer{background:rgba(242,237,230,.96)}
+.sa-drawer.is-open{transform:translateX(0)}
+.sa-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sa-drawer-head strong{display:block;font-size:.98rem;line-height:1.2}
+.sa-drawer-head small{display:block;font-size:.74rem;color:var(--muted)}
+.sa-section{display:flex;flex-direction:column;gap:8px}
+.sa-section-label{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sa-chips-row{display:flex;flex-wrap:wrap;gap:6px}
+.sa-mini-chip{min-height:32px;padding:4px 10px;font-size:.78rem}
+.sa-nav-list{display:flex;flex-direction:column;gap:6px}
+.sa-nav-item{
+  width:100%;display:flex;align-items:center;gap:10px;text-align:left;
+  padding:9px 11px;border-radius:14px;border:1px solid var(--line);
+  background:var(--surface2);color:var(--txt);cursor:pointer;font:inherit;transition:border-color .15s,background .15s
+}
+.sa-nav-item[aria-current="page"]{border-color:var(--accent);background:rgba(255,138,53,.14)}
+.sa-nav-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,.05);color:var(--accent);flex:none}
+.sa-nav-txt{min-width:0;display:flex;flex-direction:column}
+.sa-nav-txt strong{font-size:.86rem;line-height:1.2}
+.sa-nav-txt small{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sa-cid-wrap{display:flex;flex-direction:column;gap:6px}
+.sa-cid-wrap small{font-size:.74rem;color:var(--muted)}
+
+/* Sub-ventana host */
+.sa-stage{min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.sa-stage-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface)
+}
+.sa-stage-title{min-width:0}
+.sa-stage-title strong{display:block;font-size:.94rem;line-height:1.2}
+.sa-stage-title small{display:block;font-size:.74rem;color:var(--muted)}
+.sa-stage-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sa-link-btn{text-decoration:none}
+.sa-frame-wrap{flex:1;min-height:0;display:flex}
+.sa-iframe{width:100%;height:100%;border:0;background:var(--bg)}
+
+/* Tablas y Analytics */
+.sa-tablas-root{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.sa-tablas-body{flex:1;min-height:0;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.sa-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sa-kpi-tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:4px}
+.sa-kpi-tile span{font-size:.72rem;color:var(--muted)}
+.sa-kpi-tile strong{font-size:1.15rem;letter-spacing:-.02em}
+.sa-table-card{display:flex;flex-direction:column;gap:10px;margin-bottom:0}
+.sa-table-title-input{max-width:240px;min-height:36px;padding:6px 10px;font-weight:700;font-size:.92rem}
+.sa-add-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px}
+.sa-add-row input{min-height:38px;padding:7px 10px;font-size:.86rem}
+.sa-table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.sa-data-table{width:100%;border-collapse:collapse;font-size:.84rem}
+.sa-data-table th,.sa-data-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.sa-data-table th{background:var(--surface2);color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.04em}
+.sa-cell-input{min-height:34px;padding:5px 8px;font-size:.84rem;border-radius:8px;background:transparent;border-color:transparent}
+.sa-cell-input:focus{background:var(--surface2);border-color:var(--accent)}
+.sa-del-btn{color:var(--err)}
+.sa-chart-svg{width:100%;height:auto;display:block}
+.sa-chart-label{fill:var(--txt);font-size:11px}
+.sa-chart-val{fill:var(--muted);font-size:11px;font-weight:700}
+.sa-chart-track{fill:var(--surface2)}
+.sa-chart-bar{fill:var(--accent)}
+
+/* Escritorio amplio: aprovechar ancho cuando el usuario abre sub-ventanas */
+@media(min-width:1024px){
+  .app-shell.sa-desktop-open{max-width:none;padding-left:320px}
+  .sa-drawer-backdrop{display:none!important}
+  .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
