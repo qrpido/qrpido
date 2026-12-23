@@ -251,16 +251,6 @@ function guardarProductoDesdeSheet() {
   bus.emitir(EVENTOS_KATU.CATALOGO_ACTUALIZADO, { totalSkus: state.productos.length, sku: nuevo.sku });
   cerrarPanelNuevo();
   toast(idx >= 0 ? 'Producto actualizado.' : 'Producto agregado al WMS.');
-  document.getElementById('btn-wms-sync')?.addEventListener('click', () => {
-    void sincronizarWmsConNube({ silencioso: false, descargar: true });
-  });
-  window.addEventListener('online', () => {
-    void sincronizarWmsConNube({ silencioso: true, descargar: false });
-  });
-  void suscribirSesionFirebase((user) => {
-    if (!user) return;
-    void sincronizarWmsConNube({ silencioso: true, descargar: true });
-  });
 
   render();
 }
