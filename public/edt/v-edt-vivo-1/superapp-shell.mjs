@@ -246,8 +246,6 @@ function renderModuloGeo() {
   if (frameWrap) frameWrap.hidden = true;
   const barOld = host.querySelector('#sa-stage-bar');
   if (barOld) barOld.hidden = true;
-  const gateOld = host.querySelector('#sa-geo-gate');
-  if (gateOld) gateOld.hidden = true;
   const tablasWrap = host.querySelector('#sa-tablas-root');
   if (tablasWrap) tablasWrap.hidden = true;
 
@@ -866,6 +864,8 @@ function renderTablasVista() {
   if (frameWrap) frameWrap.hidden = true;
   const barOld = host.querySelector('#sa-stage-bar');
   if (barOld) barOld.hidden = true;
+  const gateOld = host.querySelector('#sa-geo-gate');
+  if (gateOld) gateOld.hidden = true;
 
   let root = host.querySelector('#sa-tablas-root');
   if (!root) {

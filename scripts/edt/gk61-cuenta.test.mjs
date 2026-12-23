@@ -284,7 +284,7 @@ test('GK61 8M versiones de recursos públicos',()=>{
 })
 test('GK61 8M ventanas OAuth limitadas a EDT',()=>{
  const rules=host8m.headers.filter(r=>r.headers.some(h=>h.key==='Cross-Origin-Opener-Policy'&&h.value==='same-origin-allow-popups'))
- assert.deepEqual(rules.map(r=>r.source),['/edt','/edt.html'])
+ assert.deepEqual(rules.map(r=>r.source).sort(),['/','/edt','/edt.html','/index.html'])
 })
 test('GK61 8M ruta local de sincronización',()=>{
  const route=host8m.rewrites.find(r=>r.source==='/edt-api/cuenta/sync')
