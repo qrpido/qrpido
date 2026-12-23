@@ -1,10 +1,10 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v22-pwa-geokatu
+ * Versión: geokatu-cache-v23-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v22-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v23-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
@@ -20,6 +20,12 @@ const urlsToCache = [
     '/manifest.json', '/marca-geokatu.svg', '/assets/icon-192.png', '/assets/icon-512.png',
     '/assets/icon-metricas.png', '/assets/icon-pos.png', '/assets/icon-oficina.png', '/onboarding-core.js', '/estudio-imagen-universal.js', '/core-db.js', '/firebase-config.js', '/motor-mapa.js',
     '/auth-mando.js', '/profiler.js', '/ui-estilos.css', '/pines.css', '/maplibre-gl.js', '/maplibre-gl.css', '/pmtiles.js', '/estilo-fresco.json', '/operaciones-integridad.js',
+    // SA-03: Agente WhatsApp CMV y sub-ventanas Super App 100% Offline-First
+    '/geokatu-whatsapp-cmv', '/geokatu-whatsapp-cmv.html',
+    '/wa-cmv/manifest.json', '/wa-cmv/styles.css', '/wa-cmv/app.js', '/wa-cmv/wizard.js',
+    '/wa-cmv/auditor-tinder.js', '/wa-cmv/portal.js', '/wa-cmv/embed-bridge.js',
+    '/wa-cmv/sdk/firebase-app-compat.js', '/wa-cmv/sdk/firebase-auth-compat.js', '/wa-cmv/sdk/firebase-firestore-compat.js',
+    '/agenda', '/agenda.html', '/topografia', '/topografia.html', '/metricas', '/metricas.html',
     ...['app','firestore','auth','analytics','storage','database','functions','app-check'].map(name =>
         'https://www.gstatic.com/firebasejs/10.8.0/firebase-' + name + '.js')
 ];

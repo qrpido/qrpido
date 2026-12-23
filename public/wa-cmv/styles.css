@@ -1388,3 +1388,20 @@ input:focus, select:focus, textarea:focus {
 .v-tag-btn{background:rgba(15,23,42,.85);color:#a7f3d0;border:1px solid rgba(16,185,129,.42);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;min-height:32px}
 .v-tag-btn:hover{background:rgba(16,185,129,.22)}
 @media(max-width:480px){.eco-grid{grid-template-columns:1fr}}
+
+/* SA-03 EMBED COMPACT */
+html[data-sa-embed="1"] #app-root {
+  grid-template-rows: 38px minmax(0, 1fr) auto;
+}
+html[data-sa-embed="1"] .topbar {
+  min-height: 38px;
+  height: 38px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+html[data-sa-embed="1"] .topbar .icon-brand {
+  display: none;
+}
+html[data-sa-embed="1"] .topbar .brand-title {
+  font-size: 0.84rem;
+}

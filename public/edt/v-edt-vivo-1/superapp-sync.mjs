@@ -1,4 +1,4 @@
-// GEOKATU Super App · Sync Offline-First de Tablas + Puente Real de Logros WhatsApp CMV (SA-02)
+// GEOKATU Super App · Sync Offline-First de Tablas + Puente Real de Logros WhatsApp CMV (SA-03)
 // Cero CDN extra, 0 PII, degrade 100% limpio en modo avion o sin sesion.
 
 import {
@@ -8,7 +8,7 @@ import {
   validarImportacionTablas,
   cargarStatsCacheLocal,
   guardarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa2';
+} from './superapp-tablas.mjs?v=sa3';
 
 export const FIRESTORE_PROJECT_ID = 'geo-katu';
 export const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/(default)/documents`;

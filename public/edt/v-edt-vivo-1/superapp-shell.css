@@ -1,4 +1,4 @@
-/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-02) */
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-03) */
 .sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
 .sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
 .sa-drawer{
@@ -105,3 +105,7 @@
   .sa-drawer-backdrop{display:none!important}
   .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Seccion Demo Puerta a Puerta y salud Offline (SA-03) */
+.sa-demo-sec{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+.sa-offline-meta{display:block;font-size:.72rem;color:var(--muted);line-height:1.3}

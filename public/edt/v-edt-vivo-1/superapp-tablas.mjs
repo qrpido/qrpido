@@ -1,4 +1,4 @@
-// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-02)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-03)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
 export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';
@@ -285,7 +285,7 @@ export function cambiarPerfilProyecto(config, nuevoPerfil, reemplazarTablasSiVac
   };
 }
 
-export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '', embed = true } = {}) {
+export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '', embed = true, demo = false } = {}) {
   const mod = CATALOGO_MODULOS.find((m) => m.id === moduloId);
   if (!mod || mod.tipo !== 'iframe' || !mod.ruta) return '';
   const params = new URLSearchParams();
@@ -293,6 +293,7 @@ export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '', em
   const cid = String(comercioId || '').trim();
   if (embed) params.set('embed', '1');
   if (moduloId === 'whatsapp') {
+    if (demo) params.set('demo', '1');
     if (sid) params.set('proyectoEdtId', sid);
     if (cid) params.set('comercioId', cid);
   } else if (moduloId === 'catalogo' && cid) {
@@ -304,10 +305,6 @@ export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '', em
   return qs ? `${mod.ruta}?${qs}` : mod.ruta;
 }
 
-/**
- * Politica LRU para limitar iframes vivos en movil (default 2: activo + prioritario/reciente).
- * Devuelve { mantener: string[], desmontar: string[] } sin mutar entrada.
- */
 export function gestionarPoolFrames(lruActual = [], moduloActivo = '', maxFrames = MAX_LIVE_FRAMES, prioritario = 'whatsapp') {
   const cap = Math.max(1, Number(maxFrames) || MAX_LIVE_FRAMES);
   const lista = Array.isArray(lruActual) ? lruActual.filter((id) => typeof id === 'string' && id) : [];

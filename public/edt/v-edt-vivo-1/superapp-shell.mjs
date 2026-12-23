@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-02)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-03)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,12 +16,12 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa2';
+} from './superapp-tablas.mjs?v=sa3';
 
 import {
   sincronizarProyectoNube,
   cargarAnalyticsWhatsApp,
-} from './superapp-sync.mjs?v=sa2';
+} from './superapp-sync.mjs?v=sa3';
 
 const ICONOS_SVG = {
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -59,6 +59,8 @@ const state = {
   waStats: null,
   waLoading: false,
   historyGuardActive: false,
+  demoModeRequest: false,
+  swReadyCount: 0,
 };
 
 function formatearNumero(n) {
@@ -284,10 +286,13 @@ function renderIframeModulo(moduloId) {
   const mod = CATALOGO_MODULOS.find((m) => m.id === moduloId);
   if (!mod) return;
 
+  const usarDemo = moduloId === 'whatsapp' && state.demoModeRequest;
+  if (usarDemo) state.demoModeRequest = false;
   const url = construirUrlModulo(moduloId, {
     spaceId: state.spaceId,
     comercioId: state.config?.comercioId || '',
     embed: true,
+    demo: usarDemo,
   });
 
   // Mantener barra de control superior + contenedor de iframes persistentes (LRU <= 2)
@@ -1046,6 +1051,33 @@ function renderSidebar() {
     cfgSec.append(modGrid);
   }
   drawer.append(cfgSec);
+
+  // Acceso directo comercial: Demostracion Puerta a Puerta 100% Offline + estado de cache
+  const demoSec = document.createElement('div');
+  demoSec.className = 'sa-section sa-demo-sec';
+  const demoLbl = document.createElement('span');
+  demoLbl.className = 'sa-section-label';
+  demoLbl.textContent = 'Venta puerta a puerta';
+
+  const btnDemo = document.createElement('button');
+  btnDemo.type = 'button';
+  btnDemo.className = 'btn sm primary full';
+  btnDemo.textContent = 'Abrir Demo Agente WhatsApp';
+  btnDemo.addEventListener('click', () => {
+    state.demoModeRequest = true;
+    activarModulo('whatsapp');
+    mostrarAviso('Demo lista: carga tu respaldo JSON o pulsa Ver demostracion.');
+  });
+
+  const swMeta = document.createElement('small');
+  swMeta.className = 'sa-offline-meta';
+  const onlineTxt = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Modo avion activo' : 'En linea';
+  swMeta.textContent = state.swReadyCount > 0
+    ? `${onlineTxt} · Cache Offline lista (${state.swReadyCount} SW)`
+    : `${onlineTxt} · Verificando cache Offline`;
+
+  demoSec.append(demoLbl, btnDemo, swMeta);
+  drawer.append(demoSec);
 }
 
 function registrarPuentesVentana() {
@@ -1132,6 +1164,12 @@ function montarCascaron() {
   registrarPuentesVentana();
   asegurarBotonesTopbar();
   sincronizarProyectoDesdeEdt();
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      state.swReadyCount = Array.isArray(regs) ? regs.filter((r) => Boolean(r.active)).length : 0;
+      renderSidebar();
+    }).catch(() => {});
+  }
   window.setTimeout(() => void ejecutarSyncNube({ silencioso: true }), 1800);
 }
 
