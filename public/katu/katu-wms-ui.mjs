@@ -1,11 +1,11 @@
-// GEOKATU · Interfaz Movil WMS de Produccion (SA-05)
+// GEOKATU · Interfaz Movil WMS de Produccion (SA-06)
 // Cero CDN, cero select nativo, cero alert/confirm/prompt, cero emojis.
 
 import {
   EVENTOS_KATU,
   cargarContextoNegocioLocal,
   crearBusKatu,
-} from './katu-bus.mjs?v=sa5';
+} from './katu-bus.mjs?v=sa6';
 
 import {
   CAUSAS_SALIDA,
@@ -18,7 +18,16 @@ import {
   calcularResumenWms,
   filtrarProductosWms,
   exportarKardexCsv,
-} from './katu-wms.mjs?v=sa5';
+} from './katu-wms.mjs?v=sa6';
+
+import {
+  cargarColaWmsLocal,
+  encolarOperacionWms,
+  fusionarInventariosWms,
+  drenarColaWmsNube,
+  cargarInventarioWmsNube,
+  suscribirSesionFirebase,
+} from './katu-nube.mjs?v=sa6';
 
 const state = {
   productos: cargarInventarioWmsLocal(),
@@ -32,6 +41,8 @@ const state = {
   scannerActivo: false,
   html5Qr: null,
   editandoId: '',
+  syncEstado: 'local',
+  pendientesSync: cargarColaWmsLocal().length,
 };
 
 const bus = crearBusKatu({
@@ -59,6 +70,52 @@ function toast(msg) {
   toast._t = window.setTimeout(() => {
     el.hidden = true;
   }, 2400);
+}
+
+function actualizarEstadoSyncUi() {
+  const pill = document.getElementById('wms-sync-pill');
+  if (!pill) return;
+  state.pendientesSync = cargarColaWmsLocal().length;
+  if (state.syncEstado === 'sincronizando') {
+    pill.textContent = 'Sincronizando...';
+    pill.className = 'wms-pill';
+  } else if (state.pendientesSync > 0) {
+    pill.textContent = `Cola: ${state.pendientesSync}`;
+    pill.className = 'wms-pill warn';
+  } else if (state.syncEstado === 'nube') {
+    pill.textContent = 'Nube OK';
+    pill.className = 'wms-pill ok';
+  } else {
+    pill.textContent = 'Local';
+    pill.className = 'wms-pill';
+  }
+}
+
+async function sincronizarWmsConNube({ silencioso = false, descargar = false } = {}) {
+  state.syncEstado = 'sincronizando';
+  actualizarEstadoSyncUi();
+
+  const drain = await drenarColaWmsNube();
+  if (descargar) {
+    const pull = await cargarInventarioWmsNube();
+    if (pull.ok && pull.productos.length > 0) {
+      state.productos = guardarInventarioWmsLocal(
+        fusionarInventariosWms(state.productos, pull.productos, cargarColaWmsLocal()),
+      );
+    }
+  }
+
+  state.pendientesSync = cargarColaWmsLocal().length;
+  state.syncEstado = drain.ok && state.pendientesSync === 0 ? 'nube' : 'local';
+  actualizarEstadoSyncUi();
+  if (descargar) render();
+  if (!silencioso) {
+    toast(
+      drain.ok
+        ? 'WMS sincronizado con Firestore.'
+        : `Guardado local (${state.pendientesSync} pendientes de subir).`,
+    );
+  }
 }
 
 function actualizarSubtituloSede() {
@@ -189,9 +246,22 @@ function guardarProductoDesdeSheet() {
   else state.productos.unshift(nuevo);
 
   state.productos = guardarInventarioWmsLocal(state.productos);
+  encolarOperacionWms({ tipo: 'producto_upsert', id: nuevo.id, payload: nuevo });
+  void sincronizarWmsConNube({ silencioso: true });
   bus.emitir(EVENTOS_KATU.CATALOGO_ACTUALIZADO, { totalSkus: state.productos.length, sku: nuevo.sku });
   cerrarPanelNuevo();
   toast(idx >= 0 ? 'Producto actualizado.' : 'Producto agregado al WMS.');
+  document.getElementById('btn-wms-sync')?.addEventListener('click', () => {
+    void sincronizarWmsConNube({ silencioso: false, descargar: true });
+  });
+  window.addEventListener('online', () => {
+    void sincronizarWmsConNube({ silencioso: true, descargar: false });
+  });
+  void suscribirSesionFirebase((user) => {
+    if (!user) return;
+    void sincronizarWmsConNube({ silencioso: true, descargar: true });
+  });
+
   render();
 }
 
@@ -218,6 +288,9 @@ function ejecutarMovimientoEnActivo(productoId, cantidad, nota = '') {
     state.productos = guardarInventarioWmsLocal(state.productos);
     state.kardex.unshift(res.movimiento);
     state.kardex = guardarKardexLocal(state.kardex);
+    encolarOperacionWms({ tipo: 'producto_upsert', id: res.producto.id, payload: res.producto });
+    encolarOperacionWms({ tipo: 'kardex_create', id: res.movimiento.id, payload: res.movimiento });
+    void sincronizarWmsConNube({ silencioso: true });
     bus.emitir(EVENTOS_KATU.STOCK_MOVIDO, {
       sku: res.producto.sku,
       saldoPiso: res.producto.stockPiso,
@@ -238,6 +311,7 @@ function ejecutarMovimientoEnActivo(productoId, cantidad, nota = '') {
 
 function render() {
   actualizarSubtituloSede();
+  actualizarEstadoSyncUi();
   const res = calcularResumenWms(state.productos);
 
   const setTxt = (id, t) => {
@@ -455,6 +529,17 @@ function init() {
   document.getElementById('btn-kdx-csv')?.addEventListener('click', () => {
     descargarCsv('geokatu_kardex.csv', exportarKardexCsv(state.kardex));
     toast('Kardex exportado a CSV.');
+  });
+
+  document.getElementById('btn-wms-sync')?.addEventListener('click', () => {
+    void sincronizarWmsConNube({ silencioso: false, descargar: true });
+  });
+  window.addEventListener('online', () => {
+    void sincronizarWmsConNube({ silencioso: true, descargar: false });
+  });
+  void suscribirSesionFirebase((user) => {
+    if (!user) return;
+    void sincronizarWmsConNube({ silencioso: true, descargar: true });
   });
 
   render();

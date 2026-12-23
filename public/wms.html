@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#07090e">
   <title>GEOKATU · WMS Produccion</title>
-  <link rel="stylesheet" href="/katu/katu-wms.css?v=sa5">
+  <link rel="stylesheet" href="/katu/katu-wms.css?v=sa6">
 </head>
 <body>
   <div class="wms-app">
@@ -15,6 +15,8 @@
         <small id="wms-sede-sub">GEOKATU · Offline-First</small>
       </div>
       <div class="wms-actions">
+        <span id="wms-sync-pill" class="wms-pill">Local</span>
+        <button type="button" id="btn-wms-sync" class="wms-btn ghost sm" aria-label="Sincronizar con la nube">Sync</button>
         <button type="button" id="btn-wms-scan" class="wms-btn ghost sm" aria-label="Escanear codigo">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
           <span>Escanear</span>
@@ -94,7 +96,7 @@
   <div id="wms-toast" class="wms-toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/html5-qrcode.min.js" defer></script>
-  <script src="/katu/katu-embed.js?v=sa5" defer></script>
-  <script type="module" src="/katu/katu-wms-ui.mjs?v=sa5"></script>
+  <script src="/katu/katu-embed.js?v=sa6" defer></script>
+  <script type="module" src="/katu/katu-wms-ui.mjs?v=sa6"></script>
 </body>
 </html>

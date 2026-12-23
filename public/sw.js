@@ -1,20 +1,20 @@
 /**
  * GEOKATU SERVICE WORKER - ARQUITECTURA OFFLINE-FIRST Y VECTORIAL
- * Versión: geokatu-cache-v25-pwa-geokatu
+ * Versión: geokatu-cache-v26-pwa-geokatu
  * Soporte: PMTiles (Range Requests), Matriz Comercial y URLs Limpias
  */
 
-const CACHE_NAME = 'geokatu-cache-v25-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v26-pwa-geokatu';
 const MAP_CACHE_NAME = 'geokatu-map-tiles-v3';
 
 // 1. Módulos esenciales del ecosistema GEOKATU (Cero 404, precarga inmediata)
 const urlsToCache = [
     '/', '/negocio', '/negocio.html', '/negocio.css', '/catalogo-experiencia.css',
-        '/terminal', '/terminal.html', '/terminal-shell.js', '/scanner-hub.js', '/html5-qrcode.min.js', '/qrcode.min.js',
+           '/scanner-hub.js', '/html5-qrcode.min.js', '/qrcode.min.js',
     '/pos', '/pos.html', '/pos.js', '/estilos-pos.css',
-    '/oficina', '/oficina.html', '/oficinaempleado.html', '/auth-gate.js',
-    '/stock', '/stock.html', '/stock.css', '/inventario', '/inventario.html', '/inventario.js', '/inventario.css',
-        '/mapatienda', '/mapatienda.html', '/mapatienda.css',
+      '/oficinaempleado.html', '/auth-gate.js',
+          
+          
     '/inmueble', '/inmueble.html', '/inmobiliaria', '/inmobiliaria.html', '/inmobiliaria.js',
     '/catalogo-experiencia.js', '/branding-cuarzos.js', '/arranque-geokatu.js',
     '/manifest.json', '/marca-geokatu.svg', '/assets/icon-192.png', '/assets/icon-512.png',
@@ -30,9 +30,9 @@ const urlsToCache = [
     '/index.html', '/geo', '/geo.html', '/edt', '/edt.html',
     '/edt/v-edt-vivo-1/manifest-edt.json', '/edt/v-edt-vivo-1/marca-geokatu.svg',
     '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4', '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
-    '/edt/v-edt-vivo-1/superapp-shell.css?v=sa5', '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa5',
-    '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa5', '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa5',
-    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa5', '/edt/v-edt-vivo-1/api.mjs',
+    '/edt/v-edt-vivo-1/superapp-shell.css?v=sa6', '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa6',
+    '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa6', '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa6',
+    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa6', '/edt/v-edt-vivo-1/api.mjs',
     '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2', '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',
     '/edt/v-edt-vivo-1/p2p-sync.mjs?v=gk80r4', '/edt/v-edt-vivo-1/drive61.mjs?v=gk62c3',
     '/edt/v-edt-vivo-1/centro-visual.mjs?v=gk59c2', '/edt/v-edt-vivo-1/centro-informacion.mjs',
@@ -48,9 +48,9 @@ const urlsToCache = [
     '/edt/v-edt-vivo-1/edt-inspector.js',
     // SA-05: Nucleo limpio KATU (Bus + Embed + Configuracion/Branding + WMS Produccion)
     '/wms', '/wms.html',
-    '/katu/katu-bus.mjs?v=sa5', '/katu/katu-embed.js?v=sa5',
-    '/katu/katu-config.mjs?v=sa5', '/katu/katu-wms.mjs?v=sa5',
-    '/katu/katu-wms-ui.mjs?v=sa5', '/katu/katu-wms.css?v=sa5',
+    '/katu/katu-bus.mjs?v=sa6', '/katu/katu-nube.mjs?v=sa6', '/katu/katu-embed.js?v=sa6',
+    '/katu/katu-config.mjs?v=sa6', '/katu/katu-wms.mjs?v=sa6',
+    '/katu/katu-wms-ui.mjs?v=sa6', '/katu/katu-wms.css?v=sa6',
     ...['app','firestore','auth','analytics','storage','database','functions','app-check'].map(name =>
         'https://www.gstatic.com/firebasejs/10.8.0/firebase-' + name + '.js')
 ];

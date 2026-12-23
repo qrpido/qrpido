@@ -1,4 +1,4 @@
-// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-05)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-06)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
 export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';

@@ -1,5 +1,5 @@
-// Service Worker soberano exclusivo de /edt (GK-80 + SA-05). No interfiere con POS, PIRO ni APIs.
-const CACHE_NAME = 'edt-sovereign-gk80r4-sa5';
+// Service Worker soberano exclusivo de /edt (GK-80 + SA-06). No interfiere con POS, PIRO ni APIs.
+const CACHE_NAME = 'edt-sovereign-gk80r4-sa6';
 const PRECACHE = [
   '/edt',
   '/edt.html',
@@ -9,11 +9,11 @@ const PRECACHE = [
   '/edt/v-edt-vivo-1/icon-512.png',
   '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4',
   '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
-  '/edt/v-edt-vivo-1/superapp-shell.css?v=sa5',
-  '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa5',
-  '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa5',
-  '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa5',
-  '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa5',
+  '/edt/v-edt-vivo-1/superapp-shell.css?v=sa6',
+  '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa6',
+  '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa6',
+  '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa6',
+  '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa6',
   '/edt/v-edt-vivo-1/api.mjs',
   '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2',
   '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',

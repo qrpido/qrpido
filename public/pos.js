@@ -140,7 +140,7 @@ AuthGate.inicializar({
                 var pais = dNeg.pais || localStorage.getItem('geokatu_pais_' + contexto.idNegocio);
               if (pais === 'VEN') {
                     console.warn("[Router POS] Comercio de Venezuela detectado. Redirigiendo a /posven...");
-                    window.location.replace('/posven');
+                    console.warn('[Router POS] Modo multi-pais unificado en /pos (posven retirado).');
                     return;
                 }
                 var perfilParaTicket = dNeg.perfil_fiscal || {

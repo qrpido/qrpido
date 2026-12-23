@@ -167,7 +167,7 @@
                             Cargar Respaldo (.txt)
                         </button>
                         <div class="divisor-dropdown-pos"></div>
-                        <button type="button" onclick="window.irAPortalGeokatu('mapatienda')" class="item-dropdown-pos">
+                        <button type="button" onclick="window.irAPortalGeokatu('wms')" class="item-dropdown-pos">
                             <svg class="icono-pos" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
                             Mapa de la Tienda
                         </button>
@@ -1147,7 +1147,7 @@ window.irAPortalGeokatu = function(destino) {
         var ctx = (window.AuthGate && window.AuthGate._estado) ? window.AuthGate._estado.contextoActivo : null;
         var rolLocal = (localStorage.getItem('geokatu_cajero_rol') || '').toLowerCase();
         var esEmpleado = (ctx && ctx.esDueno === false) || (!ctx && rolLocal && rolLocal !== 'dueño' && rolLocal !== 'owner');
-        window.location.href = esEmpleado ? 'oficinaempleado.html' : 'oficina.html';
+        if (!esEmpleado && window.GEOKATU_EMBED?.activo) { window.GEOKATU_EMBED.navegar('config'); return; } window.location.href = esEmpleado ? 'oficinaempleado.html' : '/';
         return;
     }
     window.location.href = destino + '?sede=' + encodeURIComponent(sedeActiva);
@@ -1262,6 +1262,7 @@ window.mostrarAvisoPos = function(mensaje) {
     </div>
   </div>
 <script type="module" src="./pos.js"></script> 
+  <script src="/katu/katu-embed.js?v=sa6" defer></script>
 </body>
 </html>
 

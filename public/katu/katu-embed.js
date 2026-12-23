@@ -1,4 +1,4 @@
-// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-05)
+// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-06)
 // Cero dependencias externas, 0 CDN, 0 dialogos nativos, 0 emojis.
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -8,6 +8,17 @@
   if (!isEmbedded) return;
 
   document.documentElement.dataset.saEmbed = '1';
+
+  // Ocultar cabeceras redundantes en vistas heredadas embebidas sin romper su funcionalidad
+  if (!document.getElementById('katu-embed-style')) {
+    var st = document.createElement('style');
+    st.id = 'katu-embed-style';
+    st.textContent = [
+      'html[data-sa-embed="1"] [data-ocultar-embed="1"]{display:none!important}',
+      'html[data-sa-embed="1"] .btn-volver-oficina{display:none!important}',
+    ].join('');
+    (document.head || document.documentElement).appendChild(st);
+  }
 
   var RUTA_A_MODULO = {
     '/geokatu-whatsapp-cmv.html': 'whatsapp',
@@ -22,6 +33,8 @@
     '/stock': 'wms',
     '/inventario.html': 'wms',
     '/inventario': 'wms',
+    '/mapatienda.html': 'wms',
+    '/mapatienda': 'wms',
     '/oficina.html': 'config',
     '/oficina': 'config',
     '/gestion-negocio.html': 'config',
@@ -70,14 +83,15 @@
         avisarPadre({ type: 'geokatu:superapp:navigate', modulo: modId });
       }
     } catch {
-      // Mantener navegacion estandar si URL no es valida
+      // Mantener navegacion estandar
     }
   });
 
   window.GEOKATU_EMBED = Object.freeze({
     activo: true,
     navegar: function (modulo) {
-      avisarPadre({ type: 'geokatu:superapp:navigate', modulo: String(modulo || 'edt') });
+      var destino = RUTA_A_MODULO['/' + String(modulo || '').replace(/^\/+/, '')] || String(modulo || 'edt');
+      avisarPadre({ type: 'geokatu:superapp:navigate', modulo: destino });
     },
     avisar: function (texto) {
       avisarPadre({ type: 'geokatu:superapp:toast', text: String(texto || '').slice(0, 120) });

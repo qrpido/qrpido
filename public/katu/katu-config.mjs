@@ -1,4 +1,4 @@
-// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-05)
+// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-06)
 // Reemplaza oficina.html, oficina.js y gestion-negocio.html sin iframes ni dobles menus.
 // 100% Offline-First, cero CDN, cero select nativo, cero dialogos nativos, cero emojis.
 
@@ -9,7 +9,13 @@ import {
   cargarContextoNegocioLocal,
   guardarContextoNegocioLocal,
   construirVariablesAgenteDesdeContexto,
-} from './katu-bus.mjs?v=sa5';
+} from './katu-bus.mjs?v=sa6';
+
+import {
+  aplicarContextoAPerfilWhatsApp,
+  sincronizarConfigNube,
+  cargarConfigNube,
+} from './katu-nube.mjs?v=sa6';
 
 export const EQUIPO_STORAGE_KEY = 'geokatu.katu.equipo.v1';
 export const SEDES_STORAGE_KEY = 'geokatu.katu.sedes.v1';
@@ -129,6 +135,8 @@ export function renderVistaConfiguracionKatu(container, {
     tipoSedeNueva: 'piso_venta',
     confirmDelOp: '',
     confirmDelSede: '',
+    syncEstado: 'local',
+    hidratoNube: false,
   };
   container._katuCfgState = uiState;
 
@@ -139,14 +147,42 @@ export function renderVistaConfiguracionKatu(container, {
   let equipo = cargarEquipoLocal();
   let sedes = cargarSedesLocal();
 
+  async function sincronizarAhora({ silencioso = false } = {}) {
+    uiState.syncEstado = 'sincronizando';
+    dibujar();
+    const res = await sincronizarConfigNube({ ctx, equipo, sedes });
+    uiState.syncEstado = res.ok ? 'nube' : 'local_pendiente';
+    dibujar();
+    if (!silencioso) {
+      onAviso(res.ok ? 'Identidad, equipo y sedes respaldados en Firestore.' : 'Guardado local (sin sesion o sin red).');
+    }
+  }
+
   function guardarYPropagar(nuevoCtx, aviso = 'Configuracion guardada.') {
     ctx = guardarContextoNegocioLocal(nuevoCtx);
+    aplicarContextoAPerfilWhatsApp(ctx);
     onContextoActualizado(ctx);
     if (typeof onSincronizarNube === 'function') {
       void onSincronizarNube({ ctx, equipo, sedes });
     }
+    void sincronizarAhora({ silencioso: true });
     onAviso(aviso);
     dibujar();
+  }
+
+  if (!uiState.hidratoNube) {
+    uiState.hidratoNube = true;
+    void cargarConfigNube(ctx).then((res) => {
+      if (res.ok && res.contexto && res.contexto.actualizadoEnMs > ctx.actualizadoEnMs) {
+        ctx = guardarContextoNegocioLocal(res.contexto);
+        uiState.syncEstado = 'nube';
+        onContextoActualizado(ctx);
+        dibujar();
+      } else if (res.ok) {
+        uiState.syncEstado = 'nube';
+        dibujar();
+      }
+    });
   }
 
   function dibujar() {
@@ -163,12 +199,33 @@ export function renderVistaConfiguracionKatu(container, {
     sm.textContent = `Nicho: ${ctx.nicho} · Sede activa: ${ctx.sedeActivaNombre}`;
     tg.append(h2, sm);
 
+    const ctrls = document.createElement('div');
+    ctrls.className = 'sa-stage-controls';
+
+    const pill = document.createElement('span');
+    pill.className = 'sa-sync-pill';
+    pill.dataset.estado = uiState.syncEstado;
+    pill.textContent =
+      uiState.syncEstado === 'nube'
+        ? 'Firestore OK'
+        : uiState.syncEstado === 'sincronizando'
+          ? 'Guardando...'
+          : 'Local offline';
+
+    const btnSync = document.createElement('button');
+    btnSync.type = 'button';
+    btnSync.className = 'btn sm ghost';
+    btnSync.textContent = 'Sincronizar';
+    btnSync.addEventListener('click', () => void sincronizarAhora({ silencioso: false }));
+
     const btnBack = document.createElement('button');
     btnBack.type = 'button';
     btnBack.className = 'btn sm primary';
     btnBack.textContent = 'KATU';
     btnBack.addEventListener('click', onVolverEdt);
-    head.append(tg, btnBack);
+
+    ctrls.append(pill, btnSync, btnBack);
+    head.append(tg, ctrls);
     container.append(head);
 
     const body = document.createElement('div');
@@ -395,6 +452,7 @@ export function renderVistaConfiguracionKatu(container, {
           }),
         ]);
         if (typeof onSincronizarNube === 'function') void onSincronizarNube({ ctx, equipo, sedes });
+        void sincronizarAhora({ silencioso: true });
         onAviso('Operario registrado.');
         dibujar();
       });
@@ -489,6 +547,7 @@ export function renderVistaConfiguracionKatu(container, {
           ...sedes,
           normalizarSede({ nombre, tipo: uiState.tipoSedeNueva, direccion: inDirS.value }),
         ]);
+        void sincronizarAhora({ silencioso: true });
         onAviso('Sede creada.');
         dibujar();
       });
@@ -559,10 +618,20 @@ export function renderVistaConfiguracionKatu(container, {
       const row = document.createElement('div');
       row.className = 'sa-chips-row';
 
+      const btnPushWa = document.createElement('button');
+      btnPushWa.type = 'button';
+      btnPushWa.className = 'btn sm primary';
+      btnPushWa.textContent = 'Aplicar al Agente WhatsApp';
+      btnPushWa.addEventListener('click', () => {
+        aplicarContextoAPerfilWhatsApp(ctx);
+        onContextoActualizado(ctx);
+        onAviso('Variables del negocio aplicadas al perfil del Agente WhatsApp.');
+      });
+
       const btnWa = document.createElement('button');
       btnWa.type = 'button';
-      btnWa.className = 'btn sm primary';
-      btnWa.textContent = 'Ir a Agente WhatsApp';
+      btnWa.className = 'btn sm ghost';
+      btnWa.textContent = 'Abrir Agente';
       btnWa.addEventListener('click', () => onAbrirModulo('whatsapp'));
 
       const btnWms = document.createElement('button');
@@ -581,7 +650,7 @@ export function renderVistaConfiguracionKatu(container, {
       linkPas.href = '/pasarelas.html';
       linkPas.textContent = 'Pasarelas de Pago';
 
-      row.append(btnWa, btnWms, linkKyc, linkPas);
+      row.append(btnPushWa, btnWa, btnWms, linkKyc, linkPas);
       card.append(row);
       body.append(card);
     }

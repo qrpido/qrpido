@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-05)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-06)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,7 +16,7 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa5';
+} from './superapp-tablas.mjs?v=sa6';
 
 import {
   sincronizarProyectoNube,
@@ -26,21 +26,21 @@ import {
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa5';
+} from './superapp-sync.mjs?v=sa6';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa5';
+} from './superapp-billetera.mjs?v=sa6';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa5';
+} from '../../katu/katu-bus.mjs?v=sa6';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa5';
+} from '../../katu/katu-config.mjs?v=sa6';
 
 const ICONOS_SVG = {
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
