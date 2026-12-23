@@ -279,6 +279,32 @@
             "value": "geolocation=(self), camera=(self), microphone=(self)"
           }
         ]
+      },
+      {
+        "source": "/wms",
+        "headers": [
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "camera=(self)"
+          }
+        ]
+      },
+      {
+        "source": "/wms.html",
+        "headers": [
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "camera=(self)"
+          }
+        ]
       }
     ],
     "rewrites": [

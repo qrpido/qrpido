@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Agenda Operativa | QRpido</title>
+    <title>Agenda Operativa | GEOKATU</title>
     
     <style>
         :root { 
@@ -204,7 +204,7 @@
         </div>
     </div>
     <script type="module">
-        import QRpidoDB from './core-db.js';
+        import GeokatuDB from './core-db.js';
                 // --- MOTOR DE DESPACHO LOGÍSTICO (FASE 5) ---
         window.procesarTextoWhatsApp = () => {
             if (navigator.vibrate) navigator.vibrate(30);
@@ -249,7 +249,7 @@
 
             try {
                 // Puente atómico hacia el backend
-                const { success, error } = await QRpidoDB.LogisticaService.registrarDespachoSUI({
+                const { success, error } = await GeokatuDB.LogisticaService.registrarDespachoSUI({
                     ticketPublico,
                     ticketSecreto,
                     conductorUid
@@ -285,7 +285,7 @@
             if(!conductorUid) return alert("⚠️ Necesitas el UID del domiciliario en el campo para aplicar el Strike.");
 
 
-            const { success, error } = await QRpidoDB.LogisticaService.ejecutarKillSwitch(ticketPublico, conductorUid);
+            const { success, error } = await GeokatuDB.LogisticaService.ejecutarKillSwitch(ticketPublico, conductorUid);
             if (success) {
                 alert(`🚨 Kill-Switch Ejecutado.`);
                 document.getElementById('panel-despacho').style.display = 'none';
@@ -308,17 +308,17 @@
         }
         window.iniciarConGoogle = async () => {
             if (navigator.vibrate) navigator.vibrate(30);
-            const { success, error } = await QRpidoDB.SecurityService.iniciarConGoogle();
+            const { success, error } = await GeokatuDB.SecurityService.iniciarConGoogle();
             if (!success) alert("Error de acceso: " + error);
         };
         // Observador de Sesión
-        QRpidoDB.SecurityService.observarEstadoSesion(async (user) => {
+        GeokatuDB.SecurityService.observarEstadoSesion(async (user) => {
             if (user) {
                 document.getElementById('login-screen').style.display = 'none';
                 document.getElementById('agenda-screen').style.display = 'block';
                 
                 // Aquí determinamos si es Premium para quitar el blur de la telemetría
-                const { success: dirSuccess, data: dirData } = await QRpidoDB.AdminService.obtenerNegocioPorUsuario(user.uid, user.email, "estandar");
+                const { success: dirSuccess, data: dirData } = await GeokatuDB.AdminService.obtenerNegocioPorUsuario(user.uid, user.email, "estandar");
                 if (dirSuccess && dirData) {
                     const isPremium = (dirData.premium === "SI" || dirData.premium === true);
                     document.getElementById('ui-rango').innerText = isPremium ? "👑 Socio VIP" : "🏢 Socio Estándar";
@@ -336,7 +336,7 @@
             }
         });
     </script>
-  <script src="/katu/katu-embed.js?v=sa6" defer></script>
+    <script src="/katu/katu-embed.js?v=sa7" defer></script>
 </body>
 </html>
 

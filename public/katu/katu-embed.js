@@ -1,7 +1,17 @@
-// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-06)
+// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-07)
 // Cero dependencias externas, 0 CDN, 0 dialogos nativos, 0 emojis.
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  // Evitar rechazo no controlado de Firebase Analytics Installations en modo offline
+  window.addEventListener('unhandledrejection', function (ev) {
+    var r = ev && ev.reason;
+    var code = r && typeof r === 'object' ? String(r.code || '') : '';
+    var msg = r && typeof r === 'object' ? String(r.message || '') : String(r || '');
+    if (code === 'installations/app-offline' || msg.indexOf('installations/app-offline') !== -1) {
+      ev.preventDefault();
+    }
+  });
 
   var qs = new URLSearchParams(window.location.search);
   var isEmbedded = qs.get('embed') === '1' || window.self !== window.top;

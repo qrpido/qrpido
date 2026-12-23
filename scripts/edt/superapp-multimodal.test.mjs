@@ -41,6 +41,9 @@ import {
   normalizarOperario,
   normalizarSede,
   generarPinOperarioSeguro,
+  resolverSedeActivaTrasBorrado,
+  aplicarCambioBorradorIdentidad,
+  MIN_MS_CONFIRMAR_BORRADO,
 } from '../../public/katu/katu-config.mjs';
 import {
   normalizarProductoWms,
@@ -67,7 +70,7 @@ import {
 const require = createRequire(import.meta.url);
 const backendPolicy = require('../../functions-whatsapp/src/limits/billeteraPolicy.js');
 
-test('SA-06 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Service Workers intactos', () => {
+test('SA-07 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Service Workers intactos', () => {
   const indexHtml = fs.readFileSync('public/index.html', 'utf8');
   const edtHtml = fs.readFileSync('public/edt.html', 'utf8');
   const geoHtml = fs.readFileSync('public/geo.html', 'utf8');
@@ -79,32 +82,32 @@ test('SA-06 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Servic
   // 1. Raiz / (index.html) ahora es el Shell Dual GEO | KATU y /edt sigue 100% vivo
   assert.match(indexHtml, /GEOKATU · GEO \| KATU/);
   assert.match(indexHtml, /app\.mjs\?v=gk80r4/);
-  assert.match(indexHtml, /superapp-shell\.css\?v=sa6/);
-  assert.match(indexHtml, /superapp-shell\.mjs\?v=sa6/);
+  assert.match(indexHtml, /superapp-shell\.css\?v=sa7/);
+  assert.match(indexHtml, /superapp-shell\.mjs\?v=sa7/);
   assert.match(indexHtml, /frame-src 'self'/);
   assert.match(indexHtml, /form-action 'none'/);
   assert.match(indexHtml, /https:\/\/firestore\.googleapis\.com/);
 
   assert.match(edtHtml, /edt-vivo\.css\?v=gk80r4/);
   assert.match(edtHtml, /app\.mjs\?v=gk80r4/);
-  assert.match(edtHtml, /superapp-shell\.css\?v=sa6/);
-  assert.match(edtHtml, /superapp-shell\.mjs\?v=sa6/);
+  assert.match(edtHtml, /superapp-shell\.css\?v=sa7/);
+  assert.match(edtHtml, /superapp-shell\.mjs\?v=sa7/);
 
   // 2. Mapa preservado en /geo (public/geo.html)
   assert.ok(geoHtml.length > 10000, 'public/geo.html debe conservar el mapa vectorial completo');
   assert.equal(geoHtml.includes('superapp-shell.mjs'), false, 'public/geo.html no debe ser reemplazado por EDT');
 
   // 3. SW unificado v24 en raiz + SW /edt v4
-  assert.match(swEdt, /edt-sovereign-gk80r4-sa6/);
-  assert.match(swEdt, /superapp-billetera\.mjs\?v=sa6/);
-  assert.match(swRoot, /geokatu-cache-v26-pwa-geokatu/);
+  assert.match(swEdt, /edt-sovereign-gk80r4-sa7/);
+  assert.match(swEdt, /superapp-billetera\.mjs\?v=sa7/);
+  assert.match(swRoot, /geokatu-cache-v27-pwa-geokatu/);
   for (const asset of [
-    '/geo.html',
+    '/geo',
     '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
-    '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa6',
-    '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa6',
-    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa6',
-    '/geokatu-whatsapp-cmv.html',
+    '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa7',
+    '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa7',
+    '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa7',
+    '/geokatu-whatsapp-cmv',
     '/wa-cmv/embed-bridge.js',
   ]) {
     assert.ok(swRoot.includes(asset), `Falta en SW raiz v24: ${asset}`);
@@ -124,7 +127,7 @@ test('SA-06 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Servic
   assert.ok(headers.some((h) => h.source === '/index.html' && h.headers.some((x) => x.key === 'Permissions-Policy')));
 });
 
-test('SA-06 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, cero emojis', () => {
+test('SA-07 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, cero emojis', () => {
   const files = [
     'public/edt/v-edt-vivo-1/superapp-tablas.mjs',
     'public/edt/v-edt-vivo-1/superapp-sync.mjs',
@@ -146,7 +149,7 @@ test('SA-06 Reglas de diseno: cero CDN, cero <select>, cero dialogos nativos, ce
   }
 });
 
-test('SA-06 Perfiles, mapa en /geo.html (sin recursion de /) y pool LRU <= 2 iframes', () => {
+test('SA-07 Perfiles, mapa en /geo.html (sin recursion de /) y pool LRU <= 2 iframes', () => {
   const comercio = crearProyectoConfig({
     projectKey: 'Floristeria Sol',
     nombre: 'Floristeria Sol',
@@ -158,8 +161,8 @@ test('SA-06 Perfiles, mapa en /geo.html (sin recursion de /) y pool LRU <= 2 ifr
   assert.ok(comercio.modulosActivos.includes('pos'));
 
   const mapaMod = CATALOGO_MODULOS.find((m) => m.id === 'mapa');
-  assert.equal(mapaMod.ruta, '/geo.html');
-  assert.equal(construirUrlModulo('mapa', { spaceId: 'sp1' }), '/geo.html?embed=1&proyectoEdtId=sp1');
+  assert.equal(mapaMod.ruta, '/geo');
+  assert.equal(construirUrlModulo('mapa', { spaceId: 'sp1' }), '/geo?embed=1&proyectoEdtId=sp1');
 
   const finca = cambiarPerfilProyecto({ ...comercio, tablas: [] }, 'finca', true);
   assert.equal(finca.perfil, 'finca');
@@ -173,7 +176,7 @@ test('SA-06 Perfiles, mapa en /geo.html (sin recursion de /) y pool LRU <= 2 ifr
   assert.equal(Object.keys(PERFILES_PROYECTO).length, 4);
 });
 
-test('SA-06 AppCheck headers, ORIGINS_AUTH ampliado y puerta GEO para verificados', () => {
+test('SA-07 AppCheck headers, ORIGINS_AUTH ampliado y puerta GEO para verificados', () => {
   assert.ok(ORIGINS_AUTH.includes('https://www.geokatu.com'));
   assert.ok(ORIGINS_AUTH.includes('https://geokatu.com'));
   assert.ok(ORIGINS_AUTH.includes('https://geo-katu.web.app'));
@@ -192,7 +195,7 @@ test('SA-06 AppCheck headers, ORIGINS_AUTH ampliado y puerta GEO para verificado
   assert.equal(evaluarAccesoGeo({ admin: { rol: 'superadmin' } }).autorizado, true);
 });
 
-test('SA-06 Billetera prepago ($180k / 3M garantia / 60d devolucion / $50k recarga / 30d hibernacion) + Hash libro', async () => {
+test('SA-07 Billetera prepago ($180k / 3M garantia / 60d devolucion / $50k recarga / 30d hibernacion) + Hash libro', async () => {
   assert.equal(POLITICA_COMERCIAL.instalacionCop, 180000);
   assert.equal(POLITICA_COMERCIAL.garantiaMeses, 3);
   assert.equal(POLITICA_COMERCIAL.devolucionDiasCalendario, 60);
@@ -243,7 +246,7 @@ test('SA-06 Billetera prepago ($180k / 3M garantia / 60d devolucion / $50k recar
   assert.equal(hex.length, 64);
 });
 
-test('SA-06 Motor de Tablas, Sync Firestore, Analytics WA 0 PII, TTL y Reglas Blindadas', () => {
+test('SA-07 Motor de Tablas, Sync Firestore, Analytics WA 0 PII, TTL y Reglas Blindadas', () => {
   const cfg = crearProyectoConfig({ projectKey: 'Clinica Pinares', perfil: 'servicios' });
   const res = calcularResumenTabla(cfg.tablas[0]);
   assert.equal(res.totalFilas, 2);
@@ -280,7 +283,7 @@ test('SA-06 Motor de Tablas, Sync Firestore, Analytics WA 0 PII, TTL y Reglas Bl
   }
 });
 
-test('SA-06 Nucleo limpio KATU: Identidad /, Bus, Config/Branding, WMS Produccion y reglas estrictas', () => {
+test('SA-07 Nucleo limpio KATU: Identidad /, Bus, Config/Branding, WMS Produccion y reglas estrictas', () => {
   const indexHtml = fs.readFileSync('public/index.html', 'utf8');
   const wmsHtml = fs.readFileSync('public/wms.html', 'utf8');
   const swRoot = fs.readFileSync('public/sw.js', 'utf8');
@@ -293,19 +296,19 @@ test('SA-06 Nucleo limpio KATU: Identidad /, Bus, Config/Branding, WMS Produccio
   const cfgMod = CATALOGO_MODULOS.find((m) => m.id === 'config');
   const wmsMod = CATALOGO_MODULOS.find((m) => m.id === 'wms');
   assert.equal(cfgMod.tipo, 'nativo');
-  assert.equal(wmsMod.ruta, '/wms.html');
+  assert.equal(wmsMod.ruta, '/wms');
   assert.equal(CATALOGO_MODULOS.some((m) => m.ruta === '/oficina.html'), false);
   assert.equal(CATALOGO_MODULOS.some((m) => m.ruta === '/stock.html'), false);
 
   // 3. Precache v25 incluye /wms.html y /katu/*
   for (const asset of [
-    '/wms.html',
-    '/katu/katu-bus.mjs?v=sa6',
-    '/katu/katu-embed.js?v=sa6',
-    '/katu/katu-config.mjs?v=sa6',
-    '/katu/katu-wms.mjs?v=sa6',
-    '/katu/katu-wms-ui.mjs?v=sa6',
-    '/katu/katu-wms.css?v=sa6',
+    '/wms',
+    '/katu/katu-bus.mjs?v=sa7',
+    '/katu/katu-embed.js?v=sa7',
+    '/katu/katu-config.mjs?v=sa7',
+    '/katu/katu-wms.mjs?v=sa7',
+    '/katu/katu-wms-ui.mjs?v=sa7',
+    '/katu/katu-wms.css?v=sa7',
   ]) {
     assert.ok(swRoot.includes(asset), `Falta en SW v25: ${asset}`);
   }
@@ -330,8 +333,8 @@ test('SA-06 Nucleo limpio KATU: Identidad /, Bus, Config/Branding, WMS Produccio
     assert.equal(cdnRx.test(txt), false, `Sin CDN en ${f}`);
     assert.equal(/<select\b/i.test(txt), false, `Sin <select> en ${f}`);
   }
-  assert.match(wmsHtml, /katu-embed\.js\?v=sa6/);
-  assert.match(wmsHtml, /katu-wms-ui\.mjs\?v=sa6/);
+  assert.match(wmsHtml, /katu-embed\.js\?v=sa7/);
+  assert.match(wmsHtml, /katu-wms-ui\.mjs\?v=sa7/);
 
   // 5. Bus de identidad -> variables_negocio para Agente WhatsApp
   const ctx = normalizarContextoNegocio({
@@ -389,7 +392,7 @@ test('SA-06 Nucleo limpio KATU: Identidad /, Bus, Config/Branding, WMS Produccio
   assert.match(exportarKardexCsv([mv1.movimiento, mv2.movimiento]), /CAF-01/);
 });
 
-test('SA-06 Sync Firestore (updateMask seguro, AppCheck, Outbox WMS, perfil WA) y saneamiento de SW/enlaces', async () => {
+test('SA-07 Sync Firestore (updateMask seguro, AppCheck, Outbox WMS, perfil WA) y saneamiento de SW/enlaces', async () => {
   // 1. updateMask estricto en Directorio/{uid}: NUNCA incluye kyc_verificado ni premium
   const urlMask = construirUrlPatchConMask('Directorio/u1', CAMPOS_SEGUROS_DIRECTORIO);
   assert.match(urlMask, /updateMask\.fieldPaths=nombre/);
@@ -464,17 +467,84 @@ test('SA-06 Sync Firestore (updateMask seguro, AppCheck, Outbox WMS, perfil WA) 
 
   // 5. SW v26 sin rutas muertas de legados + katu-embed.js en pos, negocio, agenda, geo
   const swRoot = fs.readFileSync('public/sw.js', 'utf8');
-  assert.ok(swRoot.includes('/katu/katu-nube.mjs?v=sa6'));
+  assert.ok(swRoot.includes('/katu/katu-nube.mjs?v=sa7'));
   for (const dead of ["'/oficina.html'", "'/stock.html'", "'/inventario.html'", "'/mapatienda.html'", "'/terminal.html'"]) {
     assert.equal(swRoot.includes(dead), false, `Ruta muerta aun en sw.js: ${dead}`);
   }
   for (const page of ['public/pos.html', 'public/negocio.html', 'public/agenda.html', 'public/geo.html', 'public/wms.html']) {
     const html = fs.readFileSync(page, 'utf8');
-    assert.ok(html.includes('/katu/katu-embed.js?v=sa6'), `Falta katu-embed.js en ${page}`);
+    assert.ok(html.includes('/katu/katu-embed.js?v=sa7'), `Falta katu-embed.js en ${page}`);
   }
 
   // 6. Cero CDN / emojis / dialogos / <select> en katu-nube.mjs
   const nubeTxt = fs.readFileSync('public/katu/katu-nube.mjs', 'utf8');
   assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(nubeTxt), false);
   assert.equal(/<select\b/i.test(nubeTxt), false);
+});
+
+test('SA-07 Cierre total auditoria INI: cleanUrls SW v27 (0 .html + unwrap 301), borrador identidad, doble toque, sede huerfana, popstate y CSP /wms', () => {
+  const swRoot = fs.readFileSync('public/sw.js', 'utf8');
+  const swEdt = fs.readFileSync('public/edt/sw-edt.js', 'utf8');
+  const shell = fs.readFileSync('public/edt/v-edt-vivo-1/superapp-shell.mjs', 'utf8');
+  const shellCss = fs.readFileSync('public/edt/v-edt-vivo-1/superapp-shell.css', 'utf8');
+  const wmsHtml = fs.readFileSync('public/wms.html', 'utf8');
+  const agendaHtml = fs.readFileSync('public/agenda.html', 'utf8');
+  const offlineHtml = fs.readFileSync('public/offline.html', 'utf8');
+  const fbJson = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+
+  // 1. P0: Ninguna ruta .html en precache de /sw.js ni en CATALOGO_MODULOS, y unwrap 301 presente en ambos SW
+  assert.match(swRoot, /clonarSinRedireccion/);
+  assert.match(swRoot, /normalizarRutaCleanUrl/);
+  assert.match(swEdt, /clonarSinRedireccion/);
+  const arrMatch = swRoot.match(/const urlsToCache = \[([\s\S]*?)\];/);
+  assert.ok(arrMatch, 'urlsToCache debe existir en public/sw.js');
+  assert.equal(/\.html['"]/i.test(arrMatch[1]), false, 'urlsToCache NO debe contener rutas .html');
+  for (const mod of CATALOGO_MODULOS) {
+    assert.equal(/\.html$/i.test(mod.ruta), false, `Modulo ${mod.id} no debe usar .html: ${mod.ruta}`);
+  }
+
+  // 2. P1: Preservar texto tecleado al tocar chips 24h / nicho / tema
+  const draft1 = { nombre: 'TEST_INI_Cafe', whatsapp: '573001112233', direccion: 'Cra 14 #12-40', horario24h: false, nicho: 'Tienda / Minimercado', tema: 'carbon' };
+  const draft2 = aplicarCambioBorradorIdentidad(draft1, { horario24h: true });
+  const draft3 = aplicarCambioBorradorIdentidad(draft2, { nicho: 'Restaurante / Cafe', tema: 'ambar' });
+  assert.equal(draft3.nombre, 'TEST_INI_Cafe');
+  assert.equal(draft3.whatsapp, '573001112233');
+  assert.equal(draft3.direccion, 'Cra 14 #12-40');
+  assert.equal(draft3.horario24h, true);
+  assert.equal(draft3.nicho, 'Restaurante / Cafe');
+
+  // 3. P1: Doble toque seguro con cooldown minimo y boton Cancelar en katu-config.mjs
+  assert.ok(MIN_MS_CONFIRMAR_BORRADO >= 200);
+  const cfgTxt = fs.readFileSync('public/katu/katu-config.mjs', 'utf8');
+  assert.match(cfgTxt, /confirmDelOpTs/);
+  assert.match(cfgTxt, /href = '\/oficinaempleado'/);
+  assert.match(cfgTxt, /href = '\/kyc'/);
+  assert.match(cfgTxt, /href = '\/pasarelas'/);
+
+  // 4. P1: popstate cierra drawer y sub-ventanas sin restriccion < 1024 + marca KATU blindada en /
+  assert.equal(shell.includes('if (state.drawerOpen && window.innerWidth < 1024)'), false);
+  assert.match(shell, /blindarMarcaCabeceraKatu/);
+  assert.match(shell, /etiquetaRaizActiva/);
+  assert.equal(shell.includes("href = '/kyc.html'"), false);
+
+  // 5. P2: Sede eliminada no deja referencia huerfana
+  const reasig = resolverSedeActivaTrasBorrado(
+    { nombre: 'Cafe', sedeActivaId: 'sede_del', sedeActivaNombre: 'TEST_INI_Bodega' },
+    [{ id: 'principal', nombre: 'Sede Principal', tipo: 'piso_venta' }],
+  );
+  assert.equal(reasig.cambiado, true);
+  assert.equal(reasig.contexto.sedeActivaId, 'principal');
+  assert.equal(reasig.contexto.sedeActivaNombre, 'Sede Principal');
+
+  // 6. P2: Meta CSP en wms.html, headers /wms en firebase.json, 0 marca QRpido/emoji en agenda y offline, filtro installations/app-offline
+  assert.match(wmsHtml, /http-equiv="Content-Security-Policy"/);
+  assert.ok((fbJson.hosting.headers || []).some((h) => h.source === '/wms'));
+  assert.equal(/QRpido/i.test(agendaHtml), false, 'agenda.html sin marca QRpido');
+  assert.equal(/QRpido/i.test(offlineHtml), false, 'offline.html sin marca QRpido');
+  assert.equal(offlineHtml.includes('📡'), false, 'offline.html sin emoji');
+  const embedTxt = fs.readFileSync('public/katu/katu-embed.js', 'utf8');
+  assert.match(embedTxt, /installations\/app-offline/);
+
+  // 7. P3: Boton Quitar no se parte en 2 lineas
+  assert.match(shellCss, /\.sa-del-btn\{[^}]*white-space:nowrap/);
 });

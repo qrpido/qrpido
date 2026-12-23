@@ -1,4 +1,4 @@
-// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-06)
+// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-07)
 // Reemplaza oficina.html, oficina.js y gestion-negocio.html sin iframes ni dobles menus.
 // 100% Offline-First, cero CDN, cero select nativo, cero dialogos nativos, cero emojis.
 
@@ -9,16 +9,17 @@ import {
   cargarContextoNegocioLocal,
   guardarContextoNegocioLocal,
   construirVariablesAgenteDesdeContexto,
-} from './katu-bus.mjs?v=sa6';
+} from './katu-bus.mjs?v=sa7';
 
 import {
   aplicarContextoAPerfilWhatsApp,
   sincronizarConfigNube,
   cargarConfigNube,
-} from './katu-nube.mjs?v=sa6';
+} from './katu-nube.mjs?v=sa7';
 
 export const EQUIPO_STORAGE_KEY = 'geokatu.katu.equipo.v1';
 export const SEDES_STORAGE_KEY = 'geokatu.katu.sedes.v1';
+export const MIN_MS_CONFIRMAR_BORRADO = 250;
 
 export const ROLES_EQUIPO = Object.freeze([
   Object.freeze({ id: 'cajero', titulo: 'Cajero POS', permisos: ['pos', 'catalogo'] }),
@@ -46,7 +47,7 @@ export function normalizarOperario(raw = {}) {
   const rolValido = ROLES_EQUIPO.some((r) => r.id === raw.rol) ? raw.rol : 'cajero';
   const pinLimpio = String(raw.pin || '').replace(/\D+/g, '').slice(0, 4);
   return {
-    id: String(raw.id || 'op_' + Date.now()).trim().slice(0, 48),
+    id: String(raw.id || 'op_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)).trim().slice(0, 48),
     nombre: String(raw.nombre || '').trim().slice(0, 80),
     telefono: String(raw.telefono || '').replace(/\D+/g, '').slice(0, 15),
     rol: rolValido,
@@ -61,7 +62,7 @@ export function normalizarOperario(raw = {}) {
 export function normalizarSede(raw = {}) {
   const tipoValido = TIPOS_SEDE.some((t) => t.id === raw.tipo) ? raw.tipo : 'piso_venta';
   return {
-    id: String(raw.id || 'sede_' + Date.now()).trim().slice(0, 48),
+    id: String(raw.id || 'sede_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)).trim().slice(0, 48),
     nombre: String(raw.nombre || 'Sede Principal').trim().slice(0, 60) || 'Sede Principal',
     tipo: tipoValido,
     direccion: String(raw.direccion || '').trim().slice(0, 120),
@@ -117,6 +118,40 @@ export function guardarSedesLocal(lista, storage = globalThis.localStorage) {
 }
 
 /**
+ * Reasigna la sede activa si fue eliminada para evitar referencias huerfanas en cabecera y variables_negocio.
+ */
+export function resolverSedeActivaTrasBorrado(ctxActual, sedesRestantes = []) {
+  const c = normalizarContextoNegocio(ctxActual);
+  const lista = Array.isArray(sedesRestantes) && sedesRestantes.length
+    ? sedesRestantes
+    : [normalizarSede({ id: 'principal', nombre: 'Sede Principal', tipo: 'piso_venta' })];
+  const existe = lista.find((s) => s.id === c.sedeActivaId);
+  if (existe) {
+    return { cambiado: false, contexto: c };
+  }
+  const nueva = lista[0];
+  return {
+    cambiado: true,
+    contexto: normalizarContextoNegocio({
+      ...c,
+      sedeActivaId: nueva.id,
+      sedeActivaNombre: nueva.nombre,
+    }),
+  };
+}
+
+/**
+ * Fusiona un cambio de chip (24h, nicho, tema) preservando integramente los textos del borrador.
+ */
+export function aplicarCambioBorradorIdentidad(borradorActual, cambios = {}) {
+  const base = borradorActual && typeof borradorActual === 'object' ? borradorActual : {};
+  return {
+    ...base,
+    ...cambios,
+  };
+}
+
+/**
  * Renderiza el modulo nativo Configuracion, Identidad y Branding dentro de un contenedor DOM.
  */
 export function renderVistaConfiguracionKatu(container, {
@@ -129,23 +164,38 @@ export function renderVistaConfiguracionKatu(container, {
 } = {}) {
   if (!container) return;
 
+  let ctx = cargarContextoNegocioLocal();
+  if (ctx.nombre === 'Mi Negocio' && projectTitle && projectTitle !== 'Proyecto Principal' && projectTitle !== 'KATU') {
+    ctx = normalizarContextoNegocio({ ...ctx, nombre: projectTitle });
+  }
+  let equipo = cargarEquipoLocal();
+  let sedes = cargarSedesLocal();
+
+  // Sanear sede huerfana al montar si existia de una sesion anterior
+  const saneoSede = resolverSedeActivaTrasBorrado(ctx, sedes);
+  if (saneoSede.cambiado) {
+    ctx = guardarContextoNegocioLocal(saneoSede.contexto);
+    aplicarContextoAPerfilWhatsApp(ctx);
+  }
+
   const uiState = container._katuCfgState || {
     tab: 'identidad',
     rolNuevo: 'cajero',
     tipoSedeNueva: 'piso_venta',
     confirmDelOp: '',
+    confirmDelOpTs: 0,
     confirmDelSede: '',
+    confirmDelSedeTs: 0,
     syncEstado: 'local',
     hidratoNube: false,
+    draftIdentidad: { ...ctx },
+    draftEquipo: { nombre: '', telefono: '', pin: generarPinOperarioSeguro(), horario: '08:00 - 18:00' },
+    draftSede: { nombre: '', direccion: '' },
   };
+  if (!uiState.draftIdentidad) uiState.draftIdentidad = { ...ctx };
+  if (!uiState.draftEquipo) uiState.draftEquipo = { nombre: '', telefono: '', pin: generarPinOperarioSeguro(), horario: '08:00 - 18:00' };
+  if (!uiState.draftSede) uiState.draftSede = { nombre: '', direccion: '' };
   container._katuCfgState = uiState;
-
-  let ctx = cargarContextoNegocioLocal();
-  if (ctx.nombre === 'Mi Negocio' && projectTitle && projectTitle !== 'Proyecto Principal') {
-    ctx = normalizarContextoNegocio({ ...ctx, nombre: projectTitle });
-  }
-  let equipo = cargarEquipoLocal();
-  let sedes = cargarSedesLocal();
 
   async function sincronizarAhora({ silencioso = false } = {}) {
     uiState.syncEstado = 'sincronizando';
@@ -160,6 +210,7 @@ export function renderVistaConfiguracionKatu(container, {
 
   function guardarYPropagar(nuevoCtx, aviso = 'Configuracion guardada.') {
     ctx = guardarContextoNegocioLocal(nuevoCtx);
+    uiState.draftIdentidad = { ...ctx };
     aplicarContextoAPerfilWhatsApp(ctx);
     onContextoActualizado(ctx);
     if (typeof onSincronizarNube === 'function') {
@@ -174,7 +225,9 @@ export function renderVistaConfiguracionKatu(container, {
     uiState.hidratoNube = true;
     void cargarConfigNube(ctx).then((res) => {
       if (res.ok && res.contexto && res.contexto.actualizadoEnMs > ctx.actualizadoEnMs) {
-        ctx = guardarContextoNegocioLocal(res.contexto);
+        const ajustado = resolverSedeActivaTrasBorrado(res.contexto, sedes).contexto;
+        ctx = guardarContextoNegocioLocal(ajustado);
+        uiState.draftIdentidad = { ...ctx };
         uiState.syncEstado = 'nube';
         onContextoActualizado(ctx);
         dibujar();
@@ -257,6 +310,7 @@ export function renderVistaConfiguracionKatu(container, {
     body.append(tabsRow);
 
     if (uiState.tab === 'identidad') {
+      const draft = uiState.draftIdentidad;
       const card = document.createElement('section');
       card.className = 'card sa-cfg-card';
 
@@ -268,27 +322,43 @@ export function renderVistaConfiguracionKatu(container, {
       const grid = document.createElement('div');
       grid.className = 'sa-cfg-grid';
 
-      const mkField = (label, type, value, placeholder) => {
+      const mkField = (key, label, type, value, placeholder) => {
         const wrap = document.createElement('label');
         wrap.className = 'sa-field';
         const sp = document.createElement('span');
         sp.textContent = label;
         const inp = document.createElement('input');
         inp.type = type;
-        inp.value = value;
+        inp.value = String(value ?? '');
         inp.placeholder = placeholder;
+        inp.addEventListener('input', () => {
+          uiState.draftIdentidad[key] = inp.value;
+        });
         wrap.append(sp, inp);
         return { wrap, inp };
       };
 
-      const fNombre = mkField('Nombre comercial', 'text', ctx.nombre, 'Ej. Clinica Sonrisa Pinares');
-      const fSlogan = mkField('Eslogan corto', 'text', ctx.slogan, 'Ej. Odontologia moderna en Pereira');
-      const fWa = mkField('WhatsApp del negocio (con 57)', 'tel', ctx.whatsapp, '573001234567');
-      const fDir = mkField('Direccion fisica', 'text', ctx.direccion, 'Ej. Cra 14 # 12-40, Pinares');
-      const fPlus = mkField('Plus Code (opcional)', 'text', ctx.plusCode, 'Ej. R769+XX Pereira');
-      const fIg = mkField('Instagram (sin @)', 'text', ctx.instagram, 'minegocio_pereira');
-      const fIni = mkField('Hora apertura', 'time', ctx.horaInicio, '08:00');
-      const fFin = mkField('Hora cierre', 'time', ctx.horaFin, '19:00');
+      const fNombre = mkField('nombre', 'Nombre comercial', 'text', draft.nombre, 'Ej. Clinica Sonrisa Pinares');
+      const fSlogan = mkField('slogan', 'Eslogan corto', 'text', draft.slogan, 'Ej. Odontologia moderna en Pereira');
+      const fWa = mkField('whatsapp', 'WhatsApp del negocio (con 57)', 'tel', draft.whatsapp, '573001234567');
+      const fDir = mkField('direccion', 'Direccion fisica', 'text', draft.direccion, 'Ej. Cra 14 # 12-40, Pinares');
+      const fPlus = mkField('plusCode', 'Plus Code (opcional)', 'text', draft.plusCode, 'Ej. R769+XX Pereira');
+      const fIg = mkField('instagram', 'Instagram (sin @)', 'text', draft.instagram, 'minegocio_pereira');
+      const fIni = mkField('horaInicio', 'Hora apertura', 'time', draft.horaInicio, '08:00');
+      const fFin = mkField('horaFin', 'Hora cierre', 'time', draft.horaFin, '19:00');
+
+      const capturarInputs = () => {
+        uiState.draftIdentidad = aplicarCambioBorradorIdentidad(uiState.draftIdentidad, {
+          nombre: fNombre.inp.value,
+          slogan: fSlogan.inp.value,
+          whatsapp: fWa.inp.value,
+          direccion: fDir.inp.value,
+          plusCode: fPlus.inp.value,
+          instagram: fIg.inp.value,
+          horaInicio: fIni.inp.value,
+          horaFin: fFin.inp.value,
+        });
+      };
 
       grid.append(
         fNombre.wrap, fSlogan.wrap, fWa.wrap, fDir.wrap,
@@ -296,22 +366,25 @@ export function renderVistaConfiguracionKatu(container, {
       );
       card.append(grid);
 
-      // Chip horario 24h
+      // Chip horario 24h (preserva todo lo tecleado en borrador)
       const row24 = document.createElement('div');
       row24.className = 'sa-chips-row';
       const chip24 = document.createElement('button');
       chip24.type = 'button';
       chip24.className = 'chip sa-mini-chip';
-      chip24.setAttribute('aria-pressed', String(ctx.horario24h));
-      chip24.textContent = ctx.horario24h ? 'Atencion 24 horas: ACTIVO' : 'Atencion 24 horas: NO';
+      chip24.setAttribute('aria-pressed', String(Boolean(draft.horario24h)));
+      chip24.textContent = draft.horario24h ? 'Atencion 24 horas: ACTIVO' : 'Atencion 24 horas: NO';
       chip24.addEventListener('click', () => {
-        ctx = normalizarContextoNegocio({ ...ctx, horario24h: !ctx.horario24h });
+        capturarInputs();
+        uiState.draftIdentidad = aplicarCambioBorradorIdentidad(uiState.draftIdentidad, {
+          horario24h: !uiState.draftIdentidad.horario24h,
+        });
         dibujar();
       });
       row24.append(chip24);
       card.append(row24);
 
-      // Nicho por chips
+      // Nicho por chips (preserva borrador)
       const nichoLbl = document.createElement('span');
       nichoLbl.className = 'sa-section-label';
       nichoLbl.textContent = 'Rubro / Nicho comercial';
@@ -321,17 +394,18 @@ export function renderVistaConfiguracionKatu(container, {
         const cBtn = document.createElement('button');
         cBtn.type = 'button';
         cBtn.className = 'chip sa-mini-chip';
-        cBtn.setAttribute('aria-pressed', String(ctx.nicho === n));
+        cBtn.setAttribute('aria-pressed', String(draft.nicho === n));
         cBtn.textContent = n;
         cBtn.addEventListener('click', () => {
-          ctx = normalizarContextoNegocio({ ...ctx, nicho: n });
+          capturarInputs();
+          uiState.draftIdentidad = aplicarCambioBorradorIdentidad(uiState.draftIdentidad, { nicho: n });
           dibujar();
         });
         nichoRow.append(cBtn);
       }
       card.append(nichoLbl, nichoRow);
 
-      // Tema visual (Branding) por chips
+      // Tema visual (Branding) por chips (preserva borrador)
       const temaLbl = document.createElement('span');
       temaLbl.className = 'sa-section-label';
       temaLbl.textContent = 'Estetica / Tema de vitrina';
@@ -341,10 +415,14 @@ export function renderVistaConfiguracionKatu(container, {
         const tBtn = document.createElement('button');
         tBtn.type = 'button';
         tBtn.className = 'chip sa-mini-chip';
-        tBtn.setAttribute('aria-pressed', String(ctx.tema === t.id));
+        tBtn.setAttribute('aria-pressed', String(draft.tema === t.id));
         tBtn.textContent = t.titulo;
         tBtn.addEventListener('click', () => {
-          ctx = normalizarContextoNegocio({ ...ctx, tema: t.id, colorPrimario: t.acento });
+          capturarInputs();
+          uiState.draftIdentidad = aplicarCambioBorradorIdentidad(uiState.draftIdentidad, {
+            tema: t.id,
+            colorPrimario: t.acento,
+          });
           dibujar();
         });
         temaRow.append(tBtn);
@@ -358,17 +436,11 @@ export function renderVistaConfiguracionKatu(container, {
       btnSave.className = 'btn sm primary';
       btnSave.textContent = 'Guardar identidad y propagar';
       btnSave.addEventListener('click', () => {
+        capturarInputs();
         guardarYPropagar(
           {
             ...ctx,
-            nombre: fNombre.inp.value,
-            slogan: fSlogan.inp.value,
-            whatsapp: fWa.inp.value,
-            direccion: fDir.inp.value,
-            plusCode: fPlus.inp.value,
-            instagram: fIg.inp.value,
-            horaInicio: fIni.inp.value,
-            horaFin: fFin.inp.value,
+            ...uiState.draftIdentidad,
           },
           'Identidad y branding guardados y propagados a KATU.',
         );
@@ -387,7 +459,7 @@ export function renderVistaConfiguracionKatu(container, {
       h3.textContent = 'Equipo y Operarios';
       const linkEmp = document.createElement('a');
       linkEmp.className = 'btn sm ghost sa-link-btn';
-      linkEmp.href = '/oficinaempleado.html';
+      linkEmp.href = '/oficinaempleado';
       linkEmp.target = '_blank';
       linkEmp.rel = 'noopener';
       linkEmp.textContent = 'Portal empleado';
@@ -398,19 +470,29 @@ export function renderVistaConfiguracionKatu(container, {
       formGrid.className = 'sa-cfg-grid';
       const inNom = document.createElement('input');
       inNom.type = 'text';
+      inNom.value = uiState.draftEquipo.nombre;
       inNom.placeholder = 'Nombre del operario';
+      inNom.addEventListener('input', () => { uiState.draftEquipo.nombre = inNom.value; });
+
       const inTel = document.createElement('input');
       inTel.type = 'tel';
+      inTel.value = uiState.draftEquipo.telefono;
       inTel.placeholder = 'Telefono (opcional)';
+      inTel.addEventListener('input', () => { uiState.draftEquipo.telefono = inTel.value; });
+
       const inPin = document.createElement('input');
       inPin.type = 'text';
       inPin.maxLength = 4;
-      inPin.value = generarPinOperarioSeguro();
+      inPin.value = uiState.draftEquipo.pin;
       inPin.placeholder = 'PIN 4 digitos';
+      inPin.addEventListener('input', () => { uiState.draftEquipo.pin = inPin.value; });
+
       const inHor = document.createElement('input');
       inHor.type = 'text';
-      inHor.value = '08:00 - 18:00';
+      inHor.value = uiState.draftEquipo.horario;
       inHor.placeholder = 'Turno / Horario';
+      inHor.addEventListener('input', () => { uiState.draftEquipo.horario = inHor.value; });
+
       formGrid.append(inNom, inTel, inPin, inHor);
       card.append(formGrid);
 
@@ -451,6 +533,8 @@ export function renderVistaConfiguracionKatu(container, {
             horario: inHor.value,
           }),
         ]);
+        uiState.draftEquipo = { nombre: '', telefono: '', pin: generarPinOperarioSeguro(), horario: '08:00 - 18:00' };
+        uiState.confirmDelOp = '';
         if (typeof onSincronizarNube === 'function') void onSincronizarNube({ ctx, equipo, sedes });
         void sincronizarAhora({ silencioso: true });
         onAviso('Operario registrado.');
@@ -477,22 +561,47 @@ export function renderVistaConfiguracionKatu(container, {
           sm.textContent = `${rolTxt} · ${op.horario}`;
           info.append(st, sm);
 
+          const acts = document.createElement('div');
+          acts.className = 'row-gap';
+          const confirmando = uiState.confirmDelOp === op.id;
+
+          if (confirmando) {
+            const btnCancel = document.createElement('button');
+            btnCancel.type = 'button';
+            btnCancel.className = 'btn sm ghost';
+            btnCancel.textContent = 'Cancelar';
+            btnCancel.addEventListener('click', () => {
+              uiState.confirmDelOp = '';
+              uiState.confirmDelOpTs = 0;
+              dibujar();
+            });
+            acts.append(btnCancel);
+          }
+
           const btnDel = document.createElement('button');
           btnDel.type = 'button';
-          btnDel.className = 'btn sm ghost sa-del-btn';
-          btnDel.textContent = uiState.confirmDelOp === op.id ? 'Confirmar' : 'Quitar';
-          btnDel.addEventListener('click', () => {
+          btnDel.className = confirmando ? 'btn sm primary sa-del-confirm' : 'btn sm ghost sa-del-btn';
+          btnDel.dataset.confirmar = String(confirmando);
+          btnDel.textContent = confirmando ? 'Confirmar' : 'Quitar';
+          btnDel.addEventListener('click', (ev) => {
+            ev.stopPropagation();
             if (uiState.confirmDelOp !== op.id) {
               uiState.confirmDelOp = op.id;
+              uiState.confirmDelOpTs = Date.now();
+              onAviso(`Pulsa Confirmar para retirar a ${op.nombre}.`);
               dibujar();
               return;
             }
+            if (Date.now() - uiState.confirmDelOpTs < MIN_MS_CONFIRMAR_BORRADO) return;
             equipo = guardarEquipoLocal(equipo.filter((x) => x.id !== op.id));
             uiState.confirmDelOp = '';
+            uiState.confirmDelOpTs = 0;
+            void sincronizarAhora({ silencioso: true });
             onAviso('Operario retirado.');
             dibujar();
           });
-          item.append(info, btnDel);
+          acts.append(btnDel);
+          item.append(info, acts);
           list.append(item);
         }
       }
@@ -510,10 +619,16 @@ export function renderVistaConfiguracionKatu(container, {
       sGrid.className = 'sa-cfg-grid';
       const inNomS = document.createElement('input');
       inNomS.type = 'text';
+      inNomS.value = uiState.draftSede.nombre;
       inNomS.placeholder = 'Nombre (ej. Bodega Cuba)';
+      inNomS.addEventListener('input', () => { uiState.draftSede.nombre = inNomS.value; });
+
       const inDirS = document.createElement('input');
       inDirS.type = 'text';
+      inDirS.value = uiState.draftSede.direccion;
       inDirS.placeholder = 'Direccion o referencia';
+      inDirS.addEventListener('input', () => { uiState.draftSede.direccion = inDirS.value; });
+
       sGrid.append(inNomS, inDirS);
       card.append(sGrid);
 
@@ -547,6 +662,8 @@ export function renderVistaConfiguracionKatu(container, {
           ...sedes,
           normalizarSede({ nombre, tipo: uiState.tipoSedeNueva, direccion: inDirS.value }),
         ]);
+        uiState.draftSede = { nombre: '', direccion: '' };
+        uiState.confirmDelSede = '';
         void sincronizarAhora({ silencioso: true });
         onAviso('Sede creada.');
         dibujar();
@@ -579,18 +696,42 @@ export function renderVistaConfiguracionKatu(container, {
           acts.append(btnUse);
         }
         if (sedes.length > 1) {
+          const confirmando = uiState.confirmDelSede === s.id;
+          if (confirmando) {
+            const btnCancel = document.createElement('button');
+            btnCancel.type = 'button';
+            btnCancel.className = 'btn sm ghost';
+            btnCancel.textContent = 'Cancelar';
+            btnCancel.addEventListener('click', () => {
+              uiState.confirmDelSede = '';
+              uiState.confirmDelSedeTs = 0;
+              dibujar();
+            });
+            acts.append(btnCancel);
+          }
           const btnDel = document.createElement('button');
           btnDel.type = 'button';
-          btnDel.className = 'btn sm ghost sa-del-btn';
-          btnDel.textContent = uiState.confirmDelSede === s.id ? 'Confirmar' : 'Quitar';
-          btnDel.addEventListener('click', () => {
+          btnDel.className = confirmando ? 'btn sm primary sa-del-confirm' : 'btn sm ghost sa-del-btn';
+          btnDel.textContent = confirmando ? 'Confirmar' : 'Quitar';
+          btnDel.addEventListener('click', (ev) => {
+            ev.stopPropagation();
             if (uiState.confirmDelSede !== s.id) {
               uiState.confirmDelSede = s.id;
+              uiState.confirmDelSedeTs = Date.now();
+              onAviso(`Pulsa Confirmar para eliminar ${s.nombre}.`);
               dibujar();
               return;
             }
+            if (Date.now() - uiState.confirmDelSedeTs < MIN_MS_CONFIRMAR_BORRADO) return;
             sedes = guardarSedesLocal(sedes.filter((x) => x.id !== s.id));
             uiState.confirmDelSede = '';
+            uiState.confirmDelSedeTs = 0;
+            const reasig = resolverSedeActivaTrasBorrado(ctx, sedes);
+            if (reasig.cambiado) {
+              guardarYPropagar(reasig.contexto, `Sede eliminada. Sede activa: ${reasig.contexto.sedeActivaNombre}.`);
+              return;
+            }
+            void sincronizarAhora({ silencioso: true });
             onAviso('Sede eliminada.');
             dibujar();
           });
@@ -642,12 +783,12 @@ export function renderVistaConfiguracionKatu(container, {
 
       const linkKyc = document.createElement('a');
       linkKyc.className = 'btn sm ghost sa-link-btn';
-      linkKyc.href = '/kyc.html';
+      linkKyc.href = '/kyc';
       linkKyc.textContent = 'Verificacion KYC (GEO)';
 
       const linkPas = document.createElement('a');
       linkPas.className = 'btn sm ghost sa-link-btn';
-      linkPas.href = '/pasarelas.html';
+      linkPas.href = '/pasarelas';
       linkPas.textContent = 'Pasarelas de Pago';
 
       row.append(btnPushWa, btnWa, btnWms, linkKyc, linkPas);

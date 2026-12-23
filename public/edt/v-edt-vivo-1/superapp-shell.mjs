@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-06)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-07)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,7 +16,7 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa6';
+} from './superapp-tablas.mjs?v=sa7';
 
 import {
   sincronizarProyectoNube,
@@ -26,21 +26,21 @@ import {
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa6';
+} from './superapp-sync.mjs?v=sa7';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa6';
+} from './superapp-billetera.mjs?v=sa7';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa6';
+} from '../../katu/katu-bus.mjs?v=sa7';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa6';
+} from '../../katu/katu-config.mjs?v=sa7';
 
 const ICONOS_SVG = {
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -107,12 +107,38 @@ function mostrarAviso(msg) {
   }, 2600);
 }
 
+
+function esRaizKatu() {
+  if (typeof window === 'undefined') return false;
+  const p = window.location.pathname || '/';
+  return p === '/' || p === '/index.html';
+}
+
+function etiquetaRaizActiva() {
+  return esRaizKatu() ? 'KATU' : 'EDT';
+}
+
+function blindarMarcaCabeceraKatu() {
+  if (!esRaizKatu()) return;
+  const titleEl = document.getElementById('hdr-title');
+  const subEl = document.getElementById('hdr-sub');
+  if (titleEl && (titleEl.textContent || '').trim() === 'EDT Studio') {
+    titleEl.textContent = 'KATU';
+  }
+  if (subEl) {
+    const subTxt = (subEl.textContent || '').trim();
+    if (!subTxt || subTxt === 'GEOKATU · Proyectos' || subTxt === 'GEOKATU') {
+      subEl.textContent = 'GEO | KATU · Negocios';
+    }
+  }
+}
+
 function detectarContextoEdt() {
   const titleEl = document.getElementById('hdr-title');
   const rawTitle = (titleEl?.textContent || '').trim();
   const qs = new URLSearchParams(window.location.search);
   const urlSpace = (qs.get('spaceId') || qs.get('proyectoEdtId') || '').trim();
-  const nombre = rawTitle && rawTitle !== 'EDT Studio' ? rawTitle : 'Proyecto Principal';
+  const nombre = rawTitle && rawTitle !== 'EDT Studio' && rawTitle !== 'KATU' ? rawTitle : 'Proyecto Principal';
   const key = normalizarClaveProyecto(urlSpace || nombre);
   return { key, nombre, spaceId: urlSpace };
 }
@@ -295,7 +321,7 @@ function renderModuloGeo() {
 
   const linkKyc = document.createElement('a');
   linkKyc.className = 'btn sm primary sa-link-btn';
-  linkKyc.href = '/kyc.html';
+  linkKyc.href = '/kyc';
   linkKyc.textContent = 'Verificar cuenta (KYC)';
 
   const btnRetry = document.createElement('button');
@@ -441,6 +467,7 @@ function desmontarFrame(moduloId) {
 }
 
 function sincronizarProyectoDesdeEdt() {
+  blindarMarcaCabeceraKatu();
   const ctx = detectarContextoEdt();
   if (state.config && state.projectKey === ctx.key && state.projectTitle === ctx.nombre) return;
   const cambioProyecto = state.projectKey !== ctx.key;
@@ -491,11 +518,11 @@ function asegurarBotonesTopbar() {
 
 function empujarHistorialSiHaceFalta(vista) {
   try {
-    if (!state.historyGuardActive) {
+    const cur = window.history.state;
+    const mismaVista = Boolean(cur && cur.saSuperApp === true && cur.vista === vista);
+    if (!mismaVista) {
       window.history.pushState({ saSuperApp: true, vista }, '');
       state.historyGuardActive = true;
-    } else {
-      window.history.replaceState({ saSuperApp: true, vista }, '');
     }
   } catch {
     // Entornos restringidos
@@ -504,7 +531,7 @@ function empujarHistorialSiHaceFalta(vista) {
 
 function establecerDrawer(abierto, { registrarHistorial = false } = {}) {
   state.drawerOpen = Boolean(abierto);
-  if (state.drawerOpen && registrarHistorial && window.innerWidth < 1024) {
+  if (state.drawerOpen && registrarHistorial) {
     empujarHistorialSiHaceFalta('drawer');
   }
   actualizarEstadoDrawer();
@@ -636,7 +663,7 @@ function renderIframeModulo(moduloId) {
   const btnBackEdt = document.createElement('button');
   btnBackEdt.type = 'button';
   btnBackEdt.className = 'btn sm primary';
-  btnBackEdt.textContent = 'EDT';
+  btnBackEdt.textContent = etiquetaRaizActiva();
   btnBackEdt.addEventListener('click', () => activarModulo('edt'));
 
   controls.append(btnReload, linkFull, btnBackEdt);
@@ -968,7 +995,7 @@ function renderTablasVista() {
   const btnBack = document.createElement('button');
   btnBack.type = 'button';
   btnBack.className = 'btn sm primary';
-  btnBack.textContent = 'EDT';
+  btnBack.textContent = etiquetaRaizActiva();
   btnBack.addEventListener('click', () => activarModulo('edt'));
 
   headActions.append(syncPill, btnSync, btnBack);
@@ -1413,10 +1440,9 @@ function registrarPuentesVentana() {
     },
   });
   window.addEventListener('popstate', () => {
-    if (state.drawerOpen && window.innerWidth < 1024) {
+    if (state.drawerOpen) {
       state.drawerOpen = false;
       actualizarEstadoDrawer();
-      if (state.activeModule !== 'edt') empujarHistorialSiHaceFalta(state.activeModule);
       return;
     }
     if (state.activeModule !== 'edt') {
@@ -1480,9 +1506,17 @@ function montarCascaron() {
   });
 
   const hdrTitle = document.getElementById('hdr-title');
+  const hdrSub = document.getElementById('hdr-sub');
   const hdrActions = document.getElementById('hdr-actions');
   if (hdrTitle) {
     new MutationObserver(() => sincronizarProyectoDesdeEdt()).observe(hdrTitle, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  }
+  if (hdrSub) {
+    new MutationObserver(() => blindarMarcaCabeceraKatu()).observe(hdrSub, {
       childList: true,
       characterData: true,
       subtree: true,

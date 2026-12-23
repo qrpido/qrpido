@@ -1,4 +1,4 @@
-// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-06)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-07)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
 export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';
@@ -29,7 +29,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Respuestas, bandeja y logros',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/geokatu-whatsapp-cmv.html',
+    ruta: '/geokatu-whatsapp-cmv',
     grupo: 'comercio',
   }),
   Object.freeze({
@@ -38,7 +38,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Vitrina virtual online y offline',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/negocio.html',
+    ruta: '/negocio',
     grupo: 'comercio',
   }),
   Object.freeze({
@@ -47,7 +47,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Ventas rapidas y cierre de caja',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/pos.html',
+    ruta: '/pos',
     grupo: 'comercio',
   }),
   Object.freeze({
@@ -56,7 +56,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Bodega y piso de venta',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/wms.html',
+    ruta: '/wms',
     grupo: 'comercio',
   }),
   Object.freeze({
@@ -74,7 +74,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Bloques horarios y reservas',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/agenda.html',
+    ruta: '/agenda',
     grupo: 'operacion',
   }),
   Object.freeze({
@@ -83,7 +83,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Territorio real de Pereira y Dosquebradas',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/geo.html',
+    ruta: '/geo',
     grupo: 'territorio',
   }),
   Object.freeze({
@@ -92,7 +92,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Medicion de predios y fincas',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/topografia.html',
+    ruta: '/topografia',
     grupo: 'territorio',
   }),
   Object.freeze({
@@ -101,7 +101,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Indicadores historicos de negocio',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/metricas.html',
+    ruta: '/metricas',
     grupo: 'operacion',
   }),
 ]);
