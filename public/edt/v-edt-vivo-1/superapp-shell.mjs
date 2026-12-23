@@ -1,19 +1,27 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-01)
-// No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, cero CDN, cero dialogos nativos.
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-02)
+// No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
   CATALOGO_MODULOS,
   PERFILES_PROYECTO,
+  MAX_LIVE_FRAMES,
   normalizarClaveProyecto,
   alternarModuloConfig,
   cambiarPerfilProyecto,
   construirUrlModulo,
+  gestionarPoolFrames,
   calcularResumenTabla,
   exportarTablaCsv,
   validarImportacionTablas,
   cargarProyectoLocal,
   guardarProyectoLocal,
-} from './superapp-tablas.mjs?v=sa1';
+  cargarStatsCacheLocal,
+} from './superapp-tablas.mjs?v=sa2';
+
+import {
+  sincronizarProyectoNube,
+  cargarAnalyticsWhatsApp,
+} from './superapp-sync.mjs?v=sa2';
 
 const ICONOS_SVG = {
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -29,6 +37,9 @@ const ICONOS_SVG = {
   topografia: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><polyline points="17 7 21 7 21 11"/></svg>',
   metricas: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
   close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  reload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  expand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  cloud: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
 };
 
 const state = {
@@ -42,6 +53,12 @@ const state = {
   editConfigOpen: false,
   confirmDeleteRow: '',
   frames: new Map(),
+  frameLru: [],
+  syncStatus: 'local',
+  syncTimer: 0,
+  waStats: null,
+  waLoading: false,
+  historyGuardActive: false,
 };
 
 function formatearNumero(n) {
@@ -73,19 +90,117 @@ function detectarContextoEdt() {
   return { key, nombre, spaceId: urlSpace };
 }
 
+function persistirYProgramarSync({ inmediato = false } = {}) {
+  if (!state.config) return;
+  state.config = guardarProyectoLocal(state.config, globalThis.localStorage, { marcarPendiente: true });
+  state.syncStatus = 'pendiente';
+  window.clearTimeout(state.syncTimer);
+  state.syncTimer = window.setTimeout(() => {
+    void ejecutarSyncNube({ silencioso: true });
+  }, inmediato ? 150 : 1200);
+}
+
+async function ejecutarSyncNube({ silencioso = false } = {}) {
+  if (!state.config) return;
+  const proyectoAntes = state.projectKey;
+  state.syncStatus = 'sincronizando';
+  if (state.activeModule === 'tablas') actualizarBadgeSync();
+
+  const res = await sincronizarProyectoNube(state.config);
+  if (state.projectKey !== proyectoAntes) return;
+
+  if (res.ok && res.config) {
+    state.config = guardarProyectoLocal(res.config, globalThis.localStorage, { marcarPendiente: false });
+    state.syncStatus = 'nube';
+    if (!state.config.tablas.some((t) => t.id === state.activeTableId)) {
+      state.activeTableId = state.config.tablas[0]?.id || '';
+    }
+    renderSidebar();
+    if (state.activeModule === 'tablas') renderTablasVista();
+    if (!silencioso) {
+      mostrarAviso(res.estado === 'descargado' ? 'Proyecto actualizado desde la nube.' : 'Tablas respaldadas en la nube.');
+    }
+  } else {
+    state.syncStatus = state.config.pendingSync ? 'local_pendiente' : 'local';
+    if (state.activeModule === 'tablas') actualizarBadgeSync();
+    if (!silencioso) mostrarAviso('Guardado 100 % local (sin conexion o sin sesion nube).');
+  }
+}
+
+async function refrescarMetricasWhatsApp({ forzar = false } = {}) {
+  if (!state.config) return;
+  if (state.waLoading && !forzar) return;
+  const key = state.projectKey;
+  state.waLoading = true;
+  if (!state.waStats) {
+    state.waStats = cargarStatsCacheLocal(key);
+  }
+  const data = await cargarAnalyticsWhatsApp(key, { comercioId: state.config.comercioId || '' });
+  state.waLoading = false;
+  if (state.projectKey !== key) return;
+  state.waStats = data;
+  if (state.activeModule === 'tablas') renderTablasVista();
+}
+
+function notificarContextoAFrames() {
+  if (!state.config) return;
+  const payload = {
+    type: 'geokatu:superapp:context',
+    projectKey: state.projectKey,
+    projectTitle: state.projectTitle,
+    perfil: state.config.perfil,
+    spaceId: state.spaceId,
+    comercioId: state.config.comercioId || '',
+    theme: document.documentElement.getAttribute('data-theme') || 'dark',
+  };
+  for (const frame of state.frames.values()) {
+    try {
+      frame.contentWindow?.postMessage(payload, window.location.origin);
+    } catch {
+      // Ignorar frame aun cargando
+    }
+  }
+}
+
+function desmontarFrame(moduloId) {
+  const fr = state.frames.get(moduloId);
+  if (!fr) return;
+  try {
+    fr.src = 'about:blank';
+  } catch {
+    // Ignorar error de limpieza
+  }
+  fr.remove();
+  state.frames.delete(moduloId);
+}
+
 function sincronizarProyectoDesdeEdt() {
   const ctx = detectarContextoEdt();
   if (state.config && state.projectKey === ctx.key && state.projectTitle === ctx.nombre) return;
+  const cambioProyecto = state.projectKey !== ctx.key;
   state.projectKey = ctx.key;
   state.projectTitle = ctx.nombre;
   state.spaceId = ctx.spaceId;
   state.config = cargarProyectoLocal(ctx.key, { nombre: ctx.nombre, perfil: 'comercio' });
   state.config.nombre = ctx.nombre;
+  state.waStats = cargarStatsCacheLocal(ctx.key);
+  state.syncStatus = state.config.pendingSync ? 'local_pendiente' : state.config.ultimoSyncMs ? 'nube' : 'local';
+
   if (!state.config.tablas.some((t) => t.id === state.activeTableId)) {
     state.activeTableId = state.config.tablas[0]?.id || '';
   }
+
+  if (cambioProyecto) {
+    // Al cambiar de proyecto activo, propagar nuevo contexto a iframes existentes
+    notificarContextoAFrames();
+    void ejecutarSyncNube({ silencioso: true });
+  }
+
   renderSidebar();
-  if (state.activeModule === 'tablas') renderTablasVista();
+  if (state.activeModule === 'tablas') {
+    renderTablasVista();
+    void refrescarMetricasWhatsApp();
+  }
 }
 
 function asegurarBotonesTopbar() {
@@ -99,10 +214,30 @@ function asegurarBotonesTopbar() {
   btn.setAttribute('title', 'Sub-ventanas del proyecto');
   btn.innerHTML = ICONOS_SVG.grid;
   btn.addEventListener('click', () => {
-    state.drawerOpen = !state.drawerOpen;
-    actualizarEstadoDrawer();
+    establecerDrawer(!state.drawerOpen, { registrarHistorial: true });
   });
   actions.prepend(btn);
+}
+
+function empujarHistorialSiHaceFalta(vista) {
+  try {
+    if (!state.historyGuardActive) {
+      window.history.pushState({ saSuperApp: true, vista }, '');
+      state.historyGuardActive = true;
+    } else {
+      window.history.replaceState({ saSuperApp: true, vista }, '');
+    }
+  } catch {
+    // Entornos restringidos
+  }
+}
+
+function establecerDrawer(abierto, { registrarHistorial = false } = {}) {
+  state.drawerOpen = Boolean(abierto);
+  if (state.drawerOpen && registrarHistorial && window.innerWidth < 1024) {
+    empujarHistorialSiHaceFalta('drawer');
+  }
+  actualizarEstadoDrawer();
 }
 
 function actualizarEstadoDrawer() {
@@ -114,7 +249,7 @@ function actualizarEstadoDrawer() {
   if (shell) shell.classList.toggle('sa-desktop-open', state.drawerOpen);
 }
 
-function activarModulo(moduloId) {
+function activarModulo(moduloId, { desdePopstate = false } = {}) {
   state.activeModule = moduloId;
   const stage = document.getElementById('sa-stage');
   const viewport = document.getElementById('viewport');
@@ -123,11 +258,14 @@ function activarModulo(moduloId) {
   if (moduloId === 'edt') {
     stage.hidden = true;
     viewport.hidden = false;
+    state.historyGuardActive = false;
   } else {
     viewport.hidden = true;
     stage.hidden = false;
+    if (!desdePopstate) empujarHistorialSiHaceFalta(moduloId);
     if (moduloId === 'tablas') {
       renderTablasVista();
+      void refrescarMetricasWhatsApp();
     } else {
       renderIframeModulo(moduloId);
     }
@@ -149,27 +287,32 @@ function renderIframeModulo(moduloId) {
   const url = construirUrlModulo(moduloId, {
     spaceId: state.spaceId,
     comercioId: state.config?.comercioId || '',
+    embed: true,
   });
 
-  // Mantener barra de control superior + contenedor de iframes persistentes
+  // Mantener barra de control superior + contenedor de iframes persistentes (LRU <= 2)
+  let bar = host.querySelector('#sa-stage-bar');
   let frameWrap = host.querySelector('#sa-frame-wrap');
-  if (!frameWrap) {
-    host.replaceChildren();
-    const bar = document.createElement('div');
+  if (!frameWrap || !bar) {
+    const tablasOld = host.querySelector('#sa-tablas-root');
+    if (tablasOld) tablasOld.hidden = true;
+    bar = document.createElement('div');
     bar.className = 'sa-stage-bar';
     bar.id = 'sa-stage-bar';
     frameWrap = document.createElement('div');
     frameWrap.className = 'sa-frame-wrap';
     frameWrap.id = 'sa-frame-wrap';
-    host.append(bar, frameWrap);
+    host.prepend(bar, frameWrap);
   } else {
     const tablasWrap = host.querySelector('#sa-tablas-root');
     if (tablasWrap) tablasWrap.hidden = true;
-    frameWrap.hidden = false;
   }
 
-  const bar = host.querySelector('#sa-stage-bar');
+  // Fix SA-02: restaurar siempre visibilidad de barra y contenedor tras volver de Tablas
+  bar.hidden = false;
+  frameWrap.hidden = false;
   bar.replaceChildren();
+
   const titleGroup = document.createElement('div');
   titleGroup.className = 'sa-stage-title';
   const strong = document.createElement('strong');
@@ -183,40 +326,66 @@ function renderIframeModulo(moduloId) {
 
   const btnReload = document.createElement('button');
   btnReload.type = 'button';
-  btnReload.className = 'btn sm ghost';
-  btnReload.textContent = 'Recargar';
+  btnReload.className = 'btn sm ghost sa-ico-btn';
+  btnReload.setAttribute('aria-label', 'Recargar sub-ventana');
+  btnReload.setAttribute('title', 'Recargar');
+  btnReload.innerHTML = ICONOS_SVG.reload;
   btnReload.addEventListener('click', () => {
     const fr = state.frames.get(moduloId);
     if (fr) fr.src = url;
   });
 
+  const urlFull = construirUrlModulo(moduloId, {
+    spaceId: state.spaceId,
+    comercioId: state.config?.comercioId || '',
+    embed: false,
+  });
   const linkFull = document.createElement('a');
-  linkFull.className = 'btn sm ghost sa-link-btn';
-  linkFull.href = url;
+  linkFull.className = 'btn sm ghost sa-link-btn sa-ico-btn';
+  linkFull.href = urlFull;
   linkFull.target = '_blank';
   linkFull.rel = 'noopener';
-  linkFull.textContent = 'Pantalla completa';
+  linkFull.setAttribute('aria-label', 'Abrir en pantalla completa');
+  linkFull.setAttribute('title', 'Pantalla completa');
+  linkFull.innerHTML = ICONOS_SVG.expand;
 
   const btnBackEdt = document.createElement('button');
   btnBackEdt.type = 'button';
   btnBackEdt.className = 'btn sm primary';
-  btnBackEdt.textContent = 'Volver a EDT';
+  btnBackEdt.textContent = 'EDT';
   btnBackEdt.addEventListener('click', () => activarModulo('edt'));
 
   controls.append(btnReload, linkFull, btnBackEdt);
   bar.append(titleGroup, controls);
 
-  // Ocultar otros iframes y mostrar/crear el activo
+  // Politica LRU (maximo 2 iframes vivos en DOM para proteger RAM movil)
+  const pool = gestionarPoolFrames(state.frameLru, moduloId, MAX_LIVE_FRAMES, 'whatsapp');
+  state.frameLru = pool.mantener;
+  for (const viejoId of pool.desmontar) {
+    desmontarFrame(viejoId);
+  }
+
   for (const [id, fr] of state.frames.entries()) {
     fr.hidden = id !== moduloId;
   }
+
   let frame = state.frames.get(moduloId);
   if (!frame) {
     frame = document.createElement('iframe');
     frame.className = 'sa-iframe';
     frame.title = mod.titulo;
-    frame.src = url;
     frame.loading = 'lazy';
+    frame.addEventListener('load', () => {
+      try {
+        if (frame.contentDocument?.documentElement) {
+          frame.contentDocument.documentElement.dataset.saEmbed = '1';
+        }
+      } catch {
+        // Ignorar si no aplica
+      }
+      notificarContextoAFrames();
+    });
+    frame.src = url;
     state.frames.set(moduloId, frame);
     frameWrap.append(frame);
   } else if (frame.dataset.url !== url) {
@@ -284,6 +453,144 @@ function construirGraficaSvg(barras, maximo) {
   return svg;
 }
 
+function actualizarBadgeSync() {
+  const badge = document.getElementById('sa-sync-pill');
+  if (!badge) return;
+  const mapa = {
+    nube: 'Respaldado en nube',
+    sincronizando: 'Sincronizando...',
+    pendiente: 'Pendiente de subir',
+    local_pendiente: 'Offline · pendiente sync',
+    local: 'Modo local offline',
+  };
+  badge.textContent = mapa[state.syncStatus] || 'Modo local offline';
+  badge.dataset.estado = state.syncStatus;
+}
+
+function construirTarjetaWhatsAppAnalytics() {
+  const card = document.createElement('section');
+  card.className = 'card sa-wa-card';
+  const stats = state.waStats;
+
+  const head = document.createElement('div');
+  head.className = 'row-between';
+
+  const left = document.createElement('div');
+  const h3 = document.createElement('h3');
+  h3.className = 'sa-wa-title';
+  h3.textContent = 'Pulso Agente WhatsApp CMV';
+  const sub = document.createElement('small');
+  sub.className = 'sa-wa-sub';
+  if (!stats) {
+    sub.textContent = state.waLoading ? 'Consultando logros del mes...' : 'Sin lectura aun (100 % 0 PII)';
+  } else {
+    const origenTxt =
+      stats.fuente === 'nube'
+        ? 'En vivo · ' + stats.mes
+        : stats.fuente === 'cache_offline'
+          ? 'Ultima lectura offline · ' + stats.mes
+          : 'Sin actividad registrada · ' + stats.mes;
+    sub.textContent = origenTxt + ' · Canal: ' + stats.estadoActivacion;
+  }
+  left.append(h3, sub);
+
+  const actions = document.createElement('div');
+  actions.className = 'row-gap';
+
+  const btnRefresh = document.createElement('button');
+  btnRefresh.type = 'button';
+  btnRefresh.className = 'btn sm ghost';
+  btnRefresh.textContent = state.waLoading ? '...' : 'Actualizar';
+  btnRefresh.addEventListener('click', () => void refrescarMetricasWhatsApp({ forzar: true }));
+
+  const btnOpenWa = document.createElement('button');
+  btnOpenWa.type = 'button';
+  btnOpenWa.className = 'btn sm primary';
+  btnOpenWa.textContent = 'Abrir Agente';
+  btnOpenWa.addEventListener('click', () => activarModulo('whatsapp'));
+
+  actions.append(btnRefresh, btnOpenWa);
+  head.append(left, actions);
+  card.append(head);
+
+  if (stats) {
+    // Barra de cuota mensual (500 conversaciones o tope de wa_tenants)
+    const quotaWrap = document.createElement('div');
+    quotaWrap.className = 'sa-quota-wrap';
+
+    const quotaMeta = document.createElement('div');
+    quotaMeta.className = 'row-between sa-quota-meta';
+    const qLbl = document.createElement('span');
+    qLbl.textContent = 'Conversaciones del mes (tope plan)';
+    const qVal = document.createElement('strong');
+    qVal.textContent = `${formatearNumero(stats.conversacionesMes)} / ${formatearNumero(stats.topeMes)} (${stats.porcentajeCuota}%)`;
+    quotaMeta.append(qLbl, qVal);
+
+    const track = document.createElement('div');
+    track.className = 'sa-quota-track';
+    const fill = document.createElement('div');
+    fill.className = 'sa-quota-fill sa-quota-' + stats.nivelAlerta;
+    fill.style.width = `${Math.max(2, Math.min(100, stats.porcentajeCuota))}%`;
+    track.append(fill);
+
+    quotaWrap.append(quotaMeta, track);
+    card.append(quotaWrap);
+
+    // Chips de logros tipificados (0 PII)
+    const chips = document.createElement('div');
+    chips.className = 'sa-chips-row';
+    const logrosList = [
+      ['@Pedido', stats.logros.pedido],
+      ['@Confirma', stats.logros.confirma],
+      ['@Reagenda', stats.logros.reagenda],
+      ['@Consulta', stats.logros.consulta],
+      ['@Resuelto', stats.logros.resuelto],
+      ['Respuestas Bot', stats.respuestasBot],
+    ];
+    for (const [lbl, val] of logrosList) {
+      const pill = document.createElement('span');
+      pill.className = 'sa-stat-pill';
+      pill.textContent = `${lbl}: ${formatearNumero(val)}`;
+      chips.append(pill);
+    }
+    card.append(chips);
+
+    // Puente directo: registrar corte del mes en la tabla activa
+    const foot = document.createElement('div');
+    foot.className = 'row-between sa-wa-foot';
+    const note = document.createElement('small');
+    note.textContent = `Logros cerrados: ${formatearNumero(stats.totalLogros)} · Huecos detectados: ${formatearNumero(stats.huecosDetectados)}`;
+    const btnPass = document.createElement('button');
+    btnPass.type = 'button';
+    btnPass.className = 'btn sm ghost';
+    btnPass.textContent = 'Registrar corte en tabla';
+    btnPass.addEventListener('click', () => {
+      const tActiva = state.config.tablas.find((t) => t.id === state.activeTableId) || state.config.tablas[0];
+      if (!tActiva) return;
+      const row = { id: 'wa_' + Date.now() };
+      tActiva.columnas.forEach((col, idx) => {
+        if (col.tipo === 'numero') {
+          row[col.id] = stats.conversacionesMes;
+        } else if (idx === 0) {
+          row[col.id] = `Corte WA ${stats.mes}`;
+        } else if (idx === 1) {
+          row[col.id] = 'WhatsApp CMV';
+        } else {
+          row[col.id] = `Pedidos:${stats.logros.pedido} Conf:${stats.logros.confirma} Res:${stats.logros.resuelto}`;
+        }
+      });
+      tActiva.filas.push(row);
+      persistirYProgramarSync();
+      renderTablasVista();
+      mostrarAviso('Corte mensual de WhatsApp registrado en la tabla.');
+    });
+    foot.append(note, btnPass);
+    card.append(foot);
+  }
+
+  return card;
+}
+
 function renderTablasVista() {
   const host = document.getElementById('sa-stage');
   if (!host || !state.config) return;
@@ -316,16 +623,34 @@ function renderTablasVista() {
   const h2 = document.createElement('strong');
   h2.textContent = 'Tablas y Analytics · ' + state.projectTitle;
   const sm = document.createElement('small');
-  sm.textContent = 'Perfil: ' + (PERFILES_PROYECTO[state.config.perfil]?.titulo || 'Proyecto') + ' · 100 % Offline';
+  sm.textContent = 'Perfil: ' + (PERFILES_PROYECTO[state.config.perfil]?.titulo || 'Proyecto') + ' · Offline-First';
   tg.append(h2, sm);
+
+  const headActions = document.createElement('div');
+  headActions.className = 'sa-stage-controls';
+
+  const syncPill = document.createElement('span');
+  syncPill.id = 'sa-sync-pill';
+  syncPill.className = 'sa-sync-pill';
+
+  const btnSync = document.createElement('button');
+  btnSync.type = 'button';
+  btnSync.className = 'btn sm ghost sa-ico-btn';
+  btnSync.setAttribute('aria-label', 'Sincronizar tablas con la nube');
+  btnSync.setAttribute('title', 'Sincronizar nube');
+  btnSync.innerHTML = ICONOS_SVG.cloud;
+  btnSync.addEventListener('click', () => void ejecutarSyncNube({ silencioso: false }));
 
   const btnBack = document.createElement('button');
   btnBack.type = 'button';
   btnBack.className = 'btn sm primary';
-  btnBack.textContent = 'Volver a EDT';
+  btnBack.textContent = 'EDT';
   btnBack.addEventListener('click', () => activarModulo('edt'));
-  head.append(tg, btnBack);
+
+  headActions.append(syncPill, btnSync, btnBack);
+  head.append(tg, headActions);
   root.append(head);
+  actualizarBadgeSync();
 
   const body = document.createElement('div');
   body.className = 'sa-tablas-body';
@@ -350,6 +675,11 @@ function renderTablasVista() {
     kpis.append(tile);
   }
   body.append(kpis);
+
+  // Tarjeta de puente real con Agente WhatsApp CMV (cuando el modulo esta activo)
+  if (state.config.modulosActivos.includes('whatsapp')) {
+    body.append(construirTarjetaWhatsAppAnalytics());
+  }
 
   // Selector de tablas por chips + crear tabla
   const tabBar = document.createElement('div');
@@ -386,7 +716,7 @@ function renderTablasVista() {
     };
     state.config.tablas.push(nueva);
     state.activeTableId = nueva.id;
-    guardarProyectoLocal(state.config);
+    persistirYProgramarSync();
     renderTablasVista();
     mostrarAviso('Nueva tabla creada.');
   });
@@ -394,12 +724,12 @@ function renderTablasVista() {
   body.append(tabBar);
 
   if (tablaActiva) {
-    // Panel de tabla editable
     const card = document.createElement('section');
     card.className = 'card sa-table-card';
 
     const cardHead = document.createElement('div');
     cardHead.className = 'row-between';
+
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
     nameInput.className = 'sa-table-title-input';
@@ -407,7 +737,7 @@ function renderTablasVista() {
     nameInput.setAttribute('aria-label', 'Nombre de la tabla');
     nameInput.addEventListener('change', () => {
       tablaActiva.nombre = nameInput.value.trim().slice(0, 60) || 'Tabla';
-      guardarProyectoLocal(state.config);
+      persistirYProgramarSync();
       renderTablasVista();
     });
 
@@ -449,7 +779,7 @@ function renderTablasVista() {
           const importadas = validarImportacionTablas(String(reader.result || ''));
           state.config.tablas = importadas;
           state.activeTableId = importadas[0].id;
-          guardarProyectoLocal(state.config);
+          persistirYProgramarSync({ inmediato: true });
           renderTablasVista();
           mostrarAviso('Tablas importadas correctamente.');
         } catch {
@@ -499,7 +829,7 @@ function renderTablasVista() {
         return;
       }
       tablaActiva.filas.push(row);
-      guardarProyectoLocal(state.config);
+      persistirYProgramarSync();
       renderTablasVista();
     });
     addRow.append(btnAdd);
@@ -535,7 +865,7 @@ function renderTablasVista() {
         cellInp.setAttribute('aria-label', col.titulo);
         cellInp.addEventListener('change', () => {
           row[col.id] = col.tipo === 'numero' ? Number(cellInp.value || 0) || 0 : cellInp.value.slice(0, 140);
-          guardarProyectoLocal(state.config);
+          persistirYProgramarSync();
           renderTablasVista();
         });
         td.append(cellInp);
@@ -555,7 +885,7 @@ function renderTablasVista() {
         }
         tablaActiva.filas = tablaActiva.filas.filter((x) => x.id !== row.id);
         state.confirmDeleteRow = '';
-        guardarProyectoLocal(state.config);
+        persistirYProgramarSync();
         renderTablasVista();
       });
       tdAct.append(btnDel);
@@ -567,7 +897,6 @@ function renderTablasVista() {
     card.append(scroll);
     body.append(card);
 
-    // Grafica SVG pura (cero CDN)
     if (resumen && resumen.barras.length > 0) {
       const chartCard = document.createElement('section');
       chartCard.className = 'card';
@@ -600,14 +929,10 @@ function renderSidebar() {
   btnClose.className = 'icon-btn';
   btnClose.setAttribute('aria-label', 'Cerrar panel lateral');
   btnClose.innerHTML = ICONOS_SVG.close;
-  btnClose.addEventListener('click', () => {
-    state.drawerOpen = false;
-    actualizarEstadoDrawer();
-  });
+  btnClose.addEventListener('click', () => establecerDrawer(false));
   top.append(meta, btnClose);
   drawer.append(top);
 
-  // Selector de tipo de proyecto (chips tactiles nativos en JS)
   const profSec = document.createElement('div');
   profSec.className = 'sa-section';
   const profLabel = document.createElement('span');
@@ -624,7 +949,8 @@ function renderSidebar() {
     btn.addEventListener('click', () => {
       state.config = cambiarPerfilProyecto(state.config, perfil.id, true);
       state.activeTableId = state.config.tablas[0]?.id || '';
-      guardarProyectoLocal(state.config);
+      persistirYProgramarSync();
+      notificarContextoAFrames();
       renderSidebar();
       if (state.activeModule === 'tablas') renderTablasVista();
       mostrarAviso('Perfil cambiado a ' + perfil.titulo + '.');
@@ -634,7 +960,6 @@ function renderSidebar() {
   profSec.append(profLabel, profChips);
   drawer.append(profSec);
 
-  // Lista de sub-ventanas activas
   const navSec = document.createElement('div');
   navSec.className = 'sa-section';
   const navLabel = document.createElement('span');
@@ -642,7 +967,6 @@ function renderSidebar() {
   navLabel.textContent = 'Sub-ventanas del proyecto';
   const navList = document.createElement('div');
   navList.className = 'sa-nav-list';
-
   for (const modId of state.config.modulosActivos) {
     const mod = CATALOGO_MODULOS.find((m) => m.id === modId);
     if (!mod) continue;
@@ -667,7 +991,6 @@ function renderSidebar() {
   navSec.append(navLabel, navList);
   drawer.append(navSec);
 
-  // Configuracion de modulos y comercioId vinculado
   const cfgSec = document.createElement('div');
   cfgSec.className = 'sa-section';
   const btnCfg = document.createElement('button');
@@ -691,7 +1014,9 @@ function renderSidebar() {
     cidInp.value = state.config.comercioId || '';
     cidInp.addEventListener('change', () => {
       state.config.comercioId = cidInp.value.trim().slice(0, 64);
-      guardarProyectoLocal(state.config);
+      persistirYProgramarSync({ inmediato: true });
+      notificarContextoAFrames();
+      void refrescarMetricasWhatsApp({ forzar: true });
       mostrarAviso('ID de comercio guardado.');
     });
     cidWrap.append(cidLbl, cidInp);
@@ -709,7 +1034,7 @@ function renderSidebar() {
       chip.textContent = mod.titulo;
       chip.addEventListener('click', () => {
         state.config = alternarModuloConfig(state.config, mod.id);
-        guardarProyectoLocal(state.config);
+        persistirYProgramarSync();
         if (!state.config.modulosActivos.includes(state.activeModule)) {
           activarModulo('edt');
         } else {
@@ -721,6 +1046,44 @@ function renderSidebar() {
     cfgSec.append(modGrid);
   }
   drawer.append(cfgSec);
+}
+
+function registrarPuentesVentana() {
+  window.addEventListener('popstate', () => {
+    if (state.drawerOpen && window.innerWidth < 1024) {
+      state.drawerOpen = false;
+      actualizarEstadoDrawer();
+      if (state.activeModule !== 'edt') empujarHistorialSiHaceFalta(state.activeModule);
+      return;
+    }
+    if (state.activeModule !== 'edt') {
+      activarModulo('edt', { desdePopstate: true });
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (state.config?.pendingSync) {
+      void ejecutarSyncNube({ silencioso: true });
+    }
+    if (state.activeModule === 'tablas') {
+      void refrescarMetricasWhatsApp({ forzar: true });
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin) return;
+    const msg = event.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'geokatu:superapp:navigate' && typeof msg.modulo === 'string') {
+      if (CATALOGO_MODULOS.some((m) => m.id === msg.modulo)) {
+        activarModulo(msg.modulo);
+      }
+    } else if (msg.type === 'geokatu:superapp:toast' && typeof msg.text === 'string') {
+      mostrarAviso(msg.text.slice(0, 120));
+    } else if (msg.type === 'geokatu:superapp:sync-stats') {
+      void refrescarMetricasWhatsApp({ forzar: true });
+    }
+  });
 }
 
 function montarCascaron() {
@@ -739,26 +1102,20 @@ function montarCascaron() {
   backdrop.id = 'sa-drawer-backdrop';
   backdrop.className = 'sa-drawer-backdrop';
   backdrop.hidden = true;
-  backdrop.addEventListener('click', () => {
-    state.drawerOpen = false;
-    actualizarEstadoDrawer();
-  });
+  backdrop.addEventListener('click', () => establecerDrawer(false));
 
   const drawer = document.createElement('aside');
   drawer.id = 'sa-drawer';
   drawer.className = 'sa-drawer';
   drawer.setAttribute('aria-label', 'Sub-ventanas del proyecto');
-
   document.body.append(backdrop, drawer);
 
-  // Cuando el usuario toca cualquier boton del dock nativo de EDT, volver a EDT limpio
   document.querySelectorAll('#dock button').forEach((b) => {
     b.addEventListener('click', () => {
       if (state.activeModule !== 'edt') activarModulo('edt');
     });
   });
 
-  // Observar cambios de titulo/proyecto en EDT sin modificar app.mjs
   const hdrTitle = document.getElementById('hdr-title');
   const hdrActions = document.getElementById('hdr-actions');
   if (hdrTitle) {
@@ -772,8 +1129,10 @@ function montarCascaron() {
     new MutationObserver(() => asegurarBotonesTopbar()).observe(hdrActions, { childList: true });
   }
 
+  registrarPuentesVentana();
   asegurarBotonesTopbar();
   sincronizarProyectoDesdeEdt();
+  window.setTimeout(() => void ejecutarSyncNube({ silencioso: true }), 1800);
 }
 
 if (typeof document !== 'undefined') {

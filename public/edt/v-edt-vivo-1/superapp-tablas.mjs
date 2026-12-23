@@ -1,6 +1,8 @@
-// GEOKATU Super App · Motor Offline de Perfiles de Proyecto, Sub-ventanas y Tablas/Analytics (SA-01)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-02)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
+export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';
+export const MAX_LIVE_FRAMES = 2;
 
 export const CATALOGO_MODULOS = Object.freeze([
   Object.freeze({
@@ -15,7 +17,7 @@ export const CATALOGO_MODULOS = Object.freeze([
   Object.freeze({
     id: 'tablas',
     titulo: 'Tablas y Analytics',
-    subtitulo: 'Hojas operativas, totales y graficas',
+    subtitulo: 'Hojas operativas, logros WA y graficas',
     tipo: 'nativo',
     fijo: true,
     ruta: '',
@@ -238,7 +240,7 @@ export function crearProyectoConfig({
 } = {}) {
   const p = Object.hasOwn(PERFILES_PROYECTO, perfil) ? PERFILES_PROYECTO[perfil] : PERFILES_PROYECTO.comercio;
   return {
-    version: 1,
+    version: 2,
     projectKey: normalizarClaveProyecto(projectKey),
     nombre: String(nombre || 'Mi Proyecto').trim().slice(0, 80) || 'Mi Proyecto',
     perfil: p.id,
@@ -246,6 +248,8 @@ export function crearProyectoConfig({
     modulosActivos: [...p.modulosDefault],
     tablas: p.tablasIniciales(),
     actualizadoEnMs: Date.now(),
+    pendingSync: false,
+    ultimoSyncMs: 0,
   };
 }
 
@@ -261,6 +265,7 @@ export function alternarModuloConfig(config, moduloId) {
     ...config,
     modulosActivos: CATALOGO_MODULOS.filter((m) => actuales.has(m.id)).map((m) => m.id),
     actualizadoEnMs: Date.now(),
+    pendingSync: true,
   };
 }
 
@@ -276,15 +281,17 @@ export function cambiarPerfilProyecto(config, nuevoPerfil, reemplazarTablasSiVac
     modulosActivos: [...p.modulosDefault],
     tablas: reemplazarTablasSiVacias && sinFilas ? p.tablasIniciales() : config.tablas,
     actualizadoEnMs: Date.now(),
+    pendingSync: true,
   };
 }
 
-export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '' } = {}) {
+export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '', embed = true } = {}) {
   const mod = CATALOGO_MODULOS.find((m) => m.id === moduloId);
   if (!mod || mod.tipo !== 'iframe' || !mod.ruta) return '';
   const params = new URLSearchParams();
   const sid = String(spaceId || '').trim();
   const cid = String(comercioId || '').trim();
+  if (embed) params.set('embed', '1');
   if (moduloId === 'whatsapp') {
     if (sid) params.set('proyectoEdtId', sid);
     if (cid) params.set('comercioId', cid);
@@ -297,6 +304,43 @@ export function construirUrlModulo(moduloId, { spaceId = '', comercioId = '' } =
   return qs ? `${mod.ruta}?${qs}` : mod.ruta;
 }
 
+/**
+ * Politica LRU para limitar iframes vivos en movil (default 2: activo + prioritario/reciente).
+ * Devuelve { mantener: string[], desmontar: string[] } sin mutar entrada.
+ */
+export function gestionarPoolFrames(lruActual = [], moduloActivo = '', maxFrames = MAX_LIVE_FRAMES, prioritario = 'whatsapp') {
+  const cap = Math.max(1, Number(maxFrames) || MAX_LIVE_FRAMES);
+  const lista = Array.isArray(lruActual) ? lruActual.filter((id) => typeof id === 'string' && id) : [];
+  const sinActivo = lista.filter((id) => id !== moduloActivo);
+  const ordenada = moduloActivo ? [...sinActivo, moduloActivo] : [...sinActivo];
+
+  if (ordenada.length <= cap) {
+    return { mantener: ordenada, desmontar: [] };
+  }
+
+  const mantener = [];
+  const desmontar = [];
+  const setOrden = new Set(ordenada);
+
+  if (moduloActivo && setOrden.has(moduloActivo)) {
+    mantener.push(moduloActivo);
+  }
+  if (prioritario && prioritario !== moduloActivo && setOrden.has(prioritario) && mantener.length < cap) {
+    mantener.push(prioritario);
+  }
+  for (let i = ordenada.length - 1; i >= 0 && mantener.length < cap; i--) {
+    const id = ordenada[i];
+    if (!mantener.includes(id)) mantener.push(id);
+  }
+
+  const keepSet = new Set(mantener);
+  const mantenerOrdenado = ordenada.filter((id) => keepSet.has(id));
+  for (const id of ordenada) {
+    if (!keepSet.has(id)) desmontar.push(id);
+  }
+  return { mantener: mantenerOrdenado, desmontar };
+}
+
 export function calcularResumenTabla(tabla) {
   const cols = Array.isArray(tabla?.columnas) ? tabla.columnas : [];
   const filas = Array.isArray(tabla?.filas) ? tabla.filas : [];
@@ -305,7 +349,6 @@ export function calcularResumenTabla(tabla) {
   let total = 0;
   let maxVal = 0;
   const barras = [];
-
   for (const f of filas) {
     const num = colNum ? Number(f?.[colNum.id]) : 0;
     const limpio = Number.isFinite(num) ? num : 0;
@@ -318,7 +361,6 @@ export function calcularResumenTabla(tabla) {
       });
     }
   }
-
   return {
     totalFilas: filas.length,
     columnaNumerica: colNum ? colNum.titulo : '',
@@ -379,7 +421,12 @@ export function cargarProyectoLocal(projectKey, defaults = {}, storage = globalT
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.modulosActivos)) {
-        return parsed;
+        return {
+          version: 2,
+          pendingSync: Boolean(parsed.pendingSync),
+          ultimoSyncMs: Number(parsed.ultimoSyncMs || 0),
+          ...parsed,
+        };
       }
     }
   } catch {
@@ -388,13 +435,40 @@ export function cargarProyectoLocal(projectKey, defaults = {}, storage = globalT
   return crearProyectoConfig({ projectKey, ...defaults });
 }
 
-export function guardarProyectoLocal(config, storage = globalThis.localStorage) {
+export function guardarProyectoLocal(config, storage = globalThis.localStorage, { marcarPendiente = true } = {}) {
   const k = STORAGE_PREFIX + normalizarClaveProyecto(config?.projectKey);
-  const data = { ...config, actualizadoEnMs: Date.now() };
+  const data = {
+    ...config,
+    version: 2,
+    actualizadoEnMs: marcarPendiente ? Date.now() : Number(config?.actualizadoEnMs || Date.now()),
+    pendingSync: marcarPendiente ? true : Boolean(config?.pendingSync),
+  };
   try {
     storage?.setItem(k, JSON.stringify(data));
   } catch {
     // Ignorar cuota llena en navegacion privada
   }
   return data;
+}
+
+export function cargarStatsCacheLocal(projectKey, storage = globalThis.localStorage) {
+  const k = STATS_CACHE_PREFIX + normalizarClaveProyecto(projectKey);
+  try {
+    const raw = storage?.getItem(k);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarStatsCacheLocal(projectKey, stats, storage = globalThis.localStorage) {
+  const k = STATS_CACHE_PREFIX + normalizarClaveProyecto(projectKey);
+  try {
+    storage?.setItem(k, JSON.stringify(stats));
+  } catch {
+    // Ignorar si no hay almacenamiento disponible
+  }
+  return stats;
 }

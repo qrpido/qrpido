@@ -829,5 +829,31 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
     match /pyrorig_agentes_nonces/{nonceId} {
       allow read, write: if false;
     }
+
+    // ==========================================================
+    // GEOKATU SUPER APP · TABLAS Y PERFILES DE PROYECTO (SA-02)
+    // ==========================================================
+    match /superapp_proyectos/{docId} {
+      allow get: if isAuthenticated() && (
+        isSuperAdmin() ||
+        docId.matches('^' + request.auth.uid + '__[a-z0-9_-]{1,64}$')
+      );
+      allow list: if false;
+      allow create, update: if isAuthenticated() &&
+        docId.matches('^' + request.auth.uid + '__[a-z0-9_-]{1,64}$') &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.projectKey is string &&
+        request.resource.data.projectKey.size() >= 1 &&
+        request.resource.data.projectKey.size() <= 64 &&
+        request.resource.data.perfil in ['comercio', 'finca', 'servicios', 'personal'] &&
+        request.resource.data.modulosActivos is list &&
+        request.resource.data.modulosActivos.size() <= 20 &&
+        request.resource.data.tablasJson is string &&
+        request.resource.data.tablasJson.size() <= 200000 &&
+        request.resource.data.actualizadoEnMs is int;
+      allow delete: if isAuthenticated() &&
+        docId.matches('^' + request.auth.uid + '__[a-z0-9_-]{1,64}$');
+    }
+
 }
 }

@@ -1,5 +1,5 @@
-// Service Worker soberano exclusivo de /edt (GK-80). No interfiere con POS, PIRO ni APIs.
-const CACHE_NAME = 'edt-sovereign-gk80r4';
+// Service Worker soberano exclusivo de /edt (GK-80 + SA-02). No interfiere con POS, PIRO ni APIs.
+const CACHE_NAME = 'edt-sovereign-gk80r4-sa2';
 const PRECACHE = [
   '/edt',
   '/edt.html',
@@ -9,9 +9,10 @@ const PRECACHE = [
   '/edt/v-edt-vivo-1/icon-512.png',
   '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4',
   '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
-  '/edt/v-edt-vivo-1/superapp-shell.css?v=sa1',
-  '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa1',
-  '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa1',
+  '/edt/v-edt-vivo-1/superapp-shell.css?v=sa2',
+  '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa2',
+  '/edt/v-edt-vivo-1/superapp-tablas.mjs?v=sa2',
+  '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa2',
   '/edt/v-edt-vivo-1/api.mjs',
   '/edt/v-edt-vivo-1/boveda-local.mjs?v=gk80r2',
   '/edt/v-edt-vivo-1/lock-ui.mjs?v=gk80r2',
@@ -65,7 +66,6 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/edt-api')) return;
-
   const isDoc = req.mode === 'navigate' || url.pathname === '/edt' || url.pathname === '/edt.html';
   const isAsset = url.pathname.startsWith('/edt/v-edt-vivo-1/');
   if (!isDoc && !isAsset) return;
@@ -92,7 +92,9 @@ self.addEventListener('fetch', event => {
     caches.open(CACHE_NAME).then(async cache => {
       const hit = (await cache.match(req)) || (await cache.match(url.pathname, { ignoreSearch: true }));
       if (hit) {
-        fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()); }).catch(() => {});
+        fetch(req).then(res => {
+          if (res && res.ok) cache.put(req, res.clone());
+        }).catch(() => {});
         return hit;
       }
       const net = await fetch(req);
