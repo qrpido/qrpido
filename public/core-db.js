@@ -1,7 +1,7 @@
 import { nuevoIdOperacion, quitarConfirmados, crearLoteIdempotente } from './operaciones-integridad.js';
 import { doc, getDoc, getDocFromServer, setDoc, collection, writeBatch, getDocs, getDocsFromServer, query, where, limit, startAfter, orderBy, startAt, endAt, collectionGroup, deleteDoc, getCountFromServer, onSnapshot, increment, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, getAdditionalUserInfo, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
-import { getAnalytics, logEvent } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js';
+/* SA-08b: analytics offline-safe */ const getAnalytics = () => null; const logEvent = () => {};
 // Motor Geohash Base32 100% Nativo (Cero dependencias externas / Offline-First)
 const _BASE32_GH = "0123456789bcdefghjkmnpqrstuvwxyz";
 const geofire = {
