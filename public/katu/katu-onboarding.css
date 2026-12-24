@@ -1,4 +1,4 @@
-/* GEOKATU · Embudo Zero-Scroll 100dvh y Hub General KATU (SA-08) */
+/* GEOKATU · Embudo Zero-Scroll 100dvh y Hub General KATU (SA-10) */
 html[data-kf-open="1"],html[data-kf-open="1"] body{overflow:hidden;height:100dvh}
 .kf-overlay{
   position:fixed;inset:0;z-index:70;height:100dvh;width:100vw;overflow:hidden;

@@ -336,7 +336,9 @@
             }
         });
     </script>
-      <script src="/katu/katu-embed.js?v=sa8" defer></script>
+        <script src="/katu/katu-embed.js?v=sa10" defer></script>
+  
+  <script id="sa10-agenda-brand-guard">(function(){var rx=new RegExp('qr'+'pido','gi');function clean(n){if(!n)return;if(n.nodeType===3){var v=n.nodeValue||'';var nv=v.replace(rx,'GEOKATU');if(nv!==v)n.nodeValue=nv;}else if(n.childNodes){n.childNodes.forEach(clean);}}document.addEventListener('DOMContentLoaded',function(){clean(document.body);new MutationObserver(function(){clean(document.body);}).observe(document.body,{childList:true,subtree:true,characterData:true});});})();</script>
 </body>
 </html>
 

@@ -1,7 +1,7 @@
-// GEOKATU · Blueprints de Proyectos, Prompts para Agentes y Asistente KATU Determinista (SA-08)
+// GEOKATU · Blueprints de Proyectos, Prompts para Agentes y Asistente KATU Determinista (SA-10)
 // 100% puro, Offline-First, cero CDN, cero dialogos nativos, cero emojis UI.
 
-import { POLITICA_COMERCIAL } from '../edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa8';
+import { POLITICA_COMERCIAL } from '../edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa10';
 
 export const ONBOARDING_STORAGE_KEY = 'geokatu.katu.onboarding.v1';
 export const MISIONES_TABLERO_KEY = 'geokatu.katu.misiones_tablero.v1';
@@ -58,7 +58,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     ]),
     precioResumen: 'Instalacion $180.000 COP (3 meses garantia · devolucion 60 dias) · Recargas $50.000 COP',
     perfilBase: 'comercio',
-    modulos: Object.freeze(['hub', 'edt', 'tablas', 'whatsapp', 'config', 'catalogo', 'pos', 'wms', 'mapa']),
+    modulos: Object.freeze(['hub', 'whatsapp', 'tablas', 'config', 'edt']),
     moduloPrueba: 'whatsapp',
     etiquetaPrueba: 'Probar mi Agente WhatsApp',
     nichoDefault: 'Tienda / Minimercado',
@@ -90,7 +90,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     ]),
     precioResumen: 'Instalacion $180.000 COP (3 meses garantia · devolucion 60 dias) · Uso offline incluido',
     perfilBase: 'comercio',
-    modulos: Object.freeze(['hub', 'edt', 'tablas', 'pos', 'wms', 'catalogo', 'config', 'whatsapp', 'mapa']),
+    modulos: Object.freeze(['hub', 'pos', 'wms', 'catalogo', 'tablas', 'config', 'edt']),
     moduloPrueba: 'wms',
     etiquetaPrueba: 'Probar WMS y Caja POS',
     nichoDefault: 'Tienda / Minimercado',
@@ -122,7 +122,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     ]),
     precioResumen: 'Acceso a Tablas y Control Financiero Offline · Activacion con plan KATU',
     perfilBase: 'servicios',
-    modulos: Object.freeze(['hub', 'edt', 'tablas', 'config', 'whatsapp']),
+    modulos: Object.freeze(['hub', 'tablas', 'config', 'edt']),
     moduloPrueba: 'tablas',
     etiquetaPrueba: 'Probar Tablas Financieras',
     nichoDefault: 'Servicios / Taller',
@@ -154,7 +154,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     ]),
     precioResumen: 'Estudio creativo PYRORIG + Tablero de produccion KATU',
     perfilBase: 'personal',
-    modulos: Object.freeze(['hub', 'edt', 'tablas', 'pyrorig', 'config']),
+    modulos: Object.freeze(['hub', 'pyrorig', 'tablas', 'config', 'edt']),
     moduloPrueba: 'pyrorig',
     etiquetaPrueba: 'Abrir Estudio PYRORIG',
     nichoDefault: 'Serie animada',
@@ -186,7 +186,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     ]),
     precioResumen: 'Operacion agro 100 % offline + Respaldo nube KATU',
     perfilBase: 'finca',
-    modulos: Object.freeze(['hub', 'edt', 'tablas', 'topografia', 'config', 'mapa']),
+    modulos: Object.freeze(['hub', 'topografia', 'tablas', 'config', 'edt']),
     moduloPrueba: 'topografia',
     etiquetaPrueba: 'Probar Topografia y Lotes',
     nichoDefault: 'Finca / Agro',
@@ -271,20 +271,31 @@ export function crearEstadoOnboarding(raw = {}) {
   };
 }
 
-export function cargarEstadoOnboarding(storage = globalThis.localStorage) {
+export function obtenerClaveOnboarding(uid = '') {
+  const limpio = String(uid || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64);
+  return limpio ? `${ONBOARDING_STORAGE_KEY}.${limpio}` : `${ONBOARDING_STORAGE_KEY}.anon`;
+}
+
+export function cargarEstadoOnboarding(storage = globalThis.localStorage, uid = '') {
+  const clave = obtenerClaveOnboarding(uid);
   try {
-    const raw = storage?.getItem(ONBOARDING_STORAGE_KEY);
+    const raw = storage?.getItem(clave);
     if (raw) return crearEstadoOnboarding(JSON.parse(raw));
+    if (!uid) {
+      const legacy = storage?.getItem(ONBOARDING_STORAGE_KEY);
+      if (legacy) return crearEstadoOnboarding(JSON.parse(legacy));
+    }
   } catch {
     // Fallback
   }
   return crearEstadoOnboarding({});
 }
 
-export function guardarEstadoOnboarding(estado, storage = globalThis.localStorage) {
+export function guardarEstadoOnboarding(estado, storage = globalThis.localStorage, uid = '') {
   const clean = crearEstadoOnboarding({ ...estado, actualizadoEnMs: Date.now() });
+  const clave = obtenerClaveOnboarding(uid);
   try {
-    storage?.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(clean));
+    storage?.setItem(clave, JSON.stringify(clean));
   } catch {
     // Ignorar cuota llena
   }

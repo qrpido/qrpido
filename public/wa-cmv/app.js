@@ -2455,3 +2455,42 @@
     inicializar();
   }
 })();
+
+
+// SA-10: hidratar contexto KATU en demo/local para que el header muestre el negocio recien configurado
+(function () {
+  function aplicarContextoKatuAlHeader() {
+    try {
+      var raw = localStorage.getItem('geokatu.katu.contexto.v1');
+      if (!raw) return;
+      var ctx = JSON.parse(raw);
+      if (!ctx || !ctx.nombre || ctx.nombre === 'Mi Negocio') return;
+      var titleEl = document.querySelector('#hdr-negocio, #negocio-nombre, .topbar-title, [data-negocio-titulo]');
+      if (titleEl && /mi negocio|mi asistente/i.test(titleEl.textContent || '')) {
+        titleEl.textContent = ctx.nombre + (ctx.nicho ? ' · ' + ctx.nicho : '');
+      }
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (/MI Negocio/i.test(node.nodeValue || '')) {
+          node.nodeValue = node.nodeValue.replace(/MI Negocio/gi, ctx.nombre);
+        }
+      }
+    } catch {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      aplicarContextoKatuAlHeader();
+      setTimeout(aplicarContextoKatuAlHeader, 500);
+      setTimeout(aplicarContextoKatuAlHeader, 1400);
+    });
+  } else {
+    aplicarContextoKatuAlHeader();
+    setTimeout(aplicarContextoKatuAlHeader, 500);
+  }
+  window.addEventListener('message', function (ev) {
+    if (ev.origin === window.location.origin && ev.data && ev.data.type && ev.data.type.indexOf('geokatu:') === 0) {
+      setTimeout(aplicarContextoKatuAlHeader, 120);
+    }
+  });
+})();

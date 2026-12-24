@@ -1,4 +1,4 @@
-// GEOKATU · Embudo Interactivo Zero-Scroll, Misiones en Vivo y Hub General KATU (SA-08)
+// GEOKATU · Embudo Interactivo Zero-Scroll, Misiones en Vivo y Hub General KATU (SA-10)
 // Sin landing de scroll: todo son botones grandes, chips y modales deslizables (100dvh).
 // Cero CDN, cero select nativo, cero alert/confirm/prompt, cero emojis UI, cero form nativo.
 
@@ -15,21 +15,21 @@ import {
   construirTablaInicialPorBlueprint,
   sincronizarMisionesEnTableroLocal,
   generarGuiaKatuDeterminista,
-} from './katu-blueprints.mjs?v=sa8';
+} from './katu-blueprints.mjs?v=sa10';
 
 import {
   cargarContextoNegocioLocal,
   guardarContextoNegocioLocal,
-} from './katu-bus.mjs?v=sa8';
+} from './katu-bus.mjs?v=sa10';
 
 import {
   aplicarContextoAPerfilWhatsApp,
   sincronizarConfigNube,
-} from './katu-nube.mjs?v=sa8';
+} from './katu-nube.mjs?v=sa10';
 
 import {
   cargarInventarioWmsLocal,
-} from './katu-wms.mjs?v=sa8';
+} from './katu-wms.mjs?v=sa10';
 
 const SVG_BP = {
   whatsapp: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
@@ -77,8 +77,10 @@ export function crearControladorOnboardingKatu({
   onDispararGoogleAuth = () => {},
   onEntrarLocal = () => {},
   estaAutenticado = () => false,
+  obtenerUid = () => '',
+  tieneProyectos = () => false,
 } = {}) {
-  let st = cargarEstadoOnboarding();
+  let st = cargarEstadoOnboarding(globalThis.localStorage, obtenerUid());
   let previewBpId = '';
   let touchStartX = 0;
 
@@ -102,7 +104,7 @@ export function crearControladorOnboardingKatu({
   }
 
   function guardar(parcial = {}) {
-    st = guardarEstadoOnboarding({ ...st, ...parcial });
+    st = guardarEstadoOnboarding({ ...st, ...parcial }, globalThis.localStorage, obtenerUid());
     sincronizarMisionesEnTableroLocal(st);
     return st;
   }
@@ -574,7 +576,7 @@ export function crearControladorOnboardingKatu({
 
       if (st.modoConfig === 'manual') {
         const info = document.createElement('p');
-        info.textContent = `Cargaremos tu plantilla lista de ${bp.titulo}, tus misiones en el tablero y te llevaremos directo a probar ${bp.etiquetaPrueba}.`;
+        info.textContent = `Cargaremos tu plantilla lista de ${bp.titulo}, tus misiones en el tablero y te llevaremos directo a: ${bp.etiquetaPrueba}.`;
         const btnGo = document.createElement('button');
         btnGo.type = 'button';
         btnGo.className = 'btn primary full';
@@ -842,36 +844,66 @@ export function crearControladorOnboardingKatu({
   }
 
   return {
-    evaluarInicioEnRaiz() {
-      st = cargarEstadoOnboarding();
+    evaluarInicioEnRaiz({ forzarAnonimo = false } = {}) {
+      const uid = obtenerUid();
+      st = cargarEstadoOnboarding(globalThis.localStorage, uid);
+      const authOk = forzarAnonimo ? false : estaAutenticado();
       if (st.paso === 'probando_producto' && !st.completado && !st.omitido) {
         ocultarOverlay();
         renderMissionBar();
         return 'probando';
       }
-      if (!st.completado && !st.omitido && !estaAutenticado()) {
+      if (!authOk && !st.completado && !st.omitido) {
         mostrarOverlay();
         return 'embudo';
       }
-      if (st.esperandoAuth && estaAutenticado()) {
+      if (authOk && st.esperandoAuth) {
         guardar({ esperandoAuth: false, paso: 'datos_personales' });
         mostrarOverlay();
         return 'retomar_auth';
+      }
+      if (authOk && !tieneProyectos() && !st.completado && !st.omitido) {
+        guardar({ paso: st.blueprintId ? 'datos_personales' : 'elegir', omitido: false });
+        mostrarOverlay();
+        return 'sin_proyectos';
       }
       ocultarOverlay();
       renderMissionBar();
       return st.completado ? 'hub' : 'normal';
     },
-    alAutenticarUsuario() {
-      st = cargarEstadoOnboarding();
+    alAutenticarUsuario({ sinProyectos = false } = {}) {
+      const uid = obtenerUid();
+      const stAnon = cargarEstadoOnboarding(globalThis.localStorage, '');
+      st = cargarEstadoOnboarding(globalThis.localStorage, uid);
+      if (stAnon.esperandoAuth && !st.completado) {
+        st = guardar({
+          ...stAnon,
+          esperandoAuth: false,
+          omitido: false,
+          paso: 'datos_personales',
+        });
+        guardarEstadoOnboarding({ ...stAnon, esperandoAuth: false }, globalThis.localStorage, '');
+        mostrarOverlay();
+        return;
+      }
       if (st.esperandoAuth && !st.completado) {
         guardar({ esperandoAuth: false, paso: 'datos_personales' });
         mostrarOverlay();
+        return;
+      }
+      if (sinProyectos && !st.completado && !st.omitido) {
+        guardar({ paso: st.blueprintId ? 'datos_personales' : 'elegir', omitido: false });
+        mostrarOverlay();
       }
     },
-    abrirFlujoGuiado({ paso = 'elegir' } = {}) {
+    abrirFlujoGuiado({ paso = 'elegir', blueprintId = '' } = {}) {
       previewBpId = '';
-      guardar({ paso, omitido: false, completado: paso === 'celebracion' ? true : false });
+      const parcial = { paso, omitido: false, completado: paso === 'celebracion' };
+      if (blueprintId) {
+        parcial.blueprintId = blueprintId;
+        if (paso === 'elegir') previewBpId = blueprintId;
+      }
+      guardar(parcial);
       mostrarOverlay();
     },
     abrirPasoPago() {
@@ -882,7 +914,10 @@ export function crearControladorOnboardingKatu({
       guardar({ paso: 'modo_config', modoConfig: 'agente', omitido: false });
       mostrarOverlay();
     },
-    obtenerEstado: () => cargarEstadoOnboarding(),
+    ocultar() {
+      ocultarOverlay();
+    },
+    obtenerEstado: () => cargarEstadoOnboarding(globalThis.localStorage, obtenerUid()),
   };
 }
 
@@ -892,6 +927,7 @@ export function crearControladorOnboardingKatu({
 export function renderVistaHubKatu(container, {
   catalogoModulos = [],
   modulosActivos = [],
+  uid = '',
   onAbrirModulo = () => {},
   onAbrirFlujoGuiado = () => {},
   onAbrirPago = () => {},
@@ -901,7 +937,7 @@ export function renderVistaHubKatu(container, {
   if (!container) return;
   container.replaceChildren();
 
-  let st = cargarEstadoOnboarding();
+  let st = cargarEstadoOnboarding(globalThis.localStorage, uid);
   const bp = obtenerBlueprint(st.blueprintId || 'whatsapp');
   const ctx = cargarContextoNegocioLocal();
   const inv = cargarInventarioWmsLocal();
@@ -1030,12 +1066,13 @@ export function renderVistaHubKatu(container, {
     row.append(chk, txt);
     row.addEventListener('click', () => {
       if (!m.completada) {
-        st = guardarEstadoOnboarding(marcarMisionOnboarding(st, m.id));
+        st = guardarEstadoOnboarding(marcarMisionOnboarding(st, m.id), globalThis.localStorage, uid);
         sincronizarMisionesEnTableroLocal(st);
         onAviso(`Mision completada: ${m.titulo}`);
         renderVistaHubKatu(container, {
           catalogoModulos,
           modulosActivos,
+          uid,
           onAbrirModulo,
           onAbrirFlujoGuiado,
           onAbrirPago,

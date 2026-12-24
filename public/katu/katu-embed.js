@@ -1,4 +1,4 @@
-// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-08)
+// GEOKATU · Adaptador Universal ?embed=1 para Sub-ventanas del Shell GEO | KATU (SA-10)
 // Cero dependencias externas, 0 CDN, 0 dialogos nativos, 0 emojis.
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;

@@ -1,4 +1,4 @@
-// GEOKATU Super App · Sync Offline-First + AppCheck + onAuthStateChanged + Billeteras_IA + GEO Verificado (SA-08)
+// GEOKATU Super App · Sync Offline-First + AppCheck + onAuthStateChanged + Billeteras_IA + GEO Verificado (SA-10)
 // Cero CDN extra, 0 PII, degrade 100% limpio en modo avion o sin sesion.
 
 import {
@@ -8,9 +8,9 @@ import {
   validarImportacionTablas,
   cargarStatsCacheLocal,
   guardarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa8';
+} from './superapp-tablas.mjs?v=sa10';
 
-import { evaluarEstadoBilletera } from './superapp-billetera.mjs?v=sa8';
+import { evaluarEstadoBilletera } from './superapp-billetera.mjs?v=sa10';
 
 export const FIRESTORE_PROJECT_ID = 'geo-katu';
 export const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIRESTORE_PROJECT_ID}/databases/(default)/documents`;
@@ -301,6 +301,35 @@ async function asegurarSdksFirebase() {
     };
   } catch {
     return null;
+  }
+}
+
+
+export async function precalentarAuthFirebase() {
+  return Boolean(await asegurarSdksFirebase());
+}
+
+export function authRapidoListo() {
+  return Boolean(cachedAuthRef && cachedAuthMod && typeof cachedAuthMod.signInWithPopup === 'function');
+}
+
+export async function iniciarSesionGoogleRapido() {
+  const sdks = cachedAuthRef && cachedAuthMod
+    ? { auth: cachedAuthRef, authMod: cachedAuthMod }
+    : await asegurarSdksFirebase();
+  if (!sdks || !sdks.auth || !sdks.authMod) return { ok: false, motivo: 'sdk_no_listo' };
+  const provider = new sdks.authMod.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const res = await sdks.authMod.signInWithPopup(sdks.auth, provider);
+    return { ok: true, user: res?.user || null };
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await sdks.authMod.signInWithRedirect(sdks.auth, provider);
+      return { ok: true, redirect: true };
+    }
+    return { ok: false, code, error: err };
   }
 }
 

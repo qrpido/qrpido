@@ -1,4 +1,4 @@
-// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-08)
+// GEOKATU · Modulo Nativo Configuracion, Identidad y Branding en KATU (SA-10)
 // Reemplaza oficina.html, oficina.js y gestion-negocio.html sin iframes ni dobles menus.
 // 100% Offline-First, cero CDN, cero select nativo, cero dialogos nativos, cero emojis.
 
@@ -9,13 +9,13 @@ import {
   cargarContextoNegocioLocal,
   guardarContextoNegocioLocal,
   construirVariablesAgenteDesdeContexto,
-} from './katu-bus.mjs?v=sa8';
+} from './katu-bus.mjs?v=sa10';
 
 import {
   aplicarContextoAPerfilWhatsApp,
   sincronizarConfigNube,
   cargarConfigNube,
-} from './katu-nube.mjs?v=sa8';
+} from './katu-nube.mjs?v=sa10';
 
 export const EQUIPO_STORAGE_KEY = 'geokatu.katu.equipo.v1';
 export const SEDES_STORAGE_KEY = 'geokatu.katu.sedes.v1';

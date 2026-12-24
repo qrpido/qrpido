@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-08)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-10)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,36 +16,49 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa8';
+} from './superapp-tablas.mjs?v=sa10';
 
 import {
   sincronizarProyectoNube,
   cargarAnalyticsWhatsApp,
   suscribirSesionFirebase,
+  precalentarAuthFirebase,
+  authRapidoListo,
+  iniciarSesionGoogleRapido,
   cargarBilleteraCliente,
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa8';
+} from './superapp-sync.mjs?v=sa10';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa8';
+} from './superapp-billetera.mjs?v=sa10';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa8';
+} from '../../katu/katu-bus.mjs?v=sa10';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa8';
+} from '../../katu/katu-config.mjs?v=sa10';
 
 import {
   crearControladorOnboardingKatu,
   renderVistaHubKatu,
-} from '../../katu/katu-onboarding.mjs?v=sa8';
+} from '../../katu/katu-onboarding.mjs?v=sa10';
+
+import {
+  obtenerBlueprint,
+  cargarEstadoOnboarding,
+  calcularProgresoOnboarding,
+} from '../../katu/katu-blueprints.mjs?v=sa10';
+
+import {
+  responderKatuCmv,
+} from '../../katu/katu-cmv-brain.mjs?v=sa10';
 
 const ICONOS_SVG = {
   hub: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
@@ -66,6 +79,10 @@ const ICONOS_SVG = {
   reload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
   expand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
   cloud: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+  mic: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  send: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
+  geoPin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+  katuSpark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
   shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
 };
 
@@ -95,6 +112,16 @@ const state = {
   katuBus: null,
   onboardingCtrl: null,
   usuarioAutenticado: false,
+  authResuelto: false,
+  usuarioUid: '',
+  usuarioEmail: '',
+  drawerTab: 'herramientas',
+  herramientaActiva: '',
+  appMedidaViewport: 'movil',
+  katuModalOpen: false,
+  katuRespuesta: null,
+  katuEscuchando: false,
+  katuReconocimiento: null,
 };
 
 function formatearNumero(n) {
@@ -140,6 +167,49 @@ function blindarMarcaCabeceraKatu() {
       subEl.textContent = 'GEO | KATU · Negocios';
     }
   }
+}
+
+
+function detectarSiTieneProyectosEnRaiz() {
+  const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+  if (ob && ob.blueprintId && (ob.completado || ob.paso === 'probando_producto' || ob.paso === 'activar_plan')) {
+    return true;
+  }
+  if (typeof document === 'undefined') return false;
+  const vp = document.getElementById('viewport');
+  const txt = (vp?.textContent || '').trim();
+  if (/MIS PROYECTOS\s*\(\s*0\s*\)/i.test(txt) || /MY PROJECTS\s*\(\s*0\s*\)/i.test(txt)) {
+    return false;
+  }
+  const match = txt.match(/MIS PROYECTOS\s*\(\s*(\d+)\s*\)/i) || txt.match(/MY PROJECTS\s*\(\s*(\d+)\s*\)/i);
+  if (match) return Number(match[1]) > 0;
+  return Boolean(state.spaceId);
+}
+
+function obtenerHerramientasVisiblesUsuario() {
+  const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+  if (ob && ob.blueprintId) {
+    const bp = obtenerBlueprint(ob.blueprintId);
+    return bp.modulos.filter((id) => id !== 'hub');
+  }
+  if (!detectarSiTieneProyectosEnRaiz()) return [];
+  return (state.config?.modulosActivos || []).filter((id) => id !== 'hub' && id !== 'mapa');
+}
+
+function obtenerContextoCmvActual() {
+  const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+  const tieneProyectos = detectarSiTieneProyectosEnRaiz();
+  const bp = ob.blueprintId ? obtenerBlueprint(ob.blueprintId) : null;
+  const prog = ob.blueprintId ? calcularProgresoOnboarding(ob) : { porcentaje: 0, siguiente: null };
+  return {
+    nombre: ob.usuarioNombre || (state.usuarioEmail ? state.usuarioEmail.split('@')[0] : 'Creador'),
+    tieneProyectos,
+    blueprintId: ob.blueprintId || '',
+    bpTitulo: ob.proyectoNombre || bp?.titulo || state.projectTitle,
+    porcentaje: prog.porcentaje,
+    siguienteTitulo: prog.siguiente?.titulo || '',
+    moduloPrincipal: bp?.moduloPrueba || 'whatsapp',
+  };
 }
 
 function detectarContextoEdt() {
@@ -252,14 +322,14 @@ function asegurarSwitcherDualTopbar() {
   nav.id = 'sa-dual-switch';
   nav.className = 'sa-dual-switch';
   nav.setAttribute('role', 'group');
-  nav.setAttribute('aria-label', 'Cambiar ventana GEO o KATU');
+  nav.setAttribute('aria-label', 'Cambiar entre GEO y KATU');
 
   const btnGeo = document.createElement('button');
   btnGeo.type = 'button';
   btnGeo.className = 'sa-dual-btn';
   btnGeo.dataset.shell = 'geo';
   btnGeo.setAttribute('aria-pressed', 'false');
-  btnGeo.textContent = 'GEO';
+  btnGeo.innerHTML = `${ICONOS_SVG.geoPin}<span>GEO</span>`;
   btnGeo.addEventListener('click', () => activarModulo('mapa'));
 
   const btnKatu = document.createElement('button');
@@ -267,13 +337,17 @@ function asegurarSwitcherDualTopbar() {
   btnKatu.className = 'sa-dual-btn';
   btnKatu.dataset.shell = 'katu';
   btnKatu.setAttribute('aria-pressed', 'true');
-  btnKatu.textContent = 'KATU';
+  btnKatu.innerHTML = `${ICONOS_SVG.katuSpark}<span>KATU</span>`;
   btnKatu.addEventListener('click', () => {
     if (state.activeModule === 'mapa') activarModulo('edt');
   });
 
   nav.append(btnGeo, btnKatu);
-  topbar.insertBefore(nav, actions);
+  if (esRaizKatu()) {
+    topbar.prepend(nav);
+  } else {
+    topbar.insertBefore(nav, actions);
+  }
   actualizarSwitcherDual();
 }
 
@@ -297,6 +371,8 @@ function renderModuloGeo() {
   if (cfgWrap) cfgWrap.hidden = true;
   const hubWrap = host.querySelector('#sa-hub-root');
   if (hubWrap) hubWrap.hidden = true;
+  const toolsOld = host.querySelector('#sa-tools-root');
+  if (toolsOld) toolsOld.hidden = true;
 
   let gate = host.querySelector('#sa-geo-gate');
   if (!gate) {
@@ -512,19 +588,72 @@ function sincronizarProyectoDesdeEdt() {
 
 function asegurarBotonesTopbar() {
   const actions = document.getElementById('hdr-actions');
-  if (!actions || document.getElementById('sa-btn-drawer')) return;
+  if (!actions) return;
+  asegurarSwitcherDualTopbar();
+  if (esRaizKatu()) {
+    const oldGrid = document.getElementById('sa-btn-drawer');
+    if (oldGrid) oldGrid.remove();
+    vincularBotonesNativosCabeceraRaiz(actions);
+    return;
+  }
+  if (document.getElementById('sa-btn-drawer')) return;
   const btn = document.createElement('button');
   btn.id = 'sa-btn-drawer';
   btn.type = 'button';
   btn.className = 'icon-btn sa-trigger-btn';
-  btn.setAttribute('aria-label', 'Abrir sub-ventanas GEOKATU');
-  btn.setAttribute('title', 'Sub-ventanas del proyecto');
+  btn.setAttribute('aria-label', 'Abrir herramientas GEOKATU');
+  btn.setAttribute('title', 'Herramientas del proyecto');
   btn.innerHTML = ICONOS_SVG.grid;
   btn.addEventListener('click', () => {
     establecerDrawer(!state.drawerOpen, { registrarHistorial: true });
   });
   actions.prepend(btn);
-  asegurarSwitcherDualTopbar();
+}
+
+function vincularBotonesNativosCabeceraRaiz(actions) {
+  if (!actions) return;
+  const botones = Array.from(actions.querySelectorAll('button'));
+  for (const b of botones) {
+    if (b.dataset.sa10Bound) continue;
+    const lbl = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.textContent || '')).toLowerCase();
+    const html = (b.innerHTML || '').toLowerCase();
+    if (lbl.includes('?') || lbl.includes('ayuda') || lbl.includes('help') || lbl.includes('nota') || b.id.includes('help') || b.id.includes('annot')) {
+      b.dataset.sa10Bound = 'help';
+      b.addEventListener(
+        'click',
+        (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          abrirModalKatuCmv('ayuda');
+        },
+        true,
+      );
+      continue;
+    }
+    if (
+      lbl.includes('cuenta') ||
+      lbl.includes('account') ||
+      lbl.includes('perfil') ||
+      lbl.includes('profile') ||
+      lbl.includes('usuario') ||
+      b.id.includes('account') ||
+      b.id.includes('user') ||
+      html.includes('m20 21v-2') ||
+      html.includes('circle cx="12" cy="7"')
+    ) {
+      b.dataset.sa10Bound = 'profile';
+      b.addEventListener(
+        'click',
+        (ev) => {
+          if (state._bypassProfileIntercept) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          establecerDrawer(!state.drawerOpen, { registrarHistorial: true });
+        },
+        true,
+      );
+    }
+  }
 }
 
 function empujarHistorialSiHaceFalta(vista) {
@@ -571,7 +700,9 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
     viewport.hidden = true;
     stage.hidden = false;
     if (!desdePopstate) empujarHistorialSiHaceFalta(moduloId);
-    if (moduloId === 'hub') {
+    if (moduloId === 'herramientas') {
+      renderHerramientasVista();
+    } else if (moduloId === 'hub') {
       renderHubVista();
     } else if (moduloId === 'tablas') {
       renderTablasVista();
@@ -589,6 +720,8 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
       if (cfgOld) cfgOld.hidden = true;
       const hubOld = stage.querySelector('#sa-hub-root');
       if (hubOld) hubOld.hidden = true;
+      const toolsOld = stage.querySelector('#sa-tools-root');
+      if (toolsOld) toolsOld.hidden = true;
       renderIframeModulo(moduloId);
     }
   }
@@ -637,6 +770,8 @@ function renderIframeModulo(moduloId) {
   }
 
   // Fix SA-02: restaurar siempre visibilidad de barra y contenedor tras volver de Tablas
+  const toolsHide = host.querySelector('#sa-tools-root');
+  if (toolsHide) toolsHide.hidden = true;
   bar.hidden = false;
   frameWrap.hidden = false;
   bar.replaceChildren();
@@ -669,29 +804,7 @@ function renderIframeModulo(moduloId) {
   linkFull.setAttribute('aria-label', 'Alternar pantalla completa');
   linkFull.setAttribute('title', 'Pantalla completa');
   linkFull.innerHTML = ICONOS_SVG.expand;
-  linkFull.addEventListener('click', () => {
-    const appShell = document.getElementById('app-shell');
-    if (!appShell) return;
-    const activo = appShell.classList.toggle('sa-fullscreen');
-    let exitBtn = document.getElementById('sa-fs-exit');
-    if (activo) {
-      if (!exitBtn) {
-        exitBtn = document.createElement('button');
-        exitBtn.id = 'sa-fs-exit';
-        exitBtn.type = 'button';
-        exitBtn.className = 'sa-fs-exit';
-        exitBtn.textContent = 'Reducir · ' + etiquetaRaizActiva();
-        exitBtn.addEventListener('click', () => {
-          appShell.classList.remove('sa-fullscreen');
-          exitBtn.hidden = true;
-        });
-        document.body.append(exitBtn);
-      }
-      exitBtn.hidden = false;
-    } else if (exitBtn) {
-      exitBtn.hidden = true;
-    }
-  });
+  linkFull.addEventListener('click', () => alternarPantallaCompletaInterna());
 
   const btnBackEdt = document.createElement('button');
   btnBackEdt.type = 'button';
@@ -937,6 +1050,376 @@ function construirTarjetaWhatsAppAnalytics() {
 
 
 
+
+function alternarPantallaCompletaInterna(forzar = null) {
+  const appShell = document.getElementById('app-shell');
+  if (!appShell) return;
+  const activo = forzar === null ? appShell.classList.toggle('sa-fullscreen') : (appShell.classList.toggle('sa-fullscreen', Boolean(forzar)), Boolean(forzar));
+  let exitBtn = document.getElementById('sa-fs-exit');
+  if (activo) {
+    if (!exitBtn) {
+      exitBtn = document.createElement('button');
+      exitBtn.id = 'sa-fs-exit';
+      exitBtn.type = 'button';
+      exitBtn.className = 'sa-fs-exit';
+      exitBtn.textContent = 'Reducir · ' + etiquetaRaizActiva();
+      exitBtn.addEventListener('click', () => alternarPantallaCompletaInterna(false));
+      document.body.append(exitBtn);
+    }
+    exitBtn.hidden = false;
+  } else if (exitBtn) {
+    exitBtn.hidden = true;
+  }
+}
+
+function renderHerramientasVista() {
+  const host = document.getElementById('sa-stage');
+  if (!host || !state.config) return;
+  for (const id of ['#sa-frame-wrap', '#sa-stage-bar', '#sa-geo-gate', '#sa-tablas-root', '#sa-config-root', '#sa-hub-root']) {
+    const el = host.querySelector(id);
+    if (el) el.hidden = true;
+  }
+
+  let root = host.querySelector('#sa-tools-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'sa-tools-root';
+    root.className = 'sa-tools-root';
+    host.append(root);
+  }
+  root.hidden = false;
+  root.replaceChildren();
+
+  const herramientas = obtenerHerramientasVisiblesUsuario();
+  const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+
+  if (!herramientas.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sa-tools-empty';
+    const card = document.createElement('div');
+    card.className = 'sa-tools-empty-card';
+    const ico = document.createElement('div');
+    ico.className = 'sa-geo-ico';
+    ico.innerHTML = ICONOS_SVG.grid;
+    const h2 = document.createElement('h2');
+    h2.textContent = 'Debes crear un proyecto nuevo';
+    const p = document.createElement('p');
+    p.textContent = 'Elige primero que quieres construir (Agente WhatsApp, Ventas POS, Finanzas, Serie Animada o Finca) y aqui apareceran solo tus herramientas listas para usar.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn primary full';
+    btn.textContent = '+ Crear proyecto ahora';
+    btn.addEventListener('click', () => state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir' }));
+    card.append(ico, h2, p, btn);
+    wrap.append(card);
+    root.append(wrap);
+    return;
+  }
+
+  if (!herramientas.includes(state.herramientaActiva)) {
+    const bp = ob.blueprintId ? obtenerBlueprint(ob.blueprintId) : null;
+    state.herramientaActiva =
+      bp && herramientas.includes(bp.moduloPrueba) ? bp.moduloPrueba : herramientas[0];
+  }
+
+  const rail = document.createElement('div');
+  rail.className = 'sa-app-rail';
+  rail.setAttribute('role', 'tablist');
+  rail.setAttribute('aria-label', 'Herramientas activas del proyecto');
+
+  const nombresCortos = {
+    whatsapp: 'WhatsApp',
+    pos: 'Caja POS',
+    wms: 'Bodega WMS',
+    catalogo: 'Catalogo',
+    tablas: 'Finanzas y Datos',
+    config: 'Mi Negocio',
+    pyrorig: 'PYRORIG',
+    topografia: 'Topografia',
+    edt: 'Tablero',
+    agenda: 'Agenda',
+  };
+
+  for (const modId of herramientas) {
+    const mod = CATALOGO_MODULOS.find((m) => m.id === modId);
+    if (!mod) continue;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sa-app-pill';
+    btn.setAttribute('aria-pressed', String(state.herramientaActiva === modId));
+    btn.innerHTML = `<span class="sa-app-ico">${ICONOS_SVG[modId] || ICONOS_SVG.grid}</span><span>${nombresCortos[modId] || mod.titulo}</span>`;
+    btn.addEventListener('click', () => {
+      state.herramientaActiva = modId;
+      renderHerramientasVista();
+    });
+    rail.append(btn);
+  }
+
+  if (ob.blueprintId === 'app_medida') {
+    for (const vpMode of [['movil', 'Movil'], ['pc', 'PC']]) {
+      const vb = document.createElement('button');
+      vb.type = 'button';
+      vb.className = 'sa-app-pill';
+      vb.setAttribute('aria-pressed', String(state.appMedidaViewport === vpMode[0]));
+      vb.textContent = vpMode[1];
+      vb.addEventListener('click', () => {
+        state.appMedidaViewport = vpMode[0];
+        renderHerramientasVista();
+      });
+      rail.append(vb);
+    }
+  }
+
+  const btnFs = document.createElement('button');
+  btnFs.type = 'button';
+  btnFs.className = 'sa-app-pill';
+  btnFs.setAttribute('aria-label', 'Pantalla completa');
+  btnFs.innerHTML = ICONOS_SVG.expand;
+  btnFs.addEventListener('click', () => alternarPantallaCompletaInterna());
+  rail.append(btnFs);
+
+  root.append(rail);
+
+  const canvas = document.createElement('div');
+  canvas.className = 'sa-tools-canvas';
+  root.append(canvas);
+
+  const activa = state.herramientaActiva;
+  const modObj = CATALOGO_MODULOS.find((m) => m.id === activa);
+  if (activa === 'edt') {
+    activarModulo('edt');
+    return;
+  }
+  if (activa === 'tablas') {
+    activarModulo('tablas');
+    return;
+  }
+  if (activa === 'config') {
+    renderVistaConfiguracionKatu(canvas, {
+      projectTitle: state.projectTitle,
+      onVolverEdt: () => activarModulo('edt'),
+      onAbrirModulo: (mId) => activarModulo(mId),
+      onAviso: (msg) => mostrarAviso(msg),
+      onContextoActualizado: (ctx) => {
+        state.katuBus?.emitir(EVENTOS_KATU.CONTEXTO_NEGOCIO, { contexto: ctx }, { aPadre: false, frames: Array.from(state.frames.values()) });
+        notificarContextoAFrames();
+      },
+    });
+    return;
+  }
+  if (modObj && modObj.tipo === 'iframe') {
+    const url = construirUrlModulo(activa, {
+      spaceId: state.spaceId,
+      comercioId: state.config?.comercioId || '',
+      embed: true,
+      demo: activa === 'whatsapp' && !ob.pagado,
+    });
+    const fr = document.createElement('iframe');
+    fr.className = 'sa-iframe';
+    fr.title = modObj.titulo;
+    fr.src = url;
+    canvas.append(fr);
+  }
+}
+
+function detenerVozKatu() {
+  state.katuEscuchando = false;
+  if (state.katuReconocimiento) {
+    try { state.katuReconocimiento.stop(); } catch {}
+    state.katuReconocimiento = null;
+  }
+}
+
+function abrirModalKatuCmv(consultaInicial = '') {
+  state.katuModalOpen = true;
+  state.katuRespuesta = responderKatuCmv(consultaInicial, obtenerContextoCmvActual());
+  renderModalKatuCmv();
+}
+
+function cerrarModalKatuCmv() {
+  detenerVozKatu();
+  state.katuModalOpen = false;
+  const bg = document.getElementById('sa-katu-backdrop');
+  if (bg) bg.hidden = true;
+}
+
+function ejecutarAccionKatuCmv(act) {
+  if (!act) return;
+  if (act.accion === 'preguntar') {
+    state.katuRespuesta = responderKatuCmv(act.query || act.texto, obtenerContextoCmvActual());
+    renderModalKatuCmv();
+    return;
+  }
+  cerrarModalKatuCmv();
+  if (act.accion === 'abrir_onboarding') {
+    state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir', blueprintId: act.blueprintId || '' });
+  } else if (act.accion === 'abrir_herramientas') {
+    activarModulo('herramientas');
+  } else if (act.accion === 'abrir_perfil') {
+    state.drawerTab = 'negocio';
+    establecerDrawer(true, { registrarHistorial: true });
+    renderSidebar();
+  } else if (act.accion === 'abrir_pago') {
+    state.onboardingCtrl?.abrirPasoPago();
+  } else if (act.accion === 'abrir_prompt_agente') {
+    state.onboardingCtrl?.abrirPromptAgente();
+  } else if (act.accion === 'abrir_url' && act.url) {
+    window.open(act.url, '_blank', 'noopener');
+  } else if (act.accion === 'abrir_modulo' && act.modulo) {
+    activarModulo(act.modulo);
+  }
+}
+
+function renderModalKatuCmv() {
+  let bg = document.getElementById('sa-katu-backdrop');
+  if (!bg) {
+    bg = document.createElement('div');
+    bg.id = 'sa-katu-backdrop';
+    bg.className = 'sa-katu-backdrop';
+    bg.addEventListener('click', (ev) => {
+      if (ev.target === bg) cerrarModalKatuCmv();
+    });
+    document.body.append(bg);
+  }
+  bg.hidden = !state.katuModalOpen;
+  if (!state.katuModalOpen) return;
+  bg.replaceChildren();
+
+  const res = state.katuRespuesta || responderKatuCmv('', obtenerContextoCmvActual());
+  const sheet = document.createElement('div');
+  sheet.className = 'sa-katu-sheet';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-label', 'Asistente KATU');
+
+  const head = document.createElement('div');
+  head.className = 'sa-katu-head';
+  const brand = document.createElement('div');
+  brand.className = 'sa-katu-brand';
+  const av = document.createElement('span');
+  av.className = 'sa-katu-avatar';
+  av.innerHTML = ICONOS_SVG.katuSpark;
+  const bTxt = document.createElement('div');
+  bTxt.innerHTML = '<strong>KATU · Guia Inteligente</strong><small>Respuesta instantanea · $0 costo offline</small>';
+  brand.append(av, bTxt);
+
+  const btnX = document.createElement('button');
+  btnX.type = 'button';
+  btnX.className = 'icon-btn';
+  btnX.setAttribute('aria-label', 'Cerrar asistente KATU');
+  btnX.innerHTML = ICONOS_SVG.close;
+  btnX.addEventListener('click', cerrarModalKatuCmv);
+  head.append(brand, btnX);
+
+  const bubble = document.createElement('div');
+  bubble.className = 'sa-katu-bubble';
+  bubble.textContent = res.respuesta;
+
+  const actWrap = document.createElement('div');
+  actWrap.className = 'sa-katu-actions';
+  for (const act of res.acciones || []) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = act.primario ? 'btn primary full' : 'btn ghost full';
+    b.textContent = act.texto;
+    b.addEventListener('click', () => ejecutarAccionKatuCmv(act));
+    actWrap.append(b);
+  }
+
+  const qGrid = document.createElement('div');
+  qGrid.className = 'sa-katu-quick';
+  const temas = [
+    ['Agente WhatsApp', 'como funciona whatsapp'],
+    ['Ventas POS / WMS', 'ventas pos inventario'],
+    ['Precios y Garantia', 'cuanto vale y garantia'],
+    ['Mapa GEO / KYC', 'mapa geo kyc'],
+  ];
+  for (const [lbl, q] of temas) {
+    const qb = document.createElement('button');
+    qb.type = 'button';
+    qb.className = 'btn sm ghost';
+    qb.textContent = lbl;
+    qb.addEventListener('click', () => {
+      state.katuRespuesta = responderKatuCmv(q, obtenerContextoCmvActual());
+      renderModalKatuCmv();
+    });
+    qGrid.append(qb);
+  }
+
+  const micBar = document.createElement('div');
+  micBar.className = 'sa-katu-mic-status';
+  micBar.hidden = !state.katuEscuchando;
+  micBar.textContent = 'Escuchando... habla ahora';
+
+  const rowIn = document.createElement('div');
+  rowIn.className = 'sa-katu-input-row';
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.placeholder = 'Preguntale a KATU (ej. Hola Katu, precios, WhatsApp...)';
+  const enviar = () => {
+    const q = inp.value.trim();
+    if (!q) return;
+    state.katuRespuesta = responderKatuCmv(q, obtenerContextoCmvActual());
+    renderModalKatuCmv();
+  };
+  inp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') enviar();
+  });
+
+  const btnMic = document.createElement('button');
+  btnMic.type = 'button';
+  btnMic.className = 'sa-katu-mic-btn' + (state.katuEscuchando ? ' is-listening' : '');
+  btnMic.setAttribute('aria-label', 'Hablar por microfono');
+  btnMic.innerHTML = ICONOS_SVG.mic;
+  btnMic.addEventListener('click', () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      mostrarAviso('Microfono no disponible en este navegador. Escribe tu pregunta.');
+      return;
+    }
+    if (state.katuEscuchando) {
+      detenerVozKatu();
+      renderModalKatuCmv();
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'es-CO';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    state.katuReconocimiento = rec;
+    state.katuEscuchando = true;
+    renderModalKatuCmv();
+    rec.onresult = (ev) => {
+      const dicho = ev.results?.[0]?.[0]?.transcript || '';
+      detenerVozKatu();
+      state.katuRespuesta = responderKatuCmv(dicho, obtenerContextoCmvActual());
+      renderModalKatuCmv();
+    };
+    rec.onerror = () => {
+      detenerVozKatu();
+      renderModalKatuCmv();
+    };
+    rec.onend = () => {
+      if (state.katuEscuchando) {
+        detenerVozKatu();
+        renderModalKatuCmv();
+      }
+    };
+    try { rec.start(); } catch { detenerVozKatu(); renderModalKatuCmv(); }
+  });
+
+  const btnSend = document.createElement('button');
+  btnSend.type = 'button';
+  btnSend.className = 'btn primary sa-ico-btn';
+  btnSend.setAttribute('aria-label', 'Enviar pregunta a KATU');
+  btnSend.innerHTML = ICONOS_SVG.send;
+  btnSend.addEventListener('click', enviar);
+
+  rowIn.append(inp, btnMic, btnSend);
+  sheet.append(head, bubble, actWrap, qGrid, micBar, rowIn);
+  bg.append(sheet);
+}
+
 function renderHubVista() {
   const host = document.getElementById('sa-stage');
   if (!host || !state.config) return;
@@ -950,6 +1433,8 @@ function renderHubVista() {
   if (tablasOld) tablasOld.hidden = true;
   const cfgOld = host.querySelector('#sa-config-root');
   if (cfgOld) cfgOld.hidden = true;
+  const toolsOld = host.querySelector('#sa-tools-root');
+  if (toolsOld) toolsOld.hidden = true;
 
   let root = host.querySelector('#sa-hub-root');
   if (!root) {
@@ -963,6 +1448,7 @@ function renderHubVista() {
   renderVistaHubKatu(root, {
     catalogoModulos: CATALOGO_MODULOS,
     modulosActivos: state.config.modulosActivos,
+    uid: state.usuarioUid,
     onAbrirModulo: (modId) => activarModulo(modId),
     onAbrirFlujoGuiado: (opts) => state.onboardingCtrl?.abrirFlujoGuiado(opts),
     onAbrirPago: () => state.onboardingCtrl?.abrirPasoPago(),
@@ -984,6 +1470,8 @@ function renderConfiguracionVista() {
   if (tablasOld) tablasOld.hidden = true;
   const hubOld = host.querySelector('#sa-hub-root');
   if (hubOld) hubOld.hidden = true;
+  const toolsOld = host.querySelector('#sa-tools-root');
+  if (toolsOld) toolsOld.hidden = true;
 
   let root = host.querySelector('#sa-config-root');
   if (!root) {
@@ -1022,6 +1510,8 @@ function renderTablasVista() {
   if (cfgOld) cfgOld.hidden = true;
   const hubOld = host.querySelector('#sa-hub-root');
   if (hubOld) hubOld.hidden = true;
+  const toolsOld = host.querySelector('#sa-tools-root');
+  if (toolsOld) toolsOld.hidden = true;
 
   let root = host.querySelector('#sa-tablas-root');
   if (!root) {
@@ -1336,10 +1826,221 @@ function renderTablasVista() {
   root.append(body);
 }
 
+
+function renderSidebarUsuarioRaiz(drawer) {
+  const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+  const bp = ob.blueprintId ? obtenerBlueprint(ob.blueprintId) : null;
+  const prog = ob.blueprintId ? calcularProgresoOnboarding(ob) : null;
+  const herramientas = obtenerHerramientasVisiblesUsuario();
+
+  const top = document.createElement('div');
+  top.className = 'sa-drawer-head';
+  const meta = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = ob.proyectoNombre || bp?.titulo || 'Mi Espacio KATU';
+  const sub = document.createElement('small');
+  sub.textContent = state.usuarioEmail || 'Modo local offline';
+  meta.append(title, sub);
+
+  const btnClose = document.createElement('button');
+  btnClose.type = 'button';
+  btnClose.className = 'icon-btn';
+  btnClose.setAttribute('aria-label', 'Cerrar panel de usuario');
+  btnClose.innerHTML = ICONOS_SVG.close;
+  btnClose.addEventListener('click', () => establecerDrawer(false));
+  top.append(meta, btnClose);
+  drawer.append(top);
+
+  const tabs = document.createElement('div');
+  tabs.className = 'sa-drawer-tabs';
+  for (const [id, lbl] of [['herramientas', 'Herramientas'], ['negocio', 'Mi Negocio'], ['cuenta', 'Cuenta']]) {
+    const tb = document.createElement('button');
+    tb.type = 'button';
+    tb.className = 'sa-drawer-tab';
+    tb.setAttribute('aria-pressed', String(state.drawerTab === id));
+    tb.textContent = lbl;
+    tb.addEventListener('click', () => {
+      state.drawerTab = id;
+      renderSidebar();
+    });
+    tabs.append(tb);
+  }
+  drawer.append(tabs);
+
+  const pane = document.createElement('div');
+  pane.className = 'sa-drawer-pane';
+
+  if (state.drawerTab === 'herramientas') {
+    if (!herramientas.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sa-drawer-empty';
+      empty.innerHTML = '<strong>Aun no tienes herramientas activas</strong><small>Crea tu primer proyecto y aqui veras solo las herramientas que elegiste usar.</small>';
+      const btnNew = document.createElement('button');
+      btnNew.type = 'button';
+      btnNew.className = 'btn sm primary full';
+      btnNew.textContent = '+ Crear mi primer proyecto';
+      btnNew.addEventListener('click', () => {
+        establecerDrawer(false);
+        state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir' });
+      });
+      empty.append(btnNew);
+      pane.append(empty);
+    } else {
+      if (prog) {
+        const pCard = document.createElement('div');
+        pCard.className = 'sa-quota-wrap';
+        const pMeta = document.createElement('div');
+        pMeta.className = 'row-between sa-quota-meta';
+        pMeta.innerHTML = `<span>Avance ${bp?.titulo || ''}</span><strong>${prog.porcentaje}%</strong>`;
+        const pTrack = document.createElement('div');
+        pTrack.className = 'sa-quota-track';
+        const pFill = document.createElement('div');
+        pFill.className = 'sa-quota-fill';
+        pFill.style.width = `${Math.max(4, prog.porcentaje)}%`;
+        pTrack.append(pFill);
+        pCard.append(pMeta, pTrack);
+        pane.append(pCard);
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'sa-drawer-grid';
+      for (const modId of herramientas.slice(0, 6)) {
+        const mod = CATALOGO_MODULOS.find((m) => m.id === modId);
+        if (!mod) continue;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'sa-tool-tile';
+        tile.setAttribute('aria-current', state.activeModule === modId ? 'page' : 'false');
+        tile.innerHTML = `<span class="sa-nav-ico">${ICONOS_SVG[modId] || ICONOS_SVG.grid}</span><strong>${mod.titulo}</strong><small>${mod.subtitulo}</small>`;
+        tile.addEventListener('click', () => {
+          state.herramientaActiva = modId;
+          activarModulo(modId);
+        });
+        grid.append(tile);
+      }
+      pane.append(grid);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'sa-drawer-foot';
+    const btnCreate = document.createElement('button');
+    btnCreate.type = 'button';
+    btnCreate.className = 'btn sm primary full';
+    btnCreate.textContent = '+ Nuevo proyecto';
+    btnCreate.addEventListener('click', () => {
+      establecerDrawer(false);
+      state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir' });
+    });
+    foot.append(btnCreate);
+    pane.append(foot);
+  } else if (state.drawerTab === 'negocio') {
+    const grid = document.createElement('div');
+    grid.className = 'sa-drawer-grid';
+    const itemsNeg = [
+      ['config', 'Identidad y Branding', 'Nombre, horario y color'],
+      ['tablas', 'Billetera y Saldo', 'Plan $180k y garantia'],
+    ];
+    if (!bp || bp.id === 'whatsapp' || bp.id === 'pos_catalogo') {
+      itemsNeg.push(['whatsapp', 'Agente WhatsApp', 'Respuestas y demo']);
+    }
+    if (bp && bp.id === 'pos_catalogo') {
+      itemsNeg.push(['catalogo', 'Catalogo Virtual', 'Tu vitrina publica']);
+    }
+    itemsNeg.push(['mapa', 'Territorio GEO', 'Mapa verificado']);
+    for (const [mId, t, s] of itemsNeg.slice(0, 6)) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'sa-tool-tile';
+      tile.innerHTML = `<span class="sa-nav-ico">${ICONOS_SVG[mId] || ICONOS_SVG.config}</span><strong>${t}</strong><small>${s}</small>`;
+      tile.addEventListener('click', () => activarModulo(mId));
+      grid.append(tile);
+    }
+    pane.append(grid);
+
+    const foot = document.createElement('div');
+    foot.className = 'sa-drawer-foot';
+    const linkKyc = document.createElement('a');
+    linkKyc.className = 'btn sm ghost full sa-link-btn';
+    linkKyc.href = '/kyc';
+    linkKyc.textContent = 'Verificacion de negocio (KYC)';
+    foot.append(linkKyc);
+    pane.append(foot);
+  } else {
+    const accBox = document.createElement('div');
+    accBox.className = 'sa-section';
+    const lbl = document.createElement('span');
+    lbl.className = 'sa-section-label';
+    lbl.textContent = state.usuarioAutenticado ? 'Sesion activa' : 'Modo local';
+    const em = document.createElement('div');
+    em.className = 'sa-acc-email';
+    em.textContent = state.usuarioEmail || 'Sin cuenta Google vinculada';
+    accBox.append(lbl, em);
+    pane.append(accBox);
+
+    const themeSec = document.createElement('div');
+    themeSec.className = 'sa-section';
+    const tLbl = document.createElement('span');
+    tLbl.className = 'sa-section-label';
+    tLbl.textContent = 'Apariencia';
+    const tRow = document.createElement('div');
+    tRow.className = 'sa-seg-2';
+    const temaActual = document.documentElement.getAttribute('data-theme') || 'dark';
+    for (const [val, txt] of [['dark', 'Oscuro'], ['light', 'Claro']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = val === temaActual ? 'btn sm primary' : 'btn sm ghost';
+      b.textContent = txt;
+      b.addEventListener('click', () => {
+        document.documentElement.setAttribute('data-theme', val);
+        try { localStorage.setItem('edt.theme', val); } catch {}
+        renderSidebar();
+      });
+      tRow.append(b);
+    }
+    themeSec.append(tLbl, tRow);
+    pane.append(themeSec);
+
+    const foot = document.createElement('div');
+    foot.className = 'sa-drawer-foot';
+
+    const btnHelp = document.createElement('button');
+    btnHelp.type = 'button';
+    btnHelp.className = 'btn sm ghost full';
+    btnHelp.textContent = 'Ayuda y Preguntas (KATU)';
+    btnHelp.addEventListener('click', () => {
+      establecerDrawer(false);
+      abrirModalKatuCmv('ayuda');
+    });
+
+    const btnNativeAcc = document.createElement('button');
+    btnNativeAcc.type = 'button';
+    btnNativeAcc.className = 'btn sm ghost full';
+    btnNativeAcc.textContent = 'Seguridad PIN / Cerrar sesion';
+    btnNativeAcc.addEventListener('click', () => {
+      establecerDrawer(false);
+      const profBtn = document.querySelector('#hdr-actions button[data-sa10-bound="profile"]');
+      if (profBtn) {
+        state._bypassProfileIntercept = true;
+        profBtn.click();
+        state._bypassProfileIntercept = false;
+      }
+    });
+
+    foot.append(btnHelp, btnNativeAcc);
+    pane.append(foot);
+  }
+
+  drawer.append(pane);
+}
+
 function renderSidebar() {
   const drawer = document.getElementById('sa-drawer');
   if (!drawer || !state.config) return;
   drawer.replaceChildren();
+  if (esRaizKatu()) {
+    renderSidebarUsuarioRaiz(drawer);
+    return;
+  }
 
   const top = document.createElement('div');
   top.className = 'sa-drawer-head';
@@ -1521,6 +2222,15 @@ function registrarPuentesVentana() {
     },
   });
   window.addEventListener('popstate', () => {
+    if (state.katuModalOpen) {
+      cerrarModalKatuCmv();
+      return;
+    }
+    const appShell = document.getElementById('app-shell');
+    if (appShell && appShell.classList.contains('sa-fullscreen')) {
+      alternarPantallaCompletaInterna(false);
+      return;
+    }
     if (state.drawerOpen) {
       state.drawerOpen = false;
       actualizarEstadoDrawer();
@@ -1528,8 +2238,35 @@ function registrarPuentesVentana() {
     }
     if (state.activeModule !== 'edt') {
       activarModulo('edt', { desdePopstate: true });
+      actualizarSwitcherDual();
     }
   });
+
+  let swipeX = 0;
+  let swipeDesdeBorde = false;
+  window.addEventListener(
+    'touchstart',
+    (ev) => {
+      const x = ev.changedTouches?.[0]?.clientX ?? 999;
+      swipeX = x;
+      swipeDesdeBorde = x <= 28;
+    },
+    { passive: true },
+  );
+  window.addEventListener(
+    'touchend',
+    (ev) => {
+      if (!esRaizKatu() || document.documentElement.dataset.kfOpen === '1') return;
+      const xEnd = ev.changedTouches?.[0]?.clientX ?? swipeX;
+      const dx = xEnd - swipeX;
+      if (!state.drawerOpen && swipeDesdeBorde && dx > 58) {
+        establecerDrawer(true, { registrarHistorial: true });
+      } else if (state.drawerOpen && dx < -58) {
+        establecerDrawer(false);
+      }
+    },
+    { passive: true },
+  );
 
   window.addEventListener('online', () => {
     if (state.config?.pendingSync) {
@@ -1621,12 +2358,84 @@ function montarCascaron() {
   }
 
   if (esRaizKatu()) {
+    document.documentElement.dataset.katuRoot = '1';
+
+    void precalentarAuthFirebase();
+
+    const dispararGoogleInstantaneo = () => {
+      if (authRapidoListo()) {
+        mostrarAviso('Abriendo cuentas de Google...');
+        void iniciarSesionGoogleRapido().then((res) => {
+          if (!res.ok && res.code !== 'auth/popup-closed-by-user') {
+            const btnG = document.getElementById('btn-google');
+            if (btnG) btnG.click();
+          }
+        });
+        return;
+      }
+      const btnG = document.getElementById('btn-google');
+      if (btnG) btnG.click();
+      else mostrarAviso('Inicia sesion con tu cuenta Google.');
+    };
+
+    const btnGoogleDom = document.getElementById('btn-google');
+    if (btnGoogleDom && !btnGoogleDom.dataset.sa10Fast) {
+      btnGoogleDom.dataset.sa10Fast = '1';
+      btnGoogleDom.addEventListener(
+        'click',
+        (ev) => {
+          if (!authRapidoListo()) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          dispararGoogleInstantaneo();
+        },
+        true,
+      );
+    }
+
+    const dockVivo = document.querySelector('#dock button[data-nav="vivo"]');
+    if (dockVivo) {
+      const spVivo = dockVivo.querySelector('span');
+      if (spVivo) {
+        spVivo.textContent = 'Herramientas';
+        new MutationObserver(() => {
+          if (spVivo.textContent !== 'Herramientas') spVivo.textContent = 'Herramientas';
+        }).observe(spVivo, { childList: true, characterData: true, subtree: true });
+      }
+      dockVivo.addEventListener(
+        'click',
+        (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          document.querySelectorAll('#dock button').forEach((b) => b.classList.toggle('active', b === dockVivo));
+          activarModulo('herramientas');
+        },
+        true,
+      );
+    }
+
+    document.addEventListener(
+      'click',
+      (ev) => {
+        const katuFab = ev.target?.closest?.('.katu-fab, #katu-fab, [data-katu-fab]');
+        if (!katuFab) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        abrirModalKatuCmv('');
+      },
+      true,
+    );
+
     const authScreenVisible = () => {
       const a = document.getElementById('auth-screen');
-      return Boolean(a && !a.hidden && window.getComputedStyle(a).display !== 'none');
+      if (!a) return false;
+      return !a.hidden && window.getComputedStyle(a).display !== 'none';
     };
+
     state.onboardingCtrl = crearControladorOnboardingKatu({
-      estaAutenticado: () => state.usuarioAutenticado || !authScreenVisible(),
+      estaAutenticado: () => state.usuarioAutenticado,
+      obtenerUid: () => state.usuarioUid,
+      tieneProyectos: () => detectarSiTieneProyectosEnRaiz(),
       onAplicarBlueprint: ({ blueprint, estado, tablaExtra }) => {
         if (!state.config) return;
         state.config = cambiarPerfilProyecto(state.config, blueprint.perfilBase, false);
@@ -1641,37 +2450,52 @@ function montarCascaron() {
       },
       onAbrirModulo: (modId, { demo = false } = {}) => {
         if (demo) state.demoModeRequest = true;
-        // Asegurar app-shell visible si entro en modo prueba local
         const authEl = document.getElementById('auth-screen');
         const shellEl = document.getElementById('app-shell');
         if (authEl && shellEl && !authEl.hidden) {
           authEl.hidden = true;
           shellEl.hidden = false;
         }
+        state.herramientaActiva = modId;
         activarModulo(modId);
       },
       onAviso: (msg) => mostrarAviso(msg),
-      onDispararGoogleAuth: () => {
-        const btnG = document.getElementById('btn-google');
-        if (btnG) btnG.click();
-        else mostrarAviso('Inicia sesion con tu cuenta Google.');
-      },
+      onDispararGoogleAuth: dispararGoogleInstantaneo,
       onEntrarLocal: () => {
         const btnL = document.getElementById('btn-local') || document.getElementById('btn-offline-local');
         if (btnL) btnL.click();
       },
     });
-    const modoInicial = state.onboardingCtrl.evaluarInicioEnRaiz();
+
+    const modoInicial = state.onboardingCtrl.evaluarInicioEnRaiz({ forzarAnonimo: !state.usuarioAutenticado });
     if (modoInicial === 'hub' && !authScreenVisible()) {
       activarModulo('hub');
     }
+
+    const vpEl = document.getElementById('viewport');
+    if (vpEl) {
+      new MutationObserver(() => {
+        if (!state.usuarioAutenticado || !state.authResuelto) return;
+        const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
+        if (!detectarSiTieneProyectosEnRaiz() && !ob.completado && !ob.omitido && !ob.esperandoAuth) {
+          state.onboardingCtrl?.alAutenticarUsuario({ sinProyectos: true });
+        }
+      }).observe(vpEl, { childList: true, subtree: true });
+    }
   }
 
-  // Fix SA-04: escuchar onAuthStateChanged en vez de depender de un timeout fijo (adios carrera 4G lento)
   void suscribirSesionFirebase((user) => {
+    state.authResuelto = true;
     state.usuarioAutenticado = Boolean(user);
-    if (!user) return;
-    state.onboardingCtrl?.alAutenticarUsuario();
+    state.usuarioUid = user?.uid || '';
+    state.usuarioEmail = user?.email || '';
+    renderSidebar();
+    if (!user) {
+      state.onboardingCtrl?.evaluarInicioEnRaiz({ forzarAnonimo: true });
+      return;
+    }
+    const sinProy = !detectarSiTieneProyectosEnRaiz();
+    state.onboardingCtrl?.alAutenticarUsuario({ sinProyectos: sinProy });
     void ejecutarSyncNube({ silencioso: true });
     void refrescarAccesoGeo({ forzar: true });
     void refrescarBilletera({ forzar: true });

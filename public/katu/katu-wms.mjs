@@ -1,4 +1,4 @@
-// GEOKATU · Motor WMS de Produccion Offline-First (SA-08)
+// GEOKATU · Motor WMS de Produccion Offline-First (SA-10)
 // Reemplaza stock.html, inventario.html, inventario.js y mapatienda.html.
 // Compatible con firestore.rules (productos, stock_ubicaciones, Movimientos_Kardex).
 // Cero CDN, cero select nativo, cero dialogos nativos, cero emojis.
