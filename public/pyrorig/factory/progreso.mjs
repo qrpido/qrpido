@@ -9,7 +9,7 @@ export const PASOS_PERSONAJE = Object.freeze([
   {id: 'rostro', nombre: '4. Rostro', max: 25}
 ]);
 
-const PIVOTES_BASE = ['cabeza_pivote', 'hombroDel', 'codoDel', 'cadera', 'tobilloDel'];
+const PIVOTES_BASE = ['cabeza_pivote', 'hombroDel', 'codoDel', 'pelvis', 'tobilloDel'];
 const VISEMAS_ABIERTOS = ['boca_aa', 'boca_ee', 'boca_oh', 'boca_oo', 'boca_fv', 'boca_sh'];
 
 export function evaluarPersonaje(f, indice = null) {
@@ -36,7 +36,7 @@ export function evaluarPersonaje(f, indice = null) {
   let mejorPiv = 0, mejorFaltanPiv = reqPiv;
   for (const v of vistas) {
     const ks = new Set((v.puntos || []).map(p => p.k));
-    const faltan = reqPiv.filter(k => !ks.has(k));
+    const faltan = reqPiv.filter(k => k === 'pelvis' ? !(ks.has('pelvis') || ks.has('caderaDel') || ks.has('cadera')) : !ks.has(k));
     const ok = reqPiv.length - faltan.length;
     if (ok > mejorPiv || (ok === mejorPiv && faltan.length < mejorFaltanPiv.length)) {
       mejorPiv = ok;

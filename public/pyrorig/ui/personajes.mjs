@@ -170,6 +170,10 @@ export function montarElenco({leer,guardar,guardarPieza}){
     const nota=document.createElement('small');nota.className='prog-falta';
     nota.textContent=ev.listo?'Personaje completo al 100 % para producción.':('Pendiente: '+ev.faltantes[0]);
     box.replaceChildren(cab,barra,pasos,nota);
+    if(typeof window!=='undefined'){
+      const st={modulo:'personajes',personaje:f?.nombre||'',vista:angulo||'',progresoPct:ev.porcentaje,frame:0,escena:''};
+      window.PYRORIG_STATE=st;window.GEOKATU_APP_CONTEXT=()=>st;
+    }
   }
   function editar(p){
     f=p;angulo=f.vistas[0]?.k||vistas[0];indice=0;

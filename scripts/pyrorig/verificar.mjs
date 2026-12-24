@@ -5,7 +5,7 @@ globalThis.crypto??=webcrypto;
 const base=new URL('../../public/',import.meta.url);
 const html=fs.readFileSync(new URL('pyrorig.html',base),'utf8');
 assert.doesNotMatch(html,/<style\b|\s(?:style|on\w+)\s*=|<script(?![^>]*src=)/i);
-for(const [,path] of html.matchAll(/(?:href|src)="([^"]+)"/g))assert(fs.existsSync(new URL(path,base)),path);
+for(const [,path] of html.matchAll(/(?:href|src)="([^"]+)"/g)){const clean=path.replace(/^\//,'').split('?')[0];assert(fs.existsSync(new URL(clean,base)),path);}
 // Dobles locales para almacenamiento, imagen y navegación.
 const dbs=new Map();
 const indexedDB={

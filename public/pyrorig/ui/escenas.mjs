@@ -384,6 +384,10 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   }
   function pintar(){
     cursor.value=tiempo;reloj.textContent=tiempo.toFixed(1)+' / '+e.duracion+' s';
+    if(typeof window!=='undefined'){
+      const st={modulo:'escenas',obra:obra?.nombre||'',escena:e?.nombre||'',escenaId:e?.id||'',frame:Math.round(tiempo*24),tiempoSec:Number(tiempo.toFixed(2)),personaje:c?.actor?(elenco.find(x=>x.id===c.actor)?.nombre||''):''};
+      window.PYRORIG_STATE=st;window.GEOKATU_APP_CONTEXT=()=>st;
+    }
     if(recursos)componerEscena(ctx,e,recursos,tiempo);
   }
   async function cargar(){
