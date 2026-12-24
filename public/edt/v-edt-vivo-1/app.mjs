@@ -2034,7 +2034,7 @@ function modalNuevoTicket(preset = null) {
     const paint = () => {
       box.value = cur;
       box.replaceChildren(...opts.map(([val, lbl]) => el('button', {
-        cls: 'chip', type: 'button', 'aria-pressed': cur === val,
+        cls: 'chip', type: 'button', 'aria-pressed': String(cur === val),
         on: { click: () => { cur = val; paint(); } }
       }, lbl)));
     };
@@ -2904,7 +2904,7 @@ function renderPuenteDriveCard() {
       render();
     }
   };
-  if (!S.bridgeLoaded) { S.bridgeLoaded = true; void refreshKeys(); }
+  if (!S.localMode && !S.bridgeLoaded) { S.bridgeLoaded = true; void refreshKeys(); }
 
   const copyTxt = (txt, msg) => navigator.clipboard.writeText(txt).then(() => toast(msg)).catch(() => toast(L('clipboard.error')));
   const lblIn = el('input', { type: 'text', placeholder: L('drive.name') });
@@ -3047,7 +3047,7 @@ function renderAgentes(vp) {
     } else {
       const sid = spaceId();
       const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(issue(e)); } };
-      if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
+      if (!S.localMode && !S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
       const mailIn = el('input', { type: 'email', placeholder: L('invite.email') });
       const genInv = async () => { try { const em = mailIn.value.trim(); const body = { op: 'crear', projectId: sid, scope: 'ejecutor', provider: 'chatgpt', draftId: crypto.randomUUID(), ...(em ? { targetEmail: em } : {}) }; const r = await agentLink(body); S.lastCode = r.code || ''; mailIn.value = ''; toast(em ? L('invite.bound', { email: em }) : L('invite.temp')); await refreshInv(); } catch (e) { toast(issue(e)); } };
       const allInv = S.invites.filter(i => i.scope === 'ejecutor');
@@ -3082,7 +3082,7 @@ function renderAgentes(vp) {
     } else {
       const sid = spaceId();
       const refreshInv = async () => { try { S.invitesLoaded = true; S.invites = (await agentLink({ op: 'listar', projectId: sid })).invitations || []; render(); } catch (e) { toast(issue(e)); } };
-      if (!S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
+      if (!S.localMode && !S.invitesLoaded) { S.invitesLoaded = true; void refreshInv(); }
       const execs = S.invites.filter(i => i.scope === 'ejecutor' && i.state === 'aprobada');
       const freeT = S.proj.tickets.filter(t => normSt(t.state) === 'pendiente' && !t.asignado);
       box.append(el('div', { cls: 'card stack' },
