@@ -1,4 +1,4 @@
-// GEOKATU · Motor de Sincronizacion Firestore + AppCheck + Cola Offline para KATU (SA-10)
+// GEOKATU · Motor de Sincronizacion Firestore + AppCheck + Cola Offline para KATU (SA-11)
 // Cero CDN extra, 0 PII de clientes finales, updateMask estricto en Directorio/{uid}.
 
 import {
@@ -7,17 +7,17 @@ import {
   construirHeadersFirestore,
   decodificarDocumentoFirestore,
   suscribirSesionFirebase,
-} from '../edt/v-edt-vivo-1/superapp-sync.mjs?v=sa10';
+} from '../edt/v-edt-vivo-1/superapp-sync.mjs?v=sa11';
 
 import {
   normalizarContextoNegocio,
   construirVariablesAgenteDesdeContexto,
-} from './katu-bus.mjs?v=sa10';
+} from './katu-bus.mjs?v=sa11';
 
 import {
   WMS_COLA_KEY,
   normalizarProductoWms,
-} from './katu-wms.mjs?v=sa10';
+} from './katu-wms.mjs?v=sa11';
 
 export const WA_PERFIL_STORAGE_KEY = 'geokatu_wa_perfil_v2_3';
 

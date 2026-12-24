@@ -1,0 +1,33 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "Directorio",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "estado_moderacion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fecha_actualizacion",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "Directorio",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "estado_moderacion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fecha_actualizacion",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

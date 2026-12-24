@@ -1,4 +1,4 @@
-/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-10) */
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-11) */
 .sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
 .sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
 .sa-drawer{
@@ -108,11 +108,11 @@
   .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Seccion Demo Puerta a Puerta y salud Offline (SA-10) */
+/* Seccion Demo Puerta a Puerta y salud Offline (SA-11) */
 .sa-demo-sec{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .sa-offline-meta{display:block;font-size:.72rem;color:var(--muted);line-height:1.3}
 
-/* Shell Dual GEO | KATU (SA-10) */
+/* Shell Dual GEO | KATU (SA-11) */
 .sa-dual-switch{
   display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
   background:var(--surface2);border:1px solid var(--line);flex:none
@@ -161,7 +161,7 @@
 .sa-wallet-msg{margin:0;font-size:.8rem;color:var(--muted);line-height:1.4}
 .sa-wallet-proof{font-size:.72rem;color:#34d399;font-family:monospace;word-break:break-all}
 
-/* Modulo Nativo Configuracion y Branding KATU (SA-10) */
+/* Modulo Nativo Configuracion y Branding KATU (SA-11) */
 .sa-cfg-card{display:flex;flex-direction:column;gap:12px;margin-bottom:0}
 .sa-cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:560px){.sa-cfg-grid{grid-template-columns:1fr}}
@@ -276,7 +276,7 @@ html[data-katu-root="1"] #app-shell .topbar{justify-content:space-between;gap:8p
   width:min(480px,100%);max-height:84dvh;display:flex;flex-direction:column;gap:12px;
   background:linear-gradient(180deg,#151b2b 0%,#0d111b 100%);
   border:1.5px solid rgba(255,138,53,.48);border-radius:24px;padding:16px;color:#f3f6fb;
-  box-shadow:0 24px 64px rgba(0,0,0,.78),0 0 0 1px rgba(255,255,255,.06);overflow:hidden
+  box-shadow:0 24px 64px rgba(0,0,0,.78),0 0 0 1px rgba(255,255,255,.06);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);overflow:hidden
 }
 .sa-katu-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sa-katu-brand{display:flex;align-items:center;gap:10px}
@@ -313,7 +313,7 @@ html[data-katu-root="1"] #app-shell .topbar{justify-content:space-between;gap:8p
 .app-shell.sa-fullscreen{padding:0!important;max-width:none!important}
 .app-shell.sa-fullscreen #sa-stage{position:fixed;inset:0;z-index:60;height:100dvh;width:100vw}
 .sa-fs-exit{
-  position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:65;
+  position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:12px;top:auto;right:auto;z-index:65;
   padding:7px 13px;border-radius:999px;border:1px solid rgba(255,138,53,.65);
   background:rgba(16,20,30,.92);color:#f3f6fb;font:700 12px system-ui,sans-serif;
   backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer

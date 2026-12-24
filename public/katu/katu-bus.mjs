@@ -1,4 +1,4 @@
-// GEOKATU · Bus Soberano de Identidad y Comunicacion entre Modulos KATU (SA-10)
+// GEOKATU · Bus Soberano de Identidad y Comunicacion entre Modulos KATU (SA-11)
 // Cero dependencias externas, 0 CDN, 0 PII de clientes finales.
 
 export const KATU_BUS_CHANNEL = 'geokatu.katu.bus.v1';

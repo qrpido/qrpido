@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-10)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-11)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,7 +16,7 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa10';
+} from './superapp-tablas.mjs?v=sa11';
 
 import {
   sincronizarProyectoNube,
@@ -29,36 +29,36 @@ import {
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa10';
+} from './superapp-sync.mjs?v=sa11';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa10';
+} from './superapp-billetera.mjs?v=sa11';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa10';
+} from '../../katu/katu-bus.mjs?v=sa11';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa10';
+} from '../../katu/katu-config.mjs?v=sa11';
 
 import {
   crearControladorOnboardingKatu,
   renderVistaHubKatu,
-} from '../../katu/katu-onboarding.mjs?v=sa10';
+} from '../../katu/katu-onboarding.mjs?v=sa11';
 
 import {
   obtenerBlueprint,
   cargarEstadoOnboarding,
   calcularProgresoOnboarding,
-} from '../../katu/katu-blueprints.mjs?v=sa10';
+} from '../../katu/katu-blueprints.mjs?v=sa11';
 
 import {
   responderKatuCmv,
-} from '../../katu/katu-cmv-brain.mjs?v=sa10';
+} from '../../katu/katu-cmv-brain.mjs?v=sa11';
 
 const ICONOS_SVG = {
   hub: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
@@ -190,10 +190,12 @@ function obtenerHerramientasVisiblesUsuario() {
   const ob = cargarEstadoOnboarding(globalThis.localStorage, state.usuarioUid);
   if (ob && ob.blueprintId) {
     const bp = obtenerBlueprint(ob.blueprintId);
-    return bp.modulos.filter((id) => id !== 'hub');
+    const list = bp.modulos.filter((id) => id !== 'hub');
+    return bp.id === 'app_medida' ? list : list.filter((id) => id !== 'edt');
   }
   if (!detectarSiTieneProyectosEnRaiz()) return [];
-  return (state.config?.modulosActivos || []).filter((id) => id !== 'hub' && id !== 'mapa');
+  const activas = (state.config?.modulosActivos || []).filter((id) => id !== 'hub' && id !== 'mapa' && id !== 'edt');
+  return activas.length ? activas : ['whatsapp', 'tablas', 'config'];
 }
 
 function obtenerContextoCmvActual() {
@@ -531,6 +533,8 @@ function notificarContextoAFrames() {
     spaceId: state.spaceId,
     comercioId: state.config.comercioId || '',
     theme: document.documentElement.getAttribute('data-theme') || 'dark',
+    autenticado: Boolean(state.usuarioAutenticado),
+    email: state.usuarioEmail || '',
   };
   for (const frame of state.frames.values()) {
     try {
@@ -614,11 +618,13 @@ function vincularBotonesNativosCabeceraRaiz(actions) {
   if (!actions) return;
   const botones = Array.from(actions.querySelectorAll('button'));
   for (const b of botones) {
-    if (b.dataset.sa10Bound) continue;
+    if (b.dataset.sa11Bound) continue;
     const lbl = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.textContent || '')).toLowerCase();
     const html = (b.innerHTML || '').toLowerCase();
     if (lbl.includes('?') || lbl.includes('ayuda') || lbl.includes('help') || lbl.includes('nota') || b.id.includes('help') || b.id.includes('annot')) {
-      b.dataset.sa10Bound = 'help';
+      b.dataset.sa11Bound = 'help';
+      b.setAttribute('aria-label', 'Ayuda inteligente KATU (?)');
+      b.setAttribute('title', 'Ayuda inteligente KATU (?)');
       b.addEventListener(
         'click',
         (ev) => {
@@ -641,7 +647,7 @@ function vincularBotonesNativosCabeceraRaiz(actions) {
       html.includes('m20 21v-2') ||
       html.includes('circle cx="12" cy="7"')
     ) {
-      b.dataset.sa10Bound = 'profile';
+      b.dataset.sa11Bound = 'profile';
       b.addEventListener(
         'click',
         (ev) => {
@@ -1072,6 +1078,25 @@ function alternarPantallaCompletaInterna(forzar = null) {
   }
 }
 
+
+function renderTablasEnContenedor(box) {
+  if (!box || !state.config) return;
+  box.replaceChildren();
+  const body = document.createElement('div');
+  body.className = 'sa-tablas-body';
+  body.append(construirTarjetaBilleteraPrepago());
+  if (state.config.modulosActivos.includes('whatsapp')) {
+    body.append(construirTarjetaWhatsAppAnalytics());
+  }
+  const btnFull = document.createElement('button');
+  btnFull.type = 'button';
+  btnFull.className = 'btn primary full';
+  btnFull.textContent = 'Abrir todas mis tablas y exportar CSV';
+  btnFull.addEventListener('click', () => activarModulo('tablas'));
+  body.append(btnFull);
+  box.append(body);
+}
+
 function renderHerramientasVista() {
   const host = document.getElementById('sa-stage');
   if (!host || !state.config) return;
@@ -1186,12 +1211,24 @@ function renderHerramientasVista() {
 
   const activa = state.herramientaActiva;
   const modObj = CATALOGO_MODULOS.find((m) => m.id === activa);
-  if (activa === 'edt') {
-    activarModulo('edt');
+  if (activa === 'tablas') {
+    const tBox = document.createElement('div');
+    tBox.className = 'sa-tablas-root';
+    canvas.append(tBox);
+    renderTablasEnContenedor(tBox);
     return;
   }
-  if (activa === 'tablas') {
-    activarModulo('tablas');
+  if (activa === 'edt') {
+    const pBox = document.createElement('div');
+    pBox.className = 'sa-tools-empty';
+    pBox.innerHTML = '<div class="sa-tools-empty-card"><h2>Tablero de tu Aplicacion</h2><p>Vista ' + (state.appMedidaViewport === 'pc' ? 'PC (escritorio)' : 'Movil (360px)') + ' lista para probar tus entregas.</p></div>';
+    const bOpen = document.createElement('button');
+    bOpen.type = 'button';
+    bOpen.className = 'btn primary';
+    bOpen.textContent = 'Abrir Tablero de Tareas';
+    bOpen.addEventListener('click', () => activarModulo('edt'));
+    pBox.querySelector('.sa-tools-empty-card')?.append(bOpen);
+    canvas.append(pBox);
     return;
   }
   if (activa === 'config') {
@@ -2018,7 +2055,7 @@ function renderSidebarUsuarioRaiz(drawer) {
     btnNativeAcc.textContent = 'Seguridad PIN / Cerrar sesion';
     btnNativeAcc.addEventListener('click', () => {
       establecerDrawer(false);
-      const profBtn = document.querySelector('#hdr-actions button[data-sa10-bound="profile"]');
+      const profBtn = document.querySelector('#hdr-actions button[data-sa11-bound="profile"]');
       if (profBtn) {
         state._bypassProfileIntercept = true;
         profBtn.click();
@@ -2319,6 +2356,11 @@ function montarCascaron() {
 
   document.querySelectorAll('#dock button').forEach((b) => {
     b.addEventListener('click', () => {
+      if (b.dataset.nav === 'vivo' && esRaizKatu()) return;
+      document.querySelectorAll('#dock button').forEach((x) => {
+        if (x === b) x.setAttribute('aria-current', 'page');
+        else x.removeAttribute('aria-current');
+      });
       if (state.activeModule !== 'edt') activarModulo('edt');
     });
   });
@@ -2407,7 +2449,10 @@ function montarCascaron() {
         (ev) => {
           ev.preventDefault();
           ev.stopImmediatePropagation();
-          document.querySelectorAll('#dock button').forEach((b) => b.classList.toggle('active', b === dockVivo));
+          document.querySelectorAll('#dock button').forEach((b) => {
+            if (b === dockVivo) b.setAttribute('aria-current', 'page');
+            else b.removeAttribute('aria-current');
+          });
           activarModulo('herramientas');
         },
         true,
