@@ -340,6 +340,8 @@ export function crearControladorOnboardingKatu({
     overlay.replaceChildren();
     const bp = obtenerBlueprint(st.blueprintId || 'whatsapp');
     const seq = obtenerSecuenciaPasos();
+    if (st.paso === 'datos_proyecto') st.paso = 'wa_negocio';
+    if (!seq.includes(st.paso)) st.paso = seq[0] || 'elegir';
     const idxPaso = Math.max(0, seq.indexOf(st.paso));
     const pctBarra = seq.length > 1 ? Math.round(((idxPaso + 1) / seq.length) * 100) : 100;
 
@@ -1440,6 +1442,8 @@ export function crearControladorOnboardingKatu({
       if (sinProyectos && !st.completado && !st.omitido) {
         guardar({ paso: st.blueprintId ? 'wa_negocio' : 'elegir', omitido: false });
         mostrarOverlay();
+      } else {
+        ocultarOverlay();
       }
     },
     abrirFlujoGuiado({ paso = 'elegir', blueprintId = '' } = {}) {

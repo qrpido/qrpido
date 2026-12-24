@@ -37,3 +37,5 @@
 #progresoActor .prog-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 #progresoActor .prog-acc button{flex:1 1 140px;padding:7px 10px;font-size:12px}
 #colocar>button.wide{margin:4px 0;padding:8px 10px;font-size:13px}
+
+/* v70.1-word-break */ #elenco button,#gallery button{word-break:normal;overflow-wrap:anywhere}

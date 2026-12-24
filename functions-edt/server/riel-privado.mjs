@@ -14,7 +14,7 @@ export function proyectarRiel(tickets,events,ownerUid,projectVersions=null){
   const ticketId=seen.has(e.ticket)?e.ticket:undefined;
   const actorLabel=e.legacy===true?'Importación local':e.actorUid===ownerUid?'Propietario':typeof e.actorUid==='string'?'Ejecutor autorizado':undefined;
   const code=typeof e.event==='string'&&Object.hasOwn(tipos,e.event)?e.event:null;
-  const event=code?tipos[code]:text(e.event,160)??'Actividad';
+  const event=code?tipos[code]:text(e.event,8000)??'Actividad';
   const detail=ticketId&&e.legacy!==true&&code==='pedirAjustes'?text(e.detail?.notes,400):undefined;
   const delivered=!!(ticketId&&e.legacy!==true&&code==='entregar'&&hash64(docId)&&e.detail?.receiptId===docId);
   if(delivered&&Number.isSafeInteger(e.detail.execRev)&&e.detail.execRev===vigente.get(ticketId))entregasVigentes.add(ticketId);
