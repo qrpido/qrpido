@@ -39,7 +39,7 @@ export async function asegurarFirebase(){
     }
     const auth=authMod.getAuth(app);
     if(typeof auth.authStateReady==='function')await auth.authStateReady();
-    return {app,db:cfg.db,auth,authMod,fsMod};
+    return {app,db:cfg.db,auth,authMod,fsMod,checkMod};
   })().catch(e=>{carga=null;throw e;});
   return carga;
 }
@@ -137,4 +137,33 @@ export async function obtenerEstadoCuentaNube(){
 export async function usuarioActualNube(){
   const {auth}=await asegurarFirebase();
   return auth.currentUser||null;
+}
+
+export async function llamarEdtSync(body){
+  if(!globalThis.navigator?.onLine)throw Error('Sin conexión a internet.');
+  const {auth,checkMod}=await asegurarFirebase();
+  const user=auth.currentUser||(await recuperarSesionGoogle().catch(()=>null));
+  if(!user)throw Object.assign(Error('Inicia sesión con Google primero.'),{code:'NO_AUTENTICADO',status:401});
+  const idTok=await user.getIdToken();
+  let acTok='';
+  if(checkMod&&globalThis.__PYRO_APPCHECK__){
+    const ac=await checkMod.getToken(globalThis.__PYRO_APPCHECK__,false).catch(e=>{throw Error('App Check no disponible: '+(e?.code||e?.message||'error'));});
+    acTok=ac?.token||'';
+  }
+  const resp=await fetch(new URL('/edt-api/cuenta/sync',location.origin),{
+    method:'POST',
+    cache:'no-store',
+    credentials:'same-origin',
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:'Bearer '+idTok,
+      ...(acTok?{'X-Firebase-AppCheck':acTok}:{})
+    },
+    body:JSON.stringify(body||{})
+  });
+  const data=await resp.json().catch(()=>({}));
+  if(!resp.ok||data?.ok===false){
+    throw Object.assign(Error(data?.message||data?.error||('HTTP_'+resp.status)),{status:resp.status,code:data?.error||''});
+  }
+  return data;
 }

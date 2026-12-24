@@ -2,12 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { oauth61 } from './drive61-oauth.mjs';
 import { escritor61 } from './drive61-escritor.mjs';
 import { escribirTableroDrive61, leerTableroDrive61, conciliarTableroDrive61 } from './drive61-archivo.mjs';
+import { carpeta61 } from './drive61-folder.mjs';
 import { readAllCollectionDocs } from './contexto-ticket.mjs';
 import { normalizeTicketType, sanitizeTicketMeta } from './tipos-ticket.mjs';
 
 const PID_RE = /^[A-Za-z0-9_-]{4,128}$/;
 const TID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
-const OPS = new Set(['estado_tablero', 'activar_escritor', 'escribir_tablero', 'leer_y_conciliar']);
+const OPS = new Set(['estado_tablero', 'activar_escritor', 'escribir_tablero', 'leer_y_conciliar', 'listar_activos', 'descargar_activo', 'subir_activo']);
 const TARGET_WRITERS = new Set(['drive61', 'local', 'legacy']);
 const STS = new Set(['pendiente', 'activo', 'revision', 'bloqueado', 'aprobado']);
 const STATE_ALIAS = { en_curso: 'activo', en_revision: 'revision', hecho: 'aprobado' };
@@ -247,6 +248,174 @@ export async function syncDrive61({ db, roots, uid, input, env, origin, clientPl
         ok: true, written: true, idempotent: resW.idempotent, projectId,
         folderId: resW.folderId, fileId: resW.fileId, headRevisionId: resW.headRevisionId,
         sha256: resW.sha256, ticketsCount: tickets.length, syncedAt: stampedAt
+      };
+    }
+
+
+    if (input.op === 'listar_activos' || input.op === 'descargar_activo' || input.op === 'subir_activo') {
+      const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
+      const DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
+      const DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+      const ALLOWED_ASSET_MIME = new Set([
+        'image/png', 'image/jpeg', 'image/webp', 'application/json',
+        'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/ogg'
+      ]);
+      const driveReq = async (url, opts = {}) => {
+        try {
+          return await http(url, {
+            ...opts,
+            headers: { Authorization: 'Bearer ' + session.access, ...(opts.headers || {}) },
+            redirect: 'error',
+            signal: AbortSignal.timeout(15000)
+          });
+        } catch {
+          throw Error('RED_DRIVE');
+        }
+      };
+      const fKey = hash(JSON.stringify([uid, session.record.account, projectId]));
+      let folderId = '';
+      if (pre.pol.writer === 'drive61' && pre.pol.account === session.record.account) {
+        const resC = await carpeta61({ db, roots, uid, projectId, session, http, enabled: true });
+        folderId = resC.folderId;
+      } else {
+        const fSnap = await userRef.collection('folders').doc(fKey).get();
+        folderId = fSnap.exists && DRIVE_ID_RE.test(fSnap.data()?.folderId || '') ? fSnap.data().folderId : '';
+        if (!folderId && DRIVE_ID_RE.test(pre.pDoc?.mailbox?.folderId || '')) folderId = pre.pDoc.mailbox.folderId;
+      }
+
+      if (input.op === 'listar_activos') {
+        if (!folderId) {
+          return { ok: true, projectId, folderId: '', writer: pre.pol.writer, items: [], aviso: 'SIN_CARPETA_DRIVE' };
+        }
+        const items = [];
+        const cola = [{ id: folderId, prefijo: '', nivel: 0 }];
+        const vistos = new Set([folderId]);
+        while (cola.length && items.length < 200) {
+          const cur = cola.shift();
+          const q = encodeURIComponent(`'${cur.id}' in parents and trashed = false`);
+          const fields = encodeURIComponent('files(id,name,mimeType,size,modifiedTime,sha256Checksum)');
+          const rList = await driveReq(`${DRIVE_API}?q=${q}&fields=${fields}&pageSize=200&orderBy=name`);
+          if (!rList.ok) throw Error('RED_DRIVE');
+          const dList = await rList.json().catch(() => ({ files: [] }));
+          for (const f of (Array.isArray(dList?.files) ? dList.files : [])) {
+            if (!f?.id || !f?.name) continue;
+            if (f.mimeType === 'application/vnd.google-apps.folder') {
+              if (cur.nivel < 3 && !vistos.has(f.id)) {
+                vistos.add(f.id);
+                cola.push({ id: f.id, prefijo: cur.prefijo ? `${cur.prefijo}/${f.name}` : f.name, nivel: cur.nivel + 1 });
+              }
+              continue;
+            }
+            if (f.name === 'tablero_' + projectId + '.json') continue;
+            if (!ALLOWED_ASSET_MIME.has(f.mimeType)) continue;
+            items.push({
+              fileId: f.id,
+              name: f.name,
+              carpeta: cur.prefijo,
+              mimeType: f.mimeType,
+              size: Number(f.size) || 0,
+              modifiedTime: f.modifiedTime || '',
+              sha256: f.sha256Checksum || ''
+            });
+            if (items.length >= 200) break;
+          }
+        }
+        return { ok: true, projectId, folderId, writer: pre.pol.writer, total: items.length, items };
+      }
+
+      if (input.op === 'descargar_activo') {
+        if (!folderId) return fail('CARPETA_NO_VERIFICADA', 404);
+        const fileId = typeof input.fileId === 'string' ? input.fileId.trim() : '';
+        if (!DRIVE_ID_RE.test(fileId)) return fail('SOLICITUD_INVALIDA', 400);
+        const rMeta = await driveReq(`${DRIVE_API}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,trashed,size,sha256Checksum,parents`);
+        if (rMeta.status === 404) return fail('ARCHIVO_NO_ENCONTRADO', 404);
+        if (!rMeta.ok) throw Error('RED_DRIVE');
+        const meta = await rMeta.json().catch(() => null);
+        if (!meta?.id || meta.trashed || !ALLOWED_ASSET_MIME.has(meta.mimeType)) return fail('ARCHIVO_NO_VERIFICADO', 403);
+        if (Number(meta.size || 0) > 10 * 1024 * 1024) return fail('LIMITE_BYTES', 413);
+        let dentro = false;
+        let padres = Array.isArray(meta.parents) ? meta.parents.slice(0, 4) : [];
+        for (let depth = 0; depth < 4 && padres.length && !dentro; depth++) {
+          if (padres.includes(folderId)) { dentro = true; break; }
+          const nextPadres = [];
+          for (const pidParent of padres) {
+            if (!DRIVE_ID_RE.test(pidParent)) continue;
+            const rp = await driveReq(`${DRIVE_API}/${encodeURIComponent(pidParent)}?fields=id,parents,trashed`);
+            if (!rp.ok) continue;
+            const jp = await rp.json().catch(() => null);
+            if (jp && !jp.trashed && Array.isArray(jp.parents)) nextPadres.push(...jp.parents);
+          }
+          padres = nextPadres.slice(0, 4);
+        }
+        if (!dentro) return fail('ACCESO_DENEGADO', 403);
+        const rBin = await driveReq(`${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media`);
+        if (!rBin.ok) throw Error('RED_DRIVE');
+        const buf = Buffer.from(await rBin.arrayBuffer());
+        if (!buf.length || buf.length > 10 * 1024 * 1024) return fail('LIMITE_BYTES', 413);
+        return {
+          ok: true,
+          projectId,
+          fileId,
+          name: String(meta.name || 'activo.png').slice(0, 160),
+          mimeType: meta.mimeType,
+          size: buf.length,
+          sha256: createHash('sha256').update(buf).digest('hex'),
+          dataBase64: buf.toString('base64')
+        };
+      }
+
+      // op === 'subir_activo'
+      if (pre.pol.writer !== 'drive61' || pre.pol.account !== session.record.account) return fail('ESCRITOR_NO_EXCLUSIVO', 409);
+      const rawName = String(input.name || '').trim();
+      const safeName = rawName.replace(/[\\/]/g, '').slice(0, 160);
+      if (!safeName || safeName === '.' || safeName === '..' || safeName.includes('..') || safeName === 'tablero_' + projectId + '.json') {
+        return fail('SOLICITUD_INVALIDA', 400);
+      }
+      const mimeType = String(input.mimeType || 'image/png').trim().toLowerCase();
+      if (!ALLOWED_ASSET_MIME.has(mimeType)) return fail('TIPO_NO_PERMITIDO', 415);
+      const b64Clean = String(input.dataBase64 || '').replace(/^data:[^,]+,/, '').replace(/\s+/g, '');
+      if (!b64Clean) return fail('SOLICITUD_INVALIDA', 400);
+      const bin = Buffer.from(b64Clean, 'base64');
+      if (!bin.length || bin.length > 6 * 1024 * 1024) return fail('LIMITE_BYTES', 413);
+      const sha256 = createHash('sha256').update(bin).digest('hex');
+
+      const escName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const qFind = encodeURIComponent(`'${folderId}' in parents and name = '${escName}' and trashed = false`);
+      const rFind = await driveReq(`${DRIVE_API}?q=${qFind}&fields=files(id,name)&pageSize=2`);
+      const dFind = rFind.ok ? await rFind.json().catch(() => null) : null;
+      const existingId = Array.isArray(dFind?.files) && dFind.files[0]?.id ? dFind.files[0].id : '';
+
+      const boundary = 'pyro70_' + sha256.slice(0, 16);
+      const metaObj = existingId
+        ? { name: safeName, appProperties: { edtAssetSha: sha256 } }
+        : { name: safeName, mimeType, parents: [folderId], appProperties: { edtAssetSha: sha256 } };
+      const headPart = Buffer.from(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metaObj)}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+        'utf8'
+      );
+      const tailPart = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+      const bodyBuf = Buffer.concat([headPart, bin, tailPart]);
+      const upUrl = existingId
+        ? `${DRIVE_UP}/${encodeURIComponent(existingId)}?uploadType=multipart&fields=id,name,mimeType,size`
+        : `${DRIVE_UP}?uploadType=multipart&fields=id,name,mimeType,size`;
+      const rUp = await driveReq(upUrl, {
+        method: existingId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
+        body: bodyBuf
+      });
+      if (!rUp.ok) return fail('ESCRITURA_RECHAZADA', 502);
+      const outUp = await rUp.json().catch(() => null);
+      if (!outUp?.id) return fail('RECIBO_DRIVE_INVALIDO', 502);
+      return {
+        ok: true,
+        projectId,
+        folderId,
+        fileId: outUp.id,
+        name: safeName,
+        mimeType,
+        size: bin.length,
+        sha256,
+        replaced: Boolean(existingId)
       };
     }
 

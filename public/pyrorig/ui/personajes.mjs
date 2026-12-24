@@ -1,4 +1,6 @@
 import {evaluarPersonaje} from '../factory/progreso.mjs';
+import {autoVincularPersonaje} from '../factory/autovincular.mjs';
+import {vincular} from '../factory/geometria.mjs';
 import {abrirMontaje} from './articulado.mjs';
 import {actuar} from './actuacion.mjs';
 import {editarCuerpo} from "./cuerpo.mjs";
@@ -21,7 +23,7 @@ function boton(t,accion){
 function seleccionar(b,v){b.setAttribute('aria-pressed',String(v))}
 function rotulo(s){return s.replace(/Del$/,' delantero').replace(/Tras$/,' trasero').replace('muneca','muñeca').replace('mandibula','mandíbula').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())}
 
-export function montarElenco({leer,guardar,guardarPieza}){
+export function montarElenco({leer,guardar,guardarPieza,reemplazarPieza}){
   const d=$('#elenco'),aviso=$('#avisoActor'),plano=$('#plano');
   let datos,f,angulo,indice,urls=[],ocupado=false;
   const vista=()=>f.vistas.find(v=>v.k===angulo);
@@ -169,7 +171,32 @@ export function montarElenco({leer,guardar,guardarPieza}){
     }
     const nota=document.createElement('small');nota.className='prog-falta';
     nota.textContent=ev.listo?'Personaje completo al 100 % para producción.':('Pendiente: '+ev.faltantes[0]);
-    box.replaceChildren(cab,barra,pasos,nota);
+    const barAcc=document.createElement('div');barAcc.className='prog-acc';
+    const bAuto=boton('Auto-vincular por nombre',async()=>{
+      if(ocupado||!f||!datos)return;
+      ocupado=true;bAuto.disabled=true;
+      try{
+        let r=autoVincularPersonaje(f,datos.fotos,{vistaObjetivo:angulo||'frente'});
+        if(r.faltanRigFacial.length&&typeof reemplazarPieza==='function'){
+          for(const pSinRig of r.faltanRigFacial){
+            const copia={...pSinRig};
+            await vincular(copia,{fuente:pSinRig.sha,corte:{x:0,y:0,w:pSinRig.w,h:pSinRig.h},pivote:{x:Math.floor(pSinRig.w/2),y:Math.floor(pSinRig.h/2)}});
+            await reemplazarPieza(datos.id,copia);
+            const idxArr=datos.fotos.indexOf(pSinRig);
+            if(idxArr>=0)datos.fotos[idxArr]=copia;
+          }
+          r=autoVincularPersonaje(f,datos.fotos,{vistaObjetivo:angulo||'frente'});
+        }
+        aviso.textContent='Auto-vinculado: '+r.resumen+'. Pulsa Guardar personaje.';
+        pintarProgreso();
+        if(!$('#vistasActor').hidden)dibujar();
+      }catch(e){aviso.textContent='Auto-vincular: '+(e?.message||e);}
+      finally{ocupado=false;bAuto.disabled=false;}
+    });
+    bAuto.id='autoVincularBtn';
+    const bLista=boton('← Lista de personajes',()=>{if(!ocupado){$('#reparto').hidden=false;$('#ficha').hidden=true;}});
+    barAcc.append(bAuto,bLista);
+    box.replaceChildren(cab,barra,pasos,nota,barAcc);
     if(typeof window!=='undefined'){
       const st={modulo:'personajes',personaje:f?.nombre||'',vista:angulo||'',progresoPct:ev.porcentaje,frame:0,escena:''};
       window.PYRORIG_STATE=st;window.GEOKATU_APP_CONTEXT=()=>st;

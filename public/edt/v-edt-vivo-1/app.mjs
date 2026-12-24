@@ -3305,26 +3305,32 @@ function modalInspectorElemento(info) {
       el('div', { cls: 'ev-item' },
         el('small', {}, compId ? L('inspect.component',{id:compId,path:info.path}) : L('inspect.element',{path:info.path})),
         el('strong', {}, info.selector),
-        info.label ? el('div', { cls: 'muted' }, info.label) : false
+        info.label ? el('div', { cls: 'muted' }, info.label) : false,
+        info.contextoApp ? el('small', { cls: 'muted' }, 'Contexto: ' + Object.entries(info.contextoApp).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + v).join(' · ')) : false
       ),
       el('p', { cls: 'muted', style: 'margin:0' }, refText),
       el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
         close();
         if (!S.proj) return toast(L('inspect.open'));
         const refsLine = S.refs.length ? "\n" + L('inspect.refs')() + ": " + S.refs.join(', ') : '';
+        const ctxApp = info.contextoApp && typeof info.contextoApp === 'object' ? info.contextoApp : null;
+        const ctxSummary = ctxApp ? Object.entries(ctxApp).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + v).join(' · ') : '';
+        const autoMission = [info.path || S.liveUrl, ctxApp?.modulo, ctxApp?.escena || ctxApp?.personaje].filter(Boolean).join(' / ').slice(0, 140) || 'General';
         const pointLink = normalizeVisualLink({
           selector: info.selector || '',
           path: info.path || S.liveUrl || location.pathname,
-          view: S.view || '',
+          view: ctxApp?.modulo || S.view || '',
           componentId: compId,
           label: info.label || '',
           frameChain: Array.isArray(info.frameChain) ? info.frameChain : [],
           region: Boolean(info.region),
+          ...(ctxApp ? { contextoApp: ctxApp } : {}),
           ...(info.regionRect ? { regionRect: info.regionRect } : {})
         });
         modalNuevoTicket({
           title: L('inspect.draft',{target:compId||info.path,label:(info.label||info.selector).slice(0,28)})(),
-          goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + refsLine + "\n\n" + L('inspect.change')() + ":",
+          mission: autoMission,
+          goal: (compId ? "" + L('inspect.id')() + ": " + compId + '\n' : '') + "" + L('inspect.path')() + ": " + info.path + "\n" + L('inspect.selector')() + ": " + info.selector + (info.label ? "\n" + L('inspect.text')() + ": " + info.label : '') + (ctxSummary ? "\nContexto app: " + ctxSummary : '') + refsLine + "\n\n" + L('inspect.change')() + ":",
           refs: [...S.refs],
           visualLinks: pointLink ? [pointLink] : [],
           fromVisor: true,
@@ -3388,9 +3394,16 @@ function attachLiveInspector(frame) {
       if (outlinedElement) node.style.outline = '2px solid #ff6b00';
       const info = describeFrameTarget(target, frames, region);
       let currentPath = S.liveUrl;
-      try { currentPath = node.ownerDocument.location?.pathname || currentPath; } catch {}
+      let contextoApp = null;
+      try {
+        currentPath = node.ownerDocument.location?.pathname || currentPath;
+        const win = node.ownerDocument.defaultView || frames[frames.length - 1]?.contentWindow;
+        if (typeof win?.GEOKATU_APP_CONTEXT === 'function') contextoApp = win.GEOKATU_APP_CONTEXT();
+        else if (win?.PYRORIG_STATE) contextoApp = { ...win.PYRORIG_STATE };
+      } catch {}
       modalInspectorElemento({
         ...info, path: currentPath,
+        ...(contextoApp ? { contextoApp } : {}),
         selector: [...info.frameChain, info.selector].join(' → '),
         id: node.id || '', cls: typeof node.className === 'string' ? node.className.trim().split(/\s+/)[0] : ''
       });

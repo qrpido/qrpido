@@ -117,7 +117,20 @@ export async function mostrarAnuncioRecompensado({ motivo = 'Exportar video WebM
   return abrirModalAnuncio({ tipo: 'recompensado', motivo, duracionSeg: CONFIG_MONETIZACION.duracionRecompensadoSeg });
 }
 
+export function esModoEmbebido() {
+  try {
+    if (typeof window === 'undefined') return false;
+    if (window.self !== window.top) return true;
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search || '').get('embed') === '1') return true;
+    if (typeof document !== 'undefined' && document.documentElement?.dataset?.saEmbed === '1') return true;
+  } catch {
+    return true;
+  }
+  return false;
+}
+
 export async function verificarIntersticialSesion() {
+  if (esModoEmbebido()) return { ok: true, omitido: true, motivo: 'embed' };
   const online = typeof navigator === 'undefined' ? false : navigator.onLine !== false;
   const { mostrar } = registrarSesionMonetizacion({ online });
   if (!mostrar) return { ok: true, omitido: true };

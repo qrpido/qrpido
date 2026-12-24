@@ -67,9 +67,10 @@ export function makeCuentaSync({db,verifyToken,enabled=false,entradaEdt=null,rea
    const uid=caller?.uid;
    demand(typeof uid==='string'&&identity.test(uid),'NO_AUTENTICADO',401);
    demand((req.headers['content-type']||'').split(';',1)[0]==='application/json','TIPO_NO_PERMITIDO',415);
-   demand(req.rawBody instanceof Uint8Array&&req.rawBody.length<=512*1024,'LIMITE_BYTES',413);
+   demand(req.rawBody instanceof Uint8Array&&req.rawBody.length<=8*1024*1024,'LIMITE_BYTES',413);
    let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(req.rawBody));}catch{}
    demand(plain(input)&&typeof input.action==='string','SOLICITUD_INVALIDA');
+   if(!(input.action==='drive62'&&input.op==='subir_activo'))demand(req.rawBody.length<=512*1024,'LIMITE_BYTES',413);
    const user=privateRef(uid);
    const secured=['drive61','drive62','abrirEntradaEdt','abrirProyectoEdt','crearProyectoEdt','crearTicketEdt','actualizarTicketEdt','importarPlanEdt','publicarRamaEdt','desplegarVivoEdt','leerVersionEdt','publicarVersionEdt','recuperarVersionEdt','importarLoteEdt','exportarProyectoEdt','configurarBuzonEdt','sincronizarBuzonEdt','estadoBovedaEdt','configurarBovedaEdt','leerCambio12hEdt','restaurarCambio12hEdt','historialComponenteEdt','contextoTicketEdt','leerEvidenciaEdt','guardarRelevoEdt','crearReferenciaSeleccionEdt','guardarCapturaLienzoEdt','leerLienzoTicketEdt','leerImagenLienzoEdt'].includes(input.action);
    if(secured){

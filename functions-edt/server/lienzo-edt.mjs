@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { demand } from './validate.mjs';
 
-const PID = /^(?:esp_[a-f0-9]{16,32}|edt1_[a-f0-9]{24})$/;
+const PID = /^(?:esp_[a-f0-9]{16,32}|edt1_[a-f0-9]{24}|alta-[a-f0-9]{16,64})$/;
 const TID = /^[a-zA-Z0-9._-]{1,64}$/;
 const SAFE_ID = /^[a-zA-Z0-9._:/-]{1,120}$/;
 const HEX64 = /^[a-f0-9]{64}$/;

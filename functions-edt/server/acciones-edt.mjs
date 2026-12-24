@@ -694,6 +694,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
           ...(typeof vl.version === 'string' && vl.version.trim() ? { version: vl.version.trim().slice(0, 80) } : {}),
           ...sanitizeLinkClassification(vl),
           ...(typeof vl.supersedes === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(vl.supersedes.trim()) ? { supersedes: vl.supersedes.trim() } : {}),
+          ...(vl.contextoApp && typeof vl.contextoApp === 'object' && !Array.isArray(vl.contextoApp) ? { contextoApp: Object.fromEntries(Object.entries(vl.contextoApp).slice(0, 10).filter(([k]) => /^[a-zA-Z0-9_]{1,32}$/.test(k) && !EV_SECRET_RE.test(k)).map(([k, v]) => [k, typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'boolean' ? v : String(v ?? '').trim().slice(0, 120)])) } : {}),
           ...(regionRect ? { regionRect } : {})
         };
       });
@@ -842,7 +843,7 @@ export async function ejecutarAccionOwnerEdt({ db, roots, uid, input, now, diges
       }
       if (p.files !== undefined) { upd.files = ARR(p.files, 12, 160); log.push('Elementos actualizados'); }
       if (p.checks !== undefined) { demand(Array.isArray(p.checks) && p.checks.length <= 30, 'SOLICITUD_INVALIDA'); upd.checks = p.checks.map(Boolean); }
-      const comment = p.comment ? TXT(p.comment, 1200, 1) : '';
+      const comment = p.comment ? TXT(p.comment, 8000, 1) : '';
       tx.update(tRef, upd);
       tx.create(root.collection('eventos').doc(evId()), { actorUid: uid, ticket: input.ticketId, event: comment || log.join(' · ') || 'Ticket actualizado', at: now() });
       return { ok: true, ticketId: input.ticketId, rev: upd.rev, state: upd.state || t.state };

@@ -91,8 +91,8 @@ export function muxerWebm({ width, height, fps = 24, duracionMs, codecVideo = 'V
     todos.reduce((fin,c)=>Math.max(fin,c.timeMs+(c.track===1?pasoMs:20)),0);
   const info = el([0x15, 0x49, 0xa9, 0x66], [
     el([0x2a, 0xd7, 0xb1], uInt(1000000)),
-    el([0x4d, 0x80], TE.encode('PYRORIG-v69')),
-    el([0x57, 0x41], TE.encode('PYRORIG-v69')),
+    el([0x4d, 0x80], TE.encode('PYRORIG-v70')),
+    el([0x57, 0x41], TE.encode('PYRORIG-v70')),
     el([0x44, 0x89], f64(durFinal))
   ]);
 

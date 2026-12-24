@@ -6,7 +6,7 @@ import {montarElenco} from './ui/personajes.mjs';
 import {guardarElenco} from './storage/local.mjs';
 import { montarRegistro } from './ui/registro.mjs';
 import { obra, filtrar } from './core/obras.mjs';
-import { conectar, abrir, guardar, listar, listarObras, agregar, guardarObraNube, eliminarObraLocal } from './storage/local.mjs';
+import { conectar, abrir, guardar, listar, listarObras, agregar, agregarOReemplazarPorNombre, guardarObraNube, eliminarObraLocal } from './storage/local.mjs';
 import { preparar } from './factory/imagen.mjs';
 import { $, icono, descargar } from './ui/dom.mjs';
 import { montarFabrica } from './ui/fabrica.mjs';
@@ -30,6 +30,10 @@ function ver(v){
   const tab=['story','copies'].includes(v)?'home':v;
   for(const b of botones)b.setAttribute('aria-current',String(b.dataset.v===tab));
   $('main').scrollTop=0;
+  if(typeof window!=='undefined'){
+    const st={modulo:vista,obra:actual?.nombre||'',escena:'',frame:0,personaje:''};
+    window.PYRORIG_STATE=st;window.GEOKATU_APP_CONTEXT=()=>st;
+  }
 }
 botones.forEach(b=>b.onclick=()=>ver(b.dataset.v));
 const toolsPanel=$('#toolsPanel');
@@ -201,7 +205,9 @@ async function mostrarPiezas(){
     const b=document.createElement('button'),img=new Image(),info=document.createElement('small');
     img.alt='';img.src=URL.createObjectURL(p.mini);urls.push(img.src);
     info.textContent=p.w+' × '+p.h+(p.rig?' · Pivote '+p.rig.pivote.x+', '+p.rig.pivote.y:'');
-    b.append(img,p.nombre,info);
+    const lblP=String(p.nombre||'').replace(/\.(png|jpe?g|webp)$/i,'')||p.nombre;
+    b.title=p.nombre;
+    b.append(img,lblP,info);
     b.onclick=()=>{
       const d=$('#photo'),url=URL.createObjectURL(p.original);
       configurarRegistro(p,fotos);
@@ -221,15 +227,19 @@ $('#camera').onchange=$('#images').onchange=async e=>{
   const archivos=Array.from(e.target.files);e.target.value='';
   if(!actual||bloqueado||!archivos.length)return;
   bloqueado=true;$('#camera').disabled=$('#images').disabled=true;
-  let nuevas=0,repetidas=0,fallos=0,ultimo='';
+  let nuevas=0,reemplazadas=0,repetidas=0,fallos=0,ultimo='';
   try{
     for(const f of archivos){
       $('#progress').textContent='Importando '+f.name;
-      try{if(await agregar(db,actual.id,await preparar(f,f.name)))nuevas++;else repetidas++}
-      catch(err){fallos++;ultimo=err.message}
+      try{
+        const r=await agregarOReemplazarPorNombre(db,actual.id,await preparar(f,f.name),{reemplazarPorNombre:true});
+        if(r.estado==='reemplazada'){reemplazadas++;if(r.obra)actual=r.obra;}
+        else if(r.estado==='nueva')nuevas++;
+        else repetidas++;
+      }catch(err){fallos++;ultimo=err.message}
     }
     await mostrarPiezas();
-    $('#progress').textContent=nuevas+' nuevas · '+repetidas+' repetidas · '+fallos+' errores. '+ultimo;
+    $('#progress').textContent=nuevas+' nuevas · '+reemplazadas+' reemplazadas · '+repetidas+' repetidas · '+fallos+' errores. '+ultimo;
   }catch(e){error(e)}finally{bloqueado=false;$('#camera').disabled=$('#images').disabled=false}
 };
 $('#test').onclick=async()=>{
@@ -250,6 +260,13 @@ montarElenco({
   guardarPieza:(id,p)=>encolar(async()=>{
     if(bloqueado||actual?.id!==id)throw Error('La obra cambió.');
     await agregar(db,id,p);await mostrarPiezas();
+  }),
+  reemplazarPieza:(id,p)=>encolar(async()=>{
+    if(bloqueado||actual?.id!==id)throw Error('La obra cambió.');
+    const r=await agregarOReemplazarPorNombre(db,id,p,{reemplazarPorNombre:true});
+    if(r.obra)actual=r.obra;
+    await mostrarPiezas();
+    return r;
   }),
   leer:()=>encolar(async()=>{
     if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
@@ -549,12 +566,19 @@ const abrirBuzon=async()=>{
   if(cuentaDlg?.open)cuentaDlg.close();
   try{
     const {abrirBuzonDrive}=await import('./ui/buzon.mjs');
+    if(typeof window!=='undefined'){
+      const st={modulo:'buzon_drive',obra:actual?.nombre||'',escena:'',frame:0,personaje:''};
+      window.PYRORIG_STATE=st;window.GEOKATU_APP_CONTEXT=()=>st;
+    }
     abrirBuzonDrive(dlg,{
       obraActual:actual,aviso,
-      importarBlob:async(blob,nombre)=>{
+      irAPersonajes:()=>abrirModulo('#abrirElenco'),
+      importarBlob:async(blob,nombre,{reemplazarPorNombre=true}={})=>{
         const p=await preparar(blob,nombre);
-        await agregar(db,actual.id,p);
+        const r=await agregarOReemplazarPorNombre(db,actual.id,p,{reemplazarPorNombre});
+        if(r.obra)actual=r.obra;
         await mostrarPiezas();
+        return r;
       }
     });
   }catch(e){aviso('Error Buzón Drive: '+(e?.message||e),true);}

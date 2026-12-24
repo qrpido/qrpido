@@ -1,4 +1,5 @@
 import {validarVocesObra} from '../factory/dialogo.mjs';
+import {sellarOjoPiro} from '../factory/ojos.mjs';
 import {validarEscenas} from "../core/escenas.mjs";
 import {enlazar} from '../factory/personajes.mjs';
 import { exigir } from '../core/base.mjs';
@@ -176,3 +177,93 @@ export function eliminarObraLocal(db,id){
   });
 }
 
+
+function normNombrePieza(s){
+  return String(s||'').trim().toLowerCase();
+}
+
+function reescribirReferenciasPieza(obra,oldKey,newKey,piezaNueva){
+  let tocado=false;
+  for(const f of (obra.elenco||[])){
+    for(const v of (f.vistas||[])){
+      if(v.pieza===oldKey){
+        v.pieza=newKey;
+        if(piezaNueva?.w&&piezaNueva?.h){v.w=piezaNueva.w;v.h=piezaNueva.h;}
+        tocado=true;
+      }
+      if(v.montaje?.huesos){
+        for(const b of v.montaje.huesos){
+          if(b.pieza===oldKey){b.pieza=newKey;tocado=true;}
+          if(b.manos){
+            for(const gk of Object.keys(b.manos)){
+              if(b.manos[gk]===oldKey){b.manos[gk]=newKey;tocado=true;}
+            }
+          }
+        }
+      }
+      if(v.cuerpo?.capas){
+        for(const cap of Object.values(v.cuerpo.capas)){
+          if(cap&&cap.pieza===oldKey){cap.pieza=newKey;tocado=true;}
+        }
+      }
+      if(v.rostro?.capas){
+        for(const [ck,cap] of Object.entries(v.rostro.capas)){
+          if(cap&&cap.pieza===oldKey){
+            cap.pieza=newKey;
+            cap.sha=piezaNueva.sha;
+            if(ck.startsWith('ojos_'))cap.sello=sellarOjoPiro(ck,piezaNueva.sha,[]);
+            tocado=true;
+          }
+        }
+      }
+    }
+  }
+  for(const e of (obra.escenas||[])){
+    for(const c of (e.capas||[])){
+      if(!c.actor&&c.pieza===oldKey){c.pieza=newKey;tocado=true;}
+    }
+    for(const it of (e.interacciones||[])){
+      if(it.b===oldKey){it.b=newKey;tocado=true;}
+      if(it.prop===oldKey){it.prop=newKey;tocado=true;}
+    }
+  }
+  return tocado;
+}
+
+export function agregarOReemplazarPorNombre(db,id,p,{reemplazarPorNombre=true}={}){
+  return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
+    const piezas=tx.objectStore('piezas');
+    const newId=p.clave||p.sha;
+    const newKey=id+':'+newId;
+    leer(s.get(id),obra=>{
+      exigir(obra,'Obra inexistente');
+      leer(piezas.get(newKey),exacta=>{
+        if(exacta)return fin({estado:'repetida',pieza:exacta,obra});
+        if(!reemplazarPorNombre){
+          return leer(piezas.add(p,newKey),()=>fin({estado:'nueva',pieza:p,obra}));
+        }
+        leer(piezas.getAll(IDBKeyRange.bound(id+':',id+':~')),todas=>{
+          const objetivo=normNombrePieza(p.nombre);
+          const previa=(todas||[]).find(x=>normNombrePieza(x?.nombre)===objetivo);
+          if(!previa){
+            return leer(piezas.add(p,newKey),()=>fin({estado:'nueva',pieza:p,obra}));
+          }
+          const oldId=previa.clave||previa.sha;
+          const oldKey=id+':'+oldId;
+          leer(piezas.put(p,newKey),()=>{
+            const seguir=()=>{
+              const copia=structuredClone(obra);
+              const cambioRefs=reescribirReferenciasPieza(copia,oldId,newId,p);
+              if(!cambioRefs)return fin({estado:'reemplazada',pieza:p,obra,anteriorId:oldId,nuevaId:newId,referenciasActualizadas:false});
+              copia.rev=(Number(copia.rev)||0)+1;
+              b.put(obra,id);
+              leer(s.put(copia,id),()=>fin({estado:'reemplazada',pieza:p,obra:copia,anteriorId:oldId,nuevaId:newId,referenciasActualizadas:true}));
+            };
+            if(oldKey!==newKey)leer(piezas.delete(oldKey),seguir);
+            else seguir();
+          });
+        });
+      });
+    });
+  });
+}

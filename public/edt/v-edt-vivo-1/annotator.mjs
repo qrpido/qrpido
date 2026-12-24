@@ -96,9 +96,13 @@ export function buildAiPrompt({
       : '';
     const pointViewPart = n.view ? (isEn ? ` [view: ${clean(n.view)}]` : ` [vista: ${clean(n.view)}]`) : '';
     const pathPart = n.path ? ` [${clean(n.path)}]` : '';
+    const ctxParts = n.contextoApp && typeof n.contextoApp === 'object'
+      ? Object.entries(n.contextoApp).filter(([, v]) => v !== '' && v != null).slice(0, 6).map(([k, v]) => `${clean(k)}=${clean(v)}`)
+      : [];
+    const ctxAppPart = ctxParts.length ? `\n   [contextoApp: ${ctxParts.join(' · ')}]` : '';
     const sel = clean(n.selector || 'element');
     const noteTxt = clean(n.note || '');
-    return `${i + 1}. ${sel}${idPart}${txtPart}${pointViewPart}${pathPart}${regPart}\n   -> ${noteTxt}`;
+    return `${i + 1}. ${sel}${idPart}${txtPart}${pointViewPart}${pathPart}${ctxAppPart}${regPart}\n   -> ${noteTxt}`;
   });
 
   const captureHeader = isEn
@@ -902,8 +906,17 @@ export function createVisualAnnotator({ el, L, toast, micButton, getContext, onC
         if (info.frameChain.length) {
           info.selector = [...info.frameChain, info.selector].join(' → ');
         }
-        info.path = resolvePath(ctx);
-        info.view = String(ctx.view || '');
+        let framePath = '';
+        let contextoApp = null;
+        try {
+          const leafWin = frames.length ? frames[frames.length - 1]?.contentWindow : target?.ownerDocument?.defaultView;
+          if (leafWin?.location?.pathname && leafWin.location.pathname !== 'srcdoc') framePath = leafWin.location.pathname;
+          if (typeof leafWin?.GEOKATU_APP_CONTEXT === 'function') contextoApp = leafWin.GEOKATU_APP_CONTEXT();
+          else if (leafWin?.PYRORIG_STATE) contextoApp = { ...leafWin.PYRORIG_STATE };
+        } catch {}
+        info.path = framePath || resolvePath(ctx);
+        info.view = contextoApp?.modulo || String(ctx.view || '');
+        if (contextoApp && typeof contextoApp === 'object') info.contextoApp = contextoApp;
         selectedInfo = info;
         picking = false;
         persistDraft();
@@ -990,6 +1003,14 @@ export function normalizeVisualLink(raw, fallback = {}) {
     frameChain: Array.isArray(raw.frameChain) ? raw.frameChain.slice(0, 8).map(f => String(f || '').trim().slice(0, 160)).filter(Boolean) : [],
     region: Boolean(raw.region)
   };
+  if (raw.contextoApp && typeof raw.contextoApp === 'object' && !Array.isArray(raw.contextoApp)) {
+    const cleanCtx = {};
+    for (const [k, v] of Object.entries(raw.contextoApp).slice(0, 10)) {
+      if (!/^[a-zA-Z0-9_]{1,32}$/.test(k) || /(token|secret|pass|auth|cookie|key)/i.test(k)) continue;
+      cleanCtx[k] = typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'boolean' ? v : String(v ?? '').trim().slice(0, 120);
+    }
+    if (Object.keys(cleanCtx).length) out.contextoApp = cleanCtx;
+  }
   if (raw.regionRect && typeof raw.regionRect === 'object') out.regionRect = raw.regionRect;
   return out;
 }

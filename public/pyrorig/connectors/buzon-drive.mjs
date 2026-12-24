@@ -1,90 +1,117 @@
-const CLAVE_CFG='piro_buzon_drive_cfg_v1';
-const CLAVE_DEV='piro_buzon_device_id_v1';
+// PYRORIG v70 · Conector Buzón Drive conectado a Cloud Functions de EDT (/edt-api/cuenta/sync · drive61/drive62)
+import { llamarEdtSync } from './nube.mjs';
+import { detectarFondoVerde, limpiarChromaVerde } from '../factory/chroma.mjs';
 
-export function obtenerConfigBuzon(){
-  try{
-    const raw=localStorage.getItem(CLAVE_CFG);
-    const o=raw?JSON.parse(raw):{};
-    return {urlExec:String(o.urlExec||'').trim(),token:String(o.token||'').trim(),pollingActivo:Boolean(o.pollingActivo),pollingSeg:Number(o.pollingSeg)||20};
-  }catch{return {urlExec:'',token:'',pollingActivo:false,pollingSeg:20};}
-}
+const CLAVE_PROY = 'piro_buzon_edt_proj_v2';
 
-export function guardarConfigBuzon(cfg){
-  const cur=obtenerConfigBuzon();
-  const next={...cur,...(cfg||{})};
-  try{localStorage.setItem(CLAVE_CFG,JSON.stringify(next));}catch{}
-  return next;
-}
-
-function devId(){
-  try{
-    let id=localStorage.getItem(CLAVE_DEV);
-    if(!id){id='dev_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6);localStorage.setItem(CLAVE_DEV,id);}
-    return id;
-  }catch{return 'dev_local';}
-}
-
-function slug(s){
-  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,48);
-}
-
-async function postBuzon(payload){
-  const cfg=obtenerConfigBuzon();
-  if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/i.test(cfg.urlExec)){
-    throw Error('Configura una URL Web App válida terminada en /exec.');
+export function obtenerProyectoEdtGuardado(obraId = '') {
+  try {
+    const raw = localStorage.getItem(CLAVE_PROY);
+    const map = raw ? JSON.parse(raw) : {};
+    return String(map[obraId || '_default'] || map._default || '').trim();
+  } catch {
+    return '';
   }
-  if(!cfg.token)throw Error('Configura el Token del Buzón Drive.');
-  if(!navigator?.onLine)throw Error('Sin conexión a internet.');
-  const resp=await fetch(cfg.urlExec,{
-    method:'POST',
-    headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify({...payload,token:cfg.token})
-  });
-  const txt=await resp.text();
-  let data;
-  try{data=JSON.parse(txt);}catch{throw Error('Respuesta no JSON del Buzón Drive (HTTP '+resp.status+').');}
-  if(!resp.ok||data?.ok===false||data?.error){
-    throw Error(data?.error||data?.mensaje||('Error Buzón HTTP '+resp.status));
+}
+
+export function guardarProyectoEdt(obraId = '', projectId = '') {
+  try {
+    const raw = localStorage.getItem(CLAVE_PROY);
+    const map = raw ? JSON.parse(raw) : {};
+    const pid = String(projectId || '').trim();
+    if (obraId) map[obraId] = pid;
+    map._default = pid;
+    localStorage.setItem(CLAVE_PROY, JSON.stringify(map));
+  } catch {}
+}
+
+export async function consultarEstadoDriveEdt(api = llamarEdtSync) {
+  const [entrada, drive] = await Promise.all([
+    api({ action: 'abrirEntradaEdt' }),
+    api({ action: 'drive61', op: 'estado' }).catch(e => ({ ok: false, state: 'off', connected: false, error: e?.code || e?.message || 'ERROR' }))
+  ]);
+  const proyectos = Array.isArray(entrada?.proyectos) ? entrada.proyectos : [];
+  return {
+    proyectos,
+    driveConectado: Boolean(drive?.connected || drive?.state === 'active'),
+    driveState: String(drive?.state || 'off'),
+    driveError: drive?.error || ''
+  };
+}
+
+export async function activarDriveEnProyectoEdt(projectId, api = llamarEdtSync) {
+  return await api({ action: 'drive62', op: 'activar_escritor', projectId, writer: 'drive61' });
+}
+
+export async function listarActivosDriveEdt(projectId, api = llamarEdtSync) {
+  if (!projectId) throw Error('Selecciona un proyecto EDT.');
+  const res = await api({ action: 'drive62', op: 'listar_activos', projectId });
+  return {
+    projectId: res.projectId || projectId,
+    folderId: res.folderId || '',
+    writer: res.writer || 'legacy',
+    aviso: res.aviso || '',
+    items: Array.isArray(res.items) ? res.items : []
+  };
+}
+
+export async function descargarActivoDriveEdt(projectId, fileId, nombreFallback = 'activo.png', api = llamarEdtSync) {
+  if (!projectId || !fileId) throw Error('Falta proyecto o archivo de Drive.');
+  const res = await api({ action: 'drive62', op: 'descargar_activo', projectId, fileId });
+  const b64 = String(res?.dataBase64 || '').replace(/\s+/g, '');
+  if (!b64) throw Error('El archivo de Drive llegó vacío.');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const mime = String(res.mimeType || 'image/png');
+  const nombre = String(res.name || nombreFallback || 'activo.png').slice(0, 160);
+  return { blob: new Blob([bytes], { type: mime }), nombre, mimeType: mime, sha256: res.sha256 || '' };
+}
+
+export async function subirActivoDriveEdt(projectId, file, api = llamarEdtSync) {
+  if (!projectId || !file) throw Error('Selecciona proyecto y archivo.');
+  const ab = await file.arrayBuffer();
+  const bytes = new Uint8Array(ab);
+  let bin = '';
+  const paso = 0x8000;
+  for (let i = 0; i < bytes.length; i += paso) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + paso));
   }
-  return data;
-}
-
-export async function listarEntregasBuzon(proyectoNombre=''){
-  const pSlug=slug(proyectoNombre)||'pirobonianos';
-  const res=await postBuzon({accion:'resumen',proyecto:pSlug,proyectoId:pSlug,incluir_hidratados:true,dispositivo_id:devId()});
-  const lista=Array.isArray(res.vigentes)?res.vigentes
-    :(Array.isArray(res.listasParaHtml)?res.listasParaHtml
-    :(Array.isArray(res.entregas)?res.entregas
-    :(Array.isArray(res.items)?res.items
-    :(Array.isArray(res.archivos)?res.archivos
-    :(Array.isArray(res.data)?res.data:[])))));
-  return {lista,total:lista.length,proyecto:pSlug};
-}
-
-export async function descargarEntregaBuzon(item,proyectoNombre=''){
-  const pSlug=slug(proyectoNombre)||'pirobonianos';
-  const res=await postBuzon({
-    accion:'traer_png',
-    proyecto:item.proyecto||pSlug,
-    entidad:item.entidad||item.personajeId||item.escenarioId||'',
-    slot:item.slot||item.ranura||'',
-    ranura:item.ranura||item.slot||'',
-    loteId:item.loteId||item.lote_id||'lote_base',
-    vista:item.vista||'',
-    nombre:item.nombre||'',
-    id:item.id||'',
-    id_entrega:item.id_entrega||item.entrega_id||item.id||'',
-    entrega_id:item.id_entrega||item.entrega_id||item.id||'',
-    driveFileId:item.driveFileId||item.fileId||'',
-    archivo_id:item.driveFileId||item.fileId||item.id||'',
-    fileId:item.driveFileId||item.fileId||item.id||''
+  return await api({
+    action: 'drive62',
+    op: 'subir_activo',
+    projectId,
+    name: String(file.name || 'pieza.png').slice(0, 160),
+    mimeType: file.type || 'image/png',
+    dataBase64: btoa(bin)
   });
-  const b64=res.dataUrl||res.data_url||res.base64||res.b64||res.dataBase64||res.contenido_base64||'';
-  if(!b64)throw Error('La entrega no devolvió datos base64.');
-  const mime=res.mime||res.mimeType||'image/png';
-  const bin=atob(String(b64).replace(/^data:[^,]+,/,'').replace(/\s+/g,''));
-  const bytes=new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-  const nombre=String(res.nombre||item.nombre||((item.entidad||'pieza')+'_'+(item.slot||item.ranura||'img')+'.png')).slice(0,100);
-  return {blob:new Blob([bytes],{type:mime}),nombre};
+}
+
+export async function limpiarBlobChromaVerde(blob, { tolerancia = 36, bordePlano = true } = {}) {
+  if (!blob || !/^image\//i.test(blob.type || '') || typeof document === 'undefined') {
+    return { blob, limpiado: false };
+  }
+  const url = URL.createObjectURL(blob);
+  const im = new Image();
+  try {
+    await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(Error('Imagen ilegible')); im.src = url; });
+    const w = im.naturalWidth, h = im.naturalHeight;
+    if (!w || !h) return { blob, limpiado: false };
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(im, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const det = detectarFondoVerde(imgData.data, w, h);
+    if (!det.esVerde) return { blob, limpiado: false };
+    limpiarChromaVerde(imgData.data, w, h, { tolerancia, bordePlano });
+    ctx.putImageData(imgData, 0, 0);
+    const outBlob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+    cv.width = cv.height = 1;
+    return outBlob ? { blob: outBlob, limpiado: true } : { blob, limpiado: false };
+  } catch {
+    return { blob, limpiado: false };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
