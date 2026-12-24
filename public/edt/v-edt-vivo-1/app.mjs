@@ -2028,19 +2028,32 @@ function modalNuevoTicket(preset = null) {
       regionRect: firstLink?.regionRect || null
     }
   });
-  const layerSel = el('select', { cls: 'lz-select', 'aria-label': L('lienzo.lblLayer') },
-    el('option', { value: 'interfaz' }, L('lienzo.layerUi')),
-    el('option', { value: 'logica' }, L('lienzo.layerLogic')),
-    el('option', { value: 'datos' }, L('lienzo.layerData')),
-    el('option', { value: 'integracion' }, L('lienzo.layerInteg'))
-  );
-  const kindSel = el('select', { cls: 'lz-select', 'aria-label': L('lienzo.lblKind') },
-    el('option', { value: 'observado' }, L('lienzo.kindObserved')),
-    el('option', { value: 'cambio' }, L('lienzo.kindChange')),
-    el('option', { value: 'hipotesis' }, L('lienzo.kindHypothesis')),
-    el('option', { value: 'riesgo' }, L('lienzo.kindRisk')),
-    el('option', { value: 'defecto' }, L('lienzo.kindDefect'))
-  );
+  const mkChipSel = (opts, defVal, ariaLbl) => {
+    let cur = defVal;
+    const box = el('div', { cls: 'chips', role: 'group', 'aria-label': ariaLbl });
+    const paint = () => {
+      box.value = cur;
+      box.replaceChildren(...opts.map(([val, lbl]) => el('button', {
+        cls: 'chip', type: 'button', 'aria-pressed': cur === val,
+        on: { click: () => { cur = val; paint(); } }
+      }, lbl)));
+    };
+    paint();
+    return box;
+  };
+  const layerSel = mkChipSel([
+    ['interfaz', L('lienzo.layerUi')],
+    ['logica', L('lienzo.layerLogic')],
+    ['datos', L('lienzo.layerData')],
+    ['integracion', L('lienzo.layerInteg')]
+  ], 'interfaz', L('lienzo.lblLayer'));
+  const kindSel = mkChipSel([
+    ['observado', L('lienzo.kindObserved')],
+    ['cambio', L('lienzo.kindChange')],
+    ['hipotesis', L('lienzo.kindHypothesis')],
+    ['riesgo', L('lienzo.kindRisk')],
+    ['defecto', L('lienzo.kindDefect')]
+  ], 'observado', L('lienzo.lblKind'));
   let cachedSelectionRefId = typeof pre.selectionRefId === 'string' ? pre.selectionRefId : '';
   const linkInfo = visualLinks.length || linkedRefs.length
     ? el('div', { cls: 'ev-item stack' },
@@ -3022,7 +3035,7 @@ function renderAgentes(vp) {
     el('button', { type: 'button', 'aria-pressed': S.agentMode === 'drive', on: { click: () => { S.agentMode = 'drive'; render(); } } }, L('team.tabDrive'))
   );
   const box = el('div', { cls: 'stack' });
-  if (S.proj) box.append(el('div', { cls: 'card row-between' }, el('span', { cls: 'muted' }, lang === 'en' ? 'Offline Delta & multi-assignee' : 'Paquetes Delta offline y asignación múltiple'), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta')));
+  if (S.proj) box.append(el('div', { cls: 'card row-between' }, el('span', { cls: 'muted' }, () => (lang === 'en' ? 'Offline Delta & multi-assignee' : 'Paquetes Delta offline y asignación múltiple')), el('button', { cls: 'btn ghost sm', type: 'button', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta')));
   const needProjCard = () => el('div', { cls: 'card stack' },
     el('p', { cls: 'muted', style: 'margin:0' }, L('team.open')),
     el('div', { cls: 'chips' }, ...S.projects.map(p => el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyecto(p.id).then(() => go('agentes')) } }, p.nombre)))

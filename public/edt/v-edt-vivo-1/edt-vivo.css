@@ -847,3 +847,6 @@ h2{font-size:1.125rem;line-height:1.25}
 .zt-meta-group>strong{grid-column:1/-1;font-size:.78rem;text-transform:uppercase;opacity:.85}
 .zt-priv-hint{color:#fbbf24;font-size:.76rem}
 .zt-meta-card{min-width:155px;max-width:220px}
+
+/* v70.2-katu-opaque */
+#katu-root .katu-pop,#katu-root .katu-panel,#katu-root .katu-card,#katu-root .katu-bubble{background:var(--surface,#0f1a2d)!important;backdrop-filter:none!important;opacity:1!important;z-index:85!important;box-shadow:0 16px 40px rgba(0,0,0,.55)!important}

@@ -89,7 +89,7 @@ export const CATALOGO_MODULOS = Object.freeze([
   Object.freeze({
     id: 'mapa',
     titulo: 'GEO · Mapa Verificado',
-    subtitulo: 'Territorio real de Pereira y Dosquebradas',
+    subtitulo: 'Mapa territorial de comercios verificados',
     tipo: 'iframe',
     fijo: false,
     ruta: '/geo',
