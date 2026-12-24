@@ -125,8 +125,9 @@ const ASSETS = [
 
 self.addEventListener('install', ev => {
   ev.waitUntil(
-    caches.open(CACHE).then(c => c.addAll([...new Set(ASSETS)].map(u=>new Request(u,{cache:'reload'}))))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => Promise.allSettled(
+      [...new Set(ASSETS)].map(u => fetch(u).then(r => { if (r && r.ok) return c.put(u, r); }))
+    )).then(() => self.skipWaiting())
   );
 });
 
@@ -143,18 +144,33 @@ self.addEventListener('fetch', ev => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  const esPyro = url.pathname === '/pyrorig' || url.pathname === '/pyrorig.html' ||
-    url.pathname.startsWith('/pyrorig/') || url.pathname.startsWith('/edt/v-edt-vivo-1/inter-');
-  if (!esPyro) return;
+  const esDoc = req.mode === 'navigate' || url.pathname === '/pyrorig' || url.pathname === '/pyrorig.html';
+  const esAsset = url.pathname.startsWith('/pyrorig/') || url.pathname.startsWith('/edt/v-edt-vivo-1/inter-') || url.pathname === '/katu/katu-embed.js';
+  if (!esDoc && !esAsset) return;
+
+  if (esDoc) {
+    ev.respondWith(
+      fetch(req).then(res => {
+        if (res && res.ok && res.type === 'basic') {
+          const cl = res.clone();
+          caches.open(CACHE).then(c => c.put('/pyrorig.html', cl)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match('/pyrorig.html'))
+    );
+    return;
+  }
+
   ev.respondWith(
-    fetch(req).then(res => {
-      if (res && res.ok && res.type === 'basic') {
-        const cl = res.clone();
-        caches.open(CACHE).then(c => c.put(req, cl)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit =>
-      hit || (req.mode === 'navigate' ? caches.match('/pyrorig.html') : new Response('', { status: 503 }))
-    ))
+    caches.open(CACHE).then(async c => {
+      const hit = await c.match(req, { ignoreSearch: true });
+      const red = fetch(req).then(res => {
+        if (res && res.ok && res.type === 'basic') c.put(req, res.clone()).catch(() => {});
+        return res;
+      }).catch(() => null);
+      if (hit) return hit;
+      const net = await red;
+      return net || new Response('', { status: 503 });
+    })
   );
 });
