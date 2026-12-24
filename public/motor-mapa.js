@@ -685,8 +685,8 @@ window.addEventListener('popstate', function(event) {
     if (previnoSalida) { 
         history.pushState(null, document.title, window.location.href); 
     } else { 
-        if (confirm("¿Seguro que quieres salir de Geokatu?")) { 
-            history.back(); 
+        if (typeof window.mostrarModalSalidaGeokatu === 'function') {
+            window.mostrarModalSalidaGeokatu();
         } else { 
             history.pushState(null, document.title, window.location.href); 
         } 
@@ -1383,7 +1383,8 @@ window.construirMapa = function() {
 
     window.mapa = new maplibregl.Map({
         container: 'mapa-qrpido', 
-        style: './estilo-fresco.json', 
+        style: './estilo-fresco.json',
+        fadeDuration: 0, 
         center: centroInicial,
         zoom: zoomInicial,
         minZoom: 9,
@@ -1886,7 +1887,7 @@ window.compartirTienda = function(event, codigo, nombre, username) {
 };
 
 window.copiarEnlace = function() {
-        navigator.clipboard.writeText(window.linkCompartirActual).then(function() { alert('Enlace copiado al portapapeles.'); });
+        navigator.clipboard.writeText(window.linkCompartirActual).then(function() { (window.mostrarToastGeokatu || console.log)('Enlace copiado al portapapeles.'); });
 };
 
 window.compartirNativo = async function() {
@@ -1917,7 +1918,7 @@ window.descargarQR = async function() {
                 window.URL.revokeObjectURL(urlObj);
             }, 'image/png');
         } else {
-            alert('Espera un segundo mientras se genera el código QR.');
+            (window.mostrarToastGeokatu || console.log)('Espera un segundo mientras se genera el código QR.');
         }
     } catch (e) { console.error(e); } finally {
         if (btn) {
@@ -2442,6 +2443,7 @@ window.barridoRadar = function(filtroTexto = "", opciones = {}) {
 
     // En Última y Penúltima altura (z < 14), todos se representan en WebGL; ocultar DOM salvo el seleccionado
     if (modoZoom === 'ultima' || modoZoom === 'penultima') {
+        if (typeof candidatosViewport !== "undefined" && Array.isArray(candidatosViewport) && candidatosViewport.length === 0 && Object.keys(window.marcadoresRadar || {}).length > 0) { return; }
         for (let idClon in window.marcadoresRadar) {
             if (idClon !== EstadoMapa.seleccion.pinAbiertoId) {
                 try { window.marcadoresRadar[idClon].remove(); } catch (e) {}
@@ -3198,7 +3200,7 @@ window.toggleRadarInmersivo = function(btnElement) {
                 if (response === 'granted') {
                     window.addEventListener('deviceorientation', window.manejarOrientacion, true);
                 } else {
-                    alert("Para girar el mapa, necesitas permitir el acceso a la brújula.");
+                    (window.mostrarToastGeokatu || console.log)("Para girar el mapa, necesitas permitir el acceso a la brújula.");
                 }
             }).catch(console.error);
         } else {
@@ -3265,21 +3267,21 @@ window.toggleRadarInmersivo = function(btnElement) {
 // =================================================================
 window.activarProtocoloNieves = async function() {
     if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-    alert("🌸 Iniciando Protocolo Nieves..."); 
+    (window.mostrarToastGeokatu || console.log)("🌸 Iniciando Protocolo Nieves..."); 
 
     try {
         const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
         const docSnap = await getDoc(doc(db, "sistema", "protocolo_nieves"));
         
         if (!docSnap.exists() || !docSnap.data().activo) {
-            alert("⚠️ La bóveda de Nieves no está activa.");
+            (window.mostrarToastGeokatu || console.log)("⚠️ La bóveda de Nieves no está activa.");
             return;
         }
 
         const urlsFotos = docSnap.data().fotos;
-        if (!urlsFotos || urlsFotos.length === 0) return alert("⚠️ La bóveda está vacía.");
+        if (!urlsFotos || urlsFotos.length === 0) return (window.mostrarToastGeokatu || console.log)("⚠️ La bóveda está vacía.");
 
-        alert("🚀 ¡Fotos listas! Desplegando sobre tu casa a gran escala...");
+        (window.mostrarToastGeokatu || console.log)("🚀 ¡Fotos listas! Desplegando sobre tu casa a gran escala...");
 
         const centroLat = 7.9301874;
         const centroLng = -72.2442390;
@@ -3341,7 +3343,7 @@ window.activarProtocoloNieves = async function() {
         setTimeout(window.detonarCelebracionNieves, 2600);
 
     } catch (error) {
-        alert("⚠️ Error en el Protocolo Nieves: " + error.message);
+        (window.mostrarToastGeokatu || console.log)("⚠️ Error en el Protocolo Nieves: " + error.message);
         console.error(error);
     }
 };
@@ -3586,3 +3588,26 @@ window.puedeEditarComercioEnMapa = function(p) {
 
        
 
+
+
+// SA-09: ocultar velo de arranque en primer render y evitar desaparicion permanente de pines
+(function () {
+  function engancharMapa() {
+    var m = window.mapa;
+    if (!m || m._sa09Hooked) return;
+    m._sa09Hooked = true;
+    m.once('render', function () { if (typeof window.ocultarVeloMapa === 'function') window.ocultarVeloMapa(); });
+    m.once('idle', function () { if (typeof window.ocultarVeloMapa === 'function') window.ocultarVeloMapa(); });
+    m.on('idle', function () {
+      var actuales = window.marcadoresRadar ? Object.keys(window.marcadoresRadar).length : 0;
+      if (actuales === 0 && typeof window.actualizarRadarPines === 'function') {
+        try { window.actualizarRadarPines(); } catch {}
+      }
+    });
+  }
+  var intentos = 0;
+  var iv = setInterval(function () {
+    engancharMapa();
+    if ((window.mapa && window.mapa._sa09Hooked) || ++intentos > 40) clearInterval(iv);
+  }, 150);
+})();

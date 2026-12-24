@@ -78,9 +78,9 @@
 <script src="pmtiles.js"></script>
 <script src="html5-qrcode.min.js"></script>
 <link rel="stylesheet" href="pines.css" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/openlocationcode@1.0.4/openlocationcode.min.js"></script>
-<script type="text/javascript" src="https://checkout.wompi.co/widget.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/openlocationcode@1.0.4/openlocationcode.min.js" defer></script>
+<script type="text/javascript" src="https://checkout.wompi.co/widget.js" defer></script>
 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
 <link rel="stylesheet" href="ui-estilos.css" />
 <script>
@@ -310,7 +310,7 @@ window.imagenRotaToGlass = function(imgElement, nombreRef) {
         <div class="drag-handle"></div>
         <h2 style="color: #ff4444; margin-top: 0; text-transform: uppercase;">Orden Activa</h2>
         <p style="color: #ccc; font-size: 13px; margin-bottom: 20px;">Comunicación cifrada en curso. <br>El radar GPS de entrega está transmitiendo.</p>
-                <button class="btn-pedir" style="background: #ff4444; margin-bottom: 10px; display:flex; align-items:center; justify-content:center; gap:8px;" onclick="alert('GPS Desconectado. Orden Finalizada.'); document.getElementById('modal-kill-switch').classList.remove('activo'); document.getElementById('burbuja-chat-p2p').style.display='none';"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>FINALIZAR / APAGAR GPS</span></button>
+                <button class="btn-pedir" style="background: #ff4444; margin-bottom: 10px; display:flex; align-items:center; justify-content:center; gap:8px;" onclick="window.mostrarToastGeokatu('GPS desconectado. Orden finalizada.'); document.getElementById('modal-kill-switch').classList.remove('activo'); document.getElementById('burbuja-chat-p2p').style.display='none';"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>FINALIZAR / APAGAR GPS</span></button>
     </div>
 </div>
 <div id="mapa-qrpido"></div>
@@ -1373,7 +1373,7 @@ aplicarSwipeAbajo('modal-soporte', 'sheet-soporte');
         ).catch(err => {
             console.error("Fallo al iniciar visor de cámara:", err);
             window.cerrarCamaraModal();
-            alert("No se pudo acceder a la cámara. Comprueba los permisos.");
+            window.mostrarToastGeokatu("No se pudo acceder a la camara. Comprueba los permisos.");
         });
     };
     window.cerrarCamaraModal = async function() {
@@ -1554,6 +1554,71 @@ aplicarSwipeAbajo('modal-soporte', 'sheet-soporte');
     setTimeout(neutralizarBotonVerde, 1200);
 </script>
       <script src="/katu/katu-embed.js?v=sa8" defer></script>
+
+<style id="sa09-geo-ux">
+#geo-boot-veil{position:fixed;inset:0;z-index:9990;background:radial-gradient(circle at 50% 42%,rgba(255,138,53,.14),rgba(7,9,14,.94) 68%),repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 1px,transparent 1px 28px),#07090e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#f3f6fb;font-family:system-ui,-apple-system,sans-serif;transition:opacity .28s ease;pointer-events:none}
+#geo-boot-veil.is-ready{opacity:0}
+#geo-boot-veil .gb-badge{padding:6px 14px;border-radius:999px;background:rgba(16,20,30,.9);border:1px solid rgba(255,138,53,.55);font-size:13px;font-weight:700;letter-spacing:.04em}
+#geo-boot-veil .gb-sub{font-size:12px;color:#98a6bd}
+#geo-sa09-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:10020;max-width:min(90vw,360px);padding:10px 16px;border-radius:999px;background:rgba(16,20,30,.96);border:1px solid rgba(255,138,53,.6);color:#f3f6fb;font:600 13px/1.3 system-ui,-apple-system,sans-serif;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5);backdrop-filter:blur(12px)}
+#geo-sa09-toast[hidden]{display:none}
+#geo-sa09-exit{position:fixed;inset:0;z-index:10030;background:rgba(4,6,11,.74);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px}
+#geo-sa09-exit[hidden]{display:none}
+#geo-sa09-exit .ge-card{width:min(360px,100%);background:rgba(16,20,30,.96);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:18px;color:#f3f6fb;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+#geo-sa09-exit h3{margin:0;font-size:16px}
+#geo-sa09-exit p{margin:0;font-size:13px;color:#98a6bd;line-height:1.4}
+#geo-sa09-exit .ge-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#geo-sa09-exit button{min-height:40px;border-radius:12px;font:700 13px system-ui,sans-serif;cursor:pointer;border:1px solid rgba(255,255,255,.14);background:rgba(24,29,43,.9);color:#f3f6fb}
+#geo-sa09-exit button.primary{background:#ff8a35;border-color:#ff8a35;color:#0b0d12}
+</style>
+<div id="geo-boot-veil"><div class="gb-badge">GEO · GEOKATU</div><div class="gb-sub">Cargando mapa vectorial...</div></div>
+<div id="geo-sa09-toast" hidden role="status" aria-live="polite"></div>
+<div id="geo-sa09-exit" hidden role="dialog" aria-modal="true">
+  <div class="ge-card">
+    <h3>Volver a KATU</h3>
+    <p>Puedes regresar a tu espacio KATU o seguir explorando el mapa verificado.</p>
+    <div class="ge-row">
+      <button type="button" id="ge-stay">Seguir en mapa</button>
+      <button type="button" id="ge-go-katu" class="primary">Ir a KATU</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  window.mostrarToastGeokatu = function(msg){
+    var el = document.getElementById('geo-sa09-toast');
+    if(!el) return;
+    el.textContent = String(msg || '');
+    el.hidden = false;
+    clearTimeout(window._gkToastT);
+    window._gkToastT = setTimeout(function(){ el.hidden = true; }, 2800);
+  };
+  window.ocultarVeloMapa = function(){
+    var v = document.getElementById('geo-boot-veil');
+    if(!v || v.classList.contains('is-ready')) return;
+    v.classList.add('is-ready');
+    setTimeout(function(){ if(v && v.parentNode) v.parentNode.removeChild(v); }, 320);
+  };
+  window.mostrarModalSalidaGeokatu = function(){
+    if(window.self !== window.top){
+      try { window.parent.postMessage({ type: 'geokatu:superapp:navigate', modulo: 'hub' }, window.location.origin); } catch {}
+      return;
+    }
+    var m = document.getElementById('geo-sa09-exit');
+    if(m) m.hidden = false;
+  };
+  document.getElementById('ge-stay')?.addEventListener('click', function(){
+    var m = document.getElementById('geo-sa09-exit');
+    if(m) m.hidden = true;
+    try { history.pushState({ saGeoGuard: true }, ''); } catch {}
+  });
+  document.getElementById('ge-go-katu')?.addEventListener('click', function(){
+    window.location.href = '/';
+  });
+  setTimeout(window.ocultarVeloMapa, 4500);
+})();
+</script>
+
 </body>
 </html>
 

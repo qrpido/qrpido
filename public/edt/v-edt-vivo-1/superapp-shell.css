@@ -178,3 +178,15 @@
   margin:0;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);
   font-size:.74rem;color:var(--txt);overflow-x:auto;font-family:monospace
 }
+
+/* Pantalla completa interna sin abandonar KATU (SA-09) */
+.app-shell.sa-fullscreen .topbar,.app-shell.sa-fullscreen #dock,.app-shell.sa-fullscreen #sa-stage-bar{display:none!important}
+.app-shell.sa-fullscreen{padding:0!important;max-width:none!important}
+.app-shell.sa-fullscreen #sa-stage{position:fixed;inset:0;z-index:60;height:100dvh;width:100vw}
+.sa-fs-exit{
+  position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:65;
+  padding:7px 13px;border-radius:999px;border:1px solid rgba(255,138,53,.65);
+  background:rgba(16,20,30,.92);color:#f3f6fb;font:700 12px system-ui,sans-serif;
+  backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer
+}
+.sa-fs-exit[hidden]{display:none}

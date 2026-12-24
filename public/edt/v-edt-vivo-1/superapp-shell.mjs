@@ -663,19 +663,35 @@ function renderIframeModulo(moduloId) {
     if (fr) fr.src = url;
   });
 
-  const urlFull = construirUrlModulo(moduloId, {
-    spaceId: state.spaceId,
-    comercioId: state.config?.comercioId || '',
-    embed: false,
-  });
-  const linkFull = document.createElement('a');
-  linkFull.className = 'btn sm ghost sa-link-btn sa-ico-btn';
-  linkFull.href = urlFull;
-  linkFull.target = '_blank';
-  linkFull.rel = 'noopener';
-  linkFull.setAttribute('aria-label', 'Abrir en pantalla completa');
+  const linkFull = document.createElement('button');
+  linkFull.type = 'button';
+  linkFull.className = 'btn sm ghost sa-ico-btn';
+  linkFull.setAttribute('aria-label', 'Alternar pantalla completa');
   linkFull.setAttribute('title', 'Pantalla completa');
   linkFull.innerHTML = ICONOS_SVG.expand;
+  linkFull.addEventListener('click', () => {
+    const appShell = document.getElementById('app-shell');
+    if (!appShell) return;
+    const activo = appShell.classList.toggle('sa-fullscreen');
+    let exitBtn = document.getElementById('sa-fs-exit');
+    if (activo) {
+      if (!exitBtn) {
+        exitBtn = document.createElement('button');
+        exitBtn.id = 'sa-fs-exit';
+        exitBtn.type = 'button';
+        exitBtn.className = 'sa-fs-exit';
+        exitBtn.textContent = 'Reducir · ' + etiquetaRaizActiva();
+        exitBtn.addEventListener('click', () => {
+          appShell.classList.remove('sa-fullscreen');
+          exitBtn.hidden = true;
+        });
+        document.body.append(exitBtn);
+      }
+      exitBtn.hidden = false;
+    } else if (exitBtn) {
+      exitBtn.hidden = true;
+    }
+  });
 
   const btnBackEdt = document.createElement('button');
   btnBackEdt.type = 'button';
