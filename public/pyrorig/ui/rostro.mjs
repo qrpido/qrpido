@@ -2,7 +2,7 @@ import {$} from './dom.mjs';
 import {nuevaCara,clave,grupo,canales,canalesAvanzados,situar,revisarCara,caja} from '../factory/rostro.mjs';
 const todosCanales=[...canales,...canalesAvanzados];
 import {componer,secuencia} from '../render/rostro.mjs';
-const nombres={boca:'Boca',ojos:'Ojos',cejas:'Cejas',trufa_fija:'Trufa fija',mandibula_mascara:'Mandíbula',ojos_abiertos:'Abiertos',ojos_cerrados:'Cerrados',boca_interior:'Interior',boca_lengua:'Lengua',boca_dientes:'Dientes',parpado_izq:'Párp. izq',parpado_der:'Párp. der'};
+const nombres={boca:'Boca',ojos:'Ojos',cejas:'Cejas',trufa_fija:'Trufa fija',mandibula_mascara:'Mandíbula',ojos_abiertos:'Abiertos',ojos_cerrados:'Cerrados',boca_interior:'Interior',boca_lengua:'Lengua',boca_dientes:'Dientes',parpado_izq:'Párp. izq',parpado_der:'Párp. der',pupila_izq:'Pupila izq',pupila_der:'Pupila der',ceja_izq:'Ceja izq',ceja_der:'Ceja der'};
 function boton(t,fn,activo){
   const b=document.createElement('button');b.textContent=t;b.onclick=fn;
   if(activo!==undefined)b.setAttribute('aria-pressed',String(activo));
@@ -31,7 +31,7 @@ export function editarRostro(v,fotos,hocico,aplicar){
   const ctx=cv.getContext('2d');
   async function dibujar(mensaje=''){
     const n=++turno;
-    const necesarios=new Set([v.pieza,...[ojos,boca,cejas,'boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der'].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
+    const necesarios=new Set([v.pieza,...[ojos,boca,cejas,'boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der','pupila_izq','pupila_der','ceja_izq','ceja_der'].map(x=>r.capas[x]?.pieza).filter(Boolean)]);
     try{
       for(const [id,obj] of imagenes)if(!necesarios.has(id)){URL.revokeObjectURL(obj.img.src);imagenes.delete(id)}
       for(const id of necesarios){
@@ -127,3 +127,4 @@ export function editarRostro(v,fotos,hocico,aplicar){
   };
   dialog.showModal();controles();
 }
+

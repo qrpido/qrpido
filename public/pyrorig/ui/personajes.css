@@ -21,6 +21,15 @@
 #articulacion{flex:1;color:#add9ff}
 #guardarActor{margin-top:10px}
 #puntos svg{position:absolute;inset:0;width:100%;height:100%;stroke:#71c6ff;stroke-width:2;filter:drop-shadow(0 1px 2px #061321)}
-#elenco #elegirFoto button{display:grid;grid-template-rows:86px auto;height:auto;max-height:none;gap:5px;white-space:normal;word-break:break-word}
+#elenco #elegirFoto button{display:grid;grid-template-rows:86px auto;height:auto;max-height:none;gap:5px;white-space:normal;overflow-wrap:break-word;word-break:normal}
 #elenco #elegirFoto img{display:block;min-width:0;width:100%;height:86px;background:#33465c;border-radius:9px}
 #elenco #reparto:not([hidden]):has(+ #ficha:not([hidden])){display:flex;max-height:6rem}
+
+#progresoActor{margin:8px 0 10px;padding:10px;border:1px solid #305074;border-radius:14px;background:#0d1a2d;display:grid;gap:7px}
+#progresoActor .prog-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+#progresoActor .prog-barra{height:8px;border-radius:99px;background:#192c46;overflow:hidden}
+#progresoActor .prog-barra i{display:block;height:100%;background:linear-gradient(90deg,#399aff,#53e0b8);transition:width .2s}
+#progresoActor .prog-pasos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#progresoActor .prog-chip{padding:5px 8px;border-radius:8px;font-size:12px;background:#152740;color:#b8d7fa;border:1px solid #2b486b}
+#progresoActor .prog-chip[data-ok="true"]{background:#12383a;color:#a9f5dd;border-color:#2f9e86}
+#progresoActor .prog-falta{margin:0;color:#9fc4eb;font-size:12px;line-height:1.35}

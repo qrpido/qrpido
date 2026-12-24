@@ -1,7 +1,7 @@
 import {abrirDespiece} from "./despiece.mjs";
 import {INTENCIONES,aplicarIntencionMontaje} from '../factory/intenciones.mjs';
 import {cadena,resolverIK,fijarIK,sugerirExtremo,espejarFlexionTramo,analizarTrayectoriaExtremo} from '../factory/anatomia.mjs';
-import {poseEn,retimarGrupo,TIPOS_MARCA} from '../factory/articulado.mjs';
+import {poseEn,retimarGrupo,TIPOS_MARCA,GESTOS_MANO} from '../factory/articulado.mjs';
 import {interpretar} from '../render/actuacion.mjs';
 import {inicial} from '../factory/actuacion.mjs';
 import {componer} from '../render/rostro.mjs';
@@ -458,6 +458,19 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null,g
           accion(prop,'Revertir sugerencia',()=>{Object.assign(h,{x,y});actualizar()});
         });
       }
+      if(/^brazo_\d+_muneca$/.test(hueso.id)){
+        const nombresMano={abierta:'Abierta',agarre:'Agarre (prop)',puno:'Puño',senalar:'Señalar'};
+        const nManos=Object.values(hueso.manos||{}).filter(Boolean).length;
+        accion(prop,'Manos ('+nManos+'/4) ▾',()=>elegir('Biblioteca de manos · '+nombre(hueso),
+          GESTOS_MANO.map(g=>[g,nombresMano[g]+' · '+(indice.get(hueso.manos?.[g])?.nombre||'Sin pieza')]),g=>{
+            elegir('Pieza para mano · '+nombresMano[g],[['','Quitar gesto'],...fotos.map(p=>[p.clave||p.sha,p.nombre])],id=>{
+              guardarHistorial();
+              hueso.manos=hueso.manos||{};
+              if(id){hueso.manos[g]=id;cargar(id);}else delete hueso.manos[g];
+              if(!Object.keys(hueso.manos).length)delete hueso.manos;
+            });
+          }));
+      }
       if(/^cabeza_/.test(hueso.id)){
         accion(prop,(m.cabezaFacial??'cabeza_1')===hueso.id?'Rostro activo':'Usar para rostro',()=>{m.cabezaFacial=hueso.id;actualizar()});
         if(v.puntos.some(p=>p.k==='mandibula_bisagra'))numero('Mandíbula °',m.mandibula??0,-35,35,1,x=>m.mandibula=x);
@@ -494,6 +507,16 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null,g
       accion(prop,'Curva · '+(ETIQUETAS_CURVA[curCurva]||'Suave')+' ▾',()=>elegir('Curva Bézier desde c'+frame,Object.entries(ETIQUETAS_CURVA),cid=>{
         clave(angulo,cid);
       }));
+      if(hueso.manos&&Object.keys(hueso.manos).length){
+        const nombresMano={abierta:'Abierta',agarre:'Agarre',puno:'Puño',senalar:'Señalar'};
+        const manoAct=kAct?.mano||'';
+        accion(prop,'Mano · '+(nombresMano[manoAct]||'Base')+' ▾',()=>elegir('Gesto de mano en c'+frame,
+          [['','Base del hueso'],...Object.keys(hueso.manos).map(g=>[g,nombresMano[g]||g])],gid=>{
+            clave(angulo);
+            const kNew=hueso.claves.find(k=>k.f===frame);
+            if(kNew){if(gid)kNew.mano=gid;else delete kNew.mano;}
+          }));
+      }
       accion(prop,'+ Intención ▾',()=>elegir('Actuación desde c'+frame,Object.entries(INTENCIONES).map(([id,p])=>[id,p.nombre]),id=>{
         elegir('Intensidad y duración (hasta el final)',[ [25,'Sutil · 1 s'],[60,'Natural · 1 s'],[90,'Enérgica · 1,5 s'] ],pct=>{
           try{
@@ -608,5 +631,5 @@ export function abrirMontaje(v,rig,fotos,hecho,elenco=[],hocico=false,adn=null,g
   if(elencoDlg?.open)elencoDlg.classList.add('oculto-submodal');
   panel.onclose=()=>{cancelAnimationFrame(raf);if(elencoDlg)elencoDlg.classList.remove('oculto-submodal');panel.remove()};
   document.body.append(panel);panel.showModal();cambiar(modo);
-  for(const id of new Set([v.pieza,...m.huesos.map(b=>b.pieza),...Object.values(v.rostro?.capas??{}).map(x=>x.pieza)]))cargar(id);
+  for(const id of new Set([v.pieza,...m.huesos.map(b=>b.pieza),...m.huesos.flatMap(b=>Object.values(b.manos||{})),...Object.values(v.rostro?.capas??{}).map(x=>x.pieza)]))cargar(id);
 }

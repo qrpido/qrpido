@@ -1,3 +1,4 @@
+import {validarVocesObra} from '../factory/dialogo.mjs';
 import {esProyectoIni,importarProyectoIni} from './proyecto.mjs';
 import {esLegadoPiro,importarLegadoPiro} from './legado.mjs';
 import {validarEscenas} from "../core/escenas.mjs";
@@ -26,13 +27,22 @@ async function importar(raw){
 async function paquete(o,lista){
   enlazar(o.elenco??[],lista);
   validarEscenas(o.escenas??[],o.elenco,lista);
-  const copia=structuredClone(o),voces=[],blobs=[];
+  const copia=structuredClone(o),voces=[],vocesObra=[],blobs=[];
   for(const f of copia.elenco||[])for(const v of f.vistas)if(v.rostro?.voz){
     const blob=v.rostro.voz;
     voces.push({id:f.id,k:v.k,n:blob.size,sha:await huella(blob)});
     blobs.push(blob);delete v.rostro.voz;
   }
-  const datos={obra:JSON.parse(await empaquetar(copia)),voces,archivos:lista.map(p=>({nombre:p.nombre,sha:p.sha,n:p.original.size,...(p.rig?{rig:p.rig}:{})}))};
+  if(Array.isArray(copia.voces)&&copia.voces.length){
+    validarVocesObra(copia.voces);
+    for(const vo of copia.voces){
+      const blob=vo.blob;
+      vocesObra.push({id:vo.id,nombre:vo.nombre,texto:vo.texto||'',...(vo.acentoVoz!==undefined?{acentoVoz:vo.acentoVoz}:{}),...(vo.visemas?{visemas:vo.visemas}:{}),...(vo.intenciones?{intenciones:vo.intenciones}:{}),n:blob.size,sha:await huella(blob)});
+      blobs.push(blob);
+    }
+    delete copia.voces;
+  }
+  const datos={obra:JSON.parse(await empaquetar(copia)),voces,...(vocesObra.length?{vocesObra}:{}),archivos:lista.map(p=>({nombre:p.nombre,sha:p.sha,n:p.original.size,...(p.rig?{rig:p.rig}:{})}))};
   const cab=new TextEncoder().encode(JSON.stringify({formato:o.escenas?.length?"PYRORIG/9":voces.length||o.elenco?.some(f=>f.vistas.some(v=>v.rostro?.actuacion||Object.keys(v.rostro?.capas||{}).some(k=>variantes.includes(k))))?'PYRORIG/8':o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo?.gestos||v.cuerpo?.accion==='quieto'))?'PYRORIG/7':o.elenco?.some(f=>f.vistas.some(v=>v.cuerpo))?'PYRORIG/6':o.elenco?.some(f=>f.vistas.some(v=>v.rostro))?'PYRORIG/5':o.elenco?.length?'PYRORIG/4':lista.some(p=>p.rig)?'PYRORIG/3':'PYRORIG/2',datos,sha:await firma(datos)}));
   exigir(cab.length<=4194304,'Índice de archivos demasiado grande.');
   const inicio=new DataView(new ArrayBuffer(4));inicio.setUint32(0,cab.length);
@@ -60,6 +70,18 @@ async function desempaquetar(f){
       exigir(await huella(b)===a.sha,'La pista de voz está dañada.');
       r.voz=b;pos+=a.n;
     }
+    if(datos.vocesObra!==undefined){
+      exigir(Array.isArray(datos.vocesObra));
+      const vLista=[];
+      for(const a of datos.vocesObra){
+        exigir(Number.isSafeInteger(a.n)&&a.n>0&&a.n<=limite&&pos+a.n<=f.size);
+        const b=f.slice(pos,pos+a.n);
+        exigir(await huella(b)===a.sha,'Una pista de voz de toma está dañada.');
+        vLista.push({id:a.id,nombre:a.nombre,texto:a.texto||'',...(a.acentoVoz!==undefined?{acentoVoz:a.acentoVoz}:{}),...(a.visemas?{visemas:a.visemas}:{}),...(a.intenciones?{intenciones:a.intenciones}:{}),blob:b});
+        pos+=a.n;
+      }
+      o.voces=validarVocesObra(vLista);
+    }
   }
   exigir(pos===f.size);enlazar(o.elenco,items);validarEscenas(o.escenas,o.elenco,items);
   return {o,items,avisos:[],origen:'copia_binaria'};
@@ -81,3 +103,4 @@ async function leerCopia(f){
 }
 
 export { empaquetar, importar, paquete, desempaquetar, leerCopia };
+

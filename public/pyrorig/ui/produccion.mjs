@@ -1,3 +1,4 @@
+import {evaluarCompuertaSalida} from '../factory/progreso.mjs';
 import {paquete} from '../storage/copias.mjs';
 import {episodio,serie,bloques,duracion,cambios,continuar} from '../core/produccion.mjs';
 import {srt} from '../core/montaje.mjs';
@@ -5,7 +6,7 @@ import {ensayo} from './montaje.mjs';
 import {descargar} from './dom.mjs';
 import {exportarCortoWebm} from '../render/salida.mjs';
 import {mostrarAnuncioRecompensado} from './anuncio.mjs';
-export function produccion(padre,lista,actual,elenco,fotos,seleccionar,respaldo,obra){
+export function produccion(padre,lista,actual,elenco,fotos,seleccionar,respaldo,obra,vocesObra=obra?.voces||[]){
   function nodo(p,tag,t=''){const el=document.createElement(tag);el.textContent=t;p.append(el);return el}
   const d=nodo(padre,'dialog');d.className='prod67';d.setAttribute('aria-label','Producción');
   let tope=20,seleccion=[actual],indice=0,ctrl=null;
@@ -51,7 +52,7 @@ export function produccion(padre,lista,actual,elenco,fotos,seleccionar,respaldo,
     }
     for(const [t,xs] of [['Bloque',g],['Secuencia',sec],['Episodio',ep]])btn(opciones,t,()=>elegir(xs,t));
     const raiz=()=>('pyrorig-'+titulo.textContent.split(' ')[0]+'-T'+(lista.indexOf(seleccion[0])+1));
-    btn(acciones,'Vista previa',()=>ensayo(d,seleccion,elenco,fotos));
+    btn(acciones,'Vista previa',()=>ensayo(d,seleccion,elenco,fotos,vocesObra));
     btn(acciones,'SRT',()=>{
       const texto=srt(seleccion);
       if(texto)descargar(new Blob([texto],{type:'text/plain;charset=utf-8'}),raiz()+'.srt');
@@ -59,7 +60,7 @@ export function produccion(padre,lista,actual,elenco,fotos,seleccionar,respaldo,
     });
     btn(acciones,'Copia editable',async()=>{
       const archivo=raiz()+'.pyrorig';
-      const datos={...obra,nombre:(obra.nombre.slice(0,65)+' · '+titulo.textContent.split(' · ')[0]+' T'+(lista.indexOf(seleccion[0])+1)),escenas:seleccion,elenco};
+      const datos={...obra,nombre:(obra.nombre.slice(0,65)+' · '+titulo.textContent.split(' · ')[0]+' T'+(lista.indexOf(seleccion[0])+1)),escenas:seleccion,elenco,...(vocesObra?.length?{voces:vocesObra}:{})};
       try{
         cuerpo.inert=cab.inert=true;
         const blob=await paquete(datos,fotos);
@@ -71,17 +72,31 @@ export function produccion(padre,lista,actual,elenco,fotos,seleccionar,respaldo,
     nodo(cuerpo,'small','La copia incluye el reparto completo, sus voces, todas las piezas y el texto de la obra. Solo se filtran las tomas.');
     btn(acciones,'Exportar WebM',async()=>{
       if(ctrl)return;
+      const idxF=new Map((fotos||[]).map(x=>[x.clave||x.sha,x]));
+      const gate=evaluarCompuertaSalida(seleccion,elenco,idxF);
+      let esBorrador=false;
+      if(gate.bloqueado){
+        esBorrador=await new Promise(ok=>{
+          const gDlg=nodo(d,'dialog');gDlg.className='opciones foto-selector';gDlg.setAttribute('aria-label','Revisión previa a exportar');
+          nodo(gDlg,'h2','Revisión previa');
+          nodo(gDlg,'small',gate.motivos.slice(0,5).join(' · '));
+          const bVol=btn(gDlg,'Volver a corregir',()=>{gDlg.close();ok(false)});bVol.className='primary';
+          btn(gDlg,'Exportar como borrador',()=>{gDlg.close();ok(true)});
+          gDlg.oncancel=()=>ok(false);gDlg.onclose=()=>gDlg.remove();gDlg.showModal();
+        });
+        if(!esBorrador)return;
+      }
       const canvas=document.createElement('canvas');
       ctrl=new AbortController();cab.inert=cuerpo.inert=true;cancelar.hidden=false;
       estado.textContent='Preparando '+tiempo(seleccion)+'…';
       try{
         const ad=await mostrarAnuncioRecompensado({motivo:'Exportar selección WebM'});
         if(!ad.ok||ctrl.signal.aborted){estado.textContent='Exportación cancelada.';return}
-        const r=await exportarCortoWebm({escenas:seleccion,elenco,fotos,canvas,fps:24,signal:ctrl.signal,
+        const r=await exportarCortoWebm({escenas:seleccion,elenco,fotos,canvas,fps:24,signal:ctrl.signal,vocesObra,
           onAviso:m=>estado.textContent=m,
           onProgreso:(t,total,i,n)=>estado.textContent='Toma '+i+'/'+n+' · '+t.toFixed(1)+' s'});
         if(ctrl.signal.aborted)throw new DOMException('Cancelado','AbortError');
-        descargar(r.blob,raiz()+'.webm');estado.textContent='WebM listo · '+r.recibo.resumen;
+        descargar(r.blob,raiz()+'.webm');estado.textContent='WebM listo'+(esBorrador?' (borrador)':'')+' · '+r.recibo.resumen;
       }catch(e){estado.textContent=e.name==='AbortError'?'Exportación cancelada.':e.message}
       finally{canvas.width=canvas.height=1;ctrl=null;cab.inert=cuerpo.inert=false;cancelar.hidden=true}
     });

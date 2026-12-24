@@ -1,4 +1,4 @@
-// PYRORIG · Interacciones físicas entre personajes y objetos en Escenarios 2.5D (IK + puntos de contacto)
+// PYRORIG · Interacciones físicas 2.5D (IK suave, agarre persistente A→prop→B, cambio de mano y puntos de contacto)
 import { evaluarPoseOrganica } from './organico.mjs';
 import { cadena } from './anatomia.mjs';
 
@@ -30,7 +30,8 @@ const smooth = u => { const t = acotar(u, 0, 1); return t * t * (3 - 2 * t); };
 export function pesoInteraccion(it, t) {
   const ini = Number(it.inicio) || 0;
   const fin = Math.max(ini + 0.05, Number(it.fin) || ini + 2);
-  const fade = Math.min(0.25, (fin - ini) * 0.25);
+  // Rampa mínima de ~3.6 cuadros a 24 FPS para evitar latigazos IK al entrar/salir.
+  const fade = Math.min(Math.max(0.15, (fin - ini) * 0.2), (fin - ini) * 0.45);
   if (t < ini || t > fin) return 0;
   let w = 1;
   if (fade > 0 && t < ini + fade) w = smooth((t - ini) / fade);
@@ -71,6 +72,31 @@ function puntoTorsoMundo(tr, pose) {
   return mundoDesdeLocal(tr.im.w * 0.5, tr.im.h * 0.48, tr);
 }
 
+function puntoMunecaMundo(tr, pose, brazoId, fallback) {
+  const p = brazoId && pose?.get(brazoId);
+  if (p) return mundoDesdeLocal(p.x, p.y, tr);
+  return fallback;
+}
+
+function offsetParaAgarre(itemProp, objetivoMundo, peso = 1) {
+  const ag = itemProp.c.agarre || { x: 0.5, y: 0.5 };
+  const shiftX = (ag.x - 0.5) * itemProp.tr.im.w * itemProp.tr.s;
+  const shiftY = (ag.y - 0.5) * itemProp.tr.im.h * itemProp.tr.s;
+  return {
+    dx: (objetivoMundo.x - itemProp.tr.pt.x - shiftX) * peso,
+    dy: (objetivoMundo.y - itemProp.tr.pt.y - shiftY) * peso
+  };
+}
+
+export function puntoAgarrePropMundo(c, tr, propOffset = null) {
+  const ag = c?.agarre || { x: 0.5, y: 0.5 };
+  const dx = propOffset?.dx || 0, dy = propOffset?.dy || 0;
+  return {
+    x: tr.pt.x + dx + (ag.x - 0.5) * tr.im.w * tr.s,
+    y: tr.pt.y + dy + (ag.y - 0.5) * tr.im.h * tr.s
+  };
+}
+
 function elegirBrazoCercano(tr, pose, objetivoMundo, preferido) {
   const m = tr.im.montaje;
   if (!m) return null;
@@ -97,9 +123,10 @@ function asegurarSalida(porCapa, capa) {
   let out = porCapa.get(capa);
   if (!out) {
     out = {
-      restricciones: { raizOffset: { x: 0, y: 0 }, torsoRotDelta: 0, cabezaRotDelta: 0, objetivosIK: [] },
+      restricciones: { raizOffset: { x: 0, y: 0 }, torsoRotDelta: 0, cabezaRotDelta: 0, objetivosIK: [], manos: {} },
       miradaObjetivo: null,
-      propOffset: null
+      propOffset: null,
+      agarreMeta: null
     };
     porCapa.set(capa, out);
   }
@@ -118,24 +145,47 @@ function aplicarMirada(out, desdeMundo, haciaMundo, peso) {
 
 export function resolverInteraccionesEscena(e, recursos, transforms, t) {
   const porCapa = new Map();
-  const lista = e?.interacciones;
-  if (!Array.isArray(lista) || !lista.length) return porCapa;
+  const lista = Array.isArray(e?.interacciones) ? e.interacciones : [];
 
   // Mapear actorId y piezaId -> capa + transform
   const capaPorActor = new Map();
   const capaPorPieza = new Map();
+  const propsPoseidos = [];
   for (const [c, tr] of transforms) {
     if (c.actor && !capaPorActor.has(c.actor)) capaPorActor.set(c.actor, { c, tr });
     if (c.pieza && !capaPorPieza.has(c.pieza)) capaPorPieza.set(c.pieza, { c, tr });
+    if (!c.actor && c.pieza && c.poseedor?.actor) propsPoseidos.push({ c, tr });
   }
+  if (!lista.length && !propsPoseidos.length) return porCapa;
+
   const poses = new Map();
   const poseDe = item => {
     if (!poses.has(item.c)) poses.set(item.c, obtenerPoseBase(item.tr.im, t));
     return poses.get(item.c);
   };
 
+  // 1. Posesión inicial persistente en props (ej. al crear continuación desde Producción).
+  for (const itemProp of propsPoseidos) {
+    const itemDue = capaPorActor.get(itemProp.c.poseedor.actor);
+    if (!itemDue) continue;
+    const poseDue = poseDe(itemDue);
+    const torDue = puntoTorsoMundo(itemDue.tr, poseDue);
+    const br = elegirBrazoCercano(itemDue.tr, poseDue, itemProp.tr.pt, itemProp.c.poseedor.brazo);
+    const manoMundo = puntoMunecaMundo(itemDue.tr, poseDue, br, { x: torDue.x + 22, y: torDue.y + 14 });
+    const outDue = asegurarSalida(porCapa, itemDue.c);
+    const outProp = asegurarSalida(porCapa, itemProp.c);
+    if (br) outDue.restricciones.manos[br] = 'agarre';
+    outProp.propOffset = offsetParaAgarre(itemProp, manoMundo, 1);
+    outProp.agarreMeta = { actorId: itemDue.c.actor, capaActor: itemDue.c, brazoId: br, objetivoMundo: manoMundo, fase: 'poseedor' };
+  }
+
+  // 2. Interacciones activas o con retención persistente.
   for (const it of lista) {
-    const peso = pesoInteraccion(it, t);
+    const ini = Number(it.inicio) || 0;
+    const fin = Math.max(ini + 0.05, Number(it.fin) || ini + 2);
+    const esEntrega3 = it.tipo === 'entregar_objeto' && Boolean(it.prop) && capaPorPieza.has(it.prop);
+    const retenido = esEntrega3 && it.retener !== false && t > fin;
+    const peso = retenido ? 1 : pesoInteraccion(it, t);
     if (peso <= 0.001) continue;
     const itemA = capaPorActor.get(it.a);
     const itemB = capaPorActor.get(it.b) || capaPorPieza.get(it.b);
@@ -152,8 +202,7 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
     const torA = puntoTorsoMundo(itemA.tr, poseA);
     const torB = esActorB ? puntoTorsoMundo(itemB.tr, poseB) : { x: itemB.tr.pt.x, y: itemB.tr.pt.y };
     const dirAB = torB.x >= torA.x ? 1 : -1;
-    const ini = Number(it.inicio) || 0;
-    const dur = Math.max(0.1, (Number(it.fin) || ini + 2) - ini);
+    const dur = Math.max(0.1, fin - ini);
     const u = acotar((t - ini) / dur, 0, 1);
 
     if (it.tipo === 'mirarse') {
@@ -191,6 +240,85 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
       }
       outA.restricciones.torsoRotDelta += dirAB * 8 * peso;
       outB.restricciones.torsoRotDelta -= dirAB * 8 * peso;
+    } else if (it.tipo === 'entregar_objeto' && esEntrega3 && esActorB) {
+      // Entrega de 3 nodos: Actor A -> Prop (con pivoteAgarre) -> Actor B en 3 fases persistentes.
+      const itemProp = capaPorPieza.get(it.prop);
+      const outProp = asegurarSalida(porCapa, itemProp.c);
+      const brA = elegirBrazoCercano(itemA.tr, poseA, torB, it.brazoA);
+      const brB = elegirBrazoCercano(itemB.tr, poseB, torA, it.brazoB);
+      const pManoA = puntoMunecaMundo(itemA.tr, poseA, brA, { x: torA.x + dirAB * 24, y: torA.y + 10 });
+      const pManoB = puntoMunecaMundo(itemB.tr, poseB, brB, { x: torB.x - dirAB * 24, y: torB.y + 10 });
+      const puntoCambio = { x: (torA.x + torB.x) * 0.5, y: (torA.y + torB.y) * 0.5 + 4 };
+
+      if (retenido) {
+        if (brB) outB.restricciones.manos[brB] = 'agarre';
+        outProp.propOffset = offsetParaAgarre(itemProp, pManoB, 1);
+        outProp.agarreMeta = { actorId: it.b, capaActor: itemB.c, brazoId: brB, objetivoMundo: pManoB, fase: 'posesion_b' };
+      } else if (u < 0.35) {
+        // Fase 1: Posesión A avanzando al punto de contacto.
+        const k1 = smooth(u / 0.35);
+        const punto = {
+          x: pManoA.x + (puntoCambio.x - pManoA.x) * k1,
+          y: pManoA.y + (puntoCambio.y - pManoA.y) * k1 - Math.sin(k1 * Math.PI) * 10
+        };
+        if (brA) {
+          const locA = localDesdeMundo(punto.x, punto.y, itemA.tr);
+          outA.restricciones.objetivosIK.push({ id: brA, x: locA.x, y: locA.y, peso, sentido: 0 });
+          outA.restricciones.manos[brA] = 'agarre';
+        }
+        if (brB && u > 0.2) {
+          const locB = localDesdeMundo(puntoCambio.x, puntoCambio.y, itemB.tr);
+          outB.restricciones.objetivosIK.push({ id: brB, x: locB.x, y: locB.y, peso: peso * smooth((u - 0.2) / 0.15) * 0.5, sentido: 0 });
+        }
+        outProp.propOffset = offsetParaAgarre(itemProp, punto, 1);
+        outProp.agarreMeta = { actorId: it.a, capaActor: itemA.c, brazoId: brA, objetivoMundo: punto, fase: 'posesion_a' };
+        aplicarMirada(outA, cabA, punto, peso);
+        aplicarMirada(outB, cabB, punto, peso * k1);
+      } else if (u <= 0.65) {
+        // Fase 2: Doble contacto / Transferencia exacta en puntoCambio.
+        const k2 = smooth((u - 0.35) / 0.30);
+        if (brA) {
+          const locA = localDesdeMundo(puntoCambio.x, puntoCambio.y, itemA.tr);
+          outA.restricciones.objetivosIK.push({ id: brA, x: locA.x, y: locA.y, peso, sentido: 0 });
+          outA.restricciones.manos[brA] = 'agarre';
+        }
+        if (brB) {
+          const locB = localDesdeMundo(puntoCambio.x, puntoCambio.y, itemB.tr);
+          outB.restricciones.objetivosIK.push({ id: brB, x: locB.x, y: locB.y, peso: peso * (0.5 + 0.5 * smooth((u - 0.35) / 0.12)), sentido: 0 });
+          outB.restricciones.manos[brB] = 'agarre';
+        }
+        outProp.propOffset = offsetParaAgarre(itemProp, puntoCambio, 1);
+        outProp.agarreMeta = {
+          actorId: k2 < 0.5 ? it.a : it.b,
+          capaActor: k2 < 0.5 ? itemA.c : itemB.c,
+          brazoId: k2 < 0.5 ? brA : brB,
+          objetivoMundo: puntoCambio,
+          fase: 'transferencia'
+        };
+        aplicarMirada(outA, cabA, puntoCambio, peso);
+        aplicarMirada(outB, cabB, puntoCambio, peso);
+      } else {
+        // Fase 3: Posesión B y retirada suave de A.
+        const k3 = smooth((u - 0.65) / 0.35);
+        const wA = peso * (1 - k3);
+        if (brA && wA > 0.01) {
+          const locA = localDesdeMundo(puntoCambio.x, puntoCambio.y, itemA.tr);
+          outA.restricciones.objetivosIK.push({ id: brA, x: locA.x, y: locA.y, peso: wA, sentido: 0 });
+        }
+        const punto = {
+          x: puntoCambio.x + (pManoB.x - puntoCambio.x) * k3,
+          y: puntoCambio.y + (pManoB.y - puntoCambio.y) * k3
+        };
+        if (brB) {
+          const locB = localDesdeMundo(punto.x, punto.y, itemB.tr);
+          outB.restricciones.objetivosIK.push({ id: brB, x: locB.x, y: locB.y, peso: peso * (1 - 0.25 * k3), sentido: 0 });
+          outB.restricciones.manos[brB] = 'agarre';
+        }
+        outProp.propOffset = offsetParaAgarre(itemProp, punto, 1);
+        outProp.agarreMeta = { actorId: it.b, capaActor: itemB.c, brazoId: brB, objetivoMundo: punto, fase: 'posesion_b' };
+        aplicarMirada(outA, cabA, punto, peso * (1 - 0.5 * k3));
+        aplicarMirada(outB, cabB, punto, peso);
+      }
     } else if (it.tipo === 'entregar_objeto') {
       const pPaso = smooth(u);
       const punto = {
@@ -201,16 +329,20 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
       if (brA) {
         const loc = localDesdeMundo(punto.x, punto.y, itemA.tr);
         outA.restricciones.objetivosIK.push({ id: brA, x: loc.x, y: loc.y, peso, sentido: 0 });
+        outA.restricciones.manos[brA] = 'agarre';
       }
       if (esActorB) {
         const brB = elegirBrazoCercano(itemB.tr, poseB, punto, it.brazoB);
         if (brB) {
           const loc = localDesdeMundo(punto.x, punto.y, itemB.tr);
-          outB.restricciones.objetivosIK.push({ id: brB, x: loc.x, y: loc.y, peso: peso * smooth((u - 0.25) / 0.5), sentido: 0 });
+          const wB = peso * smooth((u - 0.25) / 0.5);
+          outB.restricciones.objetivosIK.push({ id: brB, x: loc.x, y: loc.y, peso: wB, sentido: 0 });
+          if (wB > 0.35) outB.restricciones.manos[brB] = 'agarre';
         }
         aplicarMirada(outB, cabB, punto, peso);
       } else {
-        outB.propOffset = { dx: (punto.x - itemB.tr.pt.x) * peso, dy: (punto.y - itemB.tr.pt.y) * peso };
+        outB.propOffset = offsetParaAgarre(itemB, punto, peso);
+        outB.agarreMeta = { actorId: it.a, capaActor: itemA.c, brazoId: brA, objetivoMundo: punto, fase: 'posesion_a' };
       }
       aplicarMirada(outA, cabA, punto, peso);
     } else if (it.tipo === 'empujar' && esActorB) {
@@ -228,7 +360,6 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
       aplicarMirada(outA, cabA, cabB, peso);
       aplicarMirada(outB, cabB, cabA, peso);
     } else if (it.tipo === 'sentarse') {
-      // Asiento en ~38% desde arriba del objeto B y piso en la base de B
       const altoB = itemB.tr.im.h * itemB.tr.s;
       const asientoMundo = { x: itemB.tr.pt.x, y: itemB.tr.pt.y - altoB * 0.12 };
       const pisoY = itemB.tr.pt.y + altoB * 0.46;
@@ -239,7 +370,6 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
         const dyM = (asientoMundo.y - pelvMundo.y) * peso;
         outA.restricciones.raizOffset.x += dxM / Math.max(0.1, itemA.tr.s);
         outA.restricciones.raizOffset.y += dyM / Math.max(0.1, itemA.tr.s);
-        // Clavar tobillos al piso por IK
         const tobillos = elegirTobillos(itemA.tr.im.montaje);
         for (const tobId of tobillos) {
           const pT = poseA.get(tobId);
@@ -250,7 +380,6 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
         }
       }
     } else if (it.tipo === 'beber_vaso') {
-      // Arco: mano lleva vaso a la boca en pico (u=0.5) y vuelve
       const arco = Math.sin(u * Math.PI);
       const bocaMundo = { x: cabA.x + dirAB * 12, y: cabA.y + 14 };
       const vasoIni = { x: itemB.tr.pt.x, y: itemB.tr.pt.y };
@@ -262,13 +391,14 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
       if (brA) {
         const loc = localDesdeMundo(objetivo.x, objetivo.y, itemA.tr);
         outA.restricciones.objetivosIK.push({ id: brA, x: loc.x, y: loc.y, peso, sentido: 0 });
+        outA.restricciones.manos[brA] = 'agarre';
       }
       outA.restricciones.cabezaRotDelta -= dirAB * 11 * arco * peso;
       if (!esActorB) {
-        outB.propOffset = { dx: (objetivo.x - vasoIni.x) * peso, dy: (objetivo.y - vasoIni.y) * peso };
+        outB.propOffset = offsetParaAgarre(itemB, objetivo, peso);
+        outB.agarreMeta = { actorId: it.a, capaActor: itemA.c, brazoId: brA, objetivoMundo: objetivo, fase: 'posesion_a' };
       }
     } else if (it.tipo === 'levantar_objeto') {
-      // Anticipación breve (baja) y elevación sostenida
       const elev = u < 0.2 ? -0.15 * smooth(u / 0.2) : smooth((u - 0.2) / 0.55);
       const dyElev = -elev * 72 * peso;
       if (!esActorB) {
@@ -278,20 +408,23 @@ export function resolverInteraccionesEscena(e, recursos, transforms, t) {
         if (brA) {
           const loc = localDesdeMundo(objPos.x, objPos.y, itemA.tr);
           outA.restricciones.objetivosIK.push({ id: brA, x: loc.x, y: loc.y, peso, sentido: 0 });
+          outA.restricciones.manos[brA] = 'agarre';
         }
         outB.propOffset = { dx: 0, dy: dyElev };
+        outB.agarreMeta = { actorId: it.a, capaActor: itemA.c, brazoId: brA, objetivoMundo: objPos, fase: 'posesion_a' };
       } else {
-        // Dos personajes levantan juntos un punto central compartido
         const centro = { x: (torA.x + torB.x) * 0.5, y: (torA.y + torB.y) * 0.5 + 36 + dyElev };
         const brA = elegirBrazoCercano(itemA.tr, poseA, centro, it.brazoA);
         const brB = elegirBrazoCercano(itemB.tr, poseB, centro, it.brazoB);
         if (brA) {
           const loc = localDesdeMundo(centro.x - 10, centro.y, itemA.tr);
           outA.restricciones.objetivosIK.push({ id: brA, x: loc.x, y: loc.y, peso, sentido: 0 });
+          outA.restricciones.manos[brA] = 'agarre';
         }
         if (brB) {
           const loc = localDesdeMundo(centro.x + 10, centro.y, itemB.tr);
           outB.restricciones.objetivosIK.push({ id: brB, x: loc.x, y: loc.y, peso, sentido: 0 });
+          outB.restricciones.manos[brB] = 'agarre';
         }
         aplicarMirada(outA, cabA, centro, peso);
         aplicarMirada(outB, cabB, centro, peso);

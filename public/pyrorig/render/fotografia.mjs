@@ -46,14 +46,20 @@ export function encuadrar(e,transforms,w,h,t){
   });
   const alto=Math.max(...puntos.map(p=>p.alto)),izq=Math.min(...puntos.map(p=>p.x-p.ancho/2)),der=Math.max(...puntos.map(p=>p.x+p.ancho/2));
   const arriba=Math.min(...puntos.map(p=>p.y-p.alto/2)),abajo=Math.max(...puntos.map(p=>p.y+p.alto/2));
-  const fraccion=cine.plano==='primer_plano'?.62:cine.plano==='contraplano'?.46:cine.plano==='medio'?.23:.31;
+  const tablaEscala={
+    estandar:{primer_plano:.62,contraplano:.46,medio:.23,conversacion:.31,top:.11},
+    amplio:{primer_plano:.54,contraplano:.40,medio:.20,conversacion:.24,top:.10},
+    cerrado:{primer_plano:.68,contraplano:.52,medio:.29,conversacion:.36,top:.11},
+    manos:{primer_plano:.58,contraplano:.42,medio:.25,conversacion:.26,top:.07}
+  }[cine.escalaPlano||'estandar']||{primer_plano:.62,contraplano:.46,medio:.23,conversacion:.31,top:.11};
+  const fraccion=tablaEscala[cine.plano]??.31;
   const z=limitar(Math.min(h*fraccion/alto,w*.84/Math.max(1,der-izq),h*.76/Math.max(1,abajo-arriba)),.02,16);
   const aire=puntos.length===1&&cine.tercios?-cine.tercios*Math.min(w/6,Math.max(0,(w-(der-izq)*z)/2-w*.06)):puntos.length===1?limitar(Number(cine.aire)||0,-1,1)*Math.min(w*.13,(w-(der-izq)*z)/2):0;
   for(const [c,tr] of transforms){
     const {pt,im}=tr;
     tr.s*=z;pt.z*=z;
     pt.x=w/2-aire+(pt.x-(izq+der)/2)*z;
-    pt.y=h*.11+(pt.y-arriba)*z;
+    pt.y=h*tablaEscala.top+(pt.y-arriba)*z;
     if(!c.actor&&c.plano<=1){
       tr.s=Math.max(tr.s,w/im.w,h/im.h);
       pt.x=limitar(pt.x,w-im.w*tr.s/2,im.w*tr.s/2);

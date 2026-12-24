@@ -20,6 +20,7 @@ export function validarEscenas(lista,elenco=[],fotos){
     if(e.subtitulo!==undefined)exigir(typeof e.subtitulo==='string'&&e.subtitulo.length<=160,'Subtítulo demasiado largo (máx. 160).');
     if(e.cine!==undefined){
       exigir(e.cine&&typeof e.cine==='object'&&!Array.isArray(e.cine),'Dirección de cámara inválida.');
+      if(e.cine.escalaPlano!==undefined)exigir(['estandar','amplio','cerrado','manos'].includes(e.cine.escalaPlano),'Escala de plano inválida.');
       if(e.cine.profundidad!==undefined)exigir(['natural','estudio','sol','luna'].includes(e.cine.profundidad),'Profundidad inválida.');
       if(e.cine.tercios!==undefined)exigir([-1,0,1].includes(e.cine.tercios),'Composición inválida.');
       if(e.cine.anatomica!==undefined)exigir(typeof e.cine.anatomica==='boolean','Encuadre inválido.');
@@ -39,12 +40,19 @@ export function validarEscenas(lista,elenco=[],fotos){
           &&typeof it.b==='string'&&(/^[0-9a-f]{32}$/.test(it.b)||/^[a-f0-9]{64}$/.test(it.b))
           &&rango(it.inicio,0,e.duracion)&&rango(it.fin,it.inicio,e.duracion),'Interacción física inválida en '+e.nombre+'.');
         if(it.intensidad!==undefined)exigir(rango(it.intensidad,0,1),'Intensidad de interacción fuera de rango.');
+        if(it.prop!==undefined)exigir(typeof it.prop==='string'&&/^[a-f0-9]{64}$/.test(it.prop),'Prop inválido en interacción.');
+        if(it.brazoA!==undefined)exigir(typeof it.brazoA==='string'&&it.brazoA.length<=32,'Brazo A inválido en interacción.');
+        if(it.brazoB!==undefined)exigir(typeof it.brazoB==='string'&&it.brazoB.length<=32,'Brazo B inválido en interacción.');
+        if(it.retener!==undefined)exigir(typeof it.retener==='boolean','Retención de prop inválida.');
       }
     }
     for(const p of [e.inicio,e.fin])exigir(p&&rango(p.x,-3,3)&&rango(p.y,-3,3)&&rango(p.z,.5,4),'Cámara fuera de rango.');
     for(const c of e.capas){
       exigir(c&&rango(c.x,-5,5)&&rango(c.y,-5,5)&&rango(c.s,.05,8)&&Number.isInteger(c.plano)&&rango(c.plano,0,4)&&typeof c.visible==='boolean','Revisa la posición de las capas.');
+      if(c.vozId!==undefined)exigir(c.actor!==undefined&&typeof c.vozId==='string'&&/^[0-9a-f]{32}$/.test(c.vozId),'Pista de voz inválida en capa.');
       if(c.vozNivel!==undefined)exigir(c.actor&&rango(c.vozNivel,0,1.5),'Nivel de voz inválido.');
+      if(c.agarre!==undefined)exigir(c.actor===undefined&&c.agarre&&rango(c.agarre.x,0,1)&&rango(c.agarre.y,0,1),'Pivote de agarre inválido en objeto.');
+      if(c.poseedor!==undefined)exigir(c.actor===undefined&&c.poseedor&&typeof c.poseedor.actor==='string'&&/^[0-9a-f]{32}$/.test(c.poseedor.actor)&&(c.poseedor.brazo===undefined||(typeof c.poseedor.brazo==='string'&&c.poseedor.brazo.length<=32)),'Poseedor de objeto inválido.');
       if(c.vozInicio!==undefined)exigir(c.actor!==undefined&&rango(c.vozInicio,0,90),'Inicio de voz fuera de rango.');
       if(c.giroInicio!==undefined)exigir(c.actor!==undefined&&rango(c.giroInicio,-360,720),'Giro inicial fuera de rango.');
       if(c.giroFin!==undefined)exigir(c.actor!==undefined&&rango(c.giroFin,-360,720),'Giro final fuera de rango.');

@@ -57,7 +57,10 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       const clip=v.montaje.movimientos?.find(x=>x.nombre===c.movimiento2d);
       if(c.movimiento2d&&!clip)throw Error('Falta el movimiento '+c.movimiento2d+' de '+f.nombre);
       const m=conMovimiento(v.montaje,clip);
-      for(const b of m.huesos)if(b.pieza)await cargar(b.pieza);
+      for(const b of m.huesos){
+        if(b.pieza)await cargar(b.pieza);
+        if(b.manos)for(const pid of Object.values(b.manos))if(pid)await cargar(pid);
+      }
       const activos=new Set();
       for(const b of [...m.huesos].reverse())if(b.pieza||activos.has(b.id)){
         activos.add(b.id);activos.add(b.padre);
@@ -78,10 +81,16 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
       const sueloLocalY=estimarSueloMontaje(m,v.w,v.h,f.adn);
       const integridad=inspeccionarMontaje(m,imgs,v.w,v.h);
       avisosCara.push(...integridad.problemas.map(x=>f.nombre+" · "+x));
-      recursos.set(c,{w:v.w,h:v.h,cabeza:medirCabeza(v,m,imgs),montaje:m,integridad,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:Boolean(r?.voz),
-        textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)},
+      const pistaC=pistasVoz?.get(c)||null;
+      const tieneVozC=Boolean(pistaC||r?.voz);
+      const textoC=pistaC?.desdeCapa?(pistaC.texto||''):(r?.actuacion?.texto||'');
+      recursos.set(c,{w:v.w,h:v.h,cabeza:medirCabeza(v,m,imgs),montaje:m,integridad,adn:f.adn||null,sueloLocalY,auditoria:{actor:f.nombre,avisosCara,tieneVoz:tieneVozC,
+        textoSinVoz:Boolean(textoC.trim()&&!tieneVozC)},
         dibujar(ctx,t,opts={}){
-          const cara=facial&&interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null);
+          const tVoz=opts?.tVoz??t;
+          const pV=pistasVoz?.get(c)||null;
+          const actC=pV?.desdeCapa?{...(r?.actuacion||inicial()),texto:pV.texto??'',acentoVoz:pV.acentoVoz??r?.actuacion?.acentoVoz,intenciones:pV.intenciones??r?.actuacion?.intenciones}:(r?.actuacion||inicial());
+          const cara=facial&&interpretar(actC,r.capas,tVoz,pV);
           const inter=opts?.interaccion||null;
           const extrasCara=cara?{coarticulacion:cara.coarticulacion,miradaObjetivo:inter?.miradaObjetivo||null}:null;
           pintarMontaje(ctx,m,v.w,v.h,t,imgs,cara?dest=>componer(dest,v,r,imgs,cara.boca,cara.ojos,f.boca==='hocico',cara.cejas,false,cara.pose||null,m.mandibula,extrasCara):null,{adn:f.adn,restricciones:inter?.restricciones||null});
@@ -119,7 +128,10 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
     if(f.malla3d?.activo){
       for(const vv of (f.vistas||[])){try{const ld=await cargar(vv.pieza);vistasImg3d.set(vv.k,ld.img);}catch{}}
     }
-    const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:Boolean(r?.voz),textoSinVoz:Boolean(r?.actuacion?.texto?.trim()&&!r?.voz)};
+    const pistaCl=pistasVoz?.get(c)||null;
+    const tieneVozCl=Boolean(pistaCl||r?.voz);
+    const textoCl=pistaCl?.desdeCapa?(pistaCl.texto||''):(r?.actuacion?.texto||'');
+    const auditoria={actor:f.nombre,rigFaltantes,avisosCara,tieneVoz:tieneVozCl,textoSinVoz:Boolean(textoCl.trim()&&!tieneVozCl)};
     recursos.set(c,{w:v.w,h:v.h,cabeza:medirCabeza(v),auditoria,dibujar(ctx,t,opts={}){
       const usarMotor3d=Boolean(f.malla3d?.activo&&c.usar3d!==false);
       if(usarMotor3d){
@@ -147,7 +159,9 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         const gIni=c.giroInicio!==undefined?Number(c.giroInicio):(Number(f.malla3d.anguloY)||0);
         const gFin=c.giroFin!==undefined?Number(c.giroFin):gIni;
         const yawT=gIni+(gFin-gIni)*fG;
-        const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
+        const pV3=pistasVoz?.get(c)||null;
+        const act3=pV3?.desdeCapa?{...(r?.actuacion||inicial()),texto:pV3.texto??'',acentoVoz:pV3.acentoVoz??r?.actuacion?.acentoVoz,intenciones:pV3.intenciones??r?.actuacion?.intenciones}:(r?.actuacion||inicial());
+        const cara=r&&{...interpretar(act3,r.capas,opts?.tVoz??t,pV3),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
         const onCabeza=cara?(ctx3,cab)=>{
           if(!cab?.rostroVisible)return;
           const pCab=v.puntos?.find(q=>q.k==='cabeza_pivote')||{x:v.w*.5,y:v.h*.22};
@@ -164,7 +178,9 @@ export async function prepararEscena(e,elenco,fotos,vigente=()=>true,pistasVoz=n
         return;
       }
       const soloSalida=Boolean(opts?.salida);
-      const cara=r&&{...interpretar(r.actuacion||inicial(),r.capas,t,pistasVoz?.get(c)||null),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
+      const pV2=pistasVoz?.get(c)||null;
+      const act2=pV2?.desdeCapa?{...(r?.actuacion||inicial()),texto:pV2.texto??'',acentoVoz:pV2.acentoVoz??r?.actuacion?.acentoVoz,intenciones:pV2.intenciones??r?.actuacion?.intenciones}:(r?.actuacion||inicial());
+      const cara=r&&{...interpretar(act2,r.capas,opts?.tVoz??t,pV2),hocico:f.boca==='hocico',miradaObjetivo:opts?.interaccion?.miradaObjetivo};
       if(motor)dibujarCuerpo(ctx,v,v.cuerpo,motor,t,imgs,false,cara,true);
       else if(cara)componer(ctx,v,r,imgs,cara.boca,cara.ojos,cara.hocico,cara.cejas,true,cara.pose||null,0,cara);
       else ctx.drawImage(img,0,0,v.w,v.h);
@@ -204,7 +220,8 @@ export function prepararInstante(e,recursos,t){
     transforms.set(c,{im,pt,s});
   }
   encuadrar(e,transforms,w,h,tAct);
-  const porCapa=e.interacciones?.length?resolverInteraccionesEscena(e,recursos,transforms,tAct):null;
+  const hayPos=orden.some(c=>!c.actor&&c.poseedor?.actor);
+  const porCapa=(e.interacciones?.length||hayPos)?resolverInteraccionesEscena(e,recursos,transforms,tAct):null;
   return {w,h,orden,transforms,porCapa,tAct};
 }
 export function componerEscena(ctx,e,recursos,t,opts={}){
@@ -226,7 +243,7 @@ export function componerEscena(ctx,e,recursos,t,opts={}){
       const blur=!c.actor&&c.plano<=1?Number(e.cine?.desenfoque)||0:0;
       if(blur>0&&'filter' in ctx)ctx.filter='blur('+blur+'px)';
       ctx.translate(pt.x+dx,pt.y+dy);ctx.scale(s,s);ctx.translate(-im.w/2,-im.h/2);
-      im.dibujar(ctx,c.actor?tAct:t,inter?{...opts,interaccion:inter}:opts);
+      im.dibujar(ctx,c.actor?tAct:t,inter?{...opts,tVoz:t,interaccion:inter}:{...opts,tVoz:t});
     };
     ctx.save();
     try{

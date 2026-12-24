@@ -22,15 +22,17 @@ async function decodificarBlob(blob){
   finally{try{await ctx.close();}catch{}}
 }
 
-export async function prepararVocesEscena(e,elenco,audio=new WeakMap()){
+export async function prepararVocesEscena(e,elenco,audio=new WeakMap(),vocesObra=[]){
   const duraciones=new Map(),pistas=new Map(),blobs=new Map(),clips=[],buffers=[],avisos=[];
   const durMaxMs=Math.max(1000,Math.round((Number(e?.duracion)||6)*1000));
+  const mapaVoces=new Map((Array.isArray(vocesObra)?vocesObra:[]).map(x=>[x.id,x]));
   let idx=0;
   for(const c of (e?.capas||[])){
     if(!c?.visible||!c.actor)continue;
     const f=(elenco||[]).find(x=>x.id===c.actor);
     const v=f?.vistas?.find(x=>x.k===c.vista);
-    const voz=v?.rostro?.voz;
+    const pistaObra=c.vozId?mapaVoces.get(c.vozId):null;
+    const voz=pistaObra?.blob||v?.rostro?.voz;
     if(!(voz instanceof Blob)||!voz.size)continue;
     const id='voz_'+(idx++);
     blobs.set(id,voz);
@@ -38,11 +40,12 @@ export async function prepararVocesEscena(e,elenco,audio=new WeakMap()){
       if(!audio.has(voz))audio.set(voz,decodificarBlob(voz));
       const buf=await audio.get(voz);
       if(!buf)continue;
-      const texto=v.rostro?.actuacion?.texto||'';
+      const texto=pistaObra?(pistaObra.texto||''):(v?.rostro?.actuacion?.texto||'');
+      const marcas=pistaObra?pistaObra.visemas:v?.rostro?.actuacion?.visemas;
       const inicioMs=Math.round(Math.max(0,Math.min(durMaxMs,(Number(c.vozInicio)||0)*1000)));
       const inicioSec=inicioMs/1000;
       duraciones.set(c,buf.duration);
-      pistas.set(c,{...dirigir(analizar(buf,texto),v.rostro.actuacion?.visemas),inicio:Number(c.vozInicio)||0});
+      pistas.set(c,{...dirigir(analizar(buf,texto),marcas),inicio:Number(c.vozInicio)||0,desdeCapa:Boolean(pistaObra),...(pistaObra?{texto,acentoVoz:pistaObra.acentoVoz,intenciones:pistaObra.intenciones}:{})});
       const ganancia=c.vozNivel??1;
       if(inicioMs<durMaxMs&&ganancia>0){
         const durMs=Math.min(durMaxMs-inicioMs,Math.max(1,Math.round(buf.duration*1000)));
@@ -205,7 +208,7 @@ export async function exportarVideoWebm({canvas,escena,recursos,buffers=[],fps=2
   });
 }
 
-export async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEscena,signal){
+export async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEscena,signal,vocesObra=[]){
   if(!Array.isArray(escenas)||!escenas.length)throw Error('Añade al menos un escenario para exportar el corto.');
   const tiempos=secuencia(escenas);
   escenas.forEach(validarMontaje);
@@ -218,7 +221,7 @@ export async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEsce
   for(let i=0;i<escenas.length;i++){
     if(signal?.aborted)throw new DOMException('Exportación cancelada','AbortError');
     const sc=escenas[i],durMs=tiempos[i].fin-tiempos[i].inicio;
-    const vDatos=await prepararVocesEscena(sc,elenco,audio);
+    const vDatos=await prepararVocesEscena(sc,elenco,audio,vocesObra);
     for(const msg of vDatos.avisos)avisos.push(sc.nombre+' · '+msg);
     for(const [c,dur] of vDatos.duraciones)if((c.vozNivel??1)>0&&(c.vozInicio||0)+dur>sc.duracion+.001)avisos.push(sc.nombre+' · voz recortada al final');
     const rec=await prepararFn(sc,elenco,fotos,()=>!signal?.aborted,vDatos.pistas,imagenes);
@@ -243,8 +246,8 @@ export async function prepararCorto(escenas,elenco,fotos,prepararFn=prepararEsce
   return {avisos,formato,w,h,tramos,durTotalMs:acumMs,clips,blobs,buffers};
 }
 
-export async function exportarMasterCorto({obra,escenas,elenco,fotos,canvas,fps=24,onProgreso,signal,prepararFn}){
-  const corto=await prepararCorto(escenas,elenco,fotos,prepararFn,signal);
+export async function exportarMasterCorto({obra,escenas,elenco,fotos,canvas,fps=24,onProgreso,signal,prepararFn,vocesObra}){
+  const corto=await prepararCorto(escenas,elenco,fotos,prepararFn,signal,vocesObra??obra?.voces??[]);
   if(corto.durTotalMs>60000)throw Error('El Corto TAR admite hasta 60 s en total (usa Corto WebM para duraciones mayores).');
   canvas.width=corto.w;canvas.height=corto.h;
   const ctx=canvas.getContext('2d');
@@ -265,8 +268,8 @@ export async function exportarMasterCorto({obra,escenas,elenco,fotos,canvas,fps=
   return {...out,tramos:corto.tramos.length,clips:corto.clips.length};
 }
 
-export async function exportarCortoWebm({escenas,elenco,fotos,canvas,fps=24,onProgreso,onAviso,signal}){
-  const corto=await prepararCorto(escenas,elenco,fotos,prepararEscena,signal);
+export async function exportarCortoWebm({escenas,elenco,fotos,canvas,fps=24,onProgreso,onAviso,signal,vocesObra=[]}){
+  const corto=await prepararCorto(escenas,elenco,fotos,prepararEscena,signal,vocesObra);
   canvas.width=corto.w;canvas.height=corto.h;
   const ctxC=canvas.getContext('2d');
   const pintarCorto=tSec=>{

@@ -9,12 +9,13 @@ import {estadoVista} from '../factory/integridad.mjs';
 import {clave} from '../factory/rostro.mjs';
 import {listarBibliotecaCalibres} from '../factory/calibres.mjs';
 import {ETIQUETAS_INTERACCION} from '../factory/interacciones.mjs';
-import {PLANOS_CINE,PRESETS_LUZ,crearCine} from '../factory/cine.mjs';
+import {PLANOS_CINE,ESCALAS_PLANO,PRESETS_LUZ,crearCine} from '../factory/cine.mjs';
+import {evaluarCompuertaSalida} from '../factory/progreso.mjs';
 import {supervisarEscena} from '../factory/supervisor.mjs';
 import {prepararVocesEscena,reproducirVoces,exportarMasterEscena,exportarVideoWebm,exportarMasterCorto,exportarCortoWebm} from '../render/salida.mjs';
 
 export function editarEscenas(obra,fotos,guardar,formatoInicial){
-  const d=$('#escena'),lista=structuredClone(obra.escenas||[]),elenco=structuredClone(obra.elenco||[]);
+  const d=$('#escena'),lista=structuredClone(obra.escenas||[]),elenco=structuredClone(obra.elenco||[]),vocesObra=(obra.voces||[]).map(v=>({...structuredClone({...v,blob:undefined}),blob:v.blob}));
   let reparado=false;
   const indice=new Map(fotos.map(p=>[clave(p),p])),urls=new Map();
   if(!lista.length)lista.push(nuevaEscena(1));
@@ -62,10 +63,16 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
             [tiempo.toFixed(1)+'_'+dur,'Desde cabezal ('+tiempo.toFixed(1)+'–'+dur.toFixed(1)+' s)']
           ],'0_'+dur,rng=>{
             const [iniR,finR]=rng.split('_').map(Number);
-            e.interacciones=e.interacciones||[];
-            e.interacciones.push({tipo,a:actorA,b:destId,inicio:Math.max(0,iniR),fin:Math.max(iniR+0.1,Math.min(dur,finR)),intensidad:1});
-            actualizarCabecera();controles();pintar();
-            aviso.textContent='Interacción añadida: '+(ETIQUETAS_INTERACCION[tipo]||tipo)+'.';
+            const guardarInt=propId=>{
+              e.interacciones=e.interacciones||[];
+              e.interacciones.push({tipo,a:actorA,b:destId,...(propId?{prop:propId,retener:true}:{}),inicio:Math.max(0,iniR),fin:Math.max(iniR+0.1,Math.min(dur,finR)),intensidad:1});
+              actualizarCabecera();controles();pintar();
+              aviso.textContent='Interacción añadida: '+(ETIQUETAS_INTERACCION[tipo]||tipo)+(propId?' (con agarre persistente).':'.');
+            };
+            const propsDisp=e.capas.filter(x=>x.visible&&!x.actor&&x.pieza);
+            if(tipo==='entregar_objeto'&&e.capas.some(x=>x.actor===destId)&&propsDisp.length){
+              elegir('Objeto a entregar (3 nodos)',[['','Sin objeto vinculado'],...propsDisp.map(x=>[x.pieza,indice.get(x.pieza)?.nombre||'Objeto'])],'',guardarInt);
+            }else guardarInt('');
           });
         });
       };
@@ -80,7 +87,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     dirigirDialogo(d,e,elenco,voces,filas=>{
       recordar();for(const f of filas){f.c.vozInicio=f.inicio;f.c.vozNivel=f.nivel}
       controles();cargar();
-    });
+    },vocesObra,()=>{controles();cargar();});
   });
   btn(cab,'Cine',()=>{
     detener();
@@ -118,6 +125,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     }
     selector('Plano','plano',PLANOS_CINE.map(p=>[p.id,p.nombre]));
     selector('Encuadre','anatomica',[[false,'Clásico'],[true,'Anatómico']]);
+    selector('Escala de plano','escalaPlano',ESCALAS_PLANO.map(p=>[p.id,p.nombre]));
     selector('Sujeto (inicio del contraplano)','sujeto',[['','Automático'],...e.capas.filter(x=>x.actor&&x.visible).map(x=>[x.actor,etiqueta(x)])]);
     selector('Aire de mirada','aire',[[-1,'Izquierda'],[0,'Centro'],[1,'Derecha']]);
     selector('Ambiente','luz',Object.values(PRESETS_LUZ).map(p=>[p.id,p.nombre]));
@@ -164,8 +172,8 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   nombre.oninput=()=>{e.nombre=nombre.value;biblioteca.children[lista.indexOf(e)].textContent=e.nombre};
   const direccion=fila();
   btn(direccion,'Acabado',()=>{detener();editarToma(d,e,tiempo,tmp=>{recordar();Object.assign(e,tmp);sincronizarTexto();pintar()})});
-  btn(direccion,'Ver montaje',()=>{detener();ensayo(d,lista,elenco,fotos)});
-  btn(direccion,'Producción',()=>{detener();produccion(d,lista,e,elenco,fotos,seleccionar,respaldo,obra)});direccion.classList.add("barra67");
+  btn(direccion,'Ver montaje',()=>{detener();ensayo(d,lista,elenco,fotos,vocesObra)});
+  btn(direccion,'Producción',()=>{detener();produccion(d,lista,e,elenco,fotos,seleccionar,respaldo,obra,vocesObra)});direccion.classList.add("barra67");
   const subFila=fila(),subtituloInput=crear(subFila,'input');
   function sincronizarTexto(){
     const segmentos=Boolean(e.rotulos?.length);
@@ -266,9 +274,28 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     });
   });
   const bloquearSalida=si=>{ocupado=si;for(const b of [...direccion.children,play,png,webmBtn,tarBtn,cortoWebmBtn,cortoTarBtn,salvar])b.disabled=si;};
+  function confirmarSalida(escenasObj,recActual){
+    const reps=recActual?[supervisarEscena(escenasObj[0],recActual)]:[];
+    const gate=evaluarCompuertaSalida(escenasObj,elenco,indice,reps);
+    if(!gate.bloqueado)return Promise.resolve({ok:true,borrador:false});
+    return new Promise(ok=>{
+      const panel=crear(d,'dialog');panel.className='opciones foto-selector';
+      panel.setAttribute('aria-label','Compuerta de calidad');
+      crear(panel,'h2','Pendientes antes de exportar');
+      crear(panel,'small',gate.motivos.slice(0,6).join(' · '));
+      const bVol=btn(panel,'Volver a corregir',()=>{panel.close();ok({ok:false,borrador:false})});
+      bVol.className='primary';
+      btn(panel,'Exportar como borrador',()=>{panel.close();ok({ok:true,borrador:true})});
+      panel.oncancel=()=>ok({ok:false,borrador:false});
+      panel.onclose=()=>panel.remove();
+      panel.showModal();
+    });
+  }
   const webmBtn=btn(pie,'Video WebM',async()=>{
     if(!recursos||ocupado)return;
-    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    detener();
+    const comp=await confirmarSalida([e],recursos);if(!comp.ok)return;
+    bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Grabando Video WebM…';
     try{
       const ad=await mostrarAnuncioRecompensado({motivo:"Exportar escena en WebM"});if(!ad.ok)return;
@@ -280,33 +307,37 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
         onProgreso:(t,d)=>{aviso.textContent='Grabando WebM · '+t.toFixed(1)+' / '+d+' s';}
       });
       descargar(r.blob,'pyrorig-'+e.id+'.webm');
-      aviso.textContent='Video WebM listo ('+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+')'+(aud.avisos.length?' · Avisos: '+aud.avisos.join(' '):'.');
+      aviso.textContent='Video WebM listo'+(comp.borrador?' [borrador]':'')+' ('+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+')'+(aud.avisos.length?' · Avisos: '+aud.avisos.join(' '):'.');
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;bloquearSalida(false);pintar();}
   });
   const cortoWebmBtn=btn(pie,'Corto WebM',async()=>{
     if(!lista.length||ocupado)return;
-    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    detener();
+    const comp=await confirmarSalida(lista,recursos&&lista.length===1?recursos:null);if(!comp.ok)return;
+    bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Preparando corto ('+lista.length+' escenas)…';
     try{
       const ad=await mostrarAnuncioRecompensado({motivo:"Exportar corto completo en WebM"});if(!ad.ok)return;
     const r=await exportarCortoWebm({
-        escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
+        escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,vocesObra,
         onAviso:m=>{aviso.textContent=m;},
         onProgreso:(t,d,i,n)=>{aviso.textContent='Corto WebM · toma '+i+'/'+n+' · '+t.toFixed(1)+'/'+d.toFixed(1)+' s';}
       });
       descargar(r.blob,'pyrorig-corto-'+(obra?.id||'obra')+'.webm');
-      aviso.textContent='Corto WebM listo ('+r.tramos+' tomas · '+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+').';
+      aviso.textContent='Corto WebM listo'+(comp.borrador?' [borrador]':'')+' ('+r.tramos+' tomas · '+Math.max(1,Math.round(r.blob.size/1024))+' KB · '+(r.recibo?.resumen||'')+').';
     }catch(err){if(err?.name!=='AbortError')aviso.textContent=err.message;}
     finally{exportCtrl=null;tamano();bloquearSalida(false);pintar();}
   });
   const cortoTarBtn=btn(pie,'Corto TAR',async()=>{
     if(!lista.length||ocupado)return;
-    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    detener();
+    const comp=await confirmarSalida(lista,recursos&&lista.length===1?recursos:null);if(!comp.ok)return;
+    bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Preparando Corto TAR ('+lista.length+' escenas)…';
     try{
       const r=await exportarMasterCorto({
-        obra,escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,
+        obra,escenas:lista,elenco,fotos,canvas:cv,fps:24,signal:exportCtrl.signal,vocesObra,
         onProgreso:p=>{
           if(p.fase==='audio')aviso.textContent='Corto TAR · mezclando audio WAV…';
           else if(p.fase==='video')aviso.textContent='Corto TAR · cuadro '+p.cuadros+'/'+p.total;
@@ -320,7 +351,9 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   });
   const tarBtn=btn(pie,'Máster TAR',async()=>{
     if(!recursos||ocupado)return;
-    detener();bloquearSalida(true);exportCtrl=new AbortController();
+    detener();
+    const comp=await confirmarSalida([e],recursos);if(!comp.ok)return;
+    bloquearSalida(true);exportCtrl=new AbortController();
     aviso.textContent='Preparando Máster TAR (24 fps + WAV)…';
     try{
       const r=await exportarMasterEscena({
@@ -338,7 +371,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
   });
   const salvar=btn(acciones,'Guardar',async()=>{
     ocupado=true;salvar.disabled=true;
-    try{await guardar(structuredClone(lista),reparado?structuredClone(elenco):undefined);terminar();d.close()}
+    try{await guardar(structuredClone(lista),reparado?structuredClone(elenco):undefined,vocesObra.length||obra.voces?.length?vocesObra:undefined);terminar();d.close()}
     catch(error){aviso.textContent=error.message;salvar.disabled=false}
     finally{ocupado=false}
   });salvar.className='primary';
@@ -357,7 +390,7 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     detener();const n=++turno;recursos=null;voces=null;dialogosBtn.disabled=png.disabled=play.disabled=webmBtn.disabled=tarBtn.disabled=cortoWebmBtn.disabled=cortoTarBtn.disabled=true;
     ctx.clearRect(0,0,cv.width,cv.height);aviso.textContent='Preparando capas…';
     try{
-      const vDatos=await prepararVocesEscena(e,elenco);
+      const vDatos=await prepararVocesEscena(e,elenco,new WeakMap(),vocesObra);
       if(n!==turno)return;
       const datos=await prepararEscena(e,elenco,fotos,()=>n===turno,vDatos.pistas);
       if(n!==turno)return;
@@ -461,6 +494,20 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
         btn(ajuste,c.visible?'Ocultar':'Mostrar',()=>{recordar();c.visible=!c.visible;controles();cargar()});
         btn(ajuste,'Adelantar en plano',()=>{recordar();e.capas.splice(e.capas.indexOf(c),1);e.capas.push(c);controles();pintar()});
         btn(ajuste,'Centrar',()=>{recordar();c.x=c.y=0;pintar()});
+        if(!c.actor&&c.pieza){
+          const agTxt=c.agarre?(Math.round(c.agarre.x*100)+'%,'+Math.round(c.agarre.y*100)+'%'):'Centro';
+          btn(ajuste,'Agarre · '+agTxt,()=>elegir('Pivote de agarre del objeto',[
+            ['0.5_0.15','Asa superior (50 %, 15 %)'],
+            ['0.5_0.5','Centro (50 %, 50 %)'],
+            ['0.5_0.85','Base / mango inferior (50 %, 85 %)'],
+            ['0.18_0.5','Borde izquierdo (18 %, 50 %)'],
+            ['0.82_0.5','Borde derecho (82 %, 50 %)']
+          ],'',val=>{
+            const [ax,ay]=val.split('_').map(Number);
+            c.agarre={x:ax,y:ay};controles();pintar();
+          }));
+          if(c.poseedor)btn(ajuste,'Soltar poseedor',()=>{recordar();delete c.poseedor;controles();pintar()});
+        }
         if(c.actor){
           const pasoVoz=delta=>{
             recordar();
@@ -663,3 +710,4 @@ export function editarEscenas(obra,fotos,guardar,formatoInicial){
     }
   }catch{indicador.textContent='No se pudo leer el respaldo local.'}
 }
+

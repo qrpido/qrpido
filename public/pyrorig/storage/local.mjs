@@ -1,3 +1,4 @@
+import {validarVocesObra} from '../factory/dialogo.mjs';
 import {validarEscenas} from "../core/escenas.mjs";
 import {enlazar} from '../factory/personajes.mjs';
 import { exigir } from '../core/base.mjs';
@@ -111,12 +112,13 @@ export function guardarElenco(db,actual,lista){
   });
 }
 
-export function guardarEscenas(db,actual,escenas,elencoReparado){
+export function guardarEscenas(db,actual,escenas,elencoReparado,vocesObra){
   return transaccion(db,'readwrite',(s,b,leer,fin,tx)=>{
     leer(s.get(actual.id),old=>{
       const o=editar(old,actual.rev??0,old.idea);
       leer(tx.objectStore('piezas').getAll(IDBKeyRange.bound(o.id+':',o.id+':~')),items=>{
         if(elencoReparado){enlazar(elencoReparado,items);o.elenco=elencoReparado}
+        if(vocesObra!==undefined)o.voces=validarVocesObra(vocesObra);
         o.escenas=validarEscenas(escenas,o.elenco,items);
         leer(s.put(o,o.id),()=>fin(o));
       });
@@ -173,3 +175,4 @@ export function eliminarObraLocal(db,id){
     });
   });
 }
+

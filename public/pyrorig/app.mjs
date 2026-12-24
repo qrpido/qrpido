@@ -268,9 +268,9 @@ function abrirEditor(formato){return encolar(async()=>{
   if(bloqueado||!actual||actual.idea!==nota.value)throw Error('Espera a que se guarde la obra.');
   const base=actual,fotos=await listar(db,base.id);
   if(bloqueado||actual!==base)return;
-  editarEscenas(base,fotos,(lista,elencoReparado)=>encolar(async()=>{
+  editarEscenas(base,fotos,(lista,elencoReparado,vocesObra)=>encolar(async()=>{
     if(bloqueado||actual!==base)throw Error('La obra cambió. Vuelve a abrir el escenario.');
-    actual=await guardarEscenas(db,base,lista,elencoReparado);
+    actual=await guardarEscenas(db,base,lista,elencoReparado,vocesObra);
     aviso('Escenarios guardados · revisión '+actual.rev);
   }),formato);
 });}

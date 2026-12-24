@@ -66,7 +66,7 @@ export function editarToma(p,e,t,aplicar){
   }).className='primary';
   editar(null,Math.min(Math.round(t*1000)/1000,e.duracion-1));d.showModal();
 }
-export async function ensayo(p,escenas,elenco,fotos){
+export async function ensayo(p,escenas,elenco,fotos,vocesObra=[]){
   const d=panel(p,'Montaje'),ctrl=new AbortController();
   const estado=nodo(d,'output','Preparando tomas…');
   let cv,raf=0,pararAudio=null,pos=0;
@@ -75,7 +75,7 @@ export async function ensayo(p,escenas,elenco,fotos){
   d.onclose=()=>{ctrl.abort();pausa();if(cv)cv.width=cv.height=1;cerrar()};
   d.showModal();
   try{
-    const c=await prepararCorto(escenas,elenco,fotos,undefined,ctrl.signal);
+    const c=await prepararCorto(escenas,elenco,fotos,undefined,ctrl.signal,vocesObra);
     if(!d.open)return;
     cv=nodo(d,'canvas');const ctx=cv.getContext('2d');
     cv.width=c.w;cv.height=c.h;

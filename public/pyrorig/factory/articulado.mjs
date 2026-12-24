@@ -3,6 +3,7 @@ import {exigir} from '../core/base.mjs';
 import {interpolarClaveBezier,esCurvaValida} from './curvas.mjs';
 
 export const TIPOS_MARCA = Object.freeze(['impulso', 'contacto', 'asentado', 'saludo', 'nota']);
+export const GESTOS_MANO = Object.freeze(['abierta', 'agarre', 'puno', 'senalar']);
 
 export function crearMontaje(receta){
   const {huesos}=crearRigUniversal(receta);
@@ -25,9 +26,15 @@ export function validarMontaje(m,fotos){
     exigir(rango(b.x,0,1)&&rango(b.y,0,1)&&rango(b.z,-999,999)&&rango(b.giro,-360,360)
       &&rango(b.s,.01,20)&&Array.isArray(b.claves)&&b.claves.length<=m.frames,'Ajuste inválido en '+b.id);
     exigir(b.pieza===''||(typeof b.pieza==='string'&&/^[a-f0-9]{64}$/.test(b.pieza)&&(!fotos||fotos.has(b.pieza))),'Falta pieza de '+b.id);
+    if(b.manos!==undefined){
+      exigir(b.manos&&typeof b.manos==='object'&&!Array.isArray(b.manos),'Biblioteca de manos inválida en '+b.id);
+      for(const [gk,gv] of Object.entries(b.manos)){
+        exigir(GESTOS_MANO.includes(gk)&&(gv===''||(typeof gv==='string'&&/^[a-f0-9]{64}$/.test(gv)&&(!fotos||fotos.has(gv)))),'Mano inválida ('+gk+') en '+b.id);
+      }
+    }
     let anterior=-1;
     for(const k of b.claves){
-      exigir(Number.isInteger(k?.f)&&k.f>anterior&&k.f<m.frames&&rango(k.a,-360,360)&&esCurvaValida(k.curva),'Clave inválida en '+b.id);
+      exigir(Number.isInteger(k?.f)&&k.f>anterior&&k.f<m.frames&&rango(k.a,-360,360)&&esCurvaValida(k.curva)&&(k.mano===undefined||GESTOS_MANO.includes(k.mano)),'Clave inválida en '+b.id);
       anterior=k.f;
     }
   }
@@ -166,3 +173,4 @@ export function aplicarMovimiento(m,clip){
   m.huesos.forEach((b,i)=>b.claves=structuredClone(nuevo.huesos[i].claves));
   return omitidas.length;
 }
+

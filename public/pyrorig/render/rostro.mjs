@@ -4,6 +4,13 @@ export function secuencia(texto,capas){
   const pedidos=texto.trim().split(/\s+/).flatMap(palabraAVisemasPiro);
   return {pasos:pedidos.filter(k=>capas[k]),faltan:[...new Set(pedidos.filter(k=>!capas[k]))]};
 }
+const buferOjo=new WeakMap();
+function lienzoOjo(ctx,w,h){
+  let cv=buferOjo.get(ctx);
+  if(!cv){cv=document.createElement('canvas');buferOjo.set(ctx,cv)}
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const g=cv.getContext('2d');g.clearRect(0,0,w,h);return g;
+}
 export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=true,pose=null,mandibula=0,extras=null){
   const {trufa_fija:t,mandibula_mascara:m}=r.zonas;
   const avisos=[];
@@ -15,8 +22,16 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
 
   const canalesBocaInterna=sellada?[]:['boca_interior','boca_lengua','boca_dientes'].filter(k=>r.capas[k]);
   const canalesParpado=['parpado_izq','parpado_der'].filter(k=>r.capas[k]);
+  const canalesPupila=['pupila_izq','pupila_der'].filter(k=>r.capas[k]);
+  const canalesCejasInd=['ceja_izq','ceja_der'].filter(k=>r.capas[k]);
+  const tienePupilas=canalesPupila.length>0;
   if(miradaObj&&!pose?.miradaForzada&&ojos!=='ojos_cerrados'&&r.capas.ojos_abiertos)ojos='ojos_abiertos';
-  const lista=[ojos,...canalesParpado,cejas,...canalesBocaInterna,boca];
+  const listaCejas=canalesCejasInd.length?canalesCejasInd:[cejas];
+  const lista=[ojos,...(ojos==='ojos_cerrados'?[]:canalesPupila),...canalesParpado,...listaCejas,...canalesBocaInterna,boca];
+
+  const refOjoBase=r.capas[ojos]||r.capas.ojos_abiertos;
+  const capaOjoBase=refOjoBase?imagenes.get(refOjoBase.pieza):null;
+  const boxOjoBase=capaOjoBase&&capaOjoBase.p.sha===refOjoBase.sha?destino(r,ojos,capaOjoBase.p):null;
 
   for(const k of lista){
     const ref=r.capas[k];if(!ref)continue;
@@ -44,7 +59,31 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
         }
       }
       const cx=b.x+b.w/2,cy=b.y+b.h/2;
-      if(k==='parpado_izq'||k==='parpado_der'){
+      if(k==='pupila_izq'||k==='pupila_der'){
+        const px=miradaObj?.x??pose?.pupila?.x??0;
+        const py=miradaObj?.y??pose?.pupila?.y??0;
+        const dx=Math.max(-1,Math.min(1,px))*b.w*0.14;
+        const dy=Math.max(-1,Math.min(1,py))*b.h*0.14;
+        const esc=Math.max(0.7,Math.min(1.25,pose?.pupila?.escala??1));
+        if(boxOjoBase&&typeof document!=='undefined'&&capaOjoBase?.img?.width){
+          const bw=Math.max(1,Math.ceil(boxOjoBase.w)),bh=Math.max(1,Math.ceil(boxOjoBase.h));
+          const g=lienzoOjo(ctx,bw,bh);
+          g.save();
+          try{
+            g.drawImage(capaOjoBase.img,0,0,bw,bh);
+            g.globalCompositeOperation='source-in';
+            g.translate(cx-boxOjoBase.x+dx,cy-boxOjoBase.y+dy);
+            g.scale(esc,esc);
+            g.drawImage(capa.img,-b.w/2,-b.h/2,b.w,b.h);
+          }finally{g.restore()}
+          ctx.drawImage(g.canvas,boxOjoBase.x,boxOjoBase.y,boxOjoBase.w,boxOjoBase.h);
+        }else{
+          if(boxOjoBase&&typeof ctx.clip==='function'){ctx.beginPath();rect(boxOjoBase);ctx.clip();}
+          ctx.translate(cx+dx,cy+dy);
+          if(typeof ctx.scale==='function')ctx.scale(esc,esc);
+          ctx.drawImage(capa.img,-b.w/2,-b.h/2,b.w,b.h);
+        }
+      }else if(k==='parpado_izq'||k==='parpado_der'){
         const cierre=k==='parpado_izq'?(pose?.parpadoL??0):(pose?.parpadoR??0);
         if(cierre>0.01){
           ctx.translate(cx,b.y);
@@ -68,13 +107,18 @@ export function componer(ctx,v,r,imagenes,boca,ojos,hocico,cejas='cejas',base=tr
         }
       }else if((pose&&(pose.clave!=='neutra'||(pose.acentoVocal&&grupo(k)==='cejas')))||miradaObj){
         ctx.translate(cx,cy);
-        if(grupo(k)==='cejas'&&pose){
+        if(k==='ceja_izq'||k==='ceja_der'){
+          const yC=k==='ceja_izq'?(pose?.ceja?.yL??0):(pose?.ceja?.yR??0);
+          const rC=k==='ceja_izq'?(pose?.ceja?.rotL??0):(pose?.ceja?.rotR??0);
+          ctx.translate(0,-yC*b.h*0.28);
+          ctx.rotate(rC*0.22);
+        }else if(grupo(k)==='cejas'&&pose){
           const yL=pose.ceja?.yL??0,yR=pose.ceja?.yR??0;
           const rL=pose.ceja?.rotL??0,rR=pose.ceja?.rotR??0;
           const dy=-((yL+yR)/2)*b.h*0.28;
           const ang=((rL-rR)/2+(yL-yR)*0.25)*0.18;
           ctx.translate(0,dy);ctx.rotate(ang);
-        }else if(k===ojos&&ojos!=='ojos_cerrados'&&(!pose?.miradaRegistrada||(miradaObj&&!pose.miradaForzada&&ojos==='ojos_abiertos'))){
+        }else if(k===ojos&&!tienePupilas&&ojos!=='ojos_cerrados'&&(!pose?.miradaRegistrada||(miradaObj&&!pose.miradaForzada&&ojos==='ojos_abiertos'))){
           const px=miradaObj?.x??pose?.pupila?.x??0;
           const py=miradaObj?.y??pose?.pupila?.y??0;
           const dx=Math.max(-1,Math.min(1,px))*b.w*0.07;

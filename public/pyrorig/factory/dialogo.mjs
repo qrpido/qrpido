@@ -1,7 +1,27 @@
+import {validarIntenciones} from './intenciones.mjs';
+import {exigir} from '../core/base.mjs';
+
 export const bocas=['mbp','aa','ee','oh','oo','fv','sh'];
+export const LIMITE_VOZ_OBRA=12*1024*1024;
 export function validarMarcas(xs){
   return Array.isArray(xs)&&xs.length<=5400&&xs.every((v,i)=>Number.isInteger(v?.f)&&v.f>=0&&v.f<5400&&
     (!i||xs[i-1].f<v.f)&&bocas.includes(v.boca));
+}
+export function validarVocesObra(voces){
+  if(voces===undefined)return [];
+  exigir(Array.isArray(voces)&&voces.length<=120,'Máximo 120 pistas de voz por obra.');
+  const ids=new Set();
+  for(const v of voces){
+    exigir(v&&typeof v.id==='string'&&/^[0-9a-f]{32}$/.test(v.id)&&!ids.has(v.id),'Identificador de pista de voz inválido.');
+    ids.add(v.id);
+    exigir(typeof v.nombre==='string'&&v.nombre.trim()&&v.nombre.length<=80,'Nombre de pista de voz inválido.');
+    exigir(v.texto===undefined||(typeof v.texto==='string'&&v.texto.length<=1200),'Texto de pista de voz inválido.');
+    if(v.acentoVoz!==undefined)exigir(typeof v.acentoVoz==='boolean','Acento vocal inválido en pista.');
+    if(v.visemas!==undefined)exigir(validarMarcas(v.visemas),'Correcciones labiales inválidas en pista.');
+    if(v.intenciones!==undefined)exigir(validarIntenciones(v.intenciones),'Expresiones inválidas en pista.');
+    exigir(v.blob instanceof Blob&&v.blob.size>0&&v.blob.size<=LIMITE_VOZ_OBRA,'Audio inválido en pista de voz.');
+  }
+  return voces;
 }
 // Correcciones del artista en intervalos de 40 ms, compartidas por ensayo y salida.
 export function dirigir(pista,marcas=[]){
@@ -18,9 +38,10 @@ export function distribuir(filas,pausa){
   }
 }
 export function advertencias(filas,duracion){
-  if(filas.some(f=>!Number.isFinite(f.inicio)||f.inicio<0||f.inicio>90))return ['Entrada inválida. Usa entre 0 y 90 segundos.'];
+  const activas=filas.filter(f=>(f.nivel??1)>0);
+  if(activas.some(f=>!Number.isFinite(f.inicio)||f.inicio<0||f.inicio>90))return ['Entrada inválida. Usa entre 0 y 90 segundos.'];
   const avisos=[];let fin=0;
-  for(const f of [...filas].sort((a,b)=>a.inicio-b.inicio)){
+  for(const f of [...activas].sort((a,b)=>a.inicio-b.inicio)){
     if(f.inicio<fin-.001)avisos.push(f.nombre+' se superpone con otra voz.');
     fin=Math.max(fin,f.inicio+f.duracion);
     if(f.inicio+f.duracion>duracion+.001)avisos.push(f.nombre+' supera el final de la toma.');

@@ -9,6 +9,13 @@ export const PRESETS_LUZ = Object.freeze({
   dramatico: Object.freeze({ id: 'dramatico', nombre: 'Dramático', color: 'rgba(6,10,20,1)', alpha: 0.28 })
 });
 
+export const ESCALAS_PLANO = Object.freeze([
+  { id: 'estandar', nombre: 'Estándar' },
+  { id: 'amplio', nombre: 'Medio amplio (20 %)' },
+  { id: 'cerrado', nombre: 'Medio cerrado (29 %)' },
+  { id: 'manos', nombre: 'Encuadre manos y props' }
+]);
+
 export const PLANOS_CINE = Object.freeze([
   { id: 'libre', nombre: 'Libre (manual)', z: 1, x: 0, y: 0 },
   { id: 'general', nombre: 'Plano general', z: 0.9, x: 0, y: 0 },
@@ -23,6 +30,7 @@ const smooth = u => { const t = acotar(u, 0, 1); return t * t * (3 - 2 * t); };
 
 export function crearCine(opts = {}) {
   return {
+    escalaPlano:ESCALAS_PLANO.some(p=>p.id===opts.escalaPlano)?opts.escalaPlano:'estandar',
     profundidad:['estudio','sol','luna'].includes(opts.profundidad)?opts.profundidad:'natural',
     tercios:[-1,1].includes(opts.tercios)?opts.tercios:0,
     anatomica:opts.anatomica===true,

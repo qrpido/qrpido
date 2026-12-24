@@ -21,7 +21,7 @@
 }
 #escena .fuentes button.reparar{width:min(230px,85%);border-color:#569fff;color:#bae0ff}
 #escena dialog.opciones button img{display:inline-block;vertical-align:middle;margin-right:8px}
-#escena .foto49{width:min(95vw,510px);padding:14px;max-height:94dvh;overflow:auto;background:#101e32;color:#eef6ff;border:1px solid #406388;border-radius:18px}
+#escena .foto49{width:min(95vw,510px);padding:14px;max-height:94dvh;overflow-y:auto;overflow-x:hidden;background:#101e32;color:#eef6ff;border:1px solid #406388;border-radius:18px}
 #escena .foto49 canvas{max-height:24dvh;cursor:default}
 #escena .foto49 div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow:visible}
 #escena .foto49 label{display:grid;gap:3px;min-width:0;color:#b3d4fa;font-size:13px}
@@ -62,3 +62,8 @@
 #escena .prod67 summary{padding:10px 0;color:#99cdff;cursor:pointer}
 #escena .prod67 input:not([type=checkbox]){width:100%;display:block}
 #escena .prod67 output{display:block;color:#a6dbff;position:sticky;bottom:0;background:#101e32}
+
+#escena .foto49>div>button,#escena .foto49>div>small{grid-column:1/-1;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+#escena .foto49>div>button{height:auto;min-height:40px;padding:8px 10px;text-align:left}
+#escena .foto49>div>small{color:#9fc4eb;font-size:12px;line-height:1.35}
+#escena .foto-selector small{display:block;margin:8px 0;color:#b8d7fa;font-size:13px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}

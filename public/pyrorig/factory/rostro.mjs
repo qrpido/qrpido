@@ -3,9 +3,9 @@ import {exigir} from '../core/base.mjs';
 import {sellarOjoPiro,proyectarOjoPiro} from './ojos.mjs';
 export const formas=['mbp','aa','ee','oh','oo','fv','sh'];
 export const canales=['ojos_abiertos','ojos_cerrados','cejas',...formas.map(x=>'boca_'+x),...variantes];
-export const canalesAvanzados=['boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der'];
+export const canalesAvanzados=['boca_interior','boca_lengua','boca_dientes','parpado_izq','parpado_der','pupila_izq','pupila_der','ceja_izq','ceja_der'];
 export const canalValido=k=>canales.includes(k)||canalesAvanzados.includes(k);
-export const grupo=k=>k.startsWith('parpado_')?'ojos':k.split('_')[0];
+export const grupo=k=>k.startsWith('parpado_')||k.startsWith('pupila_')?'ojos':k.startsWith('ceja_')?'cejas':k.split('_')[0];
 export const clave=p=>p.clave||p.sha;
 export const nuevaCara=()=>({capas:{},anclas:{},zonas:{}});
 export function caja(a,b){
@@ -52,3 +52,4 @@ export function revisarCara(v,r,hocico,index){
     }
   }
 }
+

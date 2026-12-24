@@ -1,3 +1,4 @@
+import {evaluarPersonaje} from '../factory/progreso.mjs';
 import {abrirMontaje} from './articulado.mjs';
 import {actuar} from './actuacion.mjs';
 import {editarCuerpo} from "./cuerpo.mjs";
@@ -25,9 +26,9 @@ export function montarElenco({leer,guardar,guardarPieza}){
   let datos,f,angulo,indice,urls=[],ocupado=false;
   const vista=()=>f.vistas.find(v=>v.k===angulo);
   $('#montarN').onclick=()=>abrirMontaje(vista(),f.rigUniversal??vista().rigUniversal,datos.fotos,()=>{
-    aviso.textContent=vista().montaje?.borrador?'Borrador aplicado sin piezas. Guarda el personaje para conservarlo.':'Montaje actualizado. Guarda el personaje.';
+    aviso.textContent=vista().montaje?.borrador?'Borrador aplicado sin piezas. Guarda el personaje para conservarlo.':'Montaje actualizado. Guarda el personaje.';pintarProgreso();
   },datos.lista.filter(x=>x.id!==f.id).concat(f),f.boca==='hocico',f.adn||null,guardarPieza?p=>guardarPieza(datos.id,p):null);
-  $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.'});
+  $('#caraAbrir').onclick=()=>editarRostro(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Rostro aplicado. Guarda el personaje.';pintarProgreso()});
   $('#actuarAbrir').onclick=()=>actuar(vista(),datos.fotos,f.boca==='hocico',()=>{aviso.textContent='Actuación aplicada. Guarda el personaje.'},aviso);
   $("#cuerpoAbrir").onclick=()=>{const v=vista();if(v&&f?.rigUniversal)v.rigUniversal=f.rigUniversal;editarCuerpo(v,datos.fotos,()=>{aviso.textContent="Movimiento aplicado. Guarda el personaje."});};
   if($("#escultor3dAbrir"))$("#escultor3dAbrir").onclick=()=>abrirEscultor3D(f,datos.fotos,m=>{aviso.textContent="Malla 2.5D/3D aplicada ("+(m.modoRender==="ps1_3d"?"Modo B PS1 3D":"Modo A 2D limpio")+"). Guarda el personaje.";});
@@ -43,15 +44,17 @@ export function montarElenco({leer,guardar,guardarPieza}){
     try{
       datos=await leer();
       aviso.textContent='';$('#reparto').hidden=false;$('#ficha').hidden=true;
+      const idxFotos=new Map((datos.fotos||[]).map(x=>[x.clave||x.sha,x]));
+      const rotuloRep=p=>{const ev=evaluarPersonaje(p,idxFotos);return p.nombre+' · '+p.vistas.length+' vistas · '+ev.porcentaje+'%';};
       $('#reparto').replaceChildren(boton('+ Crear personaje',()=>editar(nuevo())),
-        ...datos.lista.map(p=>boton(p.nombre+' · '+p.vistas.length+' vistas',()=>editar(structuredClone(p)))));
+        ...datos.lista.map(p=>boton(rotuloRep(p),()=>editar(structuredClone(p)))));
       d.showModal();
     }catch(e){$('#progress').textContent=e.message}finally{ocupado=false}
   };
   function boca(k){
     f.boca=k;
     for(const t of ['plana','hocico'])seleccionar($('#'+t),k===t);
-    $('#guiaBoca').textContent=k==='hocico'?'Conserva la trufa fija y separa la mandíbula móvil.':'Usa la misma referencia para todas las formas de la boca.';
+    $('#guiaBoca').textContent=k==='hocico'?'Conserva la trufa fija y separa la mandíbula móvil.':'Usa la misma referencia para todas las formas de la boca.';pintarProgreso();
   }
   for(const t of ['plana','hocico'])$('#'+t).onclick=()=>boca(t);
   function pestana(mapa){
@@ -139,11 +142,40 @@ export function montarElenco({leer,guardar,guardarPieza}){
     filaMotor.append(b2d,b3d);
     box.replaceChildren(head,filaPl,grid,adnBox,filaMotor);
   }
+  let progBox=null;
+  function pintarProgreso(){
+    const host=$('#ficha');
+    if(!host||!f||typeof host.prepend!=='function')return;
+    let box=progBox||(typeof host.querySelector==='function'?host.querySelector('#progresoActor'):null);
+    if(!box){
+      box=document.createElement('section');box.id='progresoActor';
+      host.prepend(box);progBox=box;
+    }
+    const idxFotos=datos?.fotos?new Map(datos.fotos.map(x=>[x.clave||x.sha,x])):null;
+    const ev=evaluarPersonaje(f,idxFotos);
+    const cab=document.createElement('div');cab.className='prog-cab';
+    const tit=document.createElement('strong');tit.textContent='Avance del personaje';
+    const pct=document.createElement('span');pct.textContent=ev.etiqueta;
+    cab.append(tit,pct);
+    const barra=document.createElement('div');barra.className='prog-barra';
+    const relleno=document.createElement('i');if(relleno.style)relleno.style.width=ev.porcentaje+'%';
+    barra.append(relleno);
+    const pasos=document.createElement('div');pasos.className='prog-pasos';
+    for(const p of ev.pasos){
+      const chip=document.createElement('span');chip.className='prog-chip';
+      chip.setAttribute('data-ok',String(p.completo));
+      chip.textContent=(p.completo?'✓ ':'')+p.nombre+' · '+p.pct+'/'+p.max+'%';
+      pasos.append(chip);
+    }
+    const nota=document.createElement('small');nota.className='prog-falta';
+    nota.textContent=ev.listo?'Personaje completo al 100 % para producción.':('Pendiente: '+ev.faltantes[0]);
+    box.replaceChildren(cab,barra,pasos,nota);
+  }
   function editar(p){
     f=p;angulo=f.vistas[0]?.k||vistas[0];indice=0;
     $('#actorNombre').value=f.nombre;$('#rasgos').value=f.rasgos;
     $('#reparto').hidden=true;$('#ficha').hidden=false;
-    boca(f.boca);pintarConstructorRig();pestana(false);
+    boca(f.boca);pintarConstructorRig();pintarProgreso();pestana(false);
   }
   function dibujar(){
     const modelo=$('#modelo');
@@ -162,9 +194,11 @@ export function montarElenco({leer,guardar,guardarPieza}){
     if(!v){
       if(!datos.fotos.length)lista.textContent='Guarda tu ficha y añade una imagen en Piezas.';
       else for(const p of datos.fotos){
-        const b=boton(p.nombre,()=>{
-          f.vistas.push({k:angulo,pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});dibujar();
+        const etiquetaLimpia=String(p.nombre||'').replace(/\.(png|jpe?g|webp)$/i,'')||p.nombre;
+        const b=boton(etiquetaLimpia,()=>{
+          f.vistas.push({k:angulo,pieza:p.clave||p.sha,w:p.w,h:p.h,puntos:[]});pintarProgreso();dibujar();
         });
+        b.title=p.nombre;
         const img=new Image();img.alt='';img.onerror=()=>{img.onerror=null;img.src=imagen(p.original)};
         img.src=imagen(p.mini?.size?p.mini:p.original);b.prepend(img);lista.append(b);
       }
@@ -199,12 +233,12 @@ export function montarElenco({leer,guardar,guardarPieza}){
     const r=plano.getBoundingClientRect();
     if(!r.width||!r.height)return;
     const lim=n=>Math.max(0,Math.min(1,n));
-    marcar(vista(),pivotes[indice],lim((e.clientX-r.left)/r.width),lim((e.clientY-r.top)/r.height));pintar();
+    marcar(vista(),pivotes[indice],lim((e.clientX-r.left)/r.width),lim((e.clientY-r.top)/r.height));pintar();pintarProgreso();
   }
   plano.onpointerdown=e=>{if(e.isPrimary&&e.button===0){plano.setPointerCapture(e.pointerId);mover(e)}};
   plano.onpointermove=e=>{if(plano.hasPointerCapture(e.pointerId))mover(e)};
-  $('#quitarP').onclick=()=>{const v=vista();v.puntos=v.puntos.filter(p=>p.k!==pivotes[indice]);pintar()};
-  $('#soltar').onclick=()=>{f.vistas=f.vistas.filter(v=>v.k!==angulo);dibujar()};
+  $('#quitarP').onclick=()=>{const v=vista();v.puntos=v.puntos.filter(p=>p.k!==pivotes[indice]);pintar();pintarProgreso()};
+  $('#soltar').onclick=()=>{f.vistas=f.vistas.filter(v=>v.k!==angulo);pintarProgreso();dibujar()};
   $('#guardarActor').onclick=async()=>{
     if(ocupado)return;
     f.nombre=$('#actorNombre').value.trim();f.rasgos=$('#rasgos').value.trim();
@@ -215,8 +249,10 @@ export function montarElenco({leer,guardar,guardarPieza}){
       datos.rev=await guardar(datos.id,datos.rev,siguiente);
       datos.lista=siguiente;
       aviso.textContent='Personaje guardado · '+f.nombre;
+      const idxF=new Map((datos.fotos||[]).map(x=>[x.clave||x.sha,x]));
       $('#reparto').replaceChildren(boton('+ Crear personaje',()=>editar(nuevo())),
-        ...siguiente.map(p=>boton(p.nombre+' · '+p.vistas.length+' vistas',()=>editar(structuredClone(p)))));
+        ...siguiente.map(p=>boton(p.nombre+' · '+p.vistas.length+' vistas · '+evaluarPersonaje(p,idxF).porcentaje+'%',()=>editar(structuredClone(p)))));
+      pintarProgreso();
       $('#reparto').hidden=false;
     }catch(e){aviso.textContent=e.message}
     finally{ocupado=false;$('#ficha').inert=false}
