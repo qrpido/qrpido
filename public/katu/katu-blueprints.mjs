@@ -1,51 +1,49 @@
-// GEOKATU · Blueprints de Proyectos, Encuesta Profunda WhatsApp, Revisión Tinder y Gemelo Digital (SA-11)
+// GEOKATU · Blueprints de Proyectos, Encuesta Tactil 3 Tarjetas, Revision Tinder y Gemelo Digital (SA-12)
 // 100% puro, Offline-First, cero CDN, cero dialogos nativos, cero emojis UI.
 
-import { POLITICA_COMERCIAL } from '../edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa11';
+import { POLITICA_COMERCIAL } from '../edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa12';
 
 export const ONBOARDING_STORAGE_KEY = 'geokatu.katu.onboarding.v1';
+export const MANUAL_AGENTE_URL = '/edt/MANUAL_AGENTE.md';
 export const MISIONES_TABLERO_KEY = 'geokatu.katu.misiones_tablero.v1';
 
 export const AGENTES_EXTERNOS = Object.freeze([
-  Object.freeze({
-    id: 'gemini',
-    nombre: 'Gemini',
-    subtitulo: 'Google AI (app o web)',
-    url: 'https://gemini.google.com/app',
-  }),
-  Object.freeze({
-    id: 'chatgpt',
-    nombre: 'ChatGPT',
-    subtitulo: 'OpenAI (app o web)',
-    url: 'https://chatgpt.com/',
-  }),
-  Object.freeze({
-    id: 'claude',
-    nombre: 'Claude',
-    subtitulo: 'Anthropic (app o web)',
-    url: 'https://claude.ai/new',
-  }),
-  Object.freeze({
-    id: 'deepseek',
-    nombre: 'DeepSeek',
-    subtitulo: 'Chat DeepSeek (web)',
-    url: 'https://chat.deepseek.com/',
-  }),
+  Object.freeze({ id: 'gemini', nombre: 'Gemini', subtitulo: 'Google AI', url: 'https://gemini.google.com/app' }),
+  Object.freeze({ id: 'chatgpt', nombre: 'ChatGPT', subtitulo: 'OpenAI', url: 'https://chatgpt.com/' }),
+  Object.freeze({ id: 'claude', nombre: 'Claude', subtitulo: 'Anthropic', url: 'https://claude.ai/new' }),
+  Object.freeze({ id: 'deepseek', nombre: 'DeepSeek', subtitulo: 'DeepSeek', url: 'https://chat.deepseek.com/' }),
 ]);
 
-export const CIUDADES_SUGERIDAS = Object.freeze([
-  'Pereira, Colombia',
-  'Bogota, Colombia',
-  'Medellin, Colombia',
-  'Ciudad de Mexico, Mexico',
-  'Madrid, Espana',
-  'Buenos Aires, Argentina',
+export const DIAS_SEMANA_WA = Object.freeze([
+  Object.freeze({ id: 'L', nombre: 'Lunes' }),
+  Object.freeze({ id: 'M', nombre: 'Martes' }),
+  Object.freeze({ id: 'X', nombre: 'Miercoles' }),
+  Object.freeze({ id: 'J', nombre: 'Jueves' }),
+  Object.freeze({ id: 'V', nombre: 'Viernes' }),
+  Object.freeze({ id: 'S', nombre: 'Sabado' }),
+  Object.freeze({ id: 'D', nombre: 'Domingo' }),
+]);
+
+export const MEDIOS_PAGO_WA = Object.freeze([
+  'Efectivo',
+  'Nequi',
+  'Daviplata',
+  'Transferencia',
+  'Tarjeta',
+  'Contra entrega',
+]);
+
+export const MODALIDADES_ATENCION_WA = Object.freeze([
+  'Domicilio',
+  'Recoger en tienda',
+  'Presencial',
+  'Virtual',
 ]);
 
 export const TONOS_VOZ_WA = Object.freeze([
-  Object.freeze({ id: 'cercano', titulo: 'Cercano y amable' }),
-  Object.freeze({ id: 'formal', titulo: 'Profesional y formal' }),
-  Object.freeze({ id: 'directo', titulo: 'Rapido y directo' }),
+  Object.freeze({ id: 'cercano', titulo: 'Cercano' }),
+  Object.freeze({ id: 'formal', titulo: 'Formal' }),
+  Object.freeze({ id: 'directo', titulo: 'Directo' }),
 ]);
 
 export const BLUEPRINTS_PROYECTO = Object.freeze([
@@ -57,27 +55,27 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     icono: 'whatsapp',
     pngSlot: '/katu/assets/bp-whatsapp.png',
     gancho: 'Atiende clientes, responde dudas y toma pedidos solo',
-    promesa: 'Disena tu asistente automatico de WhatsApp con los datos reales de tu negocio y pruebalo chateando antes de pagar.',
+    promesa: 'Disena tu asistente automatico de WhatsApp con datos ordenados de tu negocio y pruebalo chateando antes de pagar.',
     beneficios: Object.freeze([
-      'Encuesta guiada y carga de tu catalogo, PDFs, capturas o audios.',
-      'Revisas y apruebas cada respuesta en contexto antes de encenderlo.',
-      'Pruebas tu gemelo digital conversando como un cliente real.',
+      'Configuracion tactil en 3 tarjetas: negocio, horario/pagos y catalogo.',
+      'Sube PDF, capturas, audios o enlace web de tu catalogo (sin reescribir 30 productos).',
+      'Aprueba cada respuesta en contexto y prueba tu gemelo digital con /reiniciar.',
     ]),
     precioResumen: 'Instalacion $180.000 COP (3 meses garantia · devolucion 60 dias) · Recargas $50.000 COP',
     perfilBase: 'comercio',
     modulos: Object.freeze(['hub', 'whatsapp', 'tablas', 'config', 'edt']),
     moduloPrueba: 'whatsapp',
     etiquetaPrueba: 'Probar mi Agente WhatsApp',
-    nichoDefault: 'Tienda / Comercio',
-    opcionesChip: Object.freeze(['Tienda / Comercio', 'Restaurante / Cafe', 'Clinica / Salud', 'Servicios / Taller', 'Mascotas / Guarderia', 'Educacion / Cuidado']),
+    nichoDefault: 'Comercio',
+    opcionesChip: Object.freeze(['Comercio', 'Restaurante', 'Salud', 'Mascotas', 'Servicios', 'Otra']),
     labelProyecto: 'Nombre de tu negocio',
     placeholderProyecto: 'Ej. Guarderia Huellas Felices',
-    labelDetalle: 'Que vendes o atiendes principalmente',
-    placeholderDetalle: 'Ej. Guarderia canina por dias y bano a domicilio',
+    labelDetalle: 'Que vendes o atiendes',
+    placeholderDetalle: 'Ej. Guarderia canina y bano a domicilio',
     misionesBase: Object.freeze([
       Object.freeze({ id: 'elegir_ruta', titulo: 'Elegir proyecto: Agente WhatsApp 24/7', modulo: 'hub' }),
-      Object.freeze({ id: 'cuenta_perfil', titulo: 'Datos basicos y WhatsApp del negocio', modulo: 'config' }),
-      Object.freeze({ id: 'entorno_listo', titulo: 'Encuesta especifica y material del negocio', modulo: 'whatsapp' }),
+      Object.freeze({ id: 'cuenta_perfil', titulo: 'Negocio, WhatsApp y ubicacion exacta', modulo: 'config' }),
+      Object.freeze({ id: 'entorno_listo', titulo: 'Horario, pagos y catalogo cargado', modulo: 'whatsapp' }),
       Object.freeze({ id: 'prueba_producto', titulo: 'Aprobar respuestas (100%) y probar gemelo', modulo: 'whatsapp' }),
       Object.freeze({ id: 'activar_plan', titulo: 'Activar suscripcion y conectar Meta', modulo: 'tablas' }),
     ]),
@@ -101,15 +99,15 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     modulos: Object.freeze(['hub', 'pos', 'wms', 'catalogo', 'tablas', 'config', 'edt']),
     moduloPrueba: 'wms',
     etiquetaPrueba: 'Abrir mi Bodega y Caja',
-    nichoDefault: 'Tienda / Comercio',
-    opcionesChip: Object.freeze(['Tienda / Minimercado', 'Ferreteria / Repuestos', 'Ropa / Calzado', 'Restaurante / Cafe']),
+    nichoDefault: 'Comercio',
+    opcionesChip: Object.freeze(['Minimercado', 'Ferreteria', 'Ropa', 'Restaurante', 'Otra']),
     labelProyecto: 'Nombre de tu tienda o local',
     placeholderProyecto: 'Ej. Ferreteria El Punto',
-    labelDetalle: 'Producto principal para empezar',
+    labelDetalle: 'Producto principal',
     placeholderDetalle: 'Ej. Cafe especial 500g',
     misionesBase: Object.freeze([
       Object.freeze({ id: 'elegir_ruta', titulo: 'Elegir proyecto: Ventas y Tienda', modulo: 'hub' }),
-      Object.freeze({ id: 'cuenta_perfil', titulo: 'Registrar tienda, sede y branding', modulo: 'config' }),
+      Object.freeze({ id: 'cuenta_perfil', titulo: 'Registrar tienda, direccion y branding', modulo: 'config' }),
       Object.freeze({ id: 'entorno_listo', titulo: 'Preparar catalogo base y bodega', modulo: 'wms' }),
       Object.freeze({ id: 'prueba_producto', titulo: 'Probar Bodega y Caja POS', modulo: 'pos' }),
       Object.freeze({ id: 'activar_plan', titulo: 'Activar plan comercial de tienda', modulo: 'tablas' }),
@@ -135,8 +133,8 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     moduloPrueba: 'tablas',
     etiquetaPrueba: 'Abrir mis Tablas Financieras',
     nichoDefault: 'Persona natural',
-    opcionesChip: Object.freeze(['Persona natural', 'Comerciante', 'Empresa SAS', 'Profesional independiente']),
-    labelProyecto: 'Nombre del negocio o perfil fiscal',
+    opcionesChip: Object.freeze(['Persona natural', 'Comerciante', 'Empresa SAS', 'Independiente', 'Otra']),
+    labelProyecto: 'Nombre del perfil fiscal',
     placeholderProyecto: 'Ej. Finanzas 2026 - Mi Negocio',
     labelDetalle: 'Meta principal este trimestre',
     placeholderDetalle: 'Ej. Separar gastos deducibles y caja',
@@ -156,22 +154,22 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     icono: 'pyrorig',
     pngSlot: '/katu/assets/bp-animacion.png',
     gancho: 'Crea personajes, guiones y videos cortos para redes',
-    promesa: 'Produce episodios cortos y personajes 2D desde tu celular con PYRORIG Studio y tablero de capitulos.',
+    promesa: 'Produce episodios cortos y personajes 2D desde tu celular con PYRORIG Studio conectado a EDT.',
     beneficios: Object.freeze([
-      'Estudio 2D PYRORIG integrado para armar y animar personajes.',
-      'Tablero de episodios, guiones y calendario de publicacion.',
+      'Estudio 2D PYRORIG conectado a tickets visuales e inspeccion EDT.',
+      'Tablero de episodios, guiones y buzon de assets en Drive.',
       'Listo para coordinar guiones y escenas con tus agentes.',
     ]),
-    precioResumen: 'Estudio creativo PYRORIG + Tablero KATU',
+    precioResumen: 'Estudio creativo PYRORIG + Tablero EDT KATU',
     perfilBase: 'personal',
     modulos: Object.freeze(['hub', 'pyrorig', 'tablas', 'config', 'edt']),
     moduloPrueba: 'pyrorig',
     etiquetaPrueba: 'Abrir Estudio PYRORIG',
-    nichoDefault: 'Comedia cotidiana',
-    opcionesChip: Object.freeze(['Comedia cotidiana', 'Noticias / Satira', 'Historia seriada', 'Contenido de marca']),
+    nichoDefault: 'Comedia',
+    opcionesChip: Object.freeze(['Comedia', 'Satira', 'Historia seriada', 'Marca', 'Otra']),
     labelProyecto: 'Nombre de tu serie o canal',
     placeholderProyecto: 'Ej. Mi Serie Animada',
-    labelDetalle: 'Personaje principal o tematica',
+    labelDetalle: 'Personaje o tematica',
     placeholderDetalle: 'Ej. Comedia corta de 45 segundos',
     misionesBase: Object.freeze([
       Object.freeze({ id: 'elegir_ruta', titulo: 'Elegir proyecto: Series Animadas', modulo: 'hub' }),
@@ -201,7 +199,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     moduloPrueba: 'topografia',
     etiquetaPrueba: 'Abrir Topografia y Lotes',
     nichoDefault: 'Cafe',
-    opcionesChip: Object.freeze(['Cafe', 'Platano / Aguacate', 'Ganaderia', 'Cultivos mixtos']),
+    opcionesChip: Object.freeze(['Cafe', 'Platano / Aguacate', 'Ganaderia', 'Cultivos mixtos', 'Otra']),
     labelProyecto: 'Nombre de tu finca o predio',
     placeholderProyecto: 'Ej. Finca La Esperanza',
     labelDetalle: 'Actividad o lote principal',
@@ -226,7 +224,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     beneficios: Object.freeze([
       'Tablero de tareas con % de avance, dependencias y entregas.',
       'Instrucciones claras listas para Gemini, ChatGPT o Claude.',
-      'Vista movil y PC dedicada a los modulos de tu aplicacion.',
+      'Vista movil y PC dedicada con inspector visual de HTML.',
     ]),
     precioResumen: 'Espacio para organizar proyectos con tus agentes + Tablero KATU',
     perfilBase: 'personal',
@@ -234,7 +232,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
     moduloPrueba: 'edt',
     etiquetaPrueba: 'Abrir Tablero de Tareas',
     nichoDefault: 'App para mi negocio',
-    opcionesChip: Object.freeze(['App para mi negocio', 'Herramienta interna', 'Producto SaaS', 'Automatizacion']),
+    opcionesChip: Object.freeze(['App negocio', 'Herramienta interna', 'Producto SaaS', 'Automatizacion', 'Otra']),
     labelProyecto: 'Nombre de tu aplicacion o idea',
     placeholderProyecto: 'Ej. Gestor de Pedidos Express',
     labelDetalle: 'Que problema resuelve tu app',
@@ -263,15 +261,33 @@ export function crearEstadoOnboarding(raw = {}) {
     }
   }
   const waEncRaw = d.waEncuesta && typeof d.waEncuesta === 'object' ? d.waEncuesta : {};
+  const diasValid = new Set(DIAS_SEMANA_WA.map((x) => x.id));
+  const dias = Array.isArray(waEncRaw.dias)
+    ? waEncRaw.dias.filter((x) => diasValid.has(x))
+    : ['L', 'M', 'X', 'J', 'V', 'S'];
+  const mediosPago = Array.isArray(waEncRaw.mediosPago)
+    ? waEncRaw.mediosPago.filter((x) => MEDIOS_PAGO_WA.includes(x))
+    : typeof waEncRaw.mediosPago === 'string' && waEncRaw.mediosPago.trim()
+      ? [waEncRaw.mediosPago.trim()]
+      : ['Efectivo', 'Nequi'];
+  const modalidades = Array.isArray(waEncRaw.modalidades)
+    ? waEncRaw.modalidades.filter((x) => MODALIDADES_ATENCION_WA.includes(x))
+    : ['Domicilio', 'Recoger en tienda'];
+
   const waEncuesta = {
     tipoAtencion: waEncRaw.tipoAtencion === 'citas_soporte' ? 'citas_soporte' : 'comercio_ventas',
-    catalogoServicios: String(waEncRaw.catalogoServicios || '').trim().slice(0, 500),
-    horariosEntregas: String(waEncRaw.horariosEntregas || '').trim().slice(0, 300),
-    mediosPago: String(waEncRaw.mediosPago || '').trim().slice(0, 220),
-    reglasGarantia: String(waEncRaw.reglasGarantia || '').trim().slice(0, 320),
-    preguntasClientes: String(waEncRaw.preguntasClientes || '').trim().slice(0, 500),
+    dias,
+    horaAbre: /^\d{2}:\d{2}$/.test(String(waEncRaw.horaAbre || '')) ? String(waEncRaw.horaAbre) : '08:00',
+    horaCierra: /^\d{2}:\d{2}$/.test(String(waEncRaw.horaCierra || '')) ? String(waEncRaw.horaCierra) : '19:00',
+    horario24h: Boolean(waEncRaw.horario24h),
+    mediosPago,
+    modalidades,
     tonoVoz: TONOS_VOZ_WA.some((t) => t.id === waEncRaw.tonoVoz) ? waEncRaw.tonoVoz : 'cercano',
+    fuenteTab: ['archivo', 'enlace', 'pegar'].includes(waEncRaw.fuenteTab) ? waEncRaw.fuenteTab : 'archivo',
+    catalogoUrl: String(waEncRaw.catalogoUrl || '').trim().slice(0, 260),
+    catalogoServicios: String(waEncRaw.catalogoServicios || '').trim().slice(0, 1200),
   };
+
   const waArchivos = Array.isArray(d.waArchivos)
     ? d.waArchivos.slice(0, 12).map((a) => ({
         id: String(a?.id || 'f_' + Math.random().toString(36).slice(2, 7)),
@@ -297,7 +313,7 @@ export function crearEstadoOnboarding(raw = {}) {
     : [];
 
   return {
-    version: 2,
+    version: 3,
     blueprintId: bpId,
     paso: String(d.paso || 'elegir'),
     pasoMaximoIdx: Math.max(0, Number(d.pasoMaximoIdx || 0) || 0),
@@ -306,9 +322,11 @@ export function crearEstadoOnboarding(raw = {}) {
     modoConfig: d.modoConfig === 'agente' || d.modoConfig === 'manual' ? d.modoConfig : '',
     agenteExternoId: AGENTES_EXTERNOS.some((a) => a.id === d.agenteExternoId) ? d.agenteExternoId : 'gemini',
     usuarioNombre: String(d.usuarioNombre || '').trim().slice(0, 60),
-    usuarioCiudad: String(d.usuarioCiudad || '').trim().slice(0, 80),
+    usuarioCiudad: String(d.usuarioCiudad || '').trim().slice(0, 120),
     proyectoNombre: String(d.proyectoNombre || '').trim().slice(0, 80),
+    proyectoDireccion: String(d.proyectoDireccion || '').trim().slice(0, 160),
     proyectoCategoria: String(d.proyectoCategoria || '').trim().slice(0, 80),
+    proyectoCategoriaOtra: Boolean(d.proyectoCategoriaOtra),
     proyectoDetalle: String(d.proyectoDetalle || '').trim().slice(0, 180),
     proyectoWhatsapp: String(d.proyectoWhatsapp || '').replace(/\D+/g, '').slice(0, 15),
     waEncuesta,
@@ -384,38 +402,75 @@ export function calcularProgresoOnboarding(estado) {
 }
 
 /**
- * Validacion estricta por paso: impide avanzar sin datos reales.
+ * Valida URL de catalogo web (rechaza redes sociales como Instagram, Facebook, TikTok, X).
+ */
+export function validarUrlCatalogoWeb(rawUrl = '') {
+  const s = String(rawUrl || '').trim();
+  if (!s) return { ok: false, error: 'Escribe el enlace de tu catalogo o pagina web.' };
+  const conProto = /^https?:\/\//i.test(s) ? s : 'https://' + s;
+  try {
+    const u = new URL(conProto);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (!host.includes('.')) return { ok: false, error: 'El enlace no parece una direccion web valida.' };
+    const sociales = ['instagram.com', 'facebook.com', 'fb.com', 'm.facebook.com', 'tiktok.com', 'twitter.com', 'x.com', 'threads.net'];
+    if (sociales.some((dom) => host === dom || host.endsWith('.' + dom))) {
+      return { ok: false, error: 'No uses enlaces de redes sociales. Sube un enlace a tu catalogo web o adjunta capturas/PDF.' };
+    }
+    return { ok: true, url: u.href, error: '' };
+  } catch {
+    return { ok: false, error: 'Formato de enlace invalido. Ej: https://mitienda.com/catalogo' };
+  }
+}
+
+/**
+ * Detecta texto basura sin sentido (ej. "jj 60 lll", "jxjdx", "ffff").
+ */
+export function esTextoRealMinimo(texto = '', minPalabras = 2, minChars = 10) {
+  const limpio = String(texto || '').trim();
+  if (limpio.length < minChars) return false;
+  const palabras = limpio.split(/\s+/).filter((w) => /[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]{2,}/.test(w));
+  if (palabras.length < minPalabras) return false;
+  // Rechazar si la mayoria son letras sin vocales (teclazo aleatorio como "jxjdx")
+  const conVocal = palabras.filter((w) => /[aeiouáéíóú0-9]/i.test(w));
+  return conVocal.length >= Math.max(1, Math.ceil(palabras.length * 0.6));
+}
+
+/**
+ * Validacion estricta por tarjeta (SA-12):
+ * - Tarjeta 1 (wa_negocio): nombre, direccion exacta, actividad y WhatsApp obligatorio.
+ * - Tarjeta 2 (wa_reglas): al menos 1 dia, horario valido, al menos 1 medio de pago y 1 modalidad.
+ * - Tarjeta 3 (wa_catalogo): al menos 1 fuente real (archivo, enlace web valido no-social, o lista pegada real).
  */
 export function validarPasoOnboarding(paso, estado = {}) {
   const st = crearEstadoOnboarding(estado);
-  if (paso === 'datos_personales') {
-    if (st.usuarioNombre.length < 2) return { ok: false, error: 'Escribe tu nombre completo o como prefieres que te llamemos.' };
-    if (st.usuarioCiudad.length < 2) return { ok: false, error: 'Escribe tu ciudad y pais (cualquier lugar del mundo).' };
-    return { ok: true, error: '' };
-  }
-  if (paso === 'datos_proyecto') {
+  if (paso === 'wa_negocio' || paso === 'datos_proyecto') {
     if (st.proyectoNombre.length < 2) return { ok: false, error: 'Escribe el nombre de tu negocio o proyecto.' };
-    if (st.proyectoCategoria.length < 2) return { ok: false, error: 'Indica a que se dedica tu negocio o actividad.' };
-    if (st.proyectoDetalle.length < 4) return { ok: false, error: 'Describe brevemente que vendes o atiendes.' };
+    if (st.blueprintId === 'whatsapp' && st.proyectoDireccion.length < 5) {
+      return { ok: false, error: 'La direccion exacta del negocio es obligatoria (puedes usar el boton GPS).' };
+    }
+    if (st.proyectoCategoria.length < 2 || st.proyectoCategoria.toLowerCase() === 'otra') {
+      return { ok: false, error: 'Elige o escribe a que se dedica tu negocio.' };
+    }
     if ((st.blueprintId === 'whatsapp' || st.blueprintId === 'pos_catalogo') && st.proyectoWhatsapp.length < 10) {
-      return { ok: false, error: 'El numero de WhatsApp del negocio es obligatorio (incluye indicativo, ej. 573001234567).' };
+      return { ok: false, error: 'El WhatsApp del negocio es obligatorio (incluye indicativo, ej. 573001234567).' };
     }
     return { ok: true, error: '' };
   }
-  if (paso === 'wa_encuesta_1') {
-    if (st.waEncuesta.catalogoServicios.length < 8) {
-      return { ok: false, error: 'Cuéntanos al menos 2 productos o servicios con sus precios aproximados.' };
+  if (paso === 'wa_reglas') {
+    if (!st.waEncuesta.dias.length) return { ok: false, error: 'Selecciona al menos un dia de atencion.' };
+    if (!st.waEncuesta.mediosPago.length) return { ok: false, error: 'Selecciona al menos un medio de pago.' };
+    if (!st.waEncuesta.modalidades.length) return { ok: false, error: 'Selecciona al menos una modalidad de entrega o atencion.' };
+    return { ok: true, error: '' };
+  }
+  if (paso === 'wa_catalogo') {
+    const tieneArchivos = st.waArchivos.length > 0;
+    const urlCheck = st.waEncuesta.catalogoUrl ? validarUrlCatalogoWeb(st.waEncuesta.catalogoUrl) : { ok: false };
+    const tieneLista = esTextoRealMinimo(st.waEncuesta.catalogoServicios, 2, 12);
+    if (st.waEncuesta.catalogoUrl && !urlCheck.ok) {
+      return { ok: false, error: urlCheck.error };
     }
-    return { ok: true, error: '' };
-  }
-  if (paso === 'wa_encuesta_2') {
-    if (st.waEncuesta.horariosEntregas.length < 5) return { ok: false, error: 'Indica tu horario de atencion y si haces entregas o citas.' };
-    if (st.waEncuesta.mediosPago.length < 3) return { ok: false, error: 'Indica que medios de pago aceptas (ej. Nequi, tarjeta, efectivo).' };
-    return { ok: true, error: '' };
-  }
-  if (paso === 'wa_encuesta_3') {
-    if (st.waEncuesta.preguntasClientes.length < 6) {
-      return { ok: false, error: 'Escribe al menos 2 preguntas que te hacen todos los dias tus clientes.' };
+    if (!tieneArchivos && !urlCheck.ok && !tieneLista) {
+      return { ok: false, error: 'Entrega tu catalogo por al menos una via: sube un archivo, pega tu enlace web o pega tu lista.' };
     }
     return { ok: true, error: '' };
   }
@@ -429,9 +484,6 @@ export function validarPasoOnboarding(paso, estado = {}) {
   return { ok: true, error: '' };
 }
 
-/**
- * Valida archivos subidos para entrenar al agente: permite PDF, imagenes/capturas y audios; rechaza videos.
- */
 export function clasificarArchivoEntrenamiento(file = {}) {
   const nombre = String(file.name || 'archivo').trim();
   const mime = String(file.type || '').toLowerCase();
@@ -451,70 +503,113 @@ export function clasificarArchivoEntrenamiento(file = {}) {
   return { valido: false, error: `Formato no soportado (${nombre}). Usa PDF, imagen o audio.` };
 }
 
-/**
- * Construye el banco contextualizado de respuestas automaticas a partir de la encuesta y material real.
- */
+export function construirPayloadEstructuradoCmv(estado = {}) {
+  const st = crearEstadoOnboarding(estado);
+  const enc = st.waEncuesta;
+  const diasTexto = enc.dias
+    .map((id) => DIAS_SEMANA_WA.find((d) => d.id === id)?.nombre || id)
+    .join(', ');
+  const horarioTexto = enc.horario24h
+    ? 'Atencion 24 horas'
+    : `${diasTexto} de ${enc.horaAbre} a ${enc.horaCierra}`;
+
+  return {
+    identidad: {
+      nombre_negocio: st.proyectoNombre,
+      actividad: st.proyectoCategoria,
+      tipo_atencion: enc.tipoAtencion,
+      whatsapp: st.proyectoWhatsapp,
+      tono: enc.tonoVoz,
+    },
+    ubicacion: {
+      direccion_exacta: st.proyectoDireccion,
+    },
+    horario: {
+      dias: enc.dias,
+      abre: enc.horaAbre,
+      cierra: enc.horaCierra,
+      horario_24h: enc.horario24h,
+      resumen: horarioTexto,
+    },
+    pagos: [...enc.mediosPago],
+    modalidad: [...enc.modalidades],
+    catalogo_fuente: {
+      archivos: st.waArchivos,
+      enlace_web: enc.catalogoUrl,
+      lista_texto: enc.catalogoServicios,
+    },
+  };
+}
+
 export function generarBancoRespuestasDesdeEncuesta(estado = {}) {
   const st = crearEstadoOnboarding(estado);
-  const neg = st.proyectoNombre || 'Mi Negocio';
-  const act = st.proyectoCategoria || 'Atencion al cliente';
-  const ciudad = st.usuarioCiudad || 'tu ciudad';
-  const enc = st.waEncuesta;
-  const esCitas = enc.tipoAtencion === 'citas_soporte';
+  const data = construirPayloadEstructuradoCmv(st);
+  const neg = data.identidad.nombre_negocio || 'Mi Negocio';
+  const act = data.identidad.actividad || 'Atencion al cliente';
+  const dir = data.ubicacion.direccion_exacta || 'nuestra sede';
+  const esCitas = data.identidad.tipo_atencion === 'citas_soporte';
+  const pagosTxt = data.pagos.join(', ') || 'efectivo y transferencia';
+  const modTxt = data.modalidad.join(', ') || 'atencion directa';
+
   const saludo =
-    enc.tonoVoz === 'formal'
+    data.identidad.tono === 'formal'
       ? `Cordial saludo. Bienvenido a ${neg} (${act}).`
-      : enc.tonoVoz === 'directo'
+      : data.identidad.tono === 'directo'
         ? `Hola. Te habla el asistente de ${neg}.`
         : `Hola, que gusto saludarte. Soy el asistente de ${neg}.`;
-  const notaArchivos =
-    st.waArchivos.length > 0
-      ? ` (Basado en tus ${st.waArchivos.length} archivos de referencia cargados).`
-      : '';
+
+  let detalleCatalogo = data.catalogo_fuente.lista_texto;
+  if (!detalleCatalogo && data.catalogo_fuente.enlace_web) {
+    detalleCatalogo = `Puedes ver nuestro catalogo completo actualizado aqui: ${data.catalogo_fuente.enlace_web}`;
+  } else if (!detalleCatalogo && data.catalogo_fuente.archivos.length) {
+    detalleCatalogo = `Tenemos listo nuestro catalogo cargado (${data.catalogo_fuente.archivos.length} archivo(s) de referencia) para cotizarte al instante.`;
+  } else if (!detalleCatalogo) {
+    detalleCatalogo = `Atendemos ${act} con opciones a tu medida.`;
+  }
 
   return [
     {
       id: 'wa_pb_1',
       contexto: 'Bienvenida',
       preguntaCliente: 'Hola, buenas tardes. Que ofrecen?',
-      respuestaAgente: `${saludo} Nos especializamos en ${act}: ${st.proyectoDetalle || enc.catalogoServicios}. Como te puedo ayudar hoy?`,
+      respuestaAgente: `${saludo} Nos dedicamos a ${act}. Trabajamos por ${modTxt}. Como te puedo ayudar hoy?`,
       estado: 'pendiente',
     },
     {
       id: 'wa_pb_2',
-      contexto: 'Precios y Catalogo',
+      contexto: 'Catalogo y Precios',
       preguntaCliente: 'Me puedes dar precios y opciones disponibles?',
-      respuestaAgente: `Claro. Estas son nuestras opciones principales en ${neg}: ${enc.catalogoServicios || st.proyectoDetalle}.${notaArchivos} Cual te interesa?`,
+      respuestaAgente: `Claro. En ${neg}: ${detalleCatalogo.slice(0, 260)} Cual opcion te interesa?`,
       estado: 'pendiente',
     },
     {
       id: 'wa_pb_3',
-      contexto: 'Horarios y Ubicacion',
-      preguntaCliente: 'A que hora atienden y donde estan ubicados?',
-      respuestaAgente: `Estamos en ${ciudad}. Nuestro horario y entregas/citas: ${enc.horariosEntregas || 'Lunes a sabado en horario comercial'}.`,
+      contexto: 'Ubicacion y Horario',
+      preguntaCliente: 'Donde estan ubicados y en que horario atienden?',
+      respuestaAgente: `Estamos ubicados en ${dir}. Nuestro horario es: ${data.horario.resumen}.`,
       estado: 'pendiente',
     },
     {
       id: 'wa_pb_4',
       contexto: 'Medios de Pago',
       preguntaCliente: 'Como puedo pagar?',
-      respuestaAgente: `Aceptamos: ${enc.mediosPago || 'transferencia, Nequi y efectivo'}. Te envio los datos apenas confirmes tu ${esCitas ? 'cita' : 'pedido'}.`,
+      respuestaAgente: `Aceptamos ${pagosTxt}. Te comparto los datos apenas confirmes tu ${esCitas ? 'cita' : 'pedido'}.`,
       estado: 'pendiente',
     },
     {
       id: 'wa_pb_5',
-      contexto: 'Preguntas Frecuentes',
-      preguntaCliente: (enc.preguntasClientes || 'Tienen disponibilidad hoy?').split(/[?\n]/)[0].trim().slice(0, 140) + '?',
-      respuestaAgente: `Con gusto te confirmo: en ${neg} manejamos ${enc.reglasGarantia || 'atencion verificada y respaldo directo'}. Escribeme si quieres reservar ahora.`,
+      contexto: 'Entregas / Modalidad',
+      preguntaCliente: esCitas ? 'La atencion es presencial o virtual?' : 'Hacen domicilios o se recoge en tienda?',
+      respuestaAgente: `En ${neg} manejamos: ${modTxt}. Indicanos cual prefieres y coordinamos de una vez.`,
       estado: 'pendiente',
     },
     {
       id: 'wa_pb_6',
       contexto: esCitas ? 'Cierre @Confirma' : 'Cierre @Pedido',
-      preguntaCliente: esCitas ? 'Listo, quiero agendar una cita para manana' : 'Listo, quiero pedir uno por favor',
+      preguntaCliente: esCitas ? 'Listo, quiero agendar una cita' : 'Listo, quiero hacer un pedido',
       respuestaAgente: esCitas
-        ? `Perfecto. Indícame tu nombre y la hora que prefieres dentro de nuestro horario (${enc.horariosEntregas || 'horario habitual'}) para dejar tu cita agendada. @Confirma`
-        : `Excelente. Indícame tu direccion en ${ciudad} y tu medio de pago (${enc.mediosPago || 'transferencia o efectivo'}) para despachar tu orden. @Pedido`,
+        ? `Perfecto. Indicanos tu nombre y la hora que prefieres dentro de nuestro horario (${data.horario.resumen}) para confirmar tu cita. @Confirma`
+        : `Excelente. Indicanos que deseas llevar, tu direccion si es domicilio y tu medio de pago (${pagosTxt}) para tomar tu pedido. @Pedido`,
       estado: 'pendiente',
     },
   ];
@@ -530,9 +625,6 @@ export function calcularProgresoRevisionWa(respuestas = []) {
   return { total, revisadas, aprobadas, pendientes, porcentaje, completa: total > 0 && pendientes === 0 };
 }
 
-/**
- * Simulador del Gemelo Digital de WhatsApp (soporta /reiniciar para probar distintos clientes).
- */
 export function simularRespuestaGemeloDigital(mensaje = '', estado = {}) {
   const st = crearEstadoOnboarding(estado);
   const q = String(mensaje || '').trim();
@@ -541,7 +633,7 @@ export function simularRespuestaGemeloDigital(mensaje = '', estado = {}) {
   if (norm === '/reiniciar' || norm === 'reiniciar') {
     return {
       reiniciado: true,
-      respuesta: `Conversacion reiniciada. Ahora puedes probar otro cliente con el agente de ${st.proyectoNombre || 'tu negocio'}.`,
+      respuesta: `Conversacion reiniciada. Prueba otro tipo de cliente con el agente de ${st.proyectoNombre || 'tu negocio'}.`,
     };
   }
 
@@ -549,11 +641,11 @@ export function simularRespuestaGemeloDigital(mensaje = '', estado = {}) {
   const pool = aprobadas.length ? aprobadas : st.waRespuestas;
 
   const reglas = [
-    { rx: /precio|cuanto|vale|costo|catalogo|menu|servicio|venden|ofrecen/, ctx: 'Precios y Catalogo' },
-    { rx: /hora|abierto|ubicad|direccion|donde|domicilio|envio|entrega/, ctx: 'Horarios y Ubicacion' },
-    { rx: /pago|nequi|daviplata|tarjeta|efectivo|transferencia|cuenta/, ctx: 'Medios de Pago' },
+    { rx: /precio|cuanto|vale|costo|catalogo|menu|servicio|venden|ofrecen/, ctx: 'Catalogo' },
+    { rx: /hora|abierto|ubicad|direccion|donde/, ctx: 'Ubicacion' },
+    { rx: /domicilio|envio|entrega|recoger|presencial|virtual/, ctx: 'Modalidad' },
+    { rx: /pago|nequi|daviplata|tarjeta|efectivo|transferencia|cuenta/, ctx: 'Pago' },
     { rx: /pedir|comprar|quiero|agendar|cita|reservar|orden|listo|confirmo/, ctx: 'Cierre' },
-    { rx: /garantia|cambio|cancelar|politica|devolucion|regla/, ctx: 'Preguntas Frecuentes' },
     { rx: /hola|buenas|buenos dias|buenas tardes|saludos/, ctx: 'Bienvenida' },
   ];
 
@@ -564,69 +656,45 @@ export function simularRespuestaGemeloDigital(mensaje = '', estado = {}) {
     }
   }
 
-  // Coincidencia por palabras clave sobre pregunta/respuesta aprobadas
-  const tokens = norm.split(/\s+/).filter((t) => t.length >= 4);
-  let mejor = null;
-  let maxHits = 0;
-  for (const item of pool) {
-    const base = (item.preguntaCliente + ' ' + item.respuestaAgente).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const hits = tokens.filter((t) => base.includes(t)).length;
-    if (hits > maxHits) {
-      maxHits = hits;
-      mejor = item;
-    }
-  }
-  if (mejor && maxHits > 0) {
-    return { reiniciado: false, respuesta: mejor.respuestaAgente, contexto: mejor.contexto };
-  }
-
-  const fallback = pool[0]?.respuestaAgente || `Hola, soy el asistente de ${st.proyectoNombre || 'tu negocio'}. Cuentame que necesitas y te ayudo ahora mismo.`;
+  const fallback = pool[0]?.respuestaAgente || `Hola, soy el asistente de ${st.proyectoNombre || 'tu negocio'}. Como te puedo ayudar?`;
   return { reiniciado: false, respuesta: fallback, contexto: 'General' };
 }
 
-/**
- * Construye una instruccion tecnica estructurada para copiar al agente IA personal del usuario.
- */
 export function construirPromptParaAgenteExterno(estado = {}) {
   const st = crearEstadoOnboarding(estado);
   const bp = obtenerBlueprint(st.blueprintId || 'whatsapp');
   const agente = AGENTES_EXTERNOS.find((a) => a.id === st.agenteExternoId) || AGENTES_EXTERNOS[0];
-  const nombreU = st.usuarioNombre || 'Emprendedor';
-  const ciudad = st.usuarioCiudad || 'Sin especificar';
   const proyecto = st.proyectoNombre || bp.titulo;
   const act = st.proyectoCategoria || bp.nichoDefault;
-  const detalle = st.proyectoDetalle || bp.gancho;
+  const dir = st.proyectoDireccion || st.usuarioCiudad || 'Sin especificar';
 
   const bloquePorRuta = {
     whatsapp: [
-      'Genera un JSON valido para importar en GEOKATU WhatsApp CMV con:',
-      '- "variables_negocio": horario, ubicacion, medios de pago, tono de voz y reglas clave.',
-      '- "playbooks": arreglo de 12 objetos { "contexto", "ejemplo_cliente", "respuesta_agente" } (maximo 3 lineas por respuesta, cierre con @Pedido o @Confirma).',
-      'Hazme primero las 3 preguntas criticas que te falten sobre precios y politicas antes de cerrar el JSON.',
+      'Genera un JSON valido para GEOKATU WhatsApp CMV con "variables_negocio" y 12 "playbooks" ({ contexto, ejemplo_cliente, respuesta_agente }, cierre con @Pedido o @Confirma).',
     ],
     pos_catalogo: [
-      'Genera una tabla CSV y un JSON con 12 productos iniciales (sku, nombre, categoria, precio, stock_minimo) adaptados a este negocio para cargar en GEOKATU WMS y Caja POS.',
+      'Genera un CSV y JSON con 12 productos iniciales (sku, nombre, categoria, precio, stock_minimo) para cargar en GEOKATU WMS y Caja POS.',
     ],
     finanzas: [
-      'Disena categorias claras de ingresos y gastos deducibles en formato tabla CSV para llevar orden contable listo para entregar a mi contador (sin reemplazar asesoria tributaria).',
+      'Disena categorias de ingresos y gastos deducibles en CSV para entregar ordenado a mi contador (no sustituye asesoria tributaria).',
     ],
     animacion: [
-      'Entrega la biblia corta de la serie (premisa, tono y 3 personajes con 5 expresiones para 2D cut-out) y el guion piloto de 45 segundos en 4 escenas para PYRORIG.',
+      'Entrega la biblia corta de la serie (3 personajes, 5 expresiones para 2D cut-out) y guion piloto de 45s en 4 escenas para PYRORIG.',
     ],
     finca: [
-      'Propone un plan operativo por lotes, labores semanales, jornales e insumos listo para cargar en tablas offline de GEOKATU.',
+      'Propone un plan operativo por lotes, labores semanales, jornales e insumos para tablas offline de GEOKATU.',
     ],
     app_medida: [
-      'Divide esta idea en 4 modulos concretos y 8 tareas pequenas con criterios verificables en formato JSON para importar en el tablero de GEOKATU.',
+      'Divide esta idea en 4 modulos y 8 tareas verificables en formato JSON para importar en el tablero EDT de GEOKATU.',
     ],
   };
 
   return [
-    `Hola ${agente.nombre}, vamos a estructurar mi proyecto en GEOKATU (${bp.titulo}).`,
-    `Titular: ${nombreU} | Ubicacion: ${ciudad}`,
+    '[OBLIGATORIO ANTES DE EMPEZAR]: Lee y cumple las reglas de https://www.geokatu.com/edt/MANUAL_AGENTE.md (concurrencia sin pisarse, Buzon Drive, Inspector Visual y cero CDN/emojis/dialogos nativos).',
+    `Hola ${agente.nombre}, estructuremos mi proyecto en GEOKATU (${bp.titulo}).`,
     `Negocio / Proyecto: ${proyecto}`,
-    `Actividad exacta: ${act}`,
-    `Oferta principal: ${detalle}`,
+    `Actividad: ${act}`,
+    `Ubicacion: ${dir}`,
     st.proyectoWhatsapp ? `WhatsApp: ${st.proyectoWhatsapp}` : '',
     '',
     ...(bloquePorRuta[bp.id] || bloquePorRuta.app_medida),
@@ -675,7 +743,7 @@ export function sincronizarMisionesEnTableroLocal(estado, storage = globalThis.l
   const bp = obtenerBlueprint(st.blueprintId || 'whatsapp');
   const prog = calcularProgresoOnboarding(st);
   const registro = {
-    version: 2,
+    version: 3,
     blueprintId: bp.id,
     proyectoNombre: st.proyectoNombre || bp.titulo,
     porcentaje: prog.porcentaje,
@@ -712,7 +780,7 @@ export function generarGuiaKatuDeterminista({
     return {
       saludo: `Hola ${nombre}, soy KATU`,
       porcentaje: prog.porcentaje,
-      mensaje: `Llevas ${prog.porcentaje}% de tu inicio en ${bp.titulo}. Siguiente paso: ${prog.siguiente.titulo}.`,
+      mensaje: `Llevas ${prog.porcentaje}% en ${bp.titulo}. Siguiente paso: ${prog.siguiente.titulo}.`,
       accionesRapidas: [
         {
           texto: prog.siguiente.id === 'activar_plan' ? 'Activar plan ($180.000)' : 'Completar paso ahora',

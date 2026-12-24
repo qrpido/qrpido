@@ -1,4 +1,4 @@
-// GEOKATU · Adaptador Zero-Scroll, Iconos tipo App y Sesion Unificada para Agente WhatsApp CMV (SA-11)
+// GEOKATU · Adaptador Zero-Scroll, Iconos tipo App y Sesion Unificada para Agente WhatsApp CMV (SA-12)
 // Convierte la vista inicio con scroll largo en iconos tactiles que abren ventanas flotantes,
 // elimina el doble login con Google cuando KATU ya tiene sesion e hidrata #tenant-label y #modo-badge.
 // Cero CDN, cero select nativo, cero dialogos nativos, cero emojis UI.

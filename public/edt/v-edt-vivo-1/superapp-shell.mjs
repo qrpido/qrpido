@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-11)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-12)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,7 +16,7 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa11';
+} from './superapp-tablas.mjs?v=sa12';
 
 import {
   sincronizarProyectoNube,
@@ -29,36 +29,36 @@ import {
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa11';
+} from './superapp-sync.mjs?v=sa12';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa11';
+} from './superapp-billetera.mjs?v=sa12';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa11';
+} from '../../katu/katu-bus.mjs?v=sa12';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa11';
+} from '../../katu/katu-config.mjs?v=sa12';
 
 import {
   crearControladorOnboardingKatu,
   renderVistaHubKatu,
-} from '../../katu/katu-onboarding.mjs?v=sa11';
+} from '../../katu/katu-onboarding.mjs?v=sa12';
 
 import {
   obtenerBlueprint,
   cargarEstadoOnboarding,
   calcularProgresoOnboarding,
-} from '../../katu/katu-blueprints.mjs?v=sa11';
+} from '../../katu/katu-blueprints.mjs?v=sa12';
 
 import {
   responderKatuCmv,
-} from '../../katu/katu-cmv-brain.mjs?v=sa11';
+} from '../../katu/katu-cmv-brain.mjs?v=sa12';
 
 const ICONOS_SVG = {
   hub: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
@@ -122,6 +122,9 @@ const state = {
   katuRespuesta: null,
   katuEscuchando: false,
   katuReconocimiento: null,
+  inspectMode: false,
+  inspectPuntos: [],
+  inspectNota: '',
 };
 
 function formatearNumero(n) {
@@ -1057,6 +1060,119 @@ function construirTarjetaWhatsAppAnalytics() {
 
 
 
+
+const EDT_TICKETS_INSPECCION_KEY = 'geokatu.edt.tickets_inspeccion.v1';
+
+function obtenerIframeVisibleActual() {
+  const toolsFr = document.querySelector('#sa-tools-root iframe.sa-iframe');
+  if (toolsFr) return toolsFr;
+  for (const fr of state.frames.values()) {
+    if (!fr.hidden) return fr;
+  }
+  return null;
+}
+
+function alternarInspeccionVisualEnFrame(forzar = null) {
+  state.inspectMode = forzar === null ? !state.inspectMode : Boolean(forzar);
+  const fr = obtenerIframeVisibleActual();
+  try {
+    fr?.contentWindow?.postMessage({ type: 'geokatu:edt:inspect-toggle', activo: state.inspectMode }, window.location.origin);
+  } catch {
+    // Ignorar
+  }
+  renderBarraInspeccionEdt();
+  if (state.activeModule === 'herramientas') renderHerramientasVista();
+  if (state.inspectMode) {
+    mostrarAviso('Inspeccion activa: toca cualquier elemento de la app para senalarlo.');
+  }
+}
+
+function guardarTicketDesdeInspeccion(tituloNota) {
+  if (!state.inspectPuntos.length) {
+    mostrarAviso('Toca primero al menos un elemento de la pantalla para senalarlo.');
+    return;
+  }
+  try {
+    const raw = localStorage.getItem(EDT_TICKETS_INSPECCION_KEY);
+    const prev = raw ? JSON.parse(raw) : [];
+    const lista = Array.isArray(prev) ? prev : [];
+    const ticket = {
+      id: 'INSP-' + String(Date.now()).slice(-5),
+      projectKey: state.projectKey,
+      titulo: String(tituloNota || 'Revision visual (' + state.inspectPuntos.length + ' puntos)').trim().slice(0, 120),
+      puntos: [...state.inspectPuntos],
+      creadoEnMs: Date.now(),
+      estado: 'pendiente',
+    };
+    lista.unshift(ticket);
+    localStorage.setItem(EDT_TICKETS_INSPECCION_KEY, JSON.stringify(lista.slice(0, 100)));
+    state.inspectPuntos = [];
+    state.inspectNota = '';
+    alternarInspeccionVisualEnFrame(false);
+    mostrarAviso(`Ticket ${ticket.id} creado con ${ticket.puntos.length} senalamiento(s) en EDT.`);
+  } catch {
+    mostrarAviso('No se pudo guardar el ticket local.');
+  }
+}
+
+function renderBarraInspeccionEdt() {
+  let bar = document.getElementById('sa-inspect-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'sa-inspect-bar';
+    bar.className = 'sa-inspect-bar';
+    document.body.append(bar);
+  }
+  const visible = state.inspectMode || state.inspectPuntos.length > 0;
+  bar.hidden = !visible;
+  if (!visible) return;
+  bar.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'sa-inspect-head';
+  head.innerHTML = `<div><strong>Inspector Visual EDT</strong><small> · ${state.inspectPuntos.length} punto(s) marcados</small></div>`;
+  const btnStop = document.createElement('button');
+  btnStop.type = 'button';
+  btnStop.className = 'btn sm ghost';
+  btnStop.textContent = 'Cerrar';
+  btnStop.addEventListener('click', () => {
+    state.inspectPuntos = [];
+    alternarInspeccionVisualEnFrame(false);
+  });
+  head.append(btnStop);
+  bar.append(head);
+
+  if (state.inspectPuntos.length > 0) {
+    const list = document.createElement('div');
+    list.className = 'sa-inspect-list';
+    state.inspectPuntos.forEach((p, i) => {
+      const ch = document.createElement('span');
+      ch.className = 'sa-inspect-chip';
+      const ctxStr = p.contextoApp?.frame != null ? ` · Frame ${p.contextoApp.frame}` : '';
+      ch.textContent = `#${i + 1} ${p.ruta} ${p.selector}${ctxStr}`;
+      list.append(ch);
+    });
+    bar.append(list);
+  }
+
+  const row = document.createElement('div');
+  row.className = 'sa-inspect-row';
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.value = state.inspectNota;
+  inp.placeholder = 'Que debe corregir el agente en estos puntos?';
+  inp.addEventListener('input', () => { state.inspectNota = inp.value; });
+
+  const btnCreate = document.createElement('button');
+  btnCreate.type = 'button';
+  btnCreate.className = 'btn sm primary';
+  btnCreate.textContent = 'Crear ticket';
+  btnCreate.addEventListener('click', () => guardarTicketDesdeInspeccion(inp.value));
+
+  row.append(inp, btnCreate);
+  bar.append(row);
+}
+
 function alternarPantallaCompletaInterna(forzar = null) {
   const appShell = document.getElementById('app-shell');
   if (!appShell) return;
@@ -1195,6 +1311,14 @@ function renderHerramientasVista() {
     }
   }
 
+  const btnInsp = document.createElement('button');
+  btnInsp.type = 'button';
+  btnInsp.className = 'sa-app-pill';
+  btnInsp.setAttribute('aria-pressed', String(state.inspectMode));
+  btnInsp.textContent = state.inspectMode ? 'Inspeccionando...' : 'Inspeccionar';
+  btnInsp.addEventListener('click', () => alternarInspeccionVisualEnFrame());
+  rail.append(btnInsp);
+
   const btnFs = document.createElement('button');
   btnFs.type = 'button';
   btnFs.className = 'sa-app-pill';
@@ -1304,6 +1428,88 @@ function ejecutarAccionKatuCmv(act) {
     window.open(act.url, '_blank', 'noopener');
   } else if (act.accion === 'abrir_modulo' && act.modulo) {
     activarModulo(act.modulo);
+  }
+}
+
+
+const MANUAL_AGENTE_RUTA = '/edt/MANUAL_AGENTE.md';
+let manualAgenteCache = '';
+
+async function abrirManualAgenteObligatorio() {
+  let bg = document.getElementById('sa-manual-agente-bg');
+  if (!bg) {
+    bg = document.createElement('div');
+    bg.id = 'sa-manual-agente-bg';
+    bg.className = 'sa-katu-backdrop';
+    bg.addEventListener('click', (ev) => {
+      if (ev.target === bg) bg.hidden = true;
+    });
+    document.body.append(bg);
+  }
+  bg.hidden = false;
+  bg.replaceChildren();
+
+  const sheet = document.createElement('div');
+  sheet.className = 'sa-katu-sheet';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-label', 'Manual obligatorio del agente EDT');
+
+  const head = document.createElement('div');
+  head.className = 'sa-katu-head';
+  head.innerHTML = '<div class="sa-katu-brand"><span class="sa-katu-avatar">' + ICONOS_SVG.shield + '</span><div><strong>Manual del Agente (Obligatorio)</strong><small>Lectura requerida antes de operar en EDT</small></div></div>';
+  const btnX = document.createElement('button');
+  btnX.type = 'button';
+  btnX.className = 'icon-btn';
+  btnX.setAttribute('aria-label', 'Cerrar manual del agente');
+  btnX.innerHTML = ICONOS_SVG.close;
+  btnX.addEventListener('click', () => { bg.hidden = true; });
+  head.append(btnX);
+
+  const pre = document.createElement('pre');
+  pre.className = 'sa-cfg-pre';
+  pre.style.maxHeight = '48dvh';
+  pre.style.overflowY = 'auto';
+  pre.style.whiteSpace = 'pre-wrap';
+  pre.textContent = manualAgenteCache || 'Cargando manual operativo obligatorio...';
+
+  const row = document.createElement('div');
+  row.className = 'sa-seg-2';
+
+  const btnCopy = document.createElement('button');
+  btnCopy.type = 'button';
+  btnCopy.className = 'btn sm primary';
+  btnCopy.textContent = 'Copiar manual';
+  btnCopy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(pre.textContent || '');
+      mostrarAviso('Manual del agente copiado al portapapeles.');
+    } catch {
+      mostrarAviso('Abre el enlace para copiar el manual.');
+    }
+  });
+
+  const linkOpen = document.createElement('a');
+  linkOpen.className = 'btn sm ghost sa-link-btn';
+  linkOpen.href = MANUAL_AGENTE_RUTA;
+  linkOpen.target = '_blank';
+  linkOpen.rel = 'noopener';
+  linkOpen.textContent = 'Abrir /edt/MANUAL_AGENTE.md';
+
+  row.append(btnCopy, linkOpen);
+  sheet.append(head, pre, row);
+  bg.append(sheet);
+
+  if (!manualAgenteCache) {
+    try {
+      const r = await fetch(MANUAL_AGENTE_RUTA);
+      if (r.ok) {
+        manualAgenteCache = await r.text();
+        pre.textContent = manualAgenteCache;
+      }
+    } catch {
+      pre.textContent = 'No se pudo cargar sin conexion. Abre /edt/MANUAL_AGENTE.md con red para cachearlo.';
+    }
   }
 }
 
@@ -2063,7 +2269,16 @@ function renderSidebarUsuarioRaiz(drawer) {
       }
     });
 
-    foot.append(btnHelp, btnNativeAcc);
+    const btnManual = document.createElement('button');
+    btnManual.type = 'button';
+    btnManual.className = 'btn sm ghost full';
+    btnManual.textContent = 'Manual del Agente (Obligatorio)';
+    btnManual.addEventListener('click', () => {
+      establecerDrawer(false);
+      void abrirManualAgenteObligatorio();
+    });
+
+    foot.append(btnHelp, btnManual, btnNativeAcc);
     pane.append(foot);
   }
 
@@ -2244,7 +2459,16 @@ function renderSidebar() {
     state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir' });
   });
 
-  demoSec.append(demoLbl, btnDemo, btnGuia, swMeta);
+  const btnManualEdt = document.createElement('button');
+  btnManualEdt.type = 'button';
+  btnManualEdt.className = 'btn sm ghost full';
+  btnManualEdt.textContent = 'Manual del Agente (Obligatorio)';
+  btnManualEdt.addEventListener('click', () => {
+    establecerDrawer(false);
+    void abrirManualAgenteObligatorio();
+  });
+
+  demoSec.append(demoLbl, btnDemo, btnGuia, btnManualEdt, swMeta);
   drawer.append(demoSec);
 }
 
@@ -2326,6 +2550,27 @@ function registrarPuentesVentana() {
       mostrarAviso(msg.text.slice(0, 120));
     } else if (msg.type === 'geokatu:superapp:sync-stats') {
       void refrescarMetricasWhatsApp({ forzar: true });
+    } else if (msg.type === 'geokatu:edt:inspect-picked' && msg.punto) {
+      state.inspectPuntos.push(msg.punto);
+      renderBarraInspeccionEdt();
+      mostrarAviso(`Punto #${state.inspectPuntos.length} marcado en ${msg.punto.ruta || 'app'}.`);
+    } else if (msg.type === 'geokatu:edt:drive-inbox-req' && msg.reqId) {
+      try {
+        const ticketsRaw = localStorage.getItem(EDT_TICKETS_INSPECCION_KEY);
+        const driveState = {
+          ok: true,
+          reqId: msg.reqId,
+          type: 'geokatu:edt:drive-inbox-res',
+          projectKey: state.projectKey,
+          spaceId: state.spaceId,
+          autenticado: Boolean(state.usuarioAutenticado),
+          ticketsPendientes: ticketsRaw ? JSON.parse(ticketsRaw).length : 0,
+          manualObligatorioUrl: MANUAL_AGENTE_RUTA,
+        };
+        event.source?.postMessage(driveState, window.location.origin);
+      } catch {
+        // Ignorar
+      }
     }
   });
 }

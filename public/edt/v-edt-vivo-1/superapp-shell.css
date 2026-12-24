@@ -1,4 +1,4 @@
-/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-11) */
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-12) */
 .sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
 .sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
 .sa-drawer{
@@ -108,11 +108,11 @@
   .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Seccion Demo Puerta a Puerta y salud Offline (SA-11) */
+/* Seccion Demo Puerta a Puerta y salud Offline (SA-12) */
 .sa-demo-sec{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .sa-offline-meta{display:block;font-size:.72rem;color:var(--muted);line-height:1.3}
 
-/* Shell Dual GEO | KATU (SA-11) */
+/* Shell Dual GEO | KATU (SA-12) */
 .sa-dual-switch{
   display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
   background:var(--surface2);border:1px solid var(--line);flex:none
@@ -161,7 +161,7 @@
 .sa-wallet-msg{margin:0;font-size:.8rem;color:var(--muted);line-height:1.4}
 .sa-wallet-proof{font-size:.72rem;color:#34d399;font-family:monospace;word-break:break-all}
 
-/* Modulo Nativo Configuracion y Branding KATU (SA-11) */
+/* Modulo Nativo Configuracion y Branding KATU (SA-12) */
 .sa-cfg-card{display:flex;flex-direction:column;gap:12px;margin-bottom:0}
 .sa-cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:560px){.sa-cfg-grid{grid-template-columns:1fr}}
@@ -319,3 +319,26 @@ html[data-katu-root="1"] #app-shell .topbar{justify-content:space-between;gap:8p
   backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer
 }
 .sa-fs-exit[hidden]{display:none}
+
+/* Barra flotante de inspeccion visual y acumulacion de senalamientos EDT (SA-12) */
+.sa-inspect-bar{
+  position:fixed;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:75;
+  max-width:560px;margin:0 auto;padding:10px 12px;border-radius:18px;
+  background:rgba(16,21,33,.97);border:1.5px solid rgba(255,138,53,.65);
+  box-shadow:0 16px 40px rgba(0,0,0,.65);backdrop-filter:blur(14px);
+  display:flex;flex-direction:column;gap:8px;color:#f8fafc
+}
+.sa-inspect-bar[hidden]{display:none}
+.sa-inspect-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sa-inspect-head strong{font-size:.86rem;color:#ffffff}
+.sa-inspect-head small{font-size:.74rem;color:#ffd0ad}
+.sa-inspect-list{display:flex;flex-wrap:wrap;gap:5px;max-height:72px;overflow-y:auto}
+.sa-inspect-chip{
+  font-size:.72rem;padding:3px 8px;border-radius:999px;background:rgba(255,138,53,.18);
+  border:1px solid rgba(255,138,53,.5);color:#ffd0ad
+}
+.sa-inspect-row{display:flex;gap:6px;align-items:center}
+.sa-inspect-row input{
+  flex:1;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.2);
+  background:#090d16;color:#ffffff;font:inherit;font-size:.82rem
+}
