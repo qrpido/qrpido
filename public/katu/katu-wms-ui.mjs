@@ -1,11 +1,11 @@
-// GEOKATU · Interfaz Movil WMS de Produccion (SA-07)
+// GEOKATU · Interfaz Movil WMS de Produccion (SA-08)
 // Cero CDN, cero select nativo, cero alert/confirm/prompt, cero emojis.
 
 import {
   EVENTOS_KATU,
   cargarContextoNegocioLocal,
   crearBusKatu,
-} from './katu-bus.mjs?v=sa7';
+} from './katu-bus.mjs?v=sa8';
 
 import {
   CAUSAS_SALIDA,
@@ -18,7 +18,7 @@ import {
   calcularResumenWms,
   filtrarProductosWms,
   exportarKardexCsv,
-} from './katu-wms.mjs?v=sa7';
+} from './katu-wms.mjs?v=sa8';
 
 import {
   cargarColaWmsLocal,
@@ -27,7 +27,7 @@ import {
   drenarColaWmsNube,
   cargarInventarioWmsNube,
   suscribirSesionFirebase,
-} from './katu-nube.mjs?v=sa7';
+} from './katu-nube.mjs?v=sa8';
 
 const state = {
   productos: cargarInventarioWmsLocal(),

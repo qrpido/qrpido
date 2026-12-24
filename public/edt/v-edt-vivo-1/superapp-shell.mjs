@@ -1,4 +1,4 @@
-// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-07)
+// GEOKATU Super App · Cascaron Multimodal Lateral sobre EDT Studio (SA-08)
 // No modifica app.mjs ni el flujo de agentes DOT/Astra. 100% Offline-First, LRU 2 iframes, popstate y sync nube.
 
 import {
@@ -16,7 +16,7 @@ import {
   cargarProyectoLocal,
   guardarProyectoLocal,
   cargarStatsCacheLocal,
-} from './superapp-tablas.mjs?v=sa7';
+} from './superapp-tablas.mjs?v=sa8';
 
 import {
   sincronizarProyectoNube,
@@ -26,23 +26,30 @@ import {
   cargarBilleteraCacheLocal,
   verificarAccesoGeo,
   cargarAccesoGeoCacheLocal,
-} from './superapp-sync.mjs?v=sa7';
+} from './superapp-sync.mjs?v=sa8';
 
 import {
   POLITICA_COMERCIAL,
   evaluarEstadoBilletera,
-} from './superapp-billetera.mjs?v=sa7';
+} from './superapp-billetera.mjs?v=sa8';
 
 import {
   EVENTOS_KATU,
   crearBusKatu,
-} from '../../katu/katu-bus.mjs?v=sa7';
+} from '../../katu/katu-bus.mjs?v=sa8';
 
 import {
   renderVistaConfiguracionKatu,
-} from '../../katu/katu-config.mjs?v=sa7';
+} from '../../katu/katu-config.mjs?v=sa8';
+
+import {
+  crearControladorOnboardingKatu,
+  renderVistaHubKatu,
+} from '../../katu/katu-onboarding.mjs?v=sa8';
 
 const ICONOS_SVG = {
+  hub: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+  pyrorig: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
   grid: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   edt: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg>',
   tablas: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>',
@@ -86,6 +93,8 @@ const state = {
   geoAccess: { autorizado: false, motivo: 'sin_verificar', nivel: 'invitado' },
   geoChecking: false,
   katuBus: null,
+  onboardingCtrl: null,
+  usuarioAutenticado: false,
 };
 
 function formatearNumero(n) {
@@ -286,6 +295,8 @@ function renderModuloGeo() {
   if (tablasWrap) tablasWrap.hidden = true;
   const cfgWrap = host.querySelector('#sa-config-root');
   if (cfgWrap) cfgWrap.hidden = true;
+  const hubWrap = host.querySelector('#sa-hub-root');
+  if (hubWrap) hubWrap.hidden = true;
 
   let gate = host.querySelector('#sa-geo-gate');
   if (!gate) {
@@ -560,7 +571,9 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
     viewport.hidden = true;
     stage.hidden = false;
     if (!desdePopstate) empujarHistorialSiHaceFalta(moduloId);
-    if (moduloId === 'tablas') {
+    if (moduloId === 'hub') {
+      renderHubVista();
+    } else if (moduloId === 'tablas') {
       renderTablasVista();
       void refrescarMetricasWhatsApp();
       void refrescarBilletera();
@@ -574,6 +587,8 @@ function activarModulo(moduloId, { desdePopstate = false } = {}) {
       if (gateOld) gateOld.hidden = true;
       const cfgOld = stage.querySelector('#sa-config-root');
       if (cfgOld) cfgOld.hidden = true;
+      const hubOld = stage.querySelector('#sa-hub-root');
+      if (hubOld) hubOld.hidden = true;
       renderIframeModulo(moduloId);
     }
   }
@@ -617,6 +632,8 @@ function renderIframeModulo(moduloId) {
   } else {
     const tablasWrap = host.querySelector('#sa-tablas-root');
     if (tablasWrap) tablasWrap.hidden = true;
+    const hubWrap = host.querySelector('#sa-hub-root');
+    if (hubWrap) hubWrap.hidden = true;
   }
 
   // Fix SA-02: restaurar siempre visibilidad de barra y contenedor tras volver de Tablas
@@ -903,6 +920,41 @@ function construirTarjetaWhatsAppAnalytics() {
 }
 
 
+
+function renderHubVista() {
+  const host = document.getElementById('sa-stage');
+  if (!host || !state.config) return;
+  const frameWrap = host.querySelector('#sa-frame-wrap');
+  if (frameWrap) frameWrap.hidden = true;
+  const barOld = host.querySelector('#sa-stage-bar');
+  if (barOld) barOld.hidden = true;
+  const gateOld = host.querySelector('#sa-geo-gate');
+  if (gateOld) gateOld.hidden = true;
+  const tablasOld = host.querySelector('#sa-tablas-root');
+  if (tablasOld) tablasOld.hidden = true;
+  const cfgOld = host.querySelector('#sa-config-root');
+  if (cfgOld) cfgOld.hidden = true;
+
+  let root = host.querySelector('#sa-hub-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'sa-hub-root';
+    root.className = 'sa-tablas-root';
+    host.append(root);
+  }
+  root.hidden = false;
+
+  renderVistaHubKatu(root, {
+    catalogoModulos: CATALOGO_MODULOS,
+    modulosActivos: state.config.modulosActivos,
+    onAbrirModulo: (modId) => activarModulo(modId),
+    onAbrirFlujoGuiado: (opts) => state.onboardingCtrl?.abrirFlujoGuiado(opts),
+    onAbrirPago: () => state.onboardingCtrl?.abrirPasoPago(),
+    onAbrirPromptAgente: () => state.onboardingCtrl?.abrirPromptAgente(),
+    onAviso: (msg) => mostrarAviso(msg),
+  });
+}
+
 function renderConfiguracionVista() {
   const host = document.getElementById('sa-stage');
   if (!host || !state.config) return;
@@ -914,6 +966,8 @@ function renderConfiguracionVista() {
   if (gateOld) gateOld.hidden = true;
   const tablasOld = host.querySelector('#sa-tablas-root');
   if (tablasOld) tablasOld.hidden = true;
+  const hubOld = host.querySelector('#sa-hub-root');
+  if (hubOld) hubOld.hidden = true;
 
   let root = host.querySelector('#sa-config-root');
   if (!root) {
@@ -950,6 +1004,8 @@ function renderTablasVista() {
   if (gateOld) gateOld.hidden = true;
   const cfgOld = host.querySelector('#sa-config-root');
   if (cfgOld) cfgOld.hidden = true;
+  const hubOld = host.querySelector('#sa-hub-root');
+  if (hubOld) hubOld.hidden = true;
 
   let root = host.querySelector('#sa-tablas-root');
   if (!root) {
@@ -1425,7 +1481,16 @@ function renderSidebar() {
     ? `${onlineTxt} · Cache Offline lista (${state.swReadyCount} SW)`
     : `${onlineTxt} · Verificando cache Offline`;
 
-  demoSec.append(demoLbl, btnDemo, swMeta);
+  const btnGuia = document.createElement('button');
+  btnGuia.type = 'button';
+  btnGuia.className = 'btn sm ghost full';
+  btnGuia.textContent = 'Asistente guiado de inicio';
+  btnGuia.addEventListener('click', () => {
+    establecerDrawer(false);
+    state.onboardingCtrl?.abrirFlujoGuiado({ paso: 'elegir' });
+  });
+
+  demoSec.append(demoLbl, btnDemo, btnGuia, swMeta);
   drawer.append(demoSec);
 }
 
@@ -1538,9 +1603,59 @@ function montarCascaron() {
       renderSidebar();
     }).catch(() => {});
   }
+
+  if (esRaizKatu()) {
+    const authScreenVisible = () => {
+      const a = document.getElementById('auth-screen');
+      return Boolean(a && !a.hidden && window.getComputedStyle(a).display !== 'none');
+    };
+    state.onboardingCtrl = crearControladorOnboardingKatu({
+      estaAutenticado: () => state.usuarioAutenticado || !authScreenVisible(),
+      onAplicarBlueprint: ({ blueprint, estado, tablaExtra }) => {
+        if (!state.config) return;
+        state.config = cambiarPerfilProyecto(state.config, blueprint.perfilBase, false);
+        state.config.modulosActivos = [...blueprint.modulos];
+        if (estado.proyectoNombre) state.config.nombre = estado.proyectoNombre;
+        if (tablaExtra && !state.config.tablas.some((t) => t.id === tablaExtra.id)) {
+          state.config.tablas.unshift(tablaExtra);
+          state.activeTableId = tablaExtra.id;
+        }
+        persistirYProgramarSync({ inmediato: true });
+        renderSidebar();
+      },
+      onAbrirModulo: (modId, { demo = false } = {}) => {
+        if (demo) state.demoModeRequest = true;
+        // Asegurar app-shell visible si entro en modo prueba local
+        const authEl = document.getElementById('auth-screen');
+        const shellEl = document.getElementById('app-shell');
+        if (authEl && shellEl && !authEl.hidden) {
+          authEl.hidden = true;
+          shellEl.hidden = false;
+        }
+        activarModulo(modId);
+      },
+      onAviso: (msg) => mostrarAviso(msg),
+      onDispararGoogleAuth: () => {
+        const btnG = document.getElementById('btn-google');
+        if (btnG) btnG.click();
+        else mostrarAviso('Inicia sesion con tu cuenta Google.');
+      },
+      onEntrarLocal: () => {
+        const btnL = document.getElementById('btn-local') || document.getElementById('btn-offline-local');
+        if (btnL) btnL.click();
+      },
+    });
+    const modoInicial = state.onboardingCtrl.evaluarInicioEnRaiz();
+    if (modoInicial === 'hub' && !authScreenVisible()) {
+      activarModulo('hub');
+    }
+  }
+
   // Fix SA-04: escuchar onAuthStateChanged en vez de depender de un timeout fijo (adios carrera 4G lento)
   void suscribirSesionFirebase((user) => {
+    state.usuarioAutenticado = Boolean(user);
     if (!user) return;
+    state.onboardingCtrl?.alAutenticarUsuario();
     void ejecutarSyncNube({ silencioso: true });
     void refrescarAccesoGeo({ forzar: true });
     void refrescarBilletera({ forzar: true });

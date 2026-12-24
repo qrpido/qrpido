@@ -1,10 +1,19 @@
-// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-07)
+// GEOKATU Super App · Motor Offline de Perfiles, Pool LRU de Iframes y Tablas/Analytics (SA-08)
 
 export const STORAGE_PREFIX = 'geokatu.superapp.v1.';
 export const STATS_CACHE_PREFIX = 'geokatu.superapp.stats.v1.';
 export const MAX_LIVE_FRAMES = 2;
 
 export const CATALOGO_MODULOS = Object.freeze([
+  Object.freeze({
+    id: 'hub',
+    titulo: 'Inicio KATU',
+    subtitulo: 'Tu asistente, progreso y herramientas',
+    tipo: 'nativo',
+    fijo: false,
+    ruta: '',
+    grupo: 'nucleo',
+  }),
   Object.freeze({
     id: 'edt',
     titulo: 'Memoria y Tickets',
@@ -94,6 +103,15 @@ export const CATALOGO_MODULOS = Object.freeze([
     fijo: false,
     ruta: '/topografia',
     grupo: 'territorio',
+  }),
+  Object.freeze({
+    id: 'pyrorig',
+    titulo: 'PYRORIG Studio',
+    subtitulo: 'Series animadas y personajes 2D',
+    tipo: 'iframe',
+    fijo: false,
+    ruta: '/pyrorig',
+    grupo: 'creativo',
   }),
   Object.freeze({
     id: 'metricas',

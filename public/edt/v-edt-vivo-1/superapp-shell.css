@@ -1,4 +1,4 @@
-/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-07) */
+/* GEOKATU Super App · Cascaron Multimodal Lateral + Tablas/Analytics + Pulso WA (SA-08) */
 .sa-trigger-btn{border-color:rgba(255,138,53,.45);color:var(--accent)}
 .sa-drawer-backdrop{position:fixed;inset:0;z-index:42;background:rgba(4,6,11,.62);backdrop-filter:blur(6px)}
 .sa-drawer{
@@ -108,11 +108,11 @@
   .sa-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Seccion Demo Puerta a Puerta y salud Offline (SA-07) */
+/* Seccion Demo Puerta a Puerta y salud Offline (SA-08) */
 .sa-demo-sec{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .sa-offline-meta{display:block;font-size:.72rem;color:var(--muted);line-height:1.3}
 
-/* Shell Dual GEO | KATU (SA-07) */
+/* Shell Dual GEO | KATU (SA-08) */
 .sa-dual-switch{
   display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
   background:var(--surface2);border:1px solid var(--line);flex:none
@@ -161,7 +161,7 @@
 .sa-wallet-msg{margin:0;font-size:.8rem;color:var(--muted);line-height:1.4}
 .sa-wallet-proof{font-size:.72rem;color:#34d399;font-family:monospace;word-break:break-all}
 
-/* Modulo Nativo Configuracion y Branding KATU (SA-07) */
+/* Modulo Nativo Configuracion y Branding KATU (SA-08) */
 .sa-cfg-card{display:flex;flex-direction:column;gap:12px;margin-bottom:0}
 .sa-cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:560px){.sa-cfg-grid{grid-template-columns:1fr}}
