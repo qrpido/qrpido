@@ -94,10 +94,32 @@ const box = require('./src/v11/inbox').inbox({ db, key, route });
 const verify = (token) => admin.auth().verifyIdToken(token, true);
 const options = { region: 'us-central1', secrets: [WA_VAULT_KEY], maxInstances: 10, memory: '256MiB' };
 const waPortalApi = onRequest(options, handler({ db, key, box, verify }));
+const WA_RETRY_MAX_AGE_MS = 90 * 1000;
 const waAtender = onDocumentCreated(
   { ...options, document: 'wa11_inbox/{uid}/wa11_chats/{chat}/wa11_text/{item}', retry: true },
-  async ({ data, params: { uid, chat, item } }) => {
+  async (event) => {
+    const { data, params: { uid, chat, item } } = event;
     if (data?.data()?.status !== 'queued') return;
+    const eventMs = Date.parse(event.time || '') || Date.now();
+    if (Date.now() - eventMs > WA_RETRY_MAX_AGE_MS) {
+      const cid = String(item || '').slice(0, 16);
+      console.error(JSON.stringify({ ev: 'wa_work_dead_letter', correlationId: cid, tenantId: uid, messageId: item, reason: 'retry_expired' }));
+      await db.doc('wa11_dead_letter/' + uid + '_' + item).set({
+        comercioId: uid,
+        chat,
+        item,
+        stage: 'work',
+        correlationId: cid,
+        reason: 'retry_expired',
+        at: Date.now(),
+        expiresAt: new Date(Date.now() + 7 * 86400000),
+      }, { merge: true }).catch(() => {});
+      await db.doc('wa11_inbox/' + uid + '/wa11_chats/' + chat).set(
+        { human: true, reason: 'dead_letter', revision: admin.firestore.FieldValue.increment(1) },
+        { merge: true },
+      ).catch(() => {});
+      return;
+    }
     await box.work(uid, chat, item);
   },
 );

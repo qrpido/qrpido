@@ -252,7 +252,7 @@ function router({ db, key, call = classify }) {
     try {
       result = await call(provider, activeModel, token, input);
     } catch {
-      await usage.set({ errores_ia: inc(1) }, { merge: true });
+      await usage.set({ reserva: inc(-reserve), errores_ia: inc(1) }, { merge: true });
       return handoff('ia_no_disponible');
     }
     const { incoming, out, ids } = result;

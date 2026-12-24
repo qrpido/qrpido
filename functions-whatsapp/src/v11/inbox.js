@@ -93,8 +93,12 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
         usage = counter(uid, p);
       const ts = Math.min(time, m.timestampMs);
       const dedupe = db.doc('wa_eventos_dedupe/' + item);
+      try {
       await db.runTransaction(async (tx) => {
-        if ((await tx.get(dedupe)).exists) return;
+        if ((await tx.get(dedupe)).exists) {
+          tx.set(usage, { periodo: p, comercioId: uid, duplicados_webhook: inc(1) }, { merge: true });
+          return;
+        }
         const a = (await tx.get(h)).data() || {};
         const fresh = ts >= (a.sessionUntil || 0);
         const used = fresh ? (await tx.get(usage)).data()?.sesiones_ventana_24h || 0 : 0;
@@ -145,6 +149,20 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
           epoch: a.epoch || 0,
         });
       });
+      } catch (err) {
+        const cid = item.slice(0, 16);
+        console.error(JSON.stringify({ ev: 'wa_accept_error', correlationId: cid, tenantId: uid, messageId: item, error: String(err?.code || err?.message || 'TX_ERROR').slice(0, 120) }));
+        await db.doc('wa11_dead_letter/' + uid + '_' + item).set({
+          comercioId: uid,
+          chat,
+          item,
+          stage: 'accept',
+          correlationId: cid,
+          error: String(err?.code || err?.message || 'TX_ERROR').slice(0, 200),
+          at: time,
+          expiresAt: new Date(time + 7 * day),
+        }, { merge: true }).catch(() => {});
+      }
     }
     return { status: 200, body: { ok: true } };
   }
