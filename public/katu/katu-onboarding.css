@@ -519,3 +519,11 @@ html[data-kf-open="1"],html[data-kf-open="1"] body{overflow:hidden;height:100dvh
 .kf-zip-cta{padding:11px 12px;border-radius:12px;background:rgba(255,122,26,.1);border:1px solid rgba(255,138,53,.42);display:flex;flex-direction:column;gap:7px}
 .kf-zip-cta strong{font-size:.79rem;color:#ffd0a6;line-height:1.3}
 .kf-zip-cta ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:.75rem;color:#e4ebf5;line-height:1.35}
+
+
+/* __KATU_TIME_ROW_V8B__ */
+.kf-time-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center}
+.kf-time-stepper{grid-template-columns:28px 1fr 28px;gap:4px;padding:3px 4px;min-height:40px}
+.kf-time-stepper.is-disabled{opacity:.42;pointer-events:none}
+.kf-time-btn{height:30px;font-size:.95rem;padding:0}
+.kf-time-val{font-size:.84rem}

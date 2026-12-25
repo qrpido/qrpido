@@ -1004,19 +1004,46 @@ export function crearControladorOnboardingKatu({
       // 2. Selector visual de hora Abre / Cierra / 24h en 1 fila
       const hRow = document.createElement('div');
       hRow.className = 'kf-time-row';
-      const inAbre = document.createElement('input');
-      inAbre.type = 'time';
-      inAbre.value = st.waEncuesta.horaAbre;
-      inAbre.disabled = st.waEncuesta.horario24h;
-      inAbre.setAttribute('aria-label', 'Hora de apertura');
-      inAbre.addEventListener('change', () => guardar({ waEncuesta: { ...st.waEncuesta, horaAbre: inAbre.value } }));
+      const crearStepperHora = (prop, defVal, etiqueta) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'kf-time-stepper' + (st.waEncuesta.horario24h ? ' is-disabled' : '');
+        wrap.setAttribute('aria-label', etiqueta);
 
-      const inCierra = document.createElement('input');
-      inCierra.type = 'time';
-      inCierra.value = st.waEncuesta.horaCierra;
-      inCierra.disabled = st.waEncuesta.horario24h;
-      inCierra.setAttribute('aria-label', 'Hora de cierre');
-      inCierra.addEventListener('change', () => guardar({ waEncuesta: { ...st.waEncuesta, horaCierra: inCierra.value } }));
+        const bMenos = document.createElement('button');
+        bMenos.type = 'button';
+        bMenos.className = 'kf-time-btn';
+        bMenos.textContent = '-';
+        bMenos.disabled = st.waEncuesta.horario24h;
+        bMenos.setAttribute('aria-label', 'Restar 30 minutos');
+
+        const val = document.createElement('strong');
+        val.className = 'kf-time-val';
+        val.textContent = st.waEncuesta[prop] || defVal;
+
+        const bMas = document.createElement('button');
+        bMas.type = 'button';
+        bMas.className = 'kf-time-btn';
+        bMas.textContent = '+';
+        bMas.disabled = st.waEncuesta.horario24h;
+        bMas.setAttribute('aria-label', 'Sumar 30 minutos');
+
+        bMenos.addEventListener('click', () => {
+          const next = ajustarHoraMinutos(st.waEncuesta[prop] || defVal, -30);
+          guardar({ waEncuesta: { ...st.waEncuesta, [prop]: next } });
+          renderOverlay();
+        });
+        bMas.addEventListener('click', () => {
+          const next = ajustarHoraMinutos(st.waEncuesta[prop] || defVal, 30);
+          guardar({ waEncuesta: { ...st.waEncuesta, [prop]: next } });
+          renderOverlay();
+        });
+
+        wrap.append(bMenos, val, bMas);
+        return wrap;
+      };
+
+      const inAbre = crearStepperHora('horaAbre', '08:00', 'Hora de apertura');
+      const inCierra = crearStepperHora('horaCierra', '18:00', 'Hora de cierre');
 
       const btn24 = document.createElement('button');
       btn24.type = 'button';
