@@ -2752,7 +2752,7 @@ function montarCascaron() {
       onAviso: (msg) => mostrarAviso(msg),
       onDispararGoogleAuth: dispararGoogleInstantaneo,
       onEntrarLocal: () => {
-        const btnL = document.getElementById('btn-local') || document.getElementById('btn-offline-local');
+        const btnL = document.getElementById('btn-offline-enter') || document.getElementById('btn-local') || document.getElementById('btn-offline-local');
         if (btnL) btnL.click();
       },
     });

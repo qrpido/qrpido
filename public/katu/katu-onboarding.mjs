@@ -431,10 +431,11 @@ export function crearControladorOnboardingKatu({
         '<span>Activar Agente WhatsApp</span>' +
         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
       btnCta.addEventListener('click', () => {
-        guardar({ blueprintId: 'whatsapp', omitido: false });
-        onAplicarBlueprint('whatsapp');
+        st = marcarMisionOnboarding({ ...st, blueprintId: 'whatsapp' }, 'elegir_ruta');
+        const nextPaso = estaAutenticado() ? 'wa_negocio' : 'registro';
         previewBpId = '';
-        irAPaso(estaAutenticado() ? 'wa_negocio' : 'registro');
+        guardar({ blueprintId: 'whatsapp', haUsadoAgente: '', usaAgenteHoy: '', omitido: false });
+        irAPaso(nextPaso);
       });
 
       hero.append(badges, head, copy, chips, btnCta);
