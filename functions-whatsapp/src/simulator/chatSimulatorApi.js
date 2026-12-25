@@ -1,15 +1,8 @@
 'use strict';
 
-/**
- * Endpoint autenticado de Simulador de Chat interno (GWA-10 r6).
- * - Rewrite en Firebase Hosting: /api/wa/simular -> waSimuladorApi (us-central1).
- * - Ejecuta cmvPipeline en modo simulacion: true (0 envíos Meta, 0 escrituras productivas Firestore).
- * - Devuelve respuesta, capa_ejecutada, plantilla_id, estado_auditoria_plantilla,
- *   etiqueta_cierre, handoff_activado, productos_consultados, latencia_ms y tokens_usados.
- */
-
 const { crearProcesadorCmv } = require('../cmv/cmvPipeline');
 const { autorizarSolicitudApi, verificarPermisoComercio } = require('../playbooks/playbookEngine');
+const { evaluarRespuestaSandboxQa } = require('../v12/sandboxQa');
 
 function createChatSimulatorApiHandler({
   db,
@@ -70,7 +63,7 @@ function createChatSimulatorApiHandler({
     try {
       const snap = await db.collection('wa_tenants').doc(comercioId).get();
       if (snap.exists) {
-        tenant = Object.assign({}, snap.data() || {}, {comercioId});
+        tenant = Object.assign({}, snap.data() || {}, { comercioId });
       }
     } catch (_) {
       // Continuar con tenant base en memoria
@@ -87,6 +80,9 @@ function createChatSimulatorApiHandler({
         auditoria_playbooks: body.tenant_preview.auditoria_playbooks || tenant.auditoria_playbooks,
         playbooks: Array.isArray(body.tenant_preview.playbooks) ? body.tenant_preview.playbooks : tenant.playbooks,
         config: body.tenant_preview.config || tenant.config,
+        ...(typeof body.tenant_preview.v12_comercial === 'boolean'
+          ? { v12_comercial: body.tenant_preview.v12_comercial }
+          : {}),
       });
     }
 
@@ -107,6 +103,15 @@ function createChatSimulatorApiHandler({
     });
 
     const tokensUsados = Number(resultado.tokensEntrada || 0) + Number(resultado.tokensSalida || 0);
+    const qaSandbox =
+      body.mode === 'sandbox'
+        ? evaluarRespuestaSandboxQa({
+            mode: 'sandbox',
+            turnosSim: Number(body.turnos_sim || 1),
+            personaId: String(body.persona_id || ''),
+            respuestaBase: resultado.respuesta || '',
+          })
+        : null;
 
     return res.status(200).json({
       ok: true,
@@ -118,9 +123,11 @@ function createChatSimulatorApiHandler({
       estado_auditoria_plantilla: resultado.estadoAuditoriaPlantilla || null,
       etiqueta_cierre: resultado.etiquetaCierre || null,
       handoff_activado: resultado.handoffActivado === true,
+      interactive: resultado.interactive || null,
       productos_consultados: Array.isArray(resultado.productosConsultados) ? resultado.productosConsultados : [],
       latencia_ms: typeof resultado.latenciaMs === 'number' ? resultado.latenciaMs : (Date.now() - inicioMs),
       tokens_usados: tokensUsados,
+      ...(qaSandbox ? { qa_sandbox: qaSandbox } : {}),
     });
   };
 }

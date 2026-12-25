@@ -9,6 +9,7 @@ const { registrarMensajeEntranteVentana24h } = require('./ventana24h');
 /**
  * Valida y extrae mensajes entrantes desde un payload oficial de Meta WhatsApp Cloud API.
  * Rechaza fail-closed payloads malformados.
+ * Soporta texto, botones/listas interactivas, notas de voz (audio) y comprobantes (image/document).
  */
 function extraerMensajesMeta(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -47,15 +48,38 @@ function extraerMensajesMeta(payload) {
         }
         const tsSec = Number(m.timestamp);
         const timestampMs = Number.isFinite(tsSec) && tsSec > 0 ? tsSec * 1000 : null;
+        const caption = String(m.image?.caption || m.document?.caption || '');
+        const mediaId =
+          m.type === 'audio'
+            ? String(m.audio?.id || '').trim().slice(0, 128)
+            : m.type === 'image'
+              ? String(m.image?.id || '').trim().slice(0, 128)
+              : m.type === 'document'
+                ? String(m.document?.id || '').trim().slice(0, 128)
+                : '';
+        const mediaMime =
+          m.type === 'audio'
+            ? String(m.audio?.mime_type || 'audio/ogg').trim().slice(0, 64)
+            : m.type === 'image'
+              ? String(m.image?.mime_type || 'image/jpeg').trim().slice(0, 64)
+              : m.type === 'document'
+                ? String(m.document?.mime_type || 'application/pdf').trim().slice(0, 64)
+                : '';
+        const mediaSha256 = String(m.image?.sha256 || m.document?.sha256 || '').trim().slice(0, 128);
+
         mensajes.push({
           wamid: m.id.trim(),
           from: m.from.trim(),
           phoneNumberId: typeof phoneNumberId === 'string' ? phoneNumberId.trim() : '',
           type: typeof m.type === 'string' ? m.type : 'unknown',
-          text: m.type === 'text' ? String(m.text?.body || '') : String(m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || ''),
+          text:
+            m.type === 'text'
+              ? String(m.text?.body || '')
+              : caption || String(m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || ''),
           interactiveId: String(m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload || '').trim().slice(0, 160),
-          mediaId: m.type === 'audio' ? String(m.audio?.id || '').trim().slice(0, 128) : '',
-          mediaMime: m.type === 'audio' ? String(m.audio?.mime_type || 'audio/ogg').trim().slice(0, 64) : '',
+          mediaId,
+          mediaMime,
+          mediaSha256,
           nombreCliente: contactByWaId.get(m.from) || '',
           timestampMs,
         });
@@ -66,15 +90,6 @@ function extraerMensajesMeta(payload) {
   return { ok: true, mensajes };
 }
 
-/**
- * Orquesta recepcion POST del webhook:
- * 1) Firma HMAC-SHA256 sobre rawBody (fail-closed 401)
- * 2) Parseo y validacion de esquema Meta (fail-closed 400)
- * 3) Enrutamiento multi-tenant + compuerta de comercio activo
- * 4) Deduplicacion atomica por wamid en wa_eventos_dedupe
- * 5) Registro de ventana gratuita de 24h en wa_conversaciones
- * 6) Despacho opcional a hook onMensajeValidado (CMV en GWA-03)
- */
 async function manejarWebhookPost({ rawBody, signatureHeader, comercioIdEsperado = '', deps }) {
   const checkScope = validarComercioIdQuery(comercioIdEsperado);
   if (!checkScope.ok) {

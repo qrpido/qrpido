@@ -1,0 +1,62 @@
+    // ==========================================================
+    // BLOQUE ADITIVO GWA-12: MOTOR COMERCIAL, EDT CONCILIACION Y BUZZ
+    // Reutiliza isAuthenticated(), isOwner(id), isEmployeeOf(id), isSuperAdmin()
+    // ==========================================================
+
+    match /wa12_ops_sessions/{sessionId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }
+
+    match /wa12_slot_locks/{lockId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }
+
+    match /wa12_citas/{citaId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }
+
+    match /wa12_conciliacion_tickets/{ticketId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }
+
+    match /wa12_conciliaciones/{concId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }
+
+    match /wa12_receipt_hashes/{hashId} {
+      allow read, write: if false;
+    }
+
+    match /wa12_commerce_rules/{comercioId} {
+      allow read: if isAuthenticated() && (isSuperAdmin() || isOwner(comercioId) || isEmployeeOf(comercioId));
+      allow write: if false;
+    }
+
+    match /wa12_buzz_reports/{docId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        docId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}$') ||
+        (resource != null && (isOwner(resource.data.comercioId) || isEmployeeOf(resource.data.comercioId)))
+      );
+      allow write: if false;
+    }

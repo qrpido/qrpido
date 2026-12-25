@@ -11,7 +11,14 @@ const { graph, check } = require('./graph');
 const { handoff } = require('./router');
 const { buildMetaPayload } = require('./interactive');
 const { transcribirNotaVoz } = require('./voiceTranscriber');
-const { registrarHuellaEnBatch, normalizarEtiquetaCierre } = require('./huellas');
+const { registrarHuellaEnBatch, normalizarEtiquetaCierre, calcularTiempoColombia } = require('./huellas');
+const { COLECCIONES_V12 } = require('../v12/commercialEngine');
+const {
+  extraerDatosCandidatosTexto,
+  calcularHashComprobante,
+  crearTicketConciliacionEdt,
+} = require('../v12/edtConciliationBridge');
+const { registrarBuzzEnBatch } = require('../v12/buzzAndPatch');
 const day = 86400000,
   hash = (x) => createHash('sha256').update(x).digest('hex');
 const phase = { accepted: 1, sent: 2, failed: 3, delivered: 4, read: 5 };
@@ -96,63 +103,79 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       const ts = Math.min(time, m.timestampMs);
       const dedupe = db.doc('wa_eventos_dedupe/' + item);
       try {
-      await db.runTransaction(async (tx) => {
-        if ((await tx.get(dedupe)).exists) {
-          tx.set(usage, { periodo: p, comercioId: uid, duplicados_webhook: inc(1) }, { merge: true });
-          return;
-        }
-        const a = (await tx.get(h)).data() || {};
-        const fresh = ts >= (a.sessionUntil || 0);
-        const used = fresh ? (await tx.get(usage)).data()?.sesiones_ventana_24h || 0 : 0;
-        const over = fresh ? used >= (t.limites.conversaciones_24h_mes ?? 500) : !!a.over;
-        const latest = ts >= (a.last || 0),
-          last = Math.max(ts, a.last || 0);
-        const human =
-          (!!a.human && (!fresh || !['cuota', 'pausa', 'frecuencia'].includes(a.reason))) ||
-          over ||
-          !t.activo;
-        tx.create(dedupe, { comercioId: uid, expiresAt: new Date(time + 3 * day) });
-        tx.set(
-          h,
-          {
-            last,
-            until: last + day,
-            expiresAt: new Date(last + 2 * day),
-            sessionUntil: fresh ? ts + day : a.sessionUntil,
-            over,
-            pid: m.phoneNumberId,
-            masked: '•••• ' + m.from.slice(-4),
-            recipient: cifrarValor(m.from, key()),
-            latest: latest ? item : a.latest,
-            human,
-            reason: over ? 'cuota' : !t.activo ? 'pausa' : a.reason || '',
-            revision: inc(1),
-          },
-          { merge: true },
-        );
-        tx.set(
-          usage,
-          {
-            periodo: p,
-            comercioId: uid,
-            mensajes_entrantes: inc(1),
-            sesiones_ventana_24h: inc(fresh ? 1 : 0),
-          },
-          { merge: true },
-        );
-        tx.create(r, {
-          at: ts,
-          received: time,
-          expiresAt: new Date(ts + day),
-          dir: 'in',
-          kind: m.type || 'text',
-          ...(m.interactiveId ? { actionId: String(m.interactiveId).slice(0, 160) } : {}),
-          ...(m.mediaId ? { mediaId: String(m.mediaId).slice(0, 128), mediaMime: String(m.mediaMime || 'audio/ogg').slice(0, 64) } : {}),
-          text: cifrarValor(m.text.trim() || '[Adjunto o mensaje no textual]', key()),
-          status: latest && !human ? 'queued' : 'manual',
-          epoch: a.epoch || 0,
+        await db.runTransaction(async (tx) => {
+          if ((await tx.get(dedupe)).exists) {
+            tx.set(usage, { periodo: p, comercioId: uid, duplicados_webhook: inc(1) }, { merge: true });
+            return;
+          }
+          const a = (await tx.get(h)).data() || {};
+          const fresh = ts >= (a.sessionUntil || 0);
+          const used = fresh ? (await tx.get(usage)).data()?.sesiones_ventana_24h || 0 : 0;
+          const over = fresh ? used >= (t.limites.conversaciones_24h_mes ?? 500) : !!a.over;
+          const latest = ts >= (a.last || 0),
+            last = Math.max(ts, a.last || 0);
+          const human =
+            (!!a.human && (!fresh || !['cuota', 'pausa', 'frecuencia'].includes(a.reason))) ||
+            over ||
+            !t.activo;
+          tx.create(dedupe, { comercioId: uid, expiresAt: new Date(time + 3 * day) });
+          tx.set(
+            h,
+            {
+              last,
+              until: last + day,
+              expiresAt: new Date(last + 2 * day),
+              sessionUntil: fresh ? ts + day : a.sessionUntil,
+              over,
+              pid: m.phoneNumberId,
+              masked: '•••• ' + m.from.slice(-4),
+              recipient: cifrarValor(m.from, key()),
+              latest: latest ? item : a.latest,
+              human,
+              reason: over ? 'cuota' : !t.activo ? 'pausa' : a.reason || '',
+              revision: inc(1),
+            },
+            { merge: true },
+          );
+          tx.set(
+            usage,
+            {
+              periodo: p,
+              comercioId: uid,
+              mensajes_entrantes: inc(1),
+              sesiones_ventana_24h: inc(fresh ? 1 : 0),
+            },
+            { merge: true },
+          );
+          tx.create(r, {
+            at: ts,
+            received: time,
+            expiresAt: new Date(ts + day),
+            dir: 'in',
+            kind: m.type || 'text',
+            ...(m.interactiveId ? { actionId: String(m.interactiveId).slice(0, 160) } : {}),
+            ...(m.mediaId ? { mediaId: String(m.mediaId).slice(0, 128), mediaMime: String(m.mediaMime || 'audio/ogg').slice(0, 64) } : {}),
+            ...(m.mediaSha256 ? { mediaSha256: String(m.mediaSha256).slice(0, 128) } : {}),
+            text: cifrarValor(m.text.trim() || '[Adjunto o mensaje no textual]', key()),
+            status: latest && !human ? 'queued' : 'manual',
+            epoch: a.epoch || 0,
+          });
         });
-      });
+
+        if (t.v12_comercial === true) {
+          await db.collection(COLECCIONES_V12.sessions).doc(`${uid}__${chat}`).set(
+            {
+              comercioId: uid,
+              chat,
+              last_user_msg_ms: ts,
+              ventana_24h_expira_en_ms: ts + day,
+              retoma_count: 0,
+              actualizado_en_ms: time,
+              expiresAt: new Date(time + 2 * day),
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
       } catch (err) {
         const cid = item.slice(0, 16);
         console.error(JSON.stringify({ ev: 'wa_accept_error', correlationId: cid, tenantId: uid, messageId: item, error: String(err?.code || err?.message || 'TX_ERROR').slice(0, 120) }));
@@ -214,11 +237,13 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
           JSON.stringify(tenant.variables_negocio) !== JSON.stringify(expected.vars)
         )
           return false;
-      } else check(curr.human && curr.epoch === expected.epoch, 'TOMA_EL_CHAT');
+      } else if (mode !== 'system') {
+        check(curr.human && curr.epoch === expected.epoch, 'TOMA_EL_CHAT');
+      }
       tx.create(r, {
         at: time,
         expiresAt: new Date(time + day),
-        dir: mode,
+        dir: mode === 'system' ? 'bot' : mode,
         text: cifrarValor(text, key()),
         status: 'sending',
         layer: decision.layer || 'MANUAL',
@@ -290,9 +315,44 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       motivoHumano: decision.human ? (decision.why || 'revision') : (!id ? status : ''),
       etiquetasCierre: Array.isArray(decision.tags) ? decision.tags : [],
     });
+    if (decision.buzzFlags || decision.sinStockSku || decision.pagoFriccion) {
+      registrarBuzzEnBatch({
+        db,
+        batch,
+        comercioId: uid,
+        tsMs: time,
+        flags: decision.buzzFlags || null,
+        horaCol: calcularTiempoColombia(time).horaKey,
+        sinStockSku: decision.sinStockSku || '',
+        pagoFriccion: decision.pagoFriccion === true,
+      });
+    }
     await batch.commit();
     return { status };
   }
+
+  async function sendSystemNotice(uid, chat, text, meta = {}) {
+    const h = head(uid, chat);
+    const a = (await h.get()).data();
+    if (!a || !(a.until > now() + 2000)) {
+      return { ok: false, motivo: 'VENTANA_CERRADA', requierePlantillaMeta: true };
+    }
+    const itemId = hash('sys:' + (meta.idempotencyKey || `${uid}:${chat}:${now()}`));
+    try {
+      const out = await dispatch(uid, chat, itemId, String(text || '').trim(), 'system', {}, {
+        layer: meta.layer || 'SISTEMA',
+        tags: Array.isArray(meta.tags) ? meta.tags : [],
+      });
+      return { ok: out.status === 'accepted' || out.duplicate === true, status: out.status };
+    } catch (e) {
+      return {
+        ok: false,
+        motivo: e.publicCode || e.message || 'ERROR_ENVIO_SISTEMA',
+        requierePlantillaMeta: e.publicCode === 'VENTANA_CERRADA',
+      };
+    }
+  }
+
   async function work(uid, chat, item) {
     const h = head(uid, chat),
       r = msg(h, item);
@@ -327,7 +387,6 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       await h.update({ human: true, reason: 'frecuencia', revision: inc(1) });
       return;
     }
-    // Agrupar fragmentos pendientes. Nunca usar el historial completo como prompt.
     const history = await h
       .collection('wa11_text')
       .where('at', '>=', m.at - 3500)
@@ -342,14 +401,71 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       )
       .sort((x, y) => x.at - y.at || x.received - y.received);
     const activeDraft = a.draft && Number(a.draft.until || 0) > now() ? a.draft : null;
+    const textoUnido = parts.map((x) => descifrarValor(x.text, key())).join(' ');
+    const tieneComprobanteImg = parts.some((x) => x.kind === 'image' || x.kind === 'document');
     let decision;
-    if (parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))) {
-      decision = await route(t, parts.map((x) => descifrarValor(x.text, key())).join(' '), false, {
+
+    if (tieneComprobanteImg && t.v12_comercial === true) {
+      const imgPart = parts.find((x) => x.kind === 'image' || x.kind === 'document') || {};
+      const cand = extraerDatosCandidatosTexto(textoUnido);
+      const rHash = calcularHashComprobante({
+        mediaId: imgPart.mediaSha256 || imgPart.mediaId || item,
+        monto: cand.amountCandidateCop,
+        referencia: cand.referenceCandidate,
+        texto: textoUnido,
+      });
+      const tktRes = await crearTicketConciliacionEdt({
+        db,
+        tenant: t,
+        chat,
+        amountCop: cand.amountCandidateCop,
+        referenceCandidate: cand.referenceCandidate,
+        receiptHash: rHash,
+        bankEntity: cand.bankEntity,
+        mediaId: imgPart.mediaId || '',
+        ahoraMs: now(),
+      });
+      if (tktRes.duplicado) {
+        decision = {
+          text: 'Este comprobante ya fue registrado previamente en otra operación. Por favor verifica tu transferencia o envíanos un soporte diferente.',
+          human: true,
+          why: 'pago',
+          layer: 'CONCILIACION',
+          pagoFriccion: true,
+        };
+      } else {
+        decision = {
+          text: `Recibimos tu comprobante (Ticket ${tktRes.ticket?.ticket_id || 'en revisión'}). Estamos validando el ingreso real en cuenta y te confirmaremos por aquí en cuanto quede conciliado.`,
+          human: false,
+          why: 'pago',
+          layer: 'CONCILIACION',
+          ids: ['v12_ticket_conciliacion'],
+          tags: ['Seguimiento'],
+        };
+      }
+    } else if (parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))) {
+      decision = await route(t, textoUnido, false, {
         chat,
         nowMs: now(),
         actionId: [...parts].reverse().find((x) => x.actionId)?.actionId || '',
         draft: activeDraft,
       });
+      if (decision.abrirTicketConciliacion && t.v12_comercial === true) {
+        const cand = extraerDatosCandidatosTexto(textoUnido);
+        const tktRes = await crearTicketConciliacionEdt({
+          db,
+          tenant: t,
+          chat,
+          amountCop: cand.amountCandidateCop,
+          referenceCandidate: cand.referenceCandidate,
+          bankEntity: cand.bankEntity,
+          ahoraMs: now(),
+        });
+        if (tktRes.ok && tktRes.ticket?.ticket_id) {
+          decision.text = `Registramos tu reporte de pago en el ticket ${tktRes.ticket.ticket_id}. El negocio verificará el ingreso en cuenta y te confirmará por aquí automáticamente.`;
+          decision.human = false;
+        }
+      }
     } else if (parts.length && parts.every((x) => x.kind === 'audio' && x.mediaId) && t.capacidades?.notas_voz !== false) {
       const lastAudio = parts[parts.length - 1];
       const tr = await transcribe({
@@ -474,6 +590,6 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
     );
     return dispatch(uid, b.chat, hash('manual:' + b.id), b.text.trim(), 'owner', { epoch: b.epoch });
   }
-  return { accept, work, portal };
+  return { accept, work, portal, sendSystemNotice };
 }
 module.exports = { inbox, hash };

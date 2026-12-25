@@ -12,6 +12,11 @@ const { leerSecretoBoveda } = require('../security/credentialsVault');
 const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
 const { normalizarLimitesTenant } = require('../security/tenantGate');
 const {
+  CANCELAR_CONVERSACION_RE,
+  evaluarFlujoComercialDeterminista,
+} = require('../v12/commercialEngine');
+const { detectarBuzzFlags } = require('../v12/buzzAndPatch');
+const {
   FieldValue: { increment: inc },
 } = require('firebase-admin/firestore');
 const providers = {
@@ -182,19 +187,62 @@ function router({ db, key, call = classify }) {
       q = n(s);
     if (/\b(asesor|humano|operador|persona real|hablar con alguien|agente)\b/.test(q))
       return handoff('humano');
-    if (/\b(pague|comprobante|consigne|transferi|ya pagado)\b/.test(q)) return handoff('pago');
+    if (/\b(pague|comprobante|consigne|transferi|ya pagado)\b/.test(q)) {
+      return { ...handoff('pago'), abrirTicketConciliacion: t?.v12_comercial === true };
+    }
     if (/\b(queja|reclamo|pesimo|inconforme)\b/.test(q)) return handoff('reclamo');
     const actionId = String(ctx.actionId || '').trim();
     const draft = ctx.draft || null;
     if (actionId === 'sys:humano') return { ...handoff('humano'), draft: null };
     if ((!q && !actionId) || s.length > 600 || analizarEntradaUsuario(s).sospechoso) return handoff();
-    if (db && t?.comercioId) {
-      const txCtx = { db, tenant: t, message: s, norm: q, chat: ctx.chat || '', sim, nowMs: ctx.nowMs || Date.now(), actionId, draft, key, calendarSync: ctx.calendarSync || null };
-      const txAgenda = await manejarAgendaV11(txCtx);
-      if (txAgenda) return txAgenda;
-      const txCat = await manejarCatalogoV11(txCtx);
-      if (txCat) return txCat;
+
+    // GWA-12: Freno explicito de salida para evitar fatiga comercial
+    if (t?.v12_comercial === true && CANCELAR_CONVERSACION_RE.test(q)) {
+      const cancelRes = await evaluarFlujoComercialDeterminista({
+        db,
+        tenant: t,
+        chat: ctx.chat || '',
+        texto: s,
+        ahoraMs: ctx.nowMs || Date.now(),
+        simulacion: sim,
+      });
+      if (cancelRes) return cancelRes;
     }
+
+    // Motores transaccionales nativos de 95e3146 (agendaEngine + catalogoEngine con botones interactivos)
+    if (db && t?.comercioId) {
+      const txCtx = {
+        db,
+        tenant: t,
+        message: s,
+        norm: q,
+        chat: ctx.chat || '',
+        sim,
+        nowMs: ctx.nowMs || Date.now(),
+        actionId,
+        draft,
+        key,
+        calendarSync: ctx.calendarSync || null,
+      };
+      const txAgenda = await manejarAgendaV11(txCtx);
+      if (txAgenda) return { ...txAgenda, buzzFlags: detectarBuzzFlags({ texto: s, capa: txAgenda.layer || 'AGENDA_TX' }) };
+      const txCat = await manejarCatalogoV11(txCtx);
+      if (txCat) return { ...txCat, buzzFlags: detectarBuzzFlags({ texto: s, capa: txCat.layer || 'CATALOGO_TX' }) };
+
+      // Respaldo comercial GWA-12 (venta cruzada, agotados y seguimiento de sesion para retomas 24h)
+      if (t?.v12_comercial === true) {
+        const detV12 = await evaluarFlujoComercialDeterminista({
+          db,
+          tenant: t,
+          chat: ctx.chat || '',
+          texto: s,
+          ahoraMs: ctx.nowMs || Date.now(),
+          simulacion: sim,
+        });
+        if (detV12) return detV12;
+      }
+    }
+
     if (/\b(cancelar|cambiar|reagendar|anular)\b/.test(q)) return handoff('cambios');
     if (risk.test(q)) return handoff();
     const bank = approved(t).filter(
@@ -221,6 +269,7 @@ function router({ db, key, call = classify }) {
         layer,
         ids,
         tags: [...new Set(ps.map((p) => p.tag).filter(Boolean))],
+        buzzFlags: detectarBuzzFlags({ texto: s, capa: layer }),
       };
     }
     if (matches.length > 2) return handoff();

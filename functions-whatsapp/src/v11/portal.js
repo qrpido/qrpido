@@ -4,6 +4,15 @@ const { providers } = require('./router');
 const { check } = require('./graph');
 const { guardarItemBoveda, leerSecretoBoveda } = require('../security/credentialsVault');
 const { gestionarCalendarioPortal } = require('./calendarSync');
+const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
+const { COLECCIONES_V12, leerReglasComercio } = require('../v12/commercialEngine');
+const { resolverTicketConciliacion } = require('../v12/edtConciliationBridge');
+const {
+  generarInformeProactivoOwner,
+  construirPaqueteAuditoriaFrontera,
+  aplicarParcheJsonComercio,
+} = require('../v12/buzzAndPatch');
+
 function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
   return async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -22,6 +31,80 @@ function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
       if (['inicio', 'finalizar'].includes(action)) {
         check(session.email_verified === true, 'VERIFICA_CORREO');
         result = await connect(uid, action, b);
+      } else if (action === 'tickets-conciliacion') {
+        const snap = await db
+          .collection(COLECCIONES_V12.tickets)
+          .where('comercioId', '==', uid)
+          .limit(60)
+          .get();
+        const tickets = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+          .sort((a, b2) => Number(b2.creado_en_ms || 0) - Number(a.creado_en_ms || 0))
+          .slice(0, 40);
+        result = { tickets };
+      } else if (action === 'resolver-ticket') {
+        const out = await resolverTicketConciliacion({
+          db,
+          ticketId: b.ticketId,
+          comercioId: uid,
+          nuevoEstado: b.estado,
+          montoRecibidoCop: b.montoRecibidoCop,
+          resolutionNote: b.nota,
+          resueltoPor: uid,
+        });
+        check(out.ok, out.error || 'NO_RESUELTO');
+        result = out;
+      } else if (action === 'buzz-informe') {
+        const periodo = obtenerPeriodoMensual();
+        const [buzzSnap, statsSnap, reglasDoc] = await Promise.all([
+          db.collection(COLECCIONES_V12.buzz).doc(`${uid}_${periodo}`).get(),
+          db.doc(`wa11_stats/${uid}_${periodo}`).get(),
+          leerReglasComercio(db, uid),
+        ]);
+        result = {
+          informe: generarInformeProactivoOwner({
+            buzzDoc: buzzSnap.exists ? buzzSnap.data() : {},
+            statsDoc: statsSnap.exists ? statsSnap.data() : {},
+            reglasDoc,
+          }),
+        };
+      } else if (action === 'exportar-paquete-ia') {
+        const periodo = obtenerPeriodoMensual();
+        const [tSnap, buzzSnap, statsSnap, reglasDoc] = await Promise.all([
+          db.doc(`wa_tenants/${uid}`).get(),
+          db.collection(COLECCIONES_V12.buzz).doc(`${uid}_${periodo}`).get(),
+          db.doc(`wa11_stats/${uid}_${periodo}`).get(),
+          leerReglasComercio(db, uid),
+        ]);
+        result = construirPaqueteAuditoriaFrontera({
+          comercioId: uid,
+          tenant: tSnap.exists ? tSnap.data() : {},
+          buzzDoc: buzzSnap.exists ? buzzSnap.data() : {},
+          statsDoc: statsSnap.exists ? statsSnap.data() : {},
+          reglasDoc,
+        });
+      } else if (action === 'importar-parche-ia') {
+        const out = await aplicarParcheJsonComercio({
+          db,
+          comercioId: uid,
+          rawPatch: b.patch,
+          actorUid: uid,
+        });
+        if (!out.ok) {
+          return res.status(400).json({ ok: false, error: out.error, rechazadas: out.rechazadas || [] });
+        }
+        result = out;
+      } else if (action === 'modo-comercial-v12') {
+        const habilitado = b.v12_comercial === true;
+        await db.doc(`wa_tenants/${uid}`).set(
+          {
+            comercioId: uid,
+            v12_comercial: habilitado,
+            actualizado_en_ms: Date.now(),
+          },
+          { merge: true }
+        );
+        result = { v12_comercial: habilitado };
       } else if (['proveedor', 'configurar', 'meta'].includes(action)) {
         check(
           (await db.doc('Usuarios_Admin/' + uid).get()).data()?.rol === 'superadmin',

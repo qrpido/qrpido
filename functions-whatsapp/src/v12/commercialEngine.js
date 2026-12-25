@@ -1,0 +1,712 @@
+'use strict';
+
+/**
+ * GEOKATU GWA-12 · Nucleo Determinista Comercial, Agenda Atomica y Cobro ($0 tokens).
+ * - Compatible con agendaEngine.js, catalogoEngine.js y webhookPasarelasPOS (Wompi / Bold).
+ * - Bloqueos atomicos con TTL de 15 minutos en wa12_slot_locks.
+ * - Cierre de venta estrictamente idempotente (commerce_id:reference_code).
+ * - Freno explicito CANCELADO_USUARIO y venta cruzada contextual (max 1 sugerencia).
+ */
+
+const crypto = require('node:crypto');
+const { normalizarTextoMatch } = require('../playbooks/playbookEngine');
+
+const COLECCIONES_V12 = Object.freeze({
+  sessions: 'wa12_ops_sessions',
+  slotLocks: 'wa12_slot_locks',
+  citas: 'wa12_citas',
+  tickets: 'wa12_conciliacion_tickets',
+  conciliaciones: 'wa12_conciliaciones',
+  receiptHashes: 'wa12_receipt_hashes',
+  rules: 'wa12_commerce_rules',
+  buzz: 'wa12_buzz_reports',
+});
+
+const DEFAULT_LOCK_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_SESSION_TTL_MS = 48 * 60 * 60 * 1000;
+const CANCELAR_CONVERSACION_RE =
+  /\b(cancelar conversacion|cancelar compra|cancelar pedido|no quiero continuar|salir del chat|detener mensajes|no me escriban|dejalo asi|ya no quiero)\b/;
+
+function sha256Hex(input) {
+  return crypto.createHash('sha256').update(String(input || ''), 'utf8').digest('hex');
+}
+
+function sanitizarIdDoc(raw, maxLen = 96) {
+  return String(raw || '')
+    .trim()
+    .replace(/[^A-Za-z0-9_.:-]+/g, '_')
+    .slice(0, maxLen);
+}
+
+function construirIdempotencyKey(comercioId, referenceCode) {
+  const c = sanitizarIdDoc(comercioId, 64);
+  const r = sanitizarIdDoc(referenceCode, 80);
+  if (!c || !r) throw new Error('IDEMPOTENCY_KEY_INVALIDA');
+  return `${c}:${r}`;
+}
+
+function formatearCop(valor) {
+  const n = Math.round(Number(valor) || 0);
+  return '$' + n.toLocaleString('es-CO');
+}
+
+function fechaColombiaIso(ms = Date.now()) {
+  const d = new Date(Number(ms) - 5 * 3600000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+async function leerReglasComercio(db, comercioId) {
+  if (!db || !comercioId) return {};
+  try {
+    const snap = await db.collection(COLECCIONES_V12.rules).doc(String(comercioId)).get();
+    return snap.exists ? snap.data() || {} : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', limite = 12, reglas = {} }) {
+  if (!db || !comercioId) {
+    return { ok: false, productos: [], agotados: [], alternativas: [] };
+  }
+  const dirRef = db.collection('Directorio').doc(String(comercioId));
+  let snap = await dirRef.collection('productos').limit(120).get();
+  if (snap.empty) {
+    snap = await dirRef.collection('Inventario').limit(120).get();
+  }
+
+  const q = normalizarTextoMatch(busqueda);
+  const tokensQ = q.split(' ').filter((w) => w.length >= 3);
+  const disponibles = [];
+  const agotados = [];
+
+  for (const doc of snap.docs) {
+    const p = doc.data() || {};
+    if (p.activo === false || p.eliminado === true) continue;
+    const nombre = String(p.nombre || p.titulo || '').trim();
+    if (!nombre) continue;
+    const sku = String(p.sku || p.codigo_barras || doc.id).trim();
+    const categoria = String(p.categoria || '').trim();
+    const precio = Number(p.precio);
+    if (!Number.isFinite(precio) || precio < 0) continue;
+
+    const stockRaw = p.stock_actual !== undefined ? p.stock_actual : p.stock;
+    const stock = Number.isFinite(Number(stockRaw)) ? Math.max(0, Number(stockRaw)) : 1;
+
+    if (q) {
+      const hay = normalizarTextoMatch(`${nombre} ${sku} ${categoria}`);
+      const exacto = hay.includes(q);
+      const parcial = tokensQ.length > 0 && tokensQ.some((t) => hay.includes(t));
+      if (!exacto && !parcial) continue;
+    }
+
+    const item = {
+      productoId: doc.id,
+      sku,
+      nombre,
+      categoria,
+      precio: Math.round(precio),
+      stock,
+      duracion_min: Number.isFinite(Number(p.duracion_min)) ? Number(p.duracion_min) : 45,
+      moneda: p.moneda || 'COP',
+    };
+
+    if (stock > 0) disponibles.push(item);
+    else agotados.push(item);
+  }
+
+  const alternativas = [];
+  const mapaAlt = reglas?.out_of_stock_alternatives && typeof reglas.out_of_stock_alternatives === 'object'
+    ? reglas.out_of_stock_alternatives
+    : {};
+  for (const ag of agotados) {
+    const alt = mapaAlt[ag.sku] || mapaAlt[ag.productoId] || mapaAlt[normalizarTextoMatch(ag.nombre)];
+    if (alt) alternativas.push({ para: ag.nombre, alternativa: String(alt) });
+  }
+
+  return {
+    ok: true,
+    productos: disponibles.slice(0, Math.max(1, Math.min(Number(limite) || 12, 30))),
+    agotados: agotados.slice(0, 5),
+    alternativas,
+  };
+}
+
+function seleccionarVentaCruzada(productoPrincipal, reglas = {}) {
+  const rules = Array.isArray(reglas?.cross_sell_rules) ? reglas.cross_sell_rules : [];
+  if (!rules.length) return null;
+  const nombreNorm = normalizarTextoMatch(productoPrincipal?.nombre || '');
+  const catNorm = normalizarTextoMatch(productoPrincipal?.categoria || '');
+  const skuNorm = normalizarTextoMatch(productoPrincipal?.sku || '');
+
+  for (const r of rules) {
+    if (!r || typeof r !== 'object') continue;
+    const trig = normalizarTextoMatch(r.trigger || r.cuando || '');
+    const sug = String(r.suggestion || r.ofrecer || '').trim();
+    if (!sug) continue;
+    if (!trig || nombreNorm.includes(trig) || catNorm.includes(trig) || skuNorm === trig) {
+      return sug.slice(0, 180);
+    }
+  }
+  return null;
+}
+
+async function consultarDisponibilidadAgenda({
+  db,
+  comercioId,
+  fechaIso,
+  duracionMin = 45,
+  ahoraMs = Date.now(),
+  reglas = {},
+}) {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(fechaIso || ''))
+    ? String(fechaIso)
+    : fechaColombiaIso(ahoraMs);
+  const buffers = reglas?.schedule_buffers && typeof reglas.schedule_buffers === 'object'
+    ? reglas.schedule_buffers
+    : {};
+  const horaInicio = Number.isInteger(buffers.hora_inicio) ? buffers.hora_inicio : 8;
+  const horaFin = Number.isInteger(buffers.hora_fin) ? buffers.hora_fin : 19;
+  const pasoMin = Math.max(15, Math.min(120, Number(duracionMin) || Number(buffers.duracion_default_min) || 45));
+  const capacidad = Math.max(1, Math.min(20, Number(buffers.capacidad_simultanea) || 1));
+  const festivos = Array.isArray(buffers.festivos) ? buffers.festivos : [];
+
+  if (festivos.includes(fecha)) {
+    return { ok: true, fecha, festivo: true, franjas: [] };
+  }
+
+  const ocupacion = new Map();
+  if (db) {
+    const locksSnap = await db
+      .collection(COLECCIONES_V12.slotLocks)
+      .where('comercioId', '==', String(comercioId))
+      .limit(200)
+      .get();
+    for (const d of locksSnap.docs) {
+      const x = d.data() || {};
+      if (x.fecha !== fecha) continue;
+      const activo =
+        x.status === 'CONFIRMADO' ||
+        (x.status === 'BLOQUEADO' && Number(x.expires_at_ms || 0) > ahoraMs);
+      if (activo && x.hora) {
+        ocupacion.set(x.hora, (ocupacion.get(x.hora) || 0) + 1);
+      }
+    }
+  }
+
+  const franjas = [];
+  for (let mins = horaInicio * 60; mins + pasoMin <= horaFin * 60; mins += pasoMin) {
+    const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+    const mm = String(mins % 60).padStart(2, '0');
+    const hora = `${hh}:${mm}`;
+    const usados = ocupacion.get(hora) || 0;
+    if (usados < capacidad) {
+      franjas.push({
+        slotKey: `${fecha}T${hora}`,
+        fecha,
+        hora,
+        cupos_libres: capacidad - usados,
+      });
+    }
+    if (franjas.length >= 6) break;
+  }
+
+  return { ok: true, fecha, festivo: false, franjas };
+}
+
+async function bloquearCupoAtomico({
+  db,
+  comercioId,
+  slotKey,
+  chat,
+  orderId,
+  servicio = 'Servicio agendado',
+  duracionMin = 45,
+  montoPesos = 0,
+  ttlMs = DEFAULT_LOCK_TTL_MS,
+  ahoraMs = Date.now(),
+}) {
+  const safeCom = sanitizarIdDoc(comercioId, 64);
+  const safeSlot = sanitizarIdDoc(slotKey, 48);
+  if (!safeCom || !safeSlot || !chat) {
+    return { ok: false, motivo: 'PARAMETROS_BLOQUEO_INVALIDOS' };
+  }
+  const lockId = `${safeCom}__${safeSlot}`;
+  const ref = db.collection(COLECCIONES_V12.slotLocks).doc(lockId);
+  const fecha = String(slotKey).slice(0, 10);
+  const hora = String(slotKey).includes('T') ? String(slotKey).split('T')[1].slice(0, 5) : '';
+  const expMs = ahoraMs + Math.max(60000, Number(ttlMs) || DEFAULT_LOCK_TTL_MS);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const cur = snap.exists ? snap.data() || {} : null;
+    if (cur) {
+      if (cur.status === 'CONFIRMADO') {
+        return { ok: false, motivo: 'CUPO_CONFIRMADO_OCUPADO', lockId };
+      }
+      if (
+        cur.status === 'BLOQUEADO' &&
+        Number(cur.expires_at_ms || 0) > ahoraMs &&
+        cur.chat !== chat
+      ) {
+        return {
+          ok: false,
+          motivo: 'CUPO_RESERVADO_TEMPORALMENTE',
+          lockId,
+          expira_en_ms: cur.expires_at_ms,
+        };
+      }
+    }
+
+    const lockDoc = {
+      lock_id: lockId,
+      comercioId: safeCom,
+      slot_key: safeSlot,
+      fecha,
+      hora,
+      chat: String(chat),
+      order_id: String(orderId || ''),
+      servicio: String(servicio || '').slice(0, 120),
+      duracion_min: Number(duracionMin) || 45,
+      monto_pesos: Math.round(Number(montoPesos) || 0),
+      status: 'BLOQUEADO',
+      creado_en_ms: ahoraMs,
+      expires_at_ms: expMs,
+      expiresAt: new Date(expMs + 3600000),
+    };
+    tx.set(ref, lockDoc, { merge: false });
+    return { ok: true, lock: lockDoc };
+  });
+}
+
+async function liberarCupoAtomico({ db, comercioId, slotKey, motivo = 'expirado', ahoraMs = Date.now() }) {
+  const safeCom = sanitizarIdDoc(comercioId, 64);
+  const safeSlot = sanitizarIdDoc(slotKey, 48);
+  if (!safeCom || !safeSlot) return { ok: false };
+  const ref = db.collection(COLECCIONES_V12.slotLocks).doc(`${safeCom}__${safeSlot}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { ok: true, liberado: false };
+    const cur = snap.data() || {};
+    if (cur.status === 'CONFIRMADO') return { ok: false, motivo: 'YA_CONFIRMADO' };
+    tx.update(ref, {
+      status: 'LIBERADO',
+      motivo_liberacion: String(motivo).slice(0, 80),
+      actualizado_en_ms: ahoraMs,
+      expiresAt: new Date(ahoraMs + 3600000),
+    });
+    return { ok: true, liberado: true };
+  });
+}
+
+async function generarCobroDeterminista({
+  db,
+  comercioId,
+  orderId,
+  montoPesos,
+  pasarelaPreferida = '',
+  ahoraMs = Date.now(),
+}) {
+  const safeCom = sanitizarIdDoc(comercioId, 64);
+  const safeOrd = sanitizarIdDoc(orderId || `WA${ahoraMs}`, 32);
+  const monto = Math.round(Number(montoPesos) || 0);
+  if (!safeCom || !safeOrd || monto <= 0) {
+    return { ok: false, motivo: 'MONTO_O_ORDEN_INVALIDA' };
+  }
+
+  const hashRef = sha256Hex(`${safeCom}|${safeOrd}|${monto}`).slice(0, 16).toUpperCase();
+  const referenceCode = `GKWA_${safeOrd.slice(0, 14)}_${hashRef}`;
+
+  const negRef = db.collection('Directorio').doc(safeCom);
+  const [bovSnap, negSnap] = await Promise.all([
+    negRef.collection('Boveda_Pasarelas_Privada').doc('Credenciales').get(),
+    negRef.get(),
+  ]);
+  const boveda = bovSnap.exists ? bovSnap.data() || {} : {};
+  const cfgPub = negSnap.exists ? negSnap.data()?.configuracion_pos || {} : {};
+  const pasarela = String(pasarelaPreferida || boveda.pasarela || cfgPub.pasarela_activa || 'MANUAL').toUpperCase();
+  const pubKey = String(boveda.public_key || cfgPub.pasarela_public_key || '').trim();
+  const secKey = String(boveda.secret_key || '').trim();
+
+  let urlCheckout = '';
+  if (pubKey && (pasarela === 'WOMPI' || pasarela === 'BOLD')) {
+    if (pasarela === 'BOLD') {
+      const firma = secKey ? sha256Hex(`${referenceCode}${monto}COP${secKey}`) : '';
+      urlCheckout =
+        `https://checkout.bold.co/payment/${encodeURIComponent(pubKey)}` +
+        `?order_id=${encodeURIComponent(referenceCode)}&amount=${monto}&currency=COP` +
+        (firma ? `&integrity_signature=${encodeURIComponent(firma)}` : '');
+    } else {
+      const montoCentavos = monto * 100;
+      const firma = secKey ? sha256Hex(`${referenceCode}${montoCentavos}COP${secKey}`) : '';
+      urlCheckout =
+        `https://checkout.wompi.co/p/?public-key=${encodeURIComponent(pubKey)}` +
+        `&currency=COP&amount-in-cents=${montoCentavos}&reference=${encodeURIComponent(referenceCode)}` +
+        (firma ? `&signature:integrity=${encodeURIComponent(firma)}` : '');
+    }
+
+    await Promise.all([
+      db.collection('Indices_Pasarela_POS').doc(referenceCode).set(
+        {
+          idNegocio: safeCom,
+          tktId: safeOrd,
+          origen: 'whatsapp_v12',
+          pasarela,
+          ambiente: boveda.ambiente || 'PRODUCCION',
+          monto_pesos: monto,
+          creado_en_ms: ahoraMs,
+        },
+        { merge: true }
+      ),
+      negRef.collection('Pagos_POS_EnVivo').doc(safeOrd).set(
+        {
+          estado: 'PENDIENTE',
+          origen: 'whatsapp_v12',
+          pasarela,
+          ambiente: boveda.ambiente || 'PRODUCCION',
+          referencia: referenceCode,
+          monto_pesos: monto,
+          creado_en_ms: ahoraMs,
+        },
+        { merge: true }
+      ),
+    ]);
+  }
+
+  return {
+    ok: true,
+    orderId: safeOrd,
+    referenceCode,
+    pasarela: urlCheckout ? pasarela : 'TRANSFERENCIA_EDT',
+    montoPesos: monto,
+    urlCheckout,
+    modo: urlCheckout ? 'pasarela_webhook' : 'conciliacion_edt',
+  };
+}
+
+async function cerrarVentaIdempotente({
+  db,
+  comercioId,
+  orderId,
+  referenceCode,
+  montoPesos,
+  txExterno = '',
+  origen = 'ticket_edt',
+  slotKey = '',
+  chat = '',
+  ahoraMs = Date.now(),
+}) {
+  const safeCom = sanitizarIdDoc(comercioId, 64);
+  const safeRef = sanitizarIdDoc(referenceCode || orderId, 80);
+  const idempotencyKey = construirIdempotencyKey(safeCom, safeRef);
+  const concId = sha256Hex(idempotencyKey);
+  const concRef = db.collection(COLECCIONES_V12.conciliaciones).doc(concId);
+
+  return db.runTransaction(async (tx) => {
+    const prev = await tx.get(concRef);
+    if (prev.exists && prev.data()?.cerrado === true) {
+      return {
+        ok: true,
+        idempotentReplay: true,
+        conciliacion: prev.data(),
+      };
+    }
+
+    const registro = {
+      conciliacion_id: concId,
+      idempotency_key: idempotencyKey,
+      comercioId: safeCom,
+      order_id: String(orderId || ''),
+      reference_code: safeRef,
+      monto_pesos: Math.round(Number(montoPesos) || 0),
+      tx_externo: String(txExterno || ''),
+      origen: String(origen || 'ticket_edt'),
+      slot_key: String(slotKey || ''),
+      chat: String(chat || ''),
+      cerrado: true,
+      cerrado_en_ms: ahoraMs,
+    };
+
+    tx.set(concRef, registro, { merge: false });
+
+    if (orderId) {
+      const preRef = db.collection('wa_preordenes').doc(String(orderId));
+      const preSnap = await tx.get(preRef);
+      if (preSnap.exists) {
+        tx.update(preRef, {
+          estado: 'confirmada',
+          estado_pago: 'PAGADO_CONFIRMADO',
+          referencia_pago: safeRef,
+          actualizado_en_ms: ahoraMs,
+        });
+      }
+      const pedRef = db
+        .collection('Directorio')
+        .doc(safeCom)
+        .collection('pedidos_entrantes')
+        .doc(String(orderId));
+      const pedSnap = await tx.get(pedRef);
+      if (pedSnap.exists) {
+        tx.update(pedRef, {
+          estado: 'confirmado',
+          estado_pago: 'PAGADO_CONFIRMADO',
+          referencia_pago: safeRef,
+        });
+      }
+    }
+
+    if (slotKey) {
+      const lockId = `${safeCom}__${sanitizarIdDoc(slotKey, 48)}`;
+      const lockRef = db.collection(COLECCIONES_V12.slotLocks).doc(lockId);
+      const lockSnap = await tx.get(lockRef);
+      if (lockSnap.exists) {
+        const lData = lockSnap.data() || {};
+        tx.update(lockRef, {
+          status: 'CONFIRMADO',
+          conciliacion_id: concId,
+          confirmado_en_ms: ahoraMs,
+        });
+        tx.set(
+          db.collection(COLECCIONES_V12.citas).doc(String(orderId || concId)),
+          {
+            cita_id: String(orderId || concId),
+            comercioId: safeCom,
+            slot_key: sanitizarIdDoc(slotKey, 48),
+            fecha: lData.fecha || '',
+            hora: lData.hora || '',
+            servicio: lData.servicio || 'Cita confirmada',
+            monto_pesos: Math.round(Number(montoPesos) || Number(lData.monto_pesos) || 0),
+            estado: 'CONFIRMADA',
+            conciliacion_id: concId,
+            confirmada_en_ms: ahoraMs,
+          },
+          { merge: true }
+        );
+      }
+    }
+
+    if (chat) {
+      const sessRef = db.collection(COLECCIONES_V12.sessions).doc(`${safeCom}__${chat}`);
+      tx.set(
+        sessRef,
+        {
+          comercioId: safeCom,
+          chat: String(chat),
+          estado_comercial: 'CONVERTIDO',
+          ultima_conciliacion_id: concId,
+          actualizado_en_ms: ahoraMs,
+          expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
+        },
+        { merge: true }
+      );
+    }
+
+    return {
+      ok: true,
+      idempotentReplay: false,
+      conciliacion: registro,
+    };
+  });
+}
+
+async function evaluarFlujoComercialDeterminista({
+  db,
+  tenant,
+  chat = '',
+  texto = '',
+  ahoraMs = Date.now(),
+  simulacion = false,
+}) {
+  const q = normalizarTextoMatch(texto);
+  if (!q) return null;
+
+  if (CANCELAR_CONVERSACION_RE.test(q)) {
+    if (!simulacion && db && tenant?.comercioId && chat) {
+      const sessId = `${tenant.comercioId}__${chat}`;
+      const sessRef = db.collection(COLECCIONES_V12.sessions).doc(sessId);
+      const prev = (await sessRef.get()).data() || {};
+      if (prev.slot_key) {
+        await liberarCupoAtomico({
+          db,
+          comercioId: tenant.comercioId,
+          slotKey: prev.slot_key,
+          motivo: 'cancelado_usuario',
+          ahoraMs,
+        });
+      }
+      await sessRef.set(
+        {
+          comercioId: tenant.comercioId,
+          chat,
+          estado_comercial: 'CANCELADO_USUARIO',
+          actualizado_en_ms: ahoraMs,
+          expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
+        },
+        { merge: true }
+      );
+    }
+    return {
+      text: 'Listo, cancelamos esta gestión sin ningún compromiso y no te enviaremos más recordatorios de este pedido. Cuando nos necesites, solo vuelve a escribirnos.',
+      human: false,
+      draft: null,
+      layer: 'CAPA_0',
+      ids: ['v12_cancelado_usuario'],
+      tags: ['@Cancela'],
+      terminalState: 'CANCELADO_USUARIO',
+      buzzFlags: { intent_flag: 'cancelacion', urgency_flag: 'baja', objection_flag: 'cancelacion_explicita' },
+    };
+  }
+
+  if (tenant?.v12_comercial !== true) return null;
+
+  const comercioId = tenant.comercioId;
+  const reglas = await leerReglasComercio(db, comercioId);
+
+  if (
+    tenant.capacidades?.agenda_bloques === true &&
+    /\b(cita|agenda|agendar|disponibilidad|horarios disponibles|cupo|turno|corte|barba|consulta|manana|hoy)\b/.test(q)
+  ) {
+    const manana = /\bmanana\b/.test(q);
+    const fechaObj = fechaColombiaIso(ahoraMs + (manana ? 86400000 : 0));
+    const disp = await consultarDisponibilidadAgenda({
+      db,
+      comercioId,
+      fechaIso: fechaObj,
+      ahoraMs,
+      reglas,
+    });
+    if (disp.festivo || !disp.franjas.length) {
+      return {
+        text: `Para ${fechaObj} no tenemos cupos libres en este momento. ¿Deseas revisar disponibilidad para el siguiente día hábil? (Escribe "cancelar conversación" si prefieres salir).`,
+        human: false,
+        layer: 'CAPA_0',
+        ids: ['v12_agenda_sin_cupo'],
+        tags: ['@Consulta'],
+        buzzFlags: { intent_flag: 'agenda', urgency_flag: 'media', objection_flag: 'sin_disponibilidad' },
+      };
+    }
+
+    const lista = disp.franjas
+      .slice(0, 3)
+      .map((f, idx) => `${idx + 1}) ${f.hora}`)
+      .join(' · ');
+    const cross = seleccionarVentaCruzada({ nombre: texto, categoria: 'servicios' }, reglas);
+    const bloqueCross = cross ? `\nSugerencia adicional: ${cross}` : '';
+
+    if (!simulacion && db && chat) {
+      await db.collection(COLECCIONES_V12.sessions).doc(`${comercioId}__${chat}`).set(
+        {
+          comercioId,
+          chat,
+          estado_comercial: 'cupo_bloqueado',
+          franjas_ofrecidas: disp.franjas.slice(0, 3),
+          last_user_msg_ms: ahoraMs,
+          retoma_count: 0,
+          actualizado_en_ms: ahoraMs,
+          expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
+        },
+        { merge: true }
+      );
+    }
+
+    return {
+      text: `Tengo estos horarios disponibles para ${fechaObj}: ${lista}.${bloqueCross}\nRespóndeme con la hora que prefieres para apartar tu cupo 15 minutos, o escribe "cancelar conversación" si prefieres cerrar.`,
+      human: false,
+      layer: 'CAPA_0',
+      ids: ['v12_agenda_disponibilidad'],
+      tags: ['@Consulta'],
+      buzzFlags: { intent_flag: 'agenda', urgency_flag: 'alta', objection_flag: 'ninguna' },
+    };
+  }
+
+  if (
+    tenant.capacidades?.catalogo_stock !== false &&
+    /\b(precio|precios|cuanto vale|cuanto cuesta|catalogo|menu|tienen|venden|disponible|stock|quiero pedir|comprar|pollo|combo|producto)\b/.test(q)
+  ) {
+    const limpioBusqueda = q
+      .replace(/\b(hola|buenas|precio|precios|cuanto|vale|cuesta|catalogo|menu|tienen|venden|disponible|stock|quiero|pedir|comprar|por|favor|de|el|la|un|una)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const cat = await consultarCatalogoDeterminista({
+      db,
+      comercioId,
+      busqueda: limpioBusqueda,
+      limite: 5,
+      reglas,
+    });
+
+    if (!cat.productos.length && cat.agotados.length) {
+      const altTxt = cat.alternativas.length
+        ? ` Te recomiendo como alternativa: ${cat.alternativas[0].alternativa}.`
+        : ' ¿Quieres que te muestre otras opciones disponibles hoy?';
+      return {
+        text: `En este momento ${cat.agotados[0].nombre} está agotado.${altTxt}`,
+        human: false,
+        layer: 'CAPA_0',
+        ids: ['v12_catalogo_agotado'],
+        tags: ['@Consulta'],
+        sinStockSku: cat.agotados[0].sku,
+        buzzFlags: { intent_flag: 'compra', urgency_flag: 'media', objection_flag: 'producto_agotado' },
+      };
+    }
+
+    if (cat.productos.length) {
+      const lineas = cat.productos
+        .slice(0, 4)
+        .map((p) => `- ${p.nombre}: ${formatearCop(p.precio)} (disponibles: ${p.stock})`);
+      const cross = seleccionarVentaCruzada(cat.productos[0], reglas);
+      const crossLine = cross ? `\nComplemento sugerido: ${cross}` : '';
+
+      if (!simulacion && db && chat) {
+        await db.collection(COLECCIONES_V12.sessions).doc(`${comercioId}__${chat}`).set(
+          {
+            comercioId,
+            chat,
+            estado_comercial: 'carrito_activo',
+            ultimo_producto_interes: cat.productos[0].nombre,
+            last_user_msg_ms: ahoraMs,
+            retoma_count: 0,
+            actualizado_en_ms: ahoraMs,
+            expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
+          },
+          { merge: true }
+        );
+      }
+
+      return {
+        text: `Estas son las opciones vigentes hoy:\n${lineas.join('\n')}${crossLine}\n¿Con cuál confirmamos tu pedido ahora y cuántas unidades te separo? (Si no deseas continuar, escribe "cancelar conversación").`,
+        human: false,
+        layer: 'CAPA_0',
+        ids: ['v12_catalogo_oferta'],
+        tags: ['@Pedido'],
+        buzzFlags: { intent_flag: 'compra', urgency_flag: 'alta', objection_flag: 'ninguna' },
+      };
+    }
+  }
+
+  return null;
+}
+
+module.exports = {
+  COLECCIONES_V12,
+  DEFAULT_LOCK_TTL_MS,
+  DEFAULT_SESSION_TTL_MS,
+  CANCELAR_CONVERSACION_RE,
+  sha256Hex,
+  sanitizarIdDoc,
+  construirIdempotencyKey,
+  formatearCop,
+  fechaColombiaIso,
+  leerReglasComercio,
+  consultarCatalogoDeterminista,
+  seleccionarVentaCruzada,
+  consultarDisponibilidadAgenda,
+  bloquearCupoAtomico,
+  liberarCupoAtomico,
+  generarCobroDeterminista,
+  cerrarVentaIdempotente,
+  evaluarFlujoComercialDeterminista,
+};

@@ -2,6 +2,8 @@
 
 const admin = require('firebase-admin');
 const { onRequest } = require('firebase-functions/v2/https');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 
 const { manejarVerificacionGet, validarComercioIdQuery } = require('./src/webhook/verifyGet');
@@ -13,12 +15,16 @@ const { leerSecretoBoveda } = require('./src/security/credentialsVault');
 const { createCredentialsApiHandler } = require('./src/security/credentialsApi');
 const { createPlaybookGeneratorApiHandler } = require('./src/playbooks/playbookGeneratorApi');
 const { createChatSimulatorApiHandler } = require('./src/simulator/chatSimulatorApi');
+const {
+  procesarCambioEstadoTicket,
+  sincronizarPagoConfirmadoPos,
+} = require('./src/v12/edtConciliationBridge');
+const { ejecutarBarridoRetomas } = require('./src/v12/retomaScheduler');
 
 if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-// Única llave maestra de cifrado AES-256-GCM para la bóveda write-only (Secret Manager)
 const WA_VAULT_KEY = defineSecret('WA_VAULT_KEY');
 
 function createWebhookHandler(deps) {
@@ -86,7 +92,6 @@ const getGeminiApiKey = (comercioId) =>
     fallback: process.env.GEMINI_API_KEY || '',
   });
 
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { handler } = require('./src/v11/portal');
 const key = resolverVaultKey;
 const route = require('./src/v11/router').router({ db, key });
@@ -95,6 +100,7 @@ const verify = (token) => admin.auth().verifyIdToken(token, true);
 const options = { region: 'us-central1', secrets: [WA_VAULT_KEY], maxInstances: 10, memory: '256MiB' };
 const waPortalApi = onRequest(options, handler({ db, key, box, verify }));
 const WA_RETRY_MAX_AGE_MS = 90 * 1000;
+
 const waAtender = onDocumentCreated(
   { ...options, document: 'wa11_inbox/{uid}/wa11_chats/{chat}/wa11_text/{item}', retry: true },
   async (event) => {
@@ -123,6 +129,56 @@ const waAtender = onDocumentCreated(
     await box.work(uid, chat, item);
   },
 );
+
+const wa12OnTicketConciliacion = onDocumentUpdated(
+  { ...options, document: 'wa12_conciliacion_tickets/{ticketId}', retry: true },
+  async (event) => {
+    const eventMs = Date.parse(event.time || '') || Date.now();
+    if (Date.now() - eventMs > WA_RETRY_MAX_AGE_MS) return;
+    const { data, params: { ticketId } } = event;
+    await procesarCambioEstadoTicket({
+      db,
+      beforeData: data?.before?.data() || null,
+      afterData: data?.after?.data() || null,
+      ticketId,
+      notifyCustomer: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
+    });
+  },
+);
+
+const wa12OnPagoPasarelaAprobado = onDocumentWritten(
+  { ...options, document: 'Directorio/{comercioId}/Pagos_Confirmados/{pagoId}', retry: true },
+  async (event) => {
+    const eventMs = Date.parse(event.time || '') || Date.now();
+    if (Date.now() - eventMs > WA_RETRY_MAX_AGE_MS) return;
+    const { data, params: { comercioId } } = event;
+    const after = data?.after?.data() || null;
+    if (!after) return;
+    await sincronizarPagoConfirmadoPos({
+      db,
+      comercioId,
+      pagoData: after,
+    });
+  },
+);
+
+const wa12RetomaScheduler = onSchedule(
+  {
+    schedule: 'every 5 minutes',
+    timeZone: 'America/Bogota',
+    region: 'us-central1',
+    memory: '256MiB',
+    maxInstances: 1,
+    secrets: [WA_VAULT_KEY],
+  },
+  async () => {
+    await ejecutarBarridoRetomas({
+      db,
+      sendWithin24h: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
+    });
+  },
+);
+
 const simulate = async ({ tenant, mensaje }) => {
   const d = await route(tenant, mensaje.texto, true, { chat: 'simulador_preview', nowMs: Date.now() });
   return {
@@ -135,6 +191,7 @@ const simulate = async ({ tenant, mensaje }) => {
     tokensSalida: d.out || 0,
   };
 };
+
 const waWebhook = onRequest(
   {
     region: 'us-central1',
@@ -219,6 +276,9 @@ const waSimuladorApi = onRequest(
 module.exports = {
   waPortalApi,
   waAtender,
+  wa12OnTicketConciliacion,
+  wa12OnPagoPasarelaAprobado,
+  wa12RetomaScheduler,
   waWebhook,
   waCredencialesApi,
   waPlaybookGenerarApi,

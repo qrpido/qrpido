@@ -1,0 +1,25 @@
+{
+  "schema": "GEOKATU-AGENT-CONTRACT/12",
+  "base_commit": "95e3146",
+  "principios": {
+    "sin_custodia_fondos": true,
+    "captura_nunca_cierra_venta": true,
+    "idempotencia": "commerce_id:reference_code",
+    "ttl_bloqueo_cupo_min": 15,
+    "presupuesto_techo_usd_mes": 100
+  },
+  "estados_ticket_edt": [
+    "PENDIENTE_REVISION",
+    "APROBADO_CONCILIADO",
+    "RECHAZADO_SIN_FONDO",
+    "DIFERENCIA_MONTO",
+    "EXPIRADO"
+  ],
+  "json_patch_allowlist": [
+    "faq_responses",
+    "cross_sell_rules",
+    "retoma_copy",
+    "schedule_buffers",
+    "out_of_stock_alternatives"
+  ]
+}
