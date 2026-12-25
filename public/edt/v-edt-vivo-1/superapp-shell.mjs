@@ -2300,7 +2300,7 @@ function renderSidebar() {
   const title = document.createElement('strong');
   title.textContent = state.projectTitle;
   const sub = document.createElement('small');
-  sub.textContent = 'Super App GEOKATU · ' + (PERFILES_PROYECTO[state.config.perfil]?.titulo || 'Proyecto');
+  sub.textContent = 'Super App · ' + (PERFILES_PROYECTO[state.config.perfil]?.titulo || 'Proyecto');
   meta.append(title, sub);
 
   const btnClose = document.createElement('button');

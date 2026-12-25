@@ -7,7 +7,7 @@ export const MAX_LIVE_FRAMES = 2;
 export const CATALOGO_MODULOS = Object.freeze([
   Object.freeze({
     id: 'hub',
-    titulo: 'Inicio KATU',
+    titulo: 'Inicio',
     subtitulo: 'Tu asistente, progreso y herramientas',
     tipo: 'nativo',
     fijo: false,

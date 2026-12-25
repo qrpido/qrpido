@@ -352,7 +352,7 @@ export function crearControladorOnboardingKatu({
     top.className = 'kf-top';
     const brand = document.createElement('div');
     brand.className = 'kf-brand';
-    brand.innerHTML = '<b class="geo">GEO</b><span> | </span><b>KATU</b>';
+    brand.innerHTML = '<svg class="kf-brand-iso" viewBox="0 0 48 48" fill="none" aria-hidden="true">' +'<defs><linearGradient id="gkSeedBolt_kf" x1="20" y1="10" x2="38" y2="44" gradientUnits="userSpaceOnUse">' +'<stop offset="0%" stop-color="#ff943d"/><stop offset="100%" stop-color="#ff7a1a"/></linearGradient></defs>' +'<path d="M24 4.2C14.8 10.6 10.4 18.6 10.4 26.2c0 6.8 3.6 12.2 9.4 15.6l4.6-15.4h-7.4L26.2 6.1A19 19 0 0 0 24 4.2Z" fill="#f5f7fb"/>' +'<path d="M28.2 7.5L23.6 21.6H31L21.8 42.1c.7.4 1.5.7 2.2 1 9.2-3.4 13.6-9.4 13.6-16.9 0-7.2-3.5-13.8-9.4-18.7Z" fill="url(#gkSeedBolt_kf)"/>' +'</svg><span><b class="geo">GEO</b><span> | </span><b>KATU</b></span>';
 
     const topRight = document.createElement('div');
     topRight.className = 'kf-top-right';
@@ -1565,7 +1565,7 @@ export function renderVistaHubKatu(container, {
   head.className = 'sa-stage-bar';
   const tg = document.createElement('div');
   tg.className = 'sa-stage-title';
-  tg.innerHTML = `<strong>Inicio KATU · ${ctx.nombre || st.proyectoNombre || bp.titulo}</strong><small>${bp.titulo} · Progreso ${prog.porcentaje}%</small>`;
+  tg.innerHTML = `<strong>Inicio · ${ctx.nombre || st.proyectoNombre || bp.titulo}</strong><small>${bp.titulo} · Progreso ${prog.porcentaje}%</small>`;
 
   const btnNew = document.createElement('button');
   btnNew.type = 'button';

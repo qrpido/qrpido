@@ -339,3 +339,31 @@
 :root:not([data-theme="light"]) #auth-view #auth-msg:empty {
   display: none;
 }
+
+
+/* __ISOTIPO_GEOKATU_V6__ */
+:root:not([data-theme="light"]) .brand img {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  object-fit: contain;
+}
+:root:not([data-theme="light"]) .brand strong {
+  letter-spacing: 0.03em;
+  font-weight: 800;
+}
+:root:not([data-theme="light"]) .brand strong .geo {
+  color: #ff8a35;
+}
+.kf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.kf-brand-iso {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+}
