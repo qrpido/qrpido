@@ -488,19 +488,27 @@ export function clasificarArchivoEntrenamiento(file = {}) {
   const nombre = String(file.name || 'archivo').trim();
   const mime = String(file.type || '').toLowerCase();
   const ext = nombre.split('.').pop()?.toLowerCase() || '';
+  const kb = Math.max(1, Math.round(Number(file.size || 1024) / 1024));
+  // Validar audio primero (Chrome Android graba voz en audio/webm)
+  if (mime.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'ogg', 'opus', 'aac', 'amr', '3gp'].includes(ext)) {
+    return { valido: true, tipo: 'audio', nombre, tamanoKb: kb };
+  }
   if (mime.startsWith('video/') || ['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) {
-    return { valido: false, error: 'No se admiten videos. Sube solo PDFs, capturas de pantalla o audios.' };
+    return { valido: false, error: 'No se admiten videos. Sube solo PDFs, imagenes, audios, TXT o paquetes ZIP.' };
   }
   if (mime === 'application/pdf' || ext === 'pdf') {
-    return { valido: true, tipo: 'pdf', nombre, tamanoKb: Math.max(1, Math.round(Number(file.size || 1024) / 1024)) };
+    return { valido: true, tipo: 'pdf', nombre, tamanoKb: kb };
   }
   if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
-    return { valido: true, tipo: 'imagen', nombre, tamanoKb: Math.max(1, Math.round(Number(file.size || 1024) / 1024)) };
+    return { valido: true, tipo: 'imagen', nombre, tamanoKb: kb };
   }
-  if (mime.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'ogg', 'opus', 'aac'].includes(ext)) {
-    return { valido: true, tipo: 'audio', nombre, tamanoKb: Math.max(1, Math.round(Number(file.size || 1024) / 1024)) };
+  if (mime.includes('zip') || ext === 'zip') {
+    return { valido: true, tipo: 'zip', nombre, tamanoKb: kb };
   }
-  return { valido: false, error: `Formato no soportado (${nombre}). Usa PDF, imagen o audio.` };
+  if (mime.startsWith('text/') || ['txt', 'csv', 'md'].includes(ext)) {
+    return { valido: true, tipo: 'texto', nombre, tamanoKb: kb };
+  }
+  return { valido: false, error: `Formato no soportado (${nombre}). Usa PDF, imagen, audio, TXT o ZIP.` };
 }
 
 export function construirPayloadEstructuradoCmv(estado = {}) {
@@ -546,7 +554,8 @@ export function generarBancoRespuestasDesdeEncuesta(estado = {}) {
   const data = construirPayloadEstructuradoCmv(st);
   const neg = data.identidad.nombre_negocio || 'Mi Negocio';
   const act = data.identidad.actividad || 'Atencion al cliente';
-  const dir = data.ubicacion.direccion_exacta || 'nuestra sede';
+  const dirRaw = String(data.ubicacion.direccion_exacta || 'nuestra sede').trim();
+  const dir = dirRaw.replace(/(\(-?\d+\.\d+,\s*-?\d+\.\d+\))$/i, (m) => /Ubicacion GPS:/i.test(dirRaw) ? '' : m).trim();
   const esCitas = data.identidad.tipo_atencion === 'citas_soporte';
   const pagosTxt = data.pagos.join(', ') || 'efectivo y transferencia';
   const modTxt = data.modalidad.join(', ') || 'atencion directa';
@@ -558,9 +567,23 @@ export function generarBancoRespuestasDesdeEncuesta(estado = {}) {
         ? `Hola. Te habla el asistente de ${neg}.`
         : `Hola, que gusto saludarte. Soy el asistente de ${neg}.`;
 
-  let detalleCatalogo = data.catalogo_fuente.lista_texto;
-  if (!detalleCatalogo && data.catalogo_fuente.enlace_web) {
-    detalleCatalogo = `Puedes ver nuestro catalogo completo actualizado aqui: ${data.catalogo_fuente.enlace_web}`;
+  const enlaceLimpio = (() => {
+    const raw = String(data.catalogo_fuente.enlace_web || '').trim();
+    if (!raw) return '';
+    try {
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
+      for (const k of Array.from(u.searchParams.keys())) {
+        if (/^(utm_|gad_|gclid|fbclid|gbraid|wbraid|srsltid)/i.test(k)) u.searchParams.delete(k);
+      }
+      return u.toString();
+    } catch { return raw; }
+  })();
+  let detalleCatalogo = String(data.catalogo_fuente.lista_texto || '')
+    .replace(/Carrito\s*0[\s\S]{0,120}?Iniciar\s*Sesi[oó]n/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!detalleCatalogo && enlaceLimpio) {
+    detalleCatalogo = `Puedes ver nuestro catalogo actualizado aqui: ${enlaceLimpio}`;
   } else if (!detalleCatalogo && data.catalogo_fuente.archivos.length) {
     detalleCatalogo = `Tenemos listo nuestro catalogo cargado (${data.catalogo_fuente.archivos.length} archivo(s) de referencia) para cotizarte al instante.`;
   } else if (!detalleCatalogo) {

@@ -41,6 +41,15 @@ import {
 import {
   cargarInventarioWmsLocal,
 } from './katu-wms.mjs?v=sa12';
+import { construirPaqueteEntrenamientoZip } from './katu-zip.mjs?v=v7';
+import {
+  CATALOGO_IMPORT_KEY,
+  formatearCatalogoParaTexto,
+  guardarSnapshotRollback,
+  limpiarUrlComercial,
+  obtenerOCrearSessionNonce,
+  validarYAuditarJsonAgente,
+} from './katu-json-guard.mjs?v=v7';
 
 const SVG_BP = {
   whatsapp: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
@@ -108,6 +117,13 @@ function guardarRespuestasEnPerfilWhatsAppLocal(st) {
       },
       actualizado_desde_katu_ms: Date.now(),
     };
+    if (prev && typeof prev === 'object' && Object.keys(prev).length) {
+      guardarSnapshotRollback(prev, 'actualizacion_onboarding');
+    }
+    try {
+      const catRaw = localStorage.getItem(CATALOGO_IMPORT_KEY);
+      if (catRaw) merged.catalogo_estructurado = JSON.parse(catRaw);
+    } catch {}
     localStorage.setItem(WA_PERFIL_STORAGE_KEY, JSON.stringify(merged));
   } catch {
     // Ignorar cuota llena
@@ -131,6 +147,183 @@ export function crearControladorOnboardingKatu({
   let gpsCargando = false;
   let editandoRespId = '';
   let touchStartX = 0;
+  const archivosBinarios = new Map();
+  let cuarentenaJson = null;
+  let mostrarPegarJson = false;
+  let jsonPegadoTexto = '';
+  let zipCargando = false;
+  let grabandoVoz = false;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let speechRec = null;
+  let transcripcionEnVivo = '';
+  let grabTimer = null;
+  let grabSegundos = 0;
+
+  function detenerGrabacionVoz() {
+    grabandoVoz = false;
+    if (grabTimer) { clearInterval(grabTimer); grabTimer = null; }
+    try { if (speechRec) speechRec.stop(); } catch {}
+    speechRec = null;
+    try {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    } catch {}
+    if (mediaStream) {
+      try { mediaStream.getTracks().forEach((t) => t.stop()); } catch {}
+      mediaStream = null;
+    }
+  }
+
+  async function iniciarGrabacionVoz() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      errorPaso = 'Tu navegador no permite grabar audio directo aqui. Sube un audio desde tus archivos.';
+      renderOverlay();
+      return;
+    }
+    try {
+      errorPaso = '';
+      transcripcionEnVivo = '';
+      grabSegundos = 0;
+      audioChunks = [];
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimePref = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+        .find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+      mediaRecorder = mimePref ? new MediaRecorder(mediaStream, { mimeType: mimePref }) : new MediaRecorder(mediaStream);
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const tipoReal = mediaRecorder?.mimeType || 'audio/webm';
+        const ext = tipoReal.includes('ogg') ? 'ogg' : tipoReal.includes('mp4') ? 'm4a' : 'webm';
+        const blob = new Blob(audioChunks, { type: tipoReal.split(';')[0] });
+        const fileName = `nota_voz_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.${ext}`;
+        const file = new File([blob], fileName, { type: blob.type });
+        const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+        const objectUrl = URL.createObjectURL(blob);
+        const txt = transcripcionEnVivo.trim();
+        archivosBinarios.set(id, { file, objectUrl, transcripcion: txt });
+        const actuales = [...st.waArchivos, {
+          id,
+          nombre: fileName,
+          tipo: 'audio',
+          tamanoKb: Math.max(1, Math.round(blob.size / 1024)),
+          transcripcion: txt
+        }];
+        guardar({ waArchivos: actuales });
+        if (txt) {
+          const prevTxt = String(st.waEncuesta.catalogoServicios || '').trim();
+          const unido = prevTxt ? `${prevTxt}\n[Voz]: ${txt}` : txt;
+          guardar({ waEncuesta: { ...st.waEncuesta, catalogoServicios: unido.slice(0, 3500) } });
+        }
+        onAviso(txt ? 'Audio guardado con transcripcion.' : 'Audio guardado. Puedes escucharlo o empacarlo en el ZIP.');
+        renderOverlay();
+      };
+
+      mediaRecorder.start(250);
+      grabandoVoz = true;
+      grabTimer = setInterval(() => {
+        grabSegundos++;
+        const el = overlay.querySelector('[data-grab-timer]');
+        if (el) el.textContent = `Grabando ${grabSegundos}s...`;
+        if (grabSegundos >= 120) detenerGrabacionVoz();
+      }, 1000);
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        try {
+          speechRec = new SR();
+          speechRec.lang = 'es-CO';
+          speechRec.continuous = true;
+          speechRec.interimResults = true;
+          let finalTxt = '';
+          speechRec.onresult = (ev) => {
+            let interim = '';
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const seg = ev.results[i][0]?.transcript || '';
+              if (ev.results[i].isFinal) finalTxt += seg + ' ';
+              else interim += seg;
+            }
+            transcripcionEnVivo = (finalTxt + interim).trim();
+            const box = overlay.querySelector('[data-live-transcript]');
+            if (box) box.textContent = transcripcionEnVivo || 'Escuchando tu voz...';
+          };
+          speechRec.onerror = () => {};
+          speechRec.start();
+        } catch {}
+      }
+
+      renderOverlay();
+    } catch {
+      detenerGrabacionVoz();
+      errorPaso = 'Permite el acceso al microfono en el navegador para grabar y transcribir.';
+      renderOverlay();
+    }
+  }
+
+  function procesarEntradaJson(rawTexto) {
+    let catalogoPrevio = [];
+    try {
+      const prevRaw = localStorage.getItem(CATALOGO_IMPORT_KEY);
+      if (prevRaw) catalogoPrevio = JSON.parse(prevRaw);
+    } catch {}
+    const nonceEsperado = obtenerOCrearSessionNonce();
+    const audit = validarYAuditarJsonAgente(rawTexto, {
+      nonceEsperado,
+      catalogoPrevio,
+      whatsappRegistrado: st.proyectoWhatsapp
+    });
+    cuarentenaJson = audit;
+    mostrarPegarJson = false;
+    errorPaso = '';
+    renderOverlay();
+  }
+
+  function confirmarAplicacionCuarentena() {
+    if (!cuarentenaJson || !cuarentenaJson.ok || cuarentenaJson.bloqueado) return;
+    const d = cuarentenaJson.datosLimpios;
+    try {
+      localStorage.setItem(CATALOGO_IMPORT_KEY, JSON.stringify(d.catalogo || []));
+    } catch {}
+
+    const patch = {};
+    if (d.negocio?.nombre) patch.proyectoNombre = d.negocio.nombre;
+    if (d.negocio?.actividad) patch.proyectoCategoria = d.negocio.actividad;
+    if (d.negocio?.direccion) patch.proyectoDireccion = d.negocio.direccion;
+
+    const encNext = { ...st.waEncuesta };
+    if (d.negocio?.catalogo_url) encNext.catalogoUrl = d.negocio.catalogo_url;
+    if (Array.isArray(d.catalogo) && d.catalogo.length) {
+      encNext.catalogoServicios = formatearCatalogoParaTexto(d.catalogo);
+    }
+    patch.waEncuesta = encNext;
+
+    const respuestas = (Array.isArray(d.playbooks) && d.playbooks.length)
+      ? d.playbooks
+      : generarBancoRespuestasDesdeEncuesta({ ...st, ...patch });
+
+    st = marcarMisionOnboarding(st, 'elegir_ruta');
+    st = marcarMisionOnboarding(st, 'cuenta_perfil');
+    st = marcarMisionOnboarding(st, 'entorno_listo');
+    guardar({
+      ...patch,
+      waRespuestas: respuestas,
+      waRevisionIdx: 0,
+      waSimulacion: [
+        {
+          rol: 'agente',
+          texto: `Hola, soy el gemelo digital de ${patch.proyectoNombre || st.proyectoNombre || 'tu negocio'}. Escribeme como un cliente real para probarme o pulsa /reiniciar.`
+        }
+      ]
+    });
+    persistirContextoNegocio();
+    guardarRespuestasEnPerfilWhatsAppLocal(st);
+    cuarentenaJson = null;
+    onAviso('JSON validado e importado. Revisa y aprueba las respuestas antes de activar.');
+    irAPaso('wa_revision');
+  }
 
   let overlay = document.getElementById('katu-funnel-overlay');
   if (!overlay) {
@@ -878,157 +1071,408 @@ export function crearControladorOnboardingKatu({
     // ------------------------------------------------------------------
     else if (st.paso === 'wa_catalogo') {
       const card = document.createElement('div');
-      card.className = 'kf-step-card';
-      card.innerHTML = '<span class="kf-pill">Tarjeta 3 de 3 · Tu Catalogo</span><h2>Entrega tus productos o servicios</h2><p>Elige la forma mas rapida para ti (puedes combinar varias).</p>';
+      card.className = 'kf-step-card kf-cat-card';
 
-      const tab = st.waEncuesta.fuenteTab || 'archivo';
-      const tabsRow = document.createElement('div');
-      tabsRow.className = 'kf-seg-row-3';
-      for (const [id, lbl] of [['archivo', 'Subir archivo'], ['enlace', 'Enlace web'], ['pegar', 'Pegar lista']]) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'kf-seg-btn';
-        b.setAttribute('aria-pressed', String(tab === id));
-        b.textContent = lbl;
-        b.addEventListener('click', () => {
-          guardar({ waEncuesta: { ...st.waEncuesta, fuenteTab: id } });
-          renderOverlay();
-        });
-        tabsRow.append(b);
-      }
-      card.append(tabsRow);
+      // Vista de Cuarentena de Seguridad (Capa 1 + Capa 2) al importar JSON
+      if (cuarentenaJson) {
+        const q = cuarentenaJson;
+        const badgeCls = q.bloqueado ? 'kf-q-badge is-block' : (q.resumen?.alertasAltas ? 'kf-q-badge is-warn' : 'kf-q-badge is-ok');
+        const badgeTxt = q.bloqueado
+          ? 'Bloqueado por Aduana de Seguridad'
+          : (q.resumen?.alertasAltas ? 'Cuarentena · Requiere tu confirmacion' : 'JSON verificado por Aduana');
 
-      if (tab === 'archivo') {
-        const fileInp = document.createElement('input');
-        fileInp.type = 'file';
-        fileInp.multiple = true;
-        fileInp.accept = '.pdf,image/*,audio/*';
-        fileInp.hidden = true;
-        fileInp.addEventListener('change', () => {
-          const lista = Array.from(fileInp.files || []);
-          const actuales = [...st.waArchivos];
-          for (const f of lista) {
-            const r = clasificarArchivoEntrenamiento(f);
-            if (!r.valido) {
-              errorPaso = r.error;
-              continue;
-            }
-            errorPaso = '';
-            actuales.push({
-              id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-              nombre: r.nombre,
-              tipo: r.tipo,
-              tamanoKb: r.tamanoKb,
-            });
+        card.innerHTML =
+          `<span class="${badgeCls}">${badgeTxt}</span>` +
+          `<h2>${q.bloqueado ? 'Archivo rechazado' : 'Revision de seguridad antes de aplicar'}</h2>`;
+
+        if (q.bloqueado) {
+          const ul = document.createElement('ul');
+          ul.className = 'kf-q-list';
+          for (const err of (q.errores || [])) {
+            const li = document.createElement('li');
+            li.className = 'is-high';
+            li.textContent = err;
+            ul.append(li);
           }
-          guardar({ waArchivos: actuales });
-          fileInp.value = '';
-          renderOverlay();
-        });
-
-        const btnUp = document.createElement('button');
-        btnUp.type = 'button';
-        btnUp.className = 'btn ghost full kf-upload-btn';
-        btnUp.innerHTML = `${SVG_BP.upload}<span>PDF, capturas de chats o audios</span>`;
-        btnUp.addEventListener('click', () => fileInp.click());
-
-        const listBox = document.createElement('div');
-        listBox.className = 'kf-file-list';
-        if (!st.waArchivos.length) {
-          const emp = document.createElement('small');
-          emp.className = 'kf-muted-hi';
-          emp.textContent = 'Sube tu lista de precios en PDF, fotos de tu menu o un audio corto (no videos).';
-          listBox.append(emp);
+          const btnBackQ = document.createElement('button');
+          btnBackQ.type = 'button';
+          btnBackQ.className = 'btn ghost full';
+          btnBackQ.textContent = 'Descartar archivo y volver';
+          btnBackQ.addEventListener('click', () => { cuarentenaJson = null; renderOverlay(); });
+          card.append(ul, btnBackQ);
         } else {
-          for (const a of st.waArchivos) {
-            const row = document.createElement('div');
-            row.className = 'kf-file-item';
-            const lbl = document.createElement('span');
-            lbl.textContent = `[${a.tipo.toUpperCase()}] ${a.nombre} (${a.tamanoKb} KB)`;
-            const rm = document.createElement('button');
-            rm.type = 'button';
-            rm.className = 'btn sm ghost';
-            rm.textContent = 'Quitar';
-            rm.addEventListener('click', () => {
-              guardar({ waArchivos: st.waArchivos.filter((x) => x.id !== a.id) });
-              renderOverlay();
-            });
-            row.append(lbl, rm);
-            listBox.append(row);
-          }
-        }
-        card.append(fileInp, btnUp, listBox);
-      } else if (tab === 'enlace') {
-        const fUrl = document.createElement('label');
-        fUrl.className = 'kf-field';
-        const spU = document.createElement('span');
-        spU.textContent = 'Enlace de tu catalogo web (no redes sociales)';
-        const inUrl = document.createElement('input');
-        inUrl.type = 'url';
-        inUrl.value = st.waEncuesta.catalogoUrl;
-        inUrl.placeholder = 'https://minegocio.com/catalogo';
-        inUrl.addEventListener('input', () => {
-          st.waEncuesta.catalogoUrl = inUrl.value.trim();
-        });
-        inUrl.addEventListener('change', () => {
-          guardar({ waEncuesta: { ...st.waEncuesta, catalogoUrl: inUrl.value.trim() } });
-        });
-        fUrl.append(spU, inUrl);
-        card.append(fUrl);
-      } else {
-        const fTxt = document.createElement('label');
-        fTxt.className = 'kf-field';
-        const spT = document.createElement('span');
-        spT.textContent = 'Copia y pega tu lista de productos o servicios';
-        const ta = document.createElement('textarea');
-        ta.rows = 4;
-        ta.value = st.waEncuesta.catalogoServicios;
-        ta.placeholder = 'Ej. Corte clasico $25.000, Barba $15.000, Combo completo $35.000...';
-        ta.addEventListener('input', () => {
-          st.waEncuesta.catalogoServicios = ta.value;
-        });
-        ta.addEventListener('change', () => {
-          guardar({ waEncuesta: { ...st.waEncuesta, catalogoServicios: ta.value.trim() } });
-        });
-        fTxt.append(spT, ta);
+          const meta = document.createElement('p');
+          meta.className = 'kf-muted-hi';
+          meta.textContent =
+            `${q.resumen.totalProductos} producto(s) · ${q.resumen.totalPlaybooks} respuesta(s) · ` +
+            (q.resumen.nonceCoincide ? 'Firma de sesion verificada.' : 'Origen externo: revisa alertas.');
+          card.append(meta);
 
-        const btnPaste = document.createElement('button');
-        btnPaste.type = 'button';
-        btnPaste.className = 'btn sm ghost full';
-        btnPaste.textContent = 'Pegar desde el portapapeles';
-        btnPaste.addEventListener('click', async () => {
-          try {
-            const clip = await navigator.clipboard.readText();
-            if (clip) {
-              guardar({ waEncuesta: { ...st.waEncuesta, catalogoServicios: clip.trim().slice(0, 1200) } });
-              renderOverlay();
+          const ul = document.createElement('ul');
+          ul.className = 'kf-q-list';
+          if (!q.alertas.length) {
+            const li = document.createElement('li');
+            li.className = 'is-ok';
+            li.textContent = 'Sin precios en $0, sin enlaces sospechosos y sin cuentas de pago ajenas.';
+            ul.append(li);
+          } else {
+            for (const al of q.alertas) {
+              const li = document.createElement('li');
+              li.className = al.severidad === 'alta' ? 'is-high' : 'is-med';
+              const stg = document.createElement('strong');
+              stg.textContent = al.titulo;
+              const det = document.createElement('small');
+              det.textContent = al.detalle;
+              li.append(stg, det);
+              ul.append(li);
             }
+          }
+          card.append(ul);
+
+          const qActs = document.createElement('div');
+          qActs.className = 'kf-q-actions';
+          const btnCancel = document.createElement('button');
+          btnCancel.type = 'button';
+          btnCancel.className = 'btn ghost';
+          btnCancel.textContent = 'Cancelar';
+          btnCancel.addEventListener('click', () => { cuarentenaJson = null; renderOverlay(); });
+
+          const btnConfirm = document.createElement('button');
+          btnConfirm.type = 'button';
+          btnConfirm.className = 'btn primary';
+          btnConfirm.textContent = 'Confirmar e ir a Revision';
+          btnConfirm.addEventListener('click', confirmarAplicacionCuarentena);
+          qActs.append(btnCancel, btnConfirm);
+          card.append(qActs);
+        }
+
+        stage.append(card, crearBarraInferior({ mostrarAtras: true, textoSiguiente: 'Cancelar', onSiguiente: () => { cuarentenaJson = null; renderOverlay(); } }));
+      } else {
+        card.innerHTML = '<span class="kf-pill">Tarjeta 3 de 3 · Tu Catalogo</span><h2>Entrega tus productos o servicios</h2><p>Acumula archivos, notas de voz, enlace o texto; luego descarga el paquete .zip para tu IA o procesa por API.</p>';
+
+        const tab = st.waEncuesta.fuenteTab || 'archivo';
+        const tabsRow = document.createElement('div');
+        tabsRow.className = 'kf-seg-row-3';
+        for (const [id, lbl] of [['archivo', 'Archivos y voz'], ['enlace', 'Enlace web'], ['pegar', 'Pegar lista']]) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'kf-seg-btn';
+          b.setAttribute('aria-pressed', String(tab === id));
+          b.textContent = lbl;
+          b.addEventListener('click', () => {
+            guardar({ waEncuesta: { ...st.waEncuesta, fuenteTab: id } });
+            renderOverlay();
+          });
+          tabsRow.append(b);
+        }
+        card.append(tabsRow);
+
+        if (tab === 'archivo') {
+          // Sin accept restrictivo para que Android abra Documentos / Descargas / Carpetas (ZIP, PDF, audios, fotos)
+          const fileInp = document.createElement('input');
+          fileInp.type = 'file';
+          fileInp.multiple = true;
+          fileInp.hidden = true;
+          fileInp.addEventListener('change', () => {
+            const lista = Array.from(fileInp.files || []);
+            const actuales = [...st.waArchivos];
+            for (const f of lista) {
+              const r = clasificarArchivoEntrenamiento(f);
+              if (!r.valido) {
+                errorPaso = r.error;
+                continue;
+              }
+              errorPaso = '';
+              const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+              const objectUrl = r.tipo === 'audio' ? URL.createObjectURL(f) : '';
+              archivosBinarios.set(id, { file: f, objectUrl, transcripcion: '' });
+              actuales.push({
+                id,
+                nombre: r.nombre,
+                tipo: r.tipo,
+                tamanoKb: r.tamanoKb,
+                transcripcion: ''
+              });
+            }
+            guardar({ waArchivos: actuales });
+            fileInp.value = '';
+            renderOverlay();
+          });
+
+          const rowPick = document.createElement('div');
+          rowPick.className = 'kf-pick-row';
+
+          const btnUp = document.createElement('button');
+          btnUp.type = 'button';
+          btnUp.className = 'btn ghost kf-upload-btn';
+          btnUp.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg><span>Documentos / ZIP</span>';
+          btnUp.addEventListener('click', () => fileInp.click());
+
+          const btnMic = document.createElement('button');
+          btnMic.type = 'button';
+          btnMic.className = grabandoVoz ? 'btn primary kf-upload-btn' : 'btn ghost kf-upload-btn';
+          btnMic.innerHTML = grabandoVoz
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span data-grab-timer>Detener (' + grabSegundos + 's)</span>'
+            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>Grabar voz</span>';
+          btnMic.addEventListener('click', () => {
+            if (grabandoVoz) detenerGrabacionVoz();
+            else void iniciarGrabacionVoz();
+          });
+
+          rowPick.append(btnUp, btnMic);
+          card.append(fileInp, rowPick);
+
+          if (grabandoVoz) {
+            const liveBox = document.createElement('div');
+            liveBox.className = 'kf-live-transcript';
+            liveBox.setAttribute('data-live-transcript', '1');
+            liveBox.textContent = transcripcionEnVivo || 'Habla claro (productos, precios, reglas)...';
+            card.append(liveBox);
+          }
+
+          const listBox = document.createElement('div');
+          listBox.className = 'kf-file-list';
+          if (!st.waArchivos.length) {
+            const emp = document.createElement('small');
+            emp.className = 'kf-muted-hi';
+            emp.textContent = 'Sube PDFs, fotos, audios o archivos .zip desde Carpetas/Descargas, o graba tu voz con transcripcion.';
+            listBox.append(emp);
+          } else {
+            for (const a of st.waArchivos) {
+              const rec = archivosBinarios.get(a.id);
+              const row = document.createElement('div');
+              row.className = 'kf-file-item-wrap';
+
+              const topR = document.createElement('div');
+              topR.className = 'kf-file-item';
+              const lbl = document.createElement('span');
+              lbl.textContent = `[${a.tipo.toUpperCase()}] ${a.nombre} (${a.tamanoKb} KB)`;
+              const rm = document.createElement('button');
+              rm.type = 'button';
+              rm.className = 'btn sm ghost';
+              rm.textContent = 'Quitar';
+              rm.addEventListener('click', () => {
+                if (rec?.objectUrl) { try { URL.revokeObjectURL(rec.objectUrl); } catch {} }
+                archivosBinarios.delete(a.id);
+                guardar({ waArchivos: st.waArchivos.filter((x) => x.id !== a.id) });
+                renderOverlay();
+              });
+              topR.append(lbl, rm);
+              row.append(topR);
+
+              if (a.tipo === 'audio' && rec?.objectUrl) {
+                const audioEl = document.createElement('audio');
+                audioEl.controls = true;
+                audioEl.preload = 'metadata';
+                audioEl.className = 'kf-audio-player';
+                audioEl.src = rec.objectUrl;
+                row.append(audioEl);
+              }
+              const trTxt = rec?.transcripcion || a.transcripcion || '';
+              if (trTxt) {
+                const trEl = document.createElement('small');
+                trEl.className = 'kf-audio-transcript';
+                trEl.textContent = `Transcripcion: ${trTxt}`;
+                row.append(trEl);
+              }
+              listBox.append(row);
+            }
+          }
+          card.append(listBox);
+        } else if (tab === 'enlace') {
+          const fUrl = document.createElement('label');
+          fUrl.className = 'kf-field';
+          const spU = document.createElement('span');
+          spU.textContent = 'Enlace de tu catalogo web (limpiamos rastreadores automaticamente)';
+          const inUrl = document.createElement('input');
+          inUrl.type = 'url';
+          inUrl.value = st.waEncuesta.catalogoUrl;
+          inUrl.placeholder = 'https://minegocio.com/catalogo';
+          inUrl.addEventListener('input', () => {
+            st.waEncuesta.catalogoUrl = inUrl.value.trim();
+          });
+          inUrl.addEventListener('change', () => {
+            const clean = limpiarUrlComercial(inUrl.value.trim()) || inUrl.value.trim();
+            inUrl.value = clean;
+            guardar({ waEncuesta: { ...st.waEncuesta, catalogoUrl: clean } });
+          });
+          fUrl.append(spU, inUrl);
+          card.append(fUrl);
+        } else {
+          const fTxt = document.createElement('label');
+          fTxt.className = 'kf-field';
+          const spT = document.createElement('span');
+          spT.textContent = 'Copia y pega tu lista de productos o servicios';
+          const ta = document.createElement('textarea');
+          ta.rows = 4;
+          ta.value = st.waEncuesta.catalogoServicios;
+          ta.placeholder = 'Ej. Corte clasico $25.000, Barba $15.000, Combo completo $35.000...';
+          ta.addEventListener('input', () => {
+            st.waEncuesta.catalogoServicios = ta.value;
+          });
+          ta.addEventListener('change', () => {
+            guardar({ waEncuesta: { ...st.waEncuesta, catalogoServicios: ta.value.trim() } });
+          });
+          fTxt.append(spT, ta);
+
+          const btnPaste = document.createElement('button');
+          btnPaste.type = 'button';
+          btnPaste.className = 'btn sm ghost full';
+          btnPaste.textContent = 'Pegar desde el portapapeles';
+          btnPaste.addEventListener('click', async () => {
+            try {
+              const clip = await navigator.clipboard.readText();
+              if (clip) {
+                guardar({ waEncuesta: { ...st.waEncuesta, catalogoServicios: clip.trim().slice(0, 3500) } });
+                renderOverlay();
+              }
+            } catch {
+              onAviso('Manten presionado dentro del cuadro y toca Pegar.');
+            }
+          });
+          card.append(fTxt, btnPaste);
+        }
+
+        // Puente ZIP -> Chat IA -> JSON protegido (siempre visible en Tarjeta 3)
+        const bridge = document.createElement('div');
+        bridge.className = 'kf-ia-bridge';
+
+        const nArch = st.waArchivos.length;
+        const nUrl = st.waEncuesta.catalogoUrl ? 1 : 0;
+        const nTxt = (st.waEncuesta.catalogoServicios || '').trim().length > 0 ? 1 : 0;
+        const bHead = document.createElement('div');
+        bHead.className = 'kf-ia-bridge-head';
+        bHead.innerHTML =
+          `<strong>Puente IA gratuito (.zip → .json)</strong>` +
+          `<small>${nArch} archivo(s) · ${nUrl ? '1 enlace' : '0 enlaces'} · ${nTxt ? 'texto listo' : 'sin texto'}</small>`;
+
+        const bBtns = document.createElement('div');
+        bBtns.className = 'kf-pick-row';
+
+        const btnZip = document.createElement('button');
+        btnZip.type = 'button';
+        btnZip.className = 'btn sm ghost';
+        btnZip.disabled = zipCargando;
+        btnZip.textContent = zipCargando ? 'Empaquetando...' : 'Descargar .zip para IA';
+        btnZip.addEventListener('click', async () => {
+          if (grabandoVoz) detenerGrabacionVoz();
+          const v = validarPasoOnboarding('wa_catalogo', st);
+          if (!v.ok) {
+            errorPaso = v.error;
+            renderOverlay();
+            return;
+          }
+          zipCargando = true;
+          errorPaso = '';
+          renderOverlay();
+          try {
+            const nonce = obtenerOCrearSessionNonce();
+            const payloadCmv = construirPayloadEstructuradoCmv(st);
+            const urlLimpia = limpiarUrlComercial(st.waEncuesta.catalogoUrl || '');
+            const pack = await construirPaqueteEntrenamientoZip({
+              payloadCmv,
+              urlLimpia,
+              listaTexto: st.waEncuesta.catalogoServicios || '',
+              archivosMeta: st.waArchivos,
+              archivosBinarios,
+              sessionNonce: nonce
+            });
+            const a = document.createElement('a');
+            const urlObj = URL.createObjectURL(pack.blob);
+            a.href = urlObj;
+            a.download = pack.filename;
+            document.body.append(a);
+            a.click();
+            a.remove();
+            setTimeout(() => { try { URL.revokeObjectURL(urlObj); } catch {} }, 4000);
+            onAviso(`Paquete ${pack.filename} (${pack.tamanoKb} KB) listo. Envialo a tu IA y sube el JSON de vuelta.`);
           } catch {
-            onAviso('Manten presionado dentro del cuadro y toca Pegar.');
+            errorPaso = 'No se pudo generar el archivo .zip. Revisa tus adjuntos e intenta de nuevo.';
+          } finally {
+            zipCargando = false;
+            renderOverlay();
           }
         });
-        card.append(fTxt, btnPaste);
-      }
 
-      if (errorPaso) {
-        const e = document.createElement('p');
-        e.className = 'kf-error';
-        e.textContent = errorPaso;
-        card.append(e);
-      }
+        const jsonInp = document.createElement('input');
+        jsonInp.type = 'file';
+        jsonInp.hidden = true;
+        jsonInp.addEventListener('change', async () => {
+          const f = jsonInp.files?.[0];
+          jsonInp.value = '';
+          if (!f) return;
+          if (!/.json$|.txt$/i.test(f.name) && f.type && !/json|text/i.test(f.type)) {
+            errorPaso = 'Selecciona el archivo .json entregado por la IA.';
+            renderOverlay();
+            return;
+          }
+          try {
+            const txt = await f.text();
+            procesarEntradaJson(txt);
+          } catch {
+            errorPaso = 'No se pudo leer el archivo JSON.';
+            renderOverlay();
+          }
+        });
 
-      stage.append(
-        card,
-        crearBarraInferior({
-          mostrarAtras: true,
-          textoSiguiente: generadorCargando ? 'Construyendo...' : 'Construir mi Agente',
-          deshabilitarSig: generadorCargando,
-          onSiguiente: () => {
-            guardar({ waEncuesta: { ...st.waEncuesta } });
-            void fabricarRespuestasConApiYLocal();
-          },
-        }),
-      );
+        const btnJson = document.createElement('button');
+        btnJson.type = 'button';
+        btnJson.className = 'btn sm primary';
+        btnJson.textContent = 'Importar .json de IA';
+        btnJson.addEventListener('click', () => jsonInp.click());
+
+        bBtns.append(btnZip, btnJson);
+        bridge.append(bHead, jsonInp, bBtns);
+
+        const btnPasteJsonToggle = document.createElement('button');
+        btnPasteJsonToggle.type = 'button';
+        btnPasteJsonToggle.className = 'kf-link-inline';
+        btnPasteJsonToggle.textContent = mostrarPegarJson ? 'Ocultar cuadro de pegado JSON' : 'La IA te dio texto JSON? Pegalo aqui';
+        btnPasteJsonToggle.addEventListener('click', () => {
+          mostrarPegarJson = !mostrarPegarJson;
+          renderOverlay();
+        });
+        bridge.append(btnPasteJsonToggle);
+
+        if (mostrarPegarJson) {
+          const pjWrap = document.createElement('div');
+          pjWrap.className = 'kf-stack';
+          const pjTa = document.createElement('textarea');
+          pjTa.rows = 3;
+          pjTa.placeholder = 'Pega aqui el bloque JSON generado por Gemini o ChatGPT...';
+          pjTa.value = jsonPegadoTexto;
+          pjTa.addEventListener('input', () => { jsonPegadoTexto = pjTa.value; });
+          const pjBtn = document.createElement('button');
+          pjBtn.type = 'button';
+          pjBtn.className = 'btn sm primary full';
+          pjBtn.textContent = 'Auditar y validar JSON pegado';
+          pjBtn.addEventListener('click', () => procesarEntradaJson(jsonPegadoTexto));
+          pjWrap.append(pjTa, pjBtn);
+          bridge.append(pjWrap);
+        }
+
+        card.append(bridge);
+
+        if (errorPaso) {
+          const e = document.createElement('p');
+          e.className = 'kf-error';
+          e.textContent = errorPaso;
+          card.append(e);
+        }
+
+        stage.append(
+          card,
+          crearBarraInferior({
+            mostrarAtras: true,
+            textoSiguiente: generadorCargando ? 'Generando...' : 'Procesar con API',
+            deshabilitarSig: generadorCargando,
+            onSiguiente: () => {
+              if (grabandoVoz) detenerGrabacionVoz();
+              void fabricarRespuestasConApiYLocal();
+            }
+          })
+        );
+      }
     }
 
     // ------------------------------------------------------------------

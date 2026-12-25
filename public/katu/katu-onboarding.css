@@ -478,3 +478,33 @@ html[data-kf-open="1"],html[data-kf-open="1"] body{overflow:hidden;height:100dvh
   line-height:1.22;
   color:#8491a7;
 }
+
+
+/* __KATU_ZIP_GUARD_V7__ */
+.kf-cat-card{overflow-y:auto;max-height:100%;display:flex;flex-direction:column;gap:10px}
+.kf-pick-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kf-upload-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:8px 10px;font-size:.82rem}
+.kf-live-transcript{padding:10px 12px;border-radius:12px;background:rgba(37,211,102,.09);border:1px solid rgba(37,211,102,.32);color:#d7fbe6;font-size:.8rem;line-height:1.38}
+.kf-file-item-wrap{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
+.kf-file-item-wrap .kf-file-item{padding:0;border:none;background:transparent;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kf-file-item-wrap .kf-file-item span{font-size:.78rem;overflow-wrap:anywhere;word-break:break-word}
+.kf-audio-player{width:100%;height:34px;border-radius:8px}
+.kf-audio-transcript{font-size:.75rem;color:#b8c4d8;line-height:1.35;overflow-wrap:anywhere}
+.kf-ia-bridge{margin-top:4px;padding:12px;border-radius:14px;background:rgba(15,20,31,.94);border:1px solid rgba(255,138,53,.28);display:flex;flex-direction:column;gap:8px}
+.kf-ia-bridge-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.kf-ia-bridge-head strong{font-size:.82rem;color:#f5f7fb}
+.kf-ia-bridge-head small{font-size:.72rem;color:#98a4b8}
+.kf-link-inline{align-self:flex-start;background:none;border:none;padding:2px 0;color:#ffb067;font:inherit;font-size:.76rem;cursor:pointer;text-decoration:underline}
+.kf-q-badge{display:inline-flex;align-self:flex-start;padding:4px 10px;border-radius:999px;font-size:.74rem;font-weight:600}
+.kf-q-badge.is-ok{background:rgba(37,211,102,.14);border:1px solid rgba(37,211,102,.42);color:#7bf0b2}
+.kf-q-badge.is-warn{background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.42);color:#fcd34d}
+.kf-q-badge.is-block{background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.46);color:#fca5a5}
+.kf-q-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.kf-q-list li{padding:10px 12px;border-radius:12px;display:flex;flex-direction:column;gap:2px;font-size:.8rem;line-height:1.38}
+.kf-q-list li.is-ok{background:rgba(37,211,102,.08);border:1px solid rgba(37,211,102,.28);color:#c8f7dc}
+.kf-q-list li.is-med{background:rgba(245,158,11,.09);border:1px solid rgba(245,158,11,.3);color:#fde68a}
+.kf-q-list li.is-high{background:rgba(239,68,68,.11);border:1px solid rgba(239,68,68,.38);color:#fecaca}
+.kf-q-list li small{color:#cfd8e8;font-size:.74rem;overflow-wrap:anywhere}
+.kf-q-actions{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin-top:4px}
+/* Evitar desborde de URLs largas en las tarjetas de Revision */
+.kf-rev-box,.kf-rev-answer,.kf-rev-card p{overflow-wrap:anywhere;word-break:break-word}
