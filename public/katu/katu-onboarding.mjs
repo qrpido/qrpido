@@ -152,6 +152,29 @@ export function crearControladorOnboardingKatu({
   let mostrarPegarJson = false;
   let jsonPegadoTexto = '';
   let zipCargando = false;
+  let zipDescargadoInfo = null;
+  try {
+    const savedZip = sessionStorage.getItem('geokatu_last_zip_info');
+    if (savedZip) zipDescargadoInfo = JSON.parse(savedZip);
+  } catch {}
+
+  function construirPromptIaParaZip(filename = 'geokatu_paquete.zip') {
+    return [
+      `Te adjunto el archivo ${filename} de mi negocio en GEOKATU.`,
+      '1. Descomprime el ZIP y lee obligatoriamente INSTRUCCIONES_IA.md, negocio_base.json, catalogo_notas_y_enlaces.txt y todos los archivos de la carpeta adjuntos/ (escucha los audios completos).',
+      '2. Primero valida si la direccion fisica esta clara y si falta algun dato clave (precios, productos, horarios o pagos). Si falta algo o hay dudas, preguntamelo antes de generar la salida.',
+      '3. Cuando todo este completo, entregame el archivo descargable geokatu_agente.json siguiendo exactamente el esquema y el session_nonce de INSTRUCCIONES_IA.md.'
+    ].join('\n');
+  }
+
+  function ajustarHoraMinutos(hhmm = '08:00', deltaMin = 30) {
+    const parts = String(hhmm || '08:00').split(':');
+    let total = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    total = (total + deltaMin + 1440) % 1440;
+    const h = String(Math.floor(total / 60)).padStart(2, '0');
+    const m = String(total % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  }
   let grabandoVoz = false;
   let mediaRecorder = null;
   let mediaStream = null;
@@ -545,7 +568,7 @@ export function crearControladorOnboardingKatu({
     top.className = 'kf-top';
     const brand = document.createElement('div');
     brand.className = 'kf-brand';
-    brand.innerHTML = '<svg class="kf-brand-iso" viewBox="0 0 48 48" fill="none" aria-hidden="true">' +'<defs><linearGradient id="gkSeedBolt_kf" x1="20" y1="10" x2="38" y2="44" gradientUnits="userSpaceOnUse">' +'<stop offset="0%" stop-color="#ff943d"/><stop offset="100%" stop-color="#ff7a1a"/></linearGradient></defs>' +'<path d="M24 4.2C14.8 10.6 10.4 18.6 10.4 26.2c0 6.8 3.6 12.2 9.4 15.6l4.6-15.4h-7.4L26.2 6.1A19 19 0 0 0 24 4.2Z" fill="#f5f7fb"/>' +'<path d="M28.2 7.5L23.6 21.6H31L21.8 42.1c.7.4 1.5.7 2.2 1 9.2-3.4 13.6-9.4 13.6-16.9 0-7.2-3.5-13.8-9.4-18.7Z" fill="url(#gkSeedBolt_kf)"/>' +'</svg><span><b class="geo">GEO</b><span> | </span><b>KATU</b></span>';
+    brand.innerHTML = '<svg class="kf-brand-iso" viewBox="0 0 48 48" fill="none" aria-hidden="true">' +'<defs><linearGradient id="gkSeedBolt_kf" x1="20" y1="10" x2="38" y2="44" gradientUnits="userSpaceOnUse">' +'<stop offset="0%" stop-color="#ff943d"/><stop offset="100%" stop-color="#ff7a1a"/></linearGradient></defs>' +'<path d="M24 4.2C14.8 10.6 10.4 18.6 10.4 26.2c0 6.8 3.6 12.2 9.4 15.6l4.6-15.4h-7.4L26.2 6.1A19 19 0 0 0 24 4.2Z" fill="#f5f7fb"/>' +'<path d="M28.2 7.5L23.6 21.6H31L21.8 42.1c.7.4 1.5.7 2.2 1 9.2-3.4 13.6-9.4 13.6-16.9 0-7.2-3.5-13.8-9.4-18.7Z" fill="url(#gkSeedBolt_kf)"/>' +'</svg><span><b class="geo">GEO</b><svg class="kf-brand-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2 5 13.2h6.1L9.8 22 19 10.8h-6.1L13.2 2Z"/></svg><b>KATU</b></span>';
 
     const topRight = document.createElement('div');
     topRight.className = 'kf-top-right';
@@ -818,17 +841,40 @@ export function crearControladorOnboardingKatu({
           gpsCargando = true;
           renderOverlay();
           navigator.geolocation.getCurrentPosition(
-            (pos) => {
+            async (pos) => {
+              const lat = pos.coords.latitude.toFixed(5);
+              const lon = pos.coords.longitude.toFixed(5);
+              const coord = `${lat}, ${lon}`;
+              let dirLegible = '';
+              if (navigator.onLine) {
+                try {
+                  const ctrl = new AbortController();
+                  const tId = setTimeout(() => ctrl.abort(), 4500);
+                  const resp = await fetch(
+                    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=es`,
+                    { signal: ctrl.signal, headers: { Accept: 'application/json' } }
+                  );
+                  clearTimeout(tId);
+                  if (resp.ok) {
+                    const data = await resp.json();
+                    const a = data?.address || {};
+                    const via = [a.road, a.house_number].filter(Boolean).join(' ');
+                    const zona = a.neighbourhood || a.suburb || a.quarter || '';
+                    const ciudad = a.city || a.town || a.village || a.municipality || '';
+                    const depto = a.state || '';
+                    dirLegible = [via, zona, ciudad, depto].filter(Boolean).join(', ')
+                      || String(data?.display_name || '').split(',').slice(0, 3).join(',').trim();
+                  }
+                } catch {}
+              }
               gpsCargando = false;
-              const coord = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
-              const actual = inDir.value.trim();
-              const merged = actual && !actual.includes(coord) ? `${actual} (${coord})` : `Ubicacion GPS: ${coord}`;
+              const finalDir = dirLegible || `Ubicacion GPS: ${coord}`;
               guardar({
                 proyectoNombre: inNom.value.trim(),
                 proyectoWhatsapp: inWa.value,
-                proyectoDireccion: merged,
+                proyectoDireccion: finalDir,
               });
-              onAviso('Ubicacion GPS capturada.');
+              onAviso(dirLegible ? 'Direccion fisica detectada por GPS.' : 'GPS capturado sin internet. Completa tu direccion exacta.');
               renderOverlay();
             },
             () => {
@@ -1266,6 +1312,16 @@ export function crearControladorOnboardingKatu({
                 audioEl.preload = 'metadata';
                 audioEl.className = 'kf-audio-player';
                 audioEl.src = rec.objectUrl;
+                audioEl.addEventListener('loadedmetadata', () => {
+                  if (audioEl.duration === Infinity || Number.isNaN(audioEl.duration)) {
+                    audioEl.currentTime = 1e101;
+                    const onFix = () => {
+                      audioEl.removeEventListener('timeupdate', onFix);
+                      audioEl.currentTime = 0;
+                    };
+                    audioEl.addEventListener('timeupdate', onFix);
+                  }
+                });
                 row.append(audioEl);
               }
               const trTxt = rec?.transcripcion || a.transcripcion || '';
@@ -1385,7 +1441,16 @@ export function crearControladorOnboardingKatu({
             a.click();
             a.remove();
             setTimeout(() => { try { URL.revokeObjectURL(urlObj); } catch {} }, 4000);
-            onAviso(`Paquete ${pack.filename} (${pack.tamanoKb} KB) listo. Envialo a tu IA y sube el JSON de vuelta.`);
+            zipDescargadoInfo = {
+              filename: pack.filename,
+              tamanoKb: pack.tamanoKb,
+              prompt: construirPromptIaParaZip(pack.filename)
+            };
+            try { sessionStorage.setItem('geokatu_last_zip_info', JSON.stringify(zipDescargadoInfo)); } catch {}
+            const copiado = await copiarTextoSeguro(zipDescargadoInfo.prompt);
+            onAviso(copiado
+              ? `ZIP ${pack.filename} descargado e instruccion copiada. Pegala en Gemini o ChatGPT junto al ZIP.`
+              : `ZIP ${pack.filename} descargado. Toca "Copiar instruccion para la IA" antes de enviarlo.`);
           } catch {
             errorPaso = 'No se pudo generar el archivo .zip. Revisa tus adjuntos e intenta de nuevo.';
           } finally {
@@ -1423,6 +1488,28 @@ export function crearControladorOnboardingKatu({
 
         bBtns.append(btnZip, btnJson);
         bridge.append(bHead, jsonInp, bBtns);
+
+        if (zipDescargadoInfo) {
+          const ctaBox = document.createElement('div');
+          ctaBox.className = 'kf-zip-cta';
+          ctaBox.innerHTML =
+            '<strong>Siguiente paso obligatorio (no envies el ZIP sin texto):</strong>' +
+            '<ol>' +
+              '<li>Abre Gemini o ChatGPT y adjunta <b>' + zipDescargadoInfo.filename + '</b>.</li>' +
+              '<li>Pega la instruccion (boton abajo) y responde si la IA te pide aclarar direccion o precios.</li>' +
+              '<li>Vuelve aqui y toca <b>Importar .json de IA</b>.</li>' +
+            '</ol>';
+          const btnCopyPrompt = document.createElement('button');
+          btnCopyPrompt.type = 'button';
+          btnCopyPrompt.className = 'btn sm primary full';
+          btnCopyPrompt.textContent = 'Copiar instruccion para la IA';
+          btnCopyPrompt.addEventListener('click', async () => {
+            const ok = await copiarTextoSeguro(zipDescargadoInfo.prompt);
+            onAviso(ok ? 'Instruccion copiada. Pegala en el chat junto al archivo .zip.' : 'No se pudo copiar automaticamente.');
+          });
+          ctaBox.append(btnCopyPrompt);
+          bridge.append(ctaBox);
+        }
 
         const btnPasteJsonToggle = document.createElement('button');
         btnPasteJsonToggle.type = 'button';
