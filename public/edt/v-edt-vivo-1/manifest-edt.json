@@ -11,19 +11,31 @@
   "theme_color": "#07090e",
   "icons": [
     {
-      "src": "/edt/v-edt-vivo-1/icon-192.png",
+      "src": "/edt/v-edt-vivo-1/icon-192.png?v=v6",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/edt/v-edt-vivo-1/icon-512.png",
+      "src": "/edt/v-edt-vivo-1/icon-512.png?v=v6",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/edt/v-edt-vivo-1/marca-geokatu.svg",
+      "src": "/edt/v-edt-vivo-1/icon-maskable-192.png?v=v6",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/edt/v-edt-vivo-1/icon-maskable-512.png?v=v6",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

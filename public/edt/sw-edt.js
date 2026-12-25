@@ -1,5 +1,5 @@
 // Service Worker soberano exclusivo de /edt (GK-80 + SA-12). No interfiere con POS, PIRO ni APIs.
-const CACHE_NAME = 'edt-sovereign-gk80r4-sa12-v6';
+const CACHE_NAME = 'edt-sovereign-gk80r4-sa12-v7';
 const PRECACHE = [
   '/katu/agent-bus.js?v=1',
   '/katu/geokatu-theme.css?v=v5d',
@@ -11,6 +11,8 @@ const PRECACHE = [
   '/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6',
   '/edt/v-edt-vivo-1/icon-192.png',
   '/edt/v-edt-vivo-1/icon-512.png',
+  '/edt/v-edt-vivo-1/icon-maskable-192.png',
+  '/edt/v-edt-vivo-1/icon-maskable-512.png',
   '/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4',
   '/edt/v-edt-vivo-1/app.mjs?v=gk80r4',
   '/edt/v-edt-vivo-1/superapp-shell.css?v=sa12',

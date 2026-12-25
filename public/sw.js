@@ -1,11 +1,14 @@
 // GEOKATU · Service Worker Raiz Unificado Offline-First (SA-07 · cleanUrls + 0 redirecciones en cache)
-const CACHE_NAME = 'geokatu-cache-v36-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v37-pwa-geokatu';
 const urlsToCache = [
   '/',
   '/agenda',
   '/arranque-geokatu.js',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
+  '/assets/icon-maskable-192.png',
+  '/assets/icon-maskable-512.png',
+  '/assets/apple-touch-icon.png',
   '/assets/icon-metricas.png',
   '/assets/icon-oficina.png',
   '/assets/icon-pos.png',
