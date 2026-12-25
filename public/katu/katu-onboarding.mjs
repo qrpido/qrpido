@@ -346,7 +346,7 @@ export function crearControladorOnboardingKatu({
     const pctBarra = seq.length > 1 ? Math.round(((idxPaso + 1) / seq.length) * 100) : 100;
 
     const shell = document.createElement('div');
-    shell.className = 'kf-shell';
+    shell.className = st.paso === 'elegir' ? 'kf-shell is-landing' : 'kf-shell';
 
     const top = document.createElement('header');
     top.className = 'kf-top';
@@ -383,46 +383,118 @@ export function crearControladorOnboardingKatu({
     stage.className = 'kf-stage';
 
     // ------------------------------------------------------------------
-    // PORTADA: ELEGIR PROYECTO (6 opciones)
+    // __KATU_PORTADA_V5__ · PORTADA COMERCIAL APROBADA v5 (100dvh, cero scroll)
     // ------------------------------------------------------------------
     if (st.paso === 'elegir') {
       const intro = document.createElement('div');
-      intro.className = 'kf-intro';
-      intro.innerHTML = '<h1>Organiza tus proyectos con tus agentes</h1><p>Toca una opcion para ver que incluye y empezar paso a paso.</p>';
+      intro.className = 'kf-v5-intro';
+      intro.innerHTML =
+        '<h1>Tu negocio atendiendo 24/7</h1>' +
+        '<p>Empieza <span class="gk-hi">gratis</span> en tu tel\u00e9fono y activa tu <span class="gk-hi">asistente</span> comercial en minutos.</p>';
       stage.append(intro);
 
-      const grid = document.createElement('div');
-      grid.className = 'kf-grid-6';
-      for (const item of BLUEPRINTS_PROYECTO) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'kf-bp-card' + (item.destacado ? ' is-star' : '');
-        btn.dataset.blueprint = item.id;
-        btn.dataset.pngSlot = item.pngSlot;
+      const hero = document.createElement('section');
+      hero.className = 'kf-v5-hero';
+      hero.setAttribute('aria-label', 'Agente WhatsApp 24/7');
 
-        const rowTop = document.createElement('div');
-        rowTop.className = 'kf-bp-head';
-        const art = document.createElement('span');
-        art.className = 'kf-bp-art kf-bp-ico';
-        art.innerHTML = SVG_BP[item.icono] || SVG_BP.edt;
-        const bdg = document.createElement('span');
-        bdg.className = 'kf-bp-badge';
-        bdg.textContent = item.badge;
-        rowTop.append(art, bdg);
+      const badges = document.createElement('div');
+      badges.className = 'kf-v5-badges';
+      badges.innerHTML =
+        '<span class="gk-pill-live"><span class="gk-live-dot" aria-hidden="true"></span>En l\u00ednea 24/7</span>' +
+        '<span class="gk-pill-price">Desde $80.000/mes</span>';
 
-        const t = document.createElement('strong');
-        t.textContent = item.titulo;
-        const g = document.createElement('small');
-        g.textContent = item.gancho;
+      const head = document.createElement('div');
+      head.className = 'kf-v5-head';
+      head.innerHTML =
+        '<svg class="kf-v5-wa-ico" viewBox="0 0 48 48" fill="none" aria-hidden="true">' +
+          '<path d="M24 4C12.95 4 4 12.78 4 23.62c0 3.74 1.07 7.24 2.93 10.22L4.2 44l10.52-2.68A20.2 20.2 0 0 0 24 43.24c11.05 0 20-8.78 20-19.62S35.05 4 24 4Z" fill="#25D366"/>' +
+          '<path d="M33.34 28.43c-.51-.26-3.01-1.48-3.48-1.65-.47-.17-.81-.26-1.15.26-.34.51-1.32 1.65-1.62 1.99-.3.34-.6.38-1.11.13-.51-.26-2.16-.79-4.12-2.52-1.52-1.35-2.55-3.02-2.85-3.53-.3-.51-.03-.79.23-1.04.23-.23.51-.6.77-.9.26-.3.34-.51.51-.85.17-.34.09-.64-.04-.9-.13-.26-1.15-2.76-1.58-3.78-.41-.99-.84-.86-1.15-.87h-.98c-.34 0-.9.13-1.37.64-.47.51-1.79 1.75-1.79 4.26s1.83 4.94 2.09 5.28c.26.34 3.61 5.5 8.74 7.71 1.22.53 2.17.84 2.92 1.08 1.23.39 2.34.33 3.22.2.98-.15 3.01-1.23 3.44-2.42.43-1.19.43-2.21.3-2.42-.13-.21-.47-.34-.98-.6Z" fill="#FFFFFF"/>' +
+        '</svg>' +
+        '<h2>Agente WhatsApp 24/7</h2>';
 
-        btn.append(rowTop, t, g);
-        btn.addEventListener('click', () => {
-          previewBpId = item.id;
-          renderOverlay();
+      const copy = document.createElement('p');
+      copy.className = 'kf-v5-copy';
+      copy.textContent = 'Atiende clientes al instante con precios oficiales, agenda citas sin cruces y cierra pedidos incluso cuando est\u00e1s cerrado.';
+
+      const chips = document.createElement('div');
+      chips.className = 'kf-v5-chips';
+      chips.innerHTML =
+        '<span class="kf-v5-chip">Responde dudas</span>' +
+        '<span class="kf-v5-chip">Agenda citas</span>' +
+        '<span class="kf-v5-chip">Toma pedidos</span>';
+
+      const btnCta = document.createElement('button');
+      btnCta.type = 'button';
+      btnCta.className = 'kf-v5-cta';
+      btnCta.dataset.blueprint = 'whatsapp';
+      btnCta.innerHTML =
+        '<span>Activar Agente WhatsApp</span>' +
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+      btnCta.addEventListener('click', () => {
+        guardar({ blueprintId: 'whatsapp', omitido: false });
+        onAplicarBlueprint('whatsapp');
+        previewBpId = '';
+        irAPaso(estaAutenticado() ? 'wa_negocio' : 'registro');
+      });
+
+      hero.append(badges, head, copy, chips, btnCta);
+      stage.append(hero);
+
+      const suite = document.createElement('div');
+      suite.className = 'kf-v5-suite';
+      const suiteLabel = document.createElement('div');
+      suiteLabel.className = 'kf-v5-suite-label';
+      suiteLabel.textContent = 'Suite incluida gratis offline';
+
+      const dock = document.createElement('div');
+      dock.className = 'kf-v5-dock';
+      const itemsDock = [
+        {
+          id: 'pos',
+          bp: 'pos_catalogo',
+          titulo: 'Caja POS',
+          sub: 'Cobra offline',
+          svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>'
+        },
+        {
+          id: 'wms',
+          bp: 'pos_catalogo',
+          titulo: 'Bodega',
+          sub: 'Stock y precios',
+          svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>'
+        },
+        {
+          id: 'tablas',
+          bp: 'finanzas',
+          titulo: 'Cierre diario',
+          sub: 'Cuentas claras',
+          svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg>'
+        }
+      ];
+
+      for (const item of itemsDock) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kf-v5-dock-item';
+        b.innerHTML =
+          '<span class="kf-v5-dock-ico">' + item.svg + '</span>' +
+          '<strong>' + item.titulo + '</strong>' +
+          '<small>' + item.sub + '</small>';
+        b.addEventListener('click', () => {
+          if (estaAutenticado()) {
+            guardar({ omitido: true, esperandoAuth: false });
+            ocultarOverlay();
+            onAbrirModulo(item.id);
+          } else {
+            previewBpId = item.bp;
+            renderOverlay();
+          }
         });
-        grid.append(btn);
+        dock.append(b);
       }
-      stage.append(grid);
+
+      suite.append(suiteLabel, dock);
+      stage.append(suite);
     }
 
     // ------------------------------------------------------------------

@@ -205,3 +205,194 @@ html[data-kf-open="1"],html[data-kf-open="1"] body{overflow:hidden;height:100dvh
 .kf-time-row input[type="time"]:disabled{opacity:.4}
 .kf-input-action{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
 .kf-gps-btn{display:inline-flex;align-items:center;gap:4px;min-height:42px;padding:0 11px;white-space:nowrap}
+
+/* __KATU_LANDING_V5__ · Portada oficial aprobada v5 (100dvh, cero scroll, 4 focos) */
+.kf-overlay{
+  background:radial-gradient(ellipse 90% 42% at 50% -6%,rgba(255,122,26,.11),transparent 66%),#07090e;
+}
+.kf-shell.is-landing{
+  width:min(460px,100%);
+  padding:calc(12px + env(safe-area-inset-top)) 18px calc(14px + env(safe-area-inset-bottom));
+}
+.kf-shell.is-landing .kf-top{
+  padding-bottom:10px;
+  border-bottom:1px solid rgba(255,255,255,.06);
+  margin-bottom:14px;
+}
+.kf-shell.is-landing .kf-progress-track{display:none}
+.kf-shell.is-landing .kf-stage{
+  justify-content:space-between;
+  gap:12px;
+}
+.kf-v5-intro{flex:none}
+.kf-v5-intro h1{
+  margin:0;
+  white-space:nowrap;
+  font-size:clamp(1.22rem,5.45vw,1.68rem);
+  font-weight:800;
+  line-height:1.15;
+  letter-spacing:-.025em;
+  color:#ffffff;
+  text-shadow:0 0 24px rgba(255,255,255,.16);
+}
+.kf-v5-intro p{
+  margin:7px 0 0;
+  font-size:.89rem;
+  line-height:1.42;
+  color:#94a0b4;
+}
+.kf-v5-intro .gk-hi{
+  color:#eaf0fa;
+  font-weight:600;
+}
+
+.kf-v5-hero{
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:14px;
+  padding:18px 17px 17px;
+  border-radius:24px;
+  background:linear-gradient(180deg,#141b2a 0%,#0d111b 100%);
+  border:1px solid rgba(255,138,53,.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.12),
+    inset 0 -1px 0 rgba(255,122,26,.08),
+    0 20px 44px rgba(0,0,0,.62),
+    0 0 28px rgba(255,122,26,.08);
+}
+.kf-v5-badges{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:nowrap;
+}
+.kf-v5-head{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:11px;
+  padding:2px 0;
+}
+.kf-v5-wa-ico{
+  width:36px;
+  height:36px;
+  flex:none;
+  display:block;
+}
+.kf-v5-head h2{
+  margin:0;
+  font-size:clamp(1.22rem,5.2vw,1.48rem);
+  font-weight:800;
+  letter-spacing:-.02em;
+  line-height:1.12;
+  color:#ffffff;
+  white-space:nowrap;
+}
+.kf-v5-copy{
+  margin:0;
+  font-size:.88rem;
+  line-height:1.46;
+  color:#b6c1d4;
+}
+.kf-v5-chips{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+}
+.kf-v5-chip{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:8px 6px;
+  border-radius:999px;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.09);
+  color:#dbe3f0;
+  font-size:.73rem;
+  font-weight:600;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.kf-v5-cta{
+  width:100%;
+  min-height:56px;
+  padding:0 18px;
+  border-radius:16px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font:inherit;
+  font-size:.98rem;
+  font-weight:800;
+  letter-spacing:-.01em;
+  cursor:pointer;
+  transition:transform .12s ease,filter .15s ease;
+}
+.kf-v5-cta:active{transform:scale(.985)}
+
+.kf-v5-suite{
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.kf-v5-suite-label{
+  font-size:.69rem;
+  font-weight:700;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:#7e8ba1;
+  padding-left:2px;
+}
+.kf-v5-dock{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+.kf-v5-dock-item{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:6px;
+  padding:11px 10px;
+  border-radius:16px;
+  background:#0e131e;
+  border:1px solid rgba(255,255,255,.08);
+  color:#f3f6fb;
+  text-align:left;
+  font:inherit;
+  cursor:pointer;
+  transition:border-color .15s ease,transform .12s ease;
+}
+.kf-v5-dock-item:active{transform:scale(.98)}
+.kf-v5-dock-item:hover{border-color:rgba(255,138,53,.35)}
+.kf-v5-dock-ico{
+  width:28px;
+  height:28px;
+  border-radius:9px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:rgba(255,122,26,.1);
+  color:#ff8a35;
+}
+.kf-v5-dock-item strong{
+  display:block;
+  font-size:.8rem;
+  font-weight:700;
+  line-height:1.18;
+  color:#eef2f8;
+}
+.kf-v5-dock-item small{
+  display:block;
+  font-size:.69rem;
+  line-height:1.2;
+  color:#8d99ae;
+}

@@ -9,6 +9,7 @@
   <title>KATU WhatsApp · Tu Asistente 24/7</title>
   <link rel="manifest" href="./wa-cmv/manifest.json" />
   <link rel="stylesheet" href="./wa-cmv/styles.css" />
+  <link rel="stylesheet" href="/katu/geokatu-theme.css?v=v5">
 </head>
 <body>
   <div id="app-root">
@@ -371,12 +372,13 @@
               <div class="form-stack">
                 <label class="field">
                   <span>¿Qué atiende tu asistente?</span>
-                  <select id="select-modo-operativo">
-                    <option value="comercio_ventas">Tienda o Restaurante (Productos y pedidos)</option>
-                    <option value="soporte_campana">Atención y Soporte (Consultas y seguimiento)</option>
-                    <option value="servicios_citas">Clínica, Consultorio o Servicios (Citas)</option>
-                    <option value="atencion_general">Información y Atención General</option>
-                  </select>
+                  <input type="hidden" id="select-modo-operativo" value="comercio_ventas" />
+                  <div class="gk-tactile-select" data-for="select-modo-operativo" role="group" aria-label="Tipo de negocio">
+                    <button type="button" class="gk-tactile-opt is-active" data-value="comercio_ventas" aria-pressed="true"><strong>Tienda o Restaurante</strong><small>Productos y pedidos</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="servicios_citas" aria-pressed="false"><strong>Clínica o Servicios</strong><small>Agenda y citas</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="soporte_campana" aria-pressed="false"><strong>Atención y Soporte</strong><small>Consultas y seguimiento</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="atencion_general" aria-pressed="false"><strong>Atención General</strong><small>Información 24/7</small></button>
+                  </div>
                 </label>
 
                 <div class="cap-grid" id="capacidades-toggles">
@@ -396,12 +398,13 @@
               <form id="form-config" class="form-stack" novalidate>
                 <label class="field">
                   <span>Forma de hablar</span>
-                  <select id="input-tono" name="tono">
-                    <option value="amable, claro y conciso">Amable, claro y breve</option>
-                    <option value="profesional y directo">Profesional y directo</option>
-                    <option value="cercano y local">Cercano y amigable</option>
-                    <option value="institucional y formal">Formal e institucional</option>
-                  </select>
+                  <input type="hidden" id="input-tono" name="tono" value="amable, claro y conciso" />
+                  <div class="gk-tactile-select" data-for="input-tono" role="group" aria-label="Forma de hablar">
+                    <button type="button" class="gk-tactile-opt is-active" data-value="amable, claro y conciso" aria-pressed="true"><strong>Amable y breve</strong><small>Claro y conciso</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="profesional y directo" aria-pressed="false"><strong>Profesional</strong><small>Directo al punto</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="cercano y local" aria-pressed="false"><strong>Cercano y local</strong><small>Trato amigable</small></button>
+                    <button type="button" class="gk-tactile-opt" data-value="institucional y formal" aria-pressed="false"><strong>Institucional</strong><small>Tono formal</small></button>
+                  </div>
                 </label>
 
                 <label class="field">
@@ -741,6 +744,7 @@
   <script src="/__/firebase/init.js" defer></script>
   <script src="./wa-cmv/wizard.js" defer></script>
   <script src="./wa-cmv/auditor-tinder.js" defer></script>
+  <script src="/katu/katu-tactile-select.js?v=v5" defer></script>
   <script src="./wa-cmv/app.js" defer></script>
 <script src="./wa-cmv/portal.js" defer></script>
   <script src="./wa-cmv/embed-bridge.js" defer></script>

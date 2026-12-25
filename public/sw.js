@@ -1,5 +1,5 @@
 // GEOKATU · Service Worker Raiz Unificado Offline-First (SA-07 · cleanUrls + 0 redirecciones en cache)
-const CACHE_NAME = 'geokatu-cache-v32-pwa-geokatu';
+const CACHE_NAME = 'geokatu-cache-v33-pwa-geokatu';
 const urlsToCache = [
   '/',
   '/agenda',
@@ -68,6 +68,8 @@ const urlsToCache = [
   '/katu/katu-config.mjs?v=sa12',
   '/katu/katu-embed.js?v=sa12',
   '/katu/agent-bus.js?v=1',
+  '/katu/geokatu-theme.css?v=v5',
+  '/katu/katu-tactile-select.js?v=v5',
   '/katu/katu-nube.mjs?v=sa12',
   '/katu/katu-wms-ui.mjs?v=sa12',
   '/katu/katu-wms.css?v=sa12',

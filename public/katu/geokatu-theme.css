@@ -1,0 +1,236 @@
+/* GEOKATU · Sistema Visual Unificado v5 (Base mate silenciosa + brillo selectivo en 4 focos) */
+:root:not([data-theme="light"]) {
+  /* Tokens maestros v5 */
+  --gk5-bg: #07090e;
+  --gk5-surface: #0f141f;
+  --gk5-surface-2: #141a28;
+  --gk5-surface-elev: linear-gradient(180deg, #131927 0%, #0d111b 100%);
+  --gk5-line: rgba(255, 255, 255, 0.085);
+  --gk5-line-strong: rgba(255, 255, 255, 0.14);
+  --gk5-txt: #f5f7fb;
+  --gk5-muted: #98a4b8;
+  --gk5-orange: #ff7a1a;
+  --gk5-orange-hi: #ff943d;
+  --gk5-orange-ink: #120902;
+  --gk5-live: #25d366;
+  --gk5-live-txt: #6ee7a8;
+
+  /* Mapeo uniforme a EDT, SuperApp y WMS */
+  --bg: var(--gk5-bg);
+  --surface: var(--gk5-surface);
+  --surface2: var(--gk5-surface-2);
+  --line: var(--gk5-line);
+  --txt: var(--gk5-txt);
+  --muted: var(--gk5-muted);
+  --accent: var(--gk5-orange);
+  --accent2: var(--gk5-orange-hi);
+  --accent-ink: var(--gk5-orange-ink);
+  --ok: var(--gk5-live);
+
+  /* Mapeo uniforme a WhatsApp CMV */
+  --bg-app: var(--gk5-bg);
+  --bg-surface: var(--gk5-surface);
+  --bg-surface-2: rgba(15, 20, 31, 0.92);
+  --border-subtle: var(--gk5-line);
+  --border-strong: var(--gk5-line-strong);
+  --text-main: var(--gk5-txt);
+  --text-muted: var(--gk5-muted);
+  --accent-soft: rgba(255, 122, 26, 0.14);
+
+  /* Mapeo uniforme a POS, GEO y Boveda */
+  --naranja: var(--gk5-orange);
+  --bg-oscuro: var(--gk5-bg);
+  --glass-bg: rgba(15, 20, 31, 0.88);
+  --glass-border: var(--gk5-line);
+  --color-marca: var(--gk5-orange);
+  --fondo-boveda: rgba(7, 9, 14, 0.92);
+  --border-soft: var(--gk5-line-strong);
+  --gk-bg-dark: var(--gk5-bg);
+  --gk-card-bg: rgba(15, 20, 31, 0.96);
+  --gk-input-bg: rgba(8, 11, 18, 0.82);
+  --gk-orange: var(--gk5-orange);
+  --gk-orange-glow: rgba(255, 122, 26, 0.28);
+  --gk-border: rgba(255, 122, 26, 0.34);
+  --gk-green: var(--gk5-live);
+  --gk-text-muted: var(--gk5-muted);
+}
+
+/* Base mate silenciosa compartida */
+:root:not([data-theme="light"]) body {
+  background-color: var(--gk5-bg);
+  background-image: radial-gradient(ellipse 85% 42% at 50% -8%, rgba(255, 122, 26, 0.08), transparent 68%);
+  color: var(--gk5-txt);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root:not([data-theme="light"]) .topbar,
+:root:not([data-theme="light"]) .brand,
+:root:not([data-theme="light"]) .wms-topbar {
+  background: rgba(9, 12, 19, 0.92);
+  border-bottom-color: var(--gk5-line);
+  backdrop-filter: blur(14px);
+}
+
+:root:not([data-theme="light"]) .card,
+:root:not([data-theme="light"]) .card.glass,
+:root:not([data-theme="light"]) .wms-kpi,
+:root:not([data-theme="light"]) .kf-step-card,
+:root:not([data-theme="light"]) .kf-hub-tile {
+  background: var(--gk5-surface);
+  border: 1px solid var(--gk5-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+:root:not([data-theme="light"]) .auth-card,
+:root:not([data-theme="light"]) .kf-katu-card {
+  background: var(--gk5-surface-elev);
+  border: 1px solid rgba(255, 138, 53, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 40px rgba(0, 0, 0, 0.52);
+}
+
+/* Foco 1 · Botones primarios naranja con brillo angelical sutil */
+@keyframes gkAngelSheen {
+  0%, 72% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  82% { opacity: 0.42; }
+  100% { transform: translateX(240%) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes gkLivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.58); }
+  70% { box-shadow: 0 0 0 7px rgba(37, 211, 102, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0); }
+}
+
+:root:not([data-theme="light"]) .btn.primary,
+:root:not([data-theme="light"]) .btn-primary,
+:root:not([data-theme="light"]) .kf-v5-cta {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ff9038 0%, #ff7314 100%);
+  color: #130902;
+  border: 1px solid rgba(255, 198, 148, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 224, 0.55),
+    0 10px 26px rgba(255, 118, 22, 0.28),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+  font-weight: 700;
+}
+
+:root:not([data-theme="light"]) .btn.primary::after,
+:root:not([data-theme="light"]) .kf-v5-cta::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.46), transparent);
+  animation: gkAngelSheen 4.4s ease-in-out infinite;
+}
+
+:root:not([data-theme="light"]) .btn.ghost,
+:root:not([data-theme="light"]) .btn-secondary {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--gk5-line-strong);
+  color: #dce4f2;
+}
+
+/* Foco 2 · Indicador vivo verde esmeralda */
+.gk-pill-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #7bf0b2;
+  background: rgba(37, 211, 102, 0.13);
+  border: 1px solid rgba(37, 211, 102, 0.42);
+  box-shadow: 0 0 18px rgba(37, 211, 102, 0.16), inset 0 1px 0 rgba(167, 243, 208, 0.18);
+}
+
+.gk-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #25d366;
+  box-shadow: 0 0 8px rgba(37, 211, 102, 0.9);
+  animation: gkLivePulse 2.2s ease-out infinite;
+  flex: none;
+}
+
+/* Foco 3 · Etiqueta de valor/precio con brillo controlado */
+.gk-pill-price {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #ffb067;
+  background: rgba(255, 122, 26, 0.12);
+  border: 1px solid rgba(255, 138, 53, 0.4);
+  box-shadow: 0 0 16px rgba(255, 122, 26, 0.14), inset 0 1px 0 rgba(255, 210, 170, 0.16);
+}
+
+/* Selector tactil dark glassmorphism (reemplazo de <select> nativo) */
+.gk-tactile-select {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.gk-tactile-opt {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 20, 31, 0.92);
+  color: #cfd8e8;
+  text-align: left;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.22;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.1s ease;
+}
+
+.gk-tactile-opt:active { transform: scale(0.985); }
+
+.gk-tactile-opt strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #f3f6fb;
+}
+
+.gk-tactile-opt small {
+  font-size: 0.71rem;
+  color: #8f9db4;
+}
+
+.gk-tactile-opt.is-active,
+.gk-tactile-opt[aria-pressed="true"] {
+  border-color: rgba(255, 138, 53, 0.62);
+  background: linear-gradient(180deg, rgba(255, 122, 26, 0.18), rgba(255, 122, 26, 0.08));
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 210, 170, 0.2), 0 4px 14px rgba(255, 122, 26, 0.14);
+}
+
+.gk-tactile-opt.is-active small,
+.gk-tactile-opt[aria-pressed="true"] small {
+  color: #ffd0a6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary::after, .kf-v5-cta::after, .gk-live-dot { animation: none; }
+}
