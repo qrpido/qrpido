@@ -3,6 +3,7 @@ const { signup } = require('./signup');
 const { providers } = require('./router');
 const { check } = require('./graph');
 const { guardarItemBoveda, leerSecretoBoveda } = require('../security/credentialsVault');
+const { gestionarCalendarioPortal } = require('./calendarSync');
 function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
   return async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -109,6 +110,8 @@ function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
           model: stData.model || (providers[stData.provider]?.model || ''),
           providers,
         };
+      } else if (action === 'calendario') {
+        result = await gestionarCalendarioPortal({ db, uid, key, body: b });
       } else result = await box.portal(uid, action, b);
       return res.json({ ok: true, ...result });
     } catch (e) {

@@ -53,6 +53,9 @@ function extraerMensajesMeta(payload) {
           phoneNumberId: typeof phoneNumberId === 'string' ? phoneNumberId.trim() : '',
           type: typeof m.type === 'string' ? m.type : 'unknown',
           text: m.type === 'text' ? String(m.text?.body || '') : String(m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || ''),
+          interactiveId: String(m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload || '').trim().slice(0, 160),
+          mediaId: m.type === 'audio' ? String(m.audio?.id || '').trim().slice(0, 128) : '',
+          mediaMime: m.type === 'audio' ? String(m.audio?.mime_type || 'audio/ogg').trim().slice(0, 64) : '',
           nombreCliente: contactByWaId.get(m.from) || '',
           timestampMs,
         });

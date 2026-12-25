@@ -9,11 +9,13 @@ const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
 const { verificarYConsumirRateLimit } = require('../limits/rateLimiter');
 const { graph, check } = require('./graph');
 const { handoff } = require('./router');
+const { buildMetaPayload } = require('./interactive');
+const { transcribirNotaVoz } = require('./voiceTranscriber');
 const { registrarHuellaEnBatch, normalizarEtiquetaCierre } = require('./huellas');
 const day = 86400000,
   hash = (x) => createHash('sha256').update(x).digest('hex');
 const phase = { accepted: 1, sent: 2, failed: 3, delivered: 4, read: 5 };
-function inbox({ db, key, route, api = graph, now = Date.now }) {
+function inbox({ db, key, route, api = graph, now = Date.now, transcribe = transcribirNotaVoz }) {
   const head = (uid, c) => db.doc('wa11_inbox/' + uid + '/wa11_chats/' + c);
   const msg = (h, id) => h.collection('wa11_text').doc(id);
   const counter = (uid, p) => db.doc('wa_telemetria_uso/' + uid + '_' + p);
@@ -144,6 +146,8 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
           expiresAt: new Date(ts + day),
           dir: 'in',
           kind: m.type || 'text',
+          ...(m.interactiveId ? { actionId: String(m.interactiveId).slice(0, 160) } : {}),
+          ...(m.mediaId ? { mediaId: String(m.mediaId).slice(0, 128), mediaMime: String(m.mediaMime || 'audio/ogg').slice(0, 64) } : {}),
           text: cifrarValor(m.text.trim() || '[Adjunto o mensaje no textual]', key()),
           status: latest && !human ? 'queued' : 'manual',
           epoch: a.epoch || 0,
@@ -232,12 +236,12 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
     try {
       if (now() + 500 >= a.until) status = 'failed';
       else {
-        const result = await api(a.pid + '/messages', token, {
-          messaging_product: 'whatsapp',
-          to: descifrarValor(a.recipient, key()),
-          type: 'text',
-          text: { body: text, preview_url: false },
-        });
+        const payload = buildMetaPayload(
+          descifrarValor(a.recipient, key()),
+          text,
+          auto ? decision.interactive || null : null,
+        );
+        const result = await api(a.pid + '/messages', token, payload);
         id = result.messages?.[0]?.id;
         if (id) status = 'accepted';
       }
@@ -250,6 +254,8 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
     batch.update(h, {
       busyUntil: 0,
       revision: inc(1),
+      ...(auto && id && decision.draft !== undefined ? { draft: decision.draft } : {}),
+      ...(decision.human || !id ? { draft: null } : {}),
       ...(!id ? { human: true, reason: status } : {}),
     });
     if (id)
@@ -269,6 +275,7 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
         fallos_envio: inc(id ? 0 : 1),
         turnos_capa0_cero_tokens: inc(decision.layer === 'CAPA_0' ? 1 : 0),
         turnos_capa1_playbook: inc(decision.layer === 'CAPA_1' ? 1 : 0),
+        turnos_transaccionales: inc(['AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0),
       },
       { merge: true },
     );
@@ -334,10 +341,32 @@ function inbox({ db, key, route, api = graph, now = Date.now }) {
           x.dir === 'in' && x.status === 'queued' && x.epoch === m.epoch && x.received <= m.received,
       )
       .sort((x, y) => x.at - y.at || x.received - y.received);
-    const decision =
-      parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))
-        ? await route(t, parts.map((x) => descifrarValor(x.text, key())).join(' '))
-        : handoff('adjunto');
+    const activeDraft = a.draft && Number(a.draft.until || 0) > now() ? a.draft : null;
+    let decision;
+    if (parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))) {
+      decision = await route(t, parts.map((x) => descifrarValor(x.text, key())).join(' '), false, {
+        chat,
+        nowMs: now(),
+        actionId: [...parts].reverse().find((x) => x.actionId)?.actionId || '',
+        draft: activeDraft,
+      });
+    } else if (parts.length && parts.every((x) => x.kind === 'audio' && x.mediaId) && t.capacidades?.notas_voz !== false) {
+      const lastAudio = parts[parts.length - 1];
+      const tr = await transcribe({
+        db,
+        tenant: t,
+        comercioId: uid,
+        mediaId: lastAudio.mediaId,
+        mediaMime: lastAudio.mediaMime,
+        key,
+        nowMs: now(),
+      });
+      decision = tr.ok && tr.text
+        ? await route(t, tr.text, false, { chat, nowMs: now(), actionId: '', draft: activeDraft })
+        : handoff('audio');
+    } else {
+      decision = handoff('adjunto');
+    }
     let out;
     try {
       out = await dispatch(

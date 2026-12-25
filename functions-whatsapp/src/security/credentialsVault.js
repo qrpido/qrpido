@@ -18,6 +18,8 @@ const ITEMS_PERMITIDOS = Object.freeze([
   'meta_whatsapp',
   'meta_firma',
   'webhook_token',
+  'calendar_ics',
+  'google_calendar_oauth',
 ]);
 
 function derivarClave256(vaultKey) {
@@ -127,7 +129,7 @@ async function obtenerEstadoSeguroBoveda({ db, scopeId }) {
   const resultado = {};
 
   for (const item of ITEMS_PERMITIDOS) {
-    if(item==='registro_meta_pin'||item==='openai_ia') continue;
+    if(['registro_meta_pin','openai_ia','calendar_ics','google_calendar_oauth'].includes(item)) continue;
     const entry = rawItems[item];
     if (entry && entry.estado === 'conectado') {
       resultado[item] = {

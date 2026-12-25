@@ -5,6 +5,9 @@ const {
   armarRespuestaCompuesta,
 } = require('../playbooks/playbookEngine');
 const { analizarEntradaUsuario, sanitizarSalidaModelo } = require('../ai/promptShield');
+const { manejarAgendaV11 } = require('./agendaEngine');
+const { manejarCatalogoV11 } = require('./catalogoEngine');
+const { buildButtons } = require('./interactive');
 const { leerSecretoBoveda } = require('../security/credentialsVault');
 const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
 const { normalizarLimitesTenant } = require('../security/tenantGate');
@@ -12,8 +15,8 @@ const {
   FieldValue: { increment: inc },
 } = require('firebase-admin/firestore');
 const providers = {
-  openai: { model: 'gpt-6-luna', input: 0.1, output: 0.5 },
-  gemini: { model: 'gemini-3.5-flash-lite', input: 0.3, output: 2.5 },
+  openai: { model: 'gpt-4.1-nano', input: 0.1, output: 0.4 },
+  gemini: { model: 'gemini-2.5-flash-lite', input: 0.1, output: 0.4 },
 };
 const handoff = (why = 'revision') => ({
   text:
@@ -24,6 +27,7 @@ const handoff = (why = 'revision') => ({
       humano: 'Claro. Dejo el chat a cargo del equipo para que te responda por aquí.',
       cambios: 'Dejo tu solicitud para revisión. No se ha cambiado ni cancelado nada todavía.',
       reclamo: 'Siento el inconveniente. Dejo el caso en manos del equipo para que lo revise contigo.',
+      audio: 'Recibí tu nota de voz, pero no pude transcribirla con claridad. Escríbeme en texto corto o dejo el chat para un asesor.',
     }[why] || 'Dejo tu consulta pendiente para que la revise una persona del negocio.',
   human: true,
   why,
@@ -173,15 +177,26 @@ function rankearCandidatos(q, bank, matches = [], limit = 15) {
     .map((x) => x.p);
 }
 function router({ db, key, call = classify }) {
-  return async function route(t, message, sim = false) {
+  return async function route(t, message, sim = false, ctx = {}) {
     const s = String(message || '').trim(),
       q = n(s);
     if (/\b(asesor|humano|operador|persona real|hablar con alguien|agente)\b/.test(q))
       return handoff('humano');
     if (/\b(pague|comprobante|consigne|transferi|ya pagado)\b/.test(q)) return handoff('pago');
-    if (/\b(cancelar|cambiar|reagendar|anular)\b/.test(q)) return handoff('cambios');
     if (/\b(queja|reclamo|pesimo|inconforme)\b/.test(q)) return handoff('reclamo');
-    if (!q || s.length > 600 || analizarEntradaUsuario(s).sospechoso || risk.test(q)) return handoff();
+    const actionId = String(ctx.actionId || '').trim();
+    const draft = ctx.draft || null;
+    if (actionId === 'sys:humano') return { ...handoff('humano'), draft: null };
+    if ((!q && !actionId) || s.length > 600 || analizarEntradaUsuario(s).sospechoso) return handoff();
+    if (db && t?.comercioId) {
+      const txCtx = { db, tenant: t, message: s, norm: q, chat: ctx.chat || '', sim, nowMs: ctx.nowMs || Date.now(), actionId, draft, key, calendarSync: ctx.calendarSync || null };
+      const txAgenda = await manejarAgendaV11(txCtx);
+      if (txAgenda) return txAgenda;
+      const txCat = await manejarCatalogoV11(txCtx);
+      if (txCat) return txCat;
+    }
+    if (/\b(cancelar|cambiar|reagendar|anular)\b/.test(q)) return handoff('cambios');
+    if (risk.test(q)) return handoff();
     const bank = approved(t).filter(
       (p) => simple.test(q) || !['pb_saludo', 'pb_gracias_cierre'].includes(p.id),
     );
@@ -189,11 +204,22 @@ function router({ db, key, call = classify }) {
       p.keys.some((k) => q === k || (!simple.test(k) && (' ' + q + ' ').includes(' ' + k + ' '))),
     );
     function compose(ps, layer) {
+      const text = [...new Set(ps.map((p) => p.text))].join('\n\n');
+      const ids = ps.map((p) => p.id);
+      let interactive = null;
+      if (ids.includes('pb_saludo') && (t?.capacidades?.agenda_bloques === true || t?.capacidades?.catalogo_stock === true)) {
+        const menuBtns = [];
+        if (t.capacidades.agenda_bloques === true) menuBtns.push({ id: 'ag:menu', title: 'Agendar cita' });
+        if (t.capacidades.catalogo_stock === true) menuBtns.push({ id: 'cat:list', title: 'Ver catalogo' });
+        menuBtns.push({ id: 'sys:humano', title: 'Hablar con asesor' });
+        interactive = buildButtons(text, menuBtns);
+      }
       return {
-        text: [...new Set(ps.map((p) => p.text))].join('\n\n'),
+        text,
+        ...(interactive ? { interactive } : {}),
         human: false,
         layer,
-        ids: ps.map((p) => p.id),
+        ids,
         tags: [...new Set(ps.map((p) => p.tag).filter(Boolean))],
       };
     }

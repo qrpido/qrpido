@@ -124,12 +124,13 @@ const waAtender = onDocumentCreated(
   },
 );
 const simulate = async ({ tenant, mensaje }) => {
-  const d = await route(tenant, mensaje.texto, true);
+  const d = await route(tenant, mensaje.texto, true, { chat: 'simulador_preview', nowMs: Date.now() });
   return {
     respuesta: d.text,
     capaEjecutada: d.layer,
     plantillaId: d.ids?.join(','),
     handoffActivado: d.human,
+    interactive: d.interactive || null,
     tokensEntrada: d.incoming || 0,
     tokensSalida: d.out || 0,
   };

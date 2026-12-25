@@ -690,6 +690,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
           'config',
           'modo_operativo',
           'capacidades',
+          'agenda_config',
           'variables_negocio',
           'areas_transferencia',
           'etiquetas_cierre',
@@ -775,6 +776,41 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
 
     match /wa_credenciales_vault/{scopeId} {
       allow read, write: if false;
+    }
+
+    // 6. wa_agenda: citas transaccionales por comercio (escritura por servidor; gestion de estado por dueno/equipo).
+    match /wa_agenda/{comercioId}/citas/{slotId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(comercioId) ||
+        isEmployeeOf(comercioId)
+      );
+      allow create, delete: if isSuperAdmin();
+      allow update: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(comercioId) ||
+        isEmployeeOf(comercioId)
+      ) &&
+      request.resource.data.comercioId == comercioId &&
+      request.resource.data.fecha == resource.data.fecha &&
+      request.resource.data.hora == resource.data.hora &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'notas', 'actualizado_en_ms']) &&
+      request.resource.data.estado in ['confirmada', 'pendiente_auditoria', 'atendida', 'cancelada', 'no_asistio'];
+    }
+
+    match /wa_agenda/{comercioId}/sync/{docId} {
+      allow read: if isAuthenticated() && (
+        isSuperAdmin() ||
+        isOwner(comercioId) ||
+        isEmployeeOf(comercioId)
+      );
+      allow write: if false;
+    }
+
+    // 7. wa11_dead_letter: incidentes y reintentos vencidos (solo lectura SuperAdmin).
+    match /wa11_dead_letter/{docId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
     }
 
     // ==========================================================

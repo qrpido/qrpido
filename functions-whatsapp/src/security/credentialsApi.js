@@ -167,7 +167,7 @@ function createCredentialsApiHandler({
 
     if (req.method === 'POST') {
       const { item, valor, phone_number_id: phoneNumberId } = req.body || {};
-      if (['registro_meta_pin','openai_ia'].includes(item) || !ITEMS_PERMITIDOS.includes(item)) {
+      if (['registro_meta_pin','openai_ia','calendar_ics','google_calendar_oauth'].includes(item) || !ITEMS_PERMITIDOS.includes(item)) {
         return res.status(400).json({ ok: false, error: 'ITEM_NO_SOPORTADO' });
       }
 
