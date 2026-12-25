@@ -846,3 +846,184 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'){
   });
   programarIntersticialSeguro();
 }
+
+// __PYRORIG_AGENT_ADAPTER_V1__ · Control JSON directo de PYRORIG (0 DOM, 0 clics)
+if (typeof window !== 'undefined') {
+  const registrarPyrorigEnBus = (bus) => {
+    if (!bus || typeof bus.registerModule !== 'function') return;
+    bus.registerModule('pyrorig', {
+      version: '1.1',
+      descripcion: 'Control JSON vivo de obras, piezas PNG, escenas y auditoria geometrica en PYRORIG.',
+      flagsRecomendados: ['PYRO', 'CREAR', 'ACTUALIZAR', 'CAPA_AJUSTE', 'LUZ_CAMARA', 'CHROMA_OK', 'AUDITAR', 'VERIFICADO'],
+      opsMeta: {
+        'obras.listar': { datos: 'ninguno', salida: 'Lista compacta de obras locales' },
+        'obra.crear': { datos: '{ nombre, idea?, meta? }', salida: 'Crea y abre una obra local' },
+        'obra.abrir': { datos: '{ id }', salida: 'Abre una obra local por id' },
+        'obra.nota': { datos: '{ idea }', salida: 'Actualiza el guion/nota de la obra abierta con diff' },
+        'vista.cambiar': { datos: '{ vista }', salida: 'Cambia vista (home, story, assets, copies)' },
+        'piezas.listar': { datos: 'ninguno', salida: 'Lista metadatos de piezas PNG sin blobs pesados' },
+        'escena.estado': { datos: 'ninguno', salida: 'Estado compacto de obra, escenas, elenco y contexto' },
+        'escena.guardar': { datos: '{ escenas: Array }', salida: 'Guarda escenas estructuradas de la obra actual' },
+        'escena.geometria': { datos: 'ninguno', salida: 'Metricas deterministas de canvas en vivo' }
+      },
+      state: () => ({
+        conectado: Boolean(db),
+        vista,
+        totalObras: Array.isArray(obras) ? obras.length : 0,
+        obraActual: actual ? {
+          id: actual.id,
+          nombre: actual.nombre,
+          rev: actual.rev ?? 0,
+          meta: actual.meta || null,
+          escenas: Array.isArray(actual.escenas) ? actual.escenas.length : 0,
+          elenco: Array.isArray(actual.elenco) ? actual.elenco.length : 0,
+          nubeId: actual.nube?.id || null
+        } : null,
+        contexto: window.PYRORIG_STATE || {}
+      }),
+      handlers: {
+        'obras.listar': async () => {
+          const lista = db ? await listarObras(db) : obras;
+          return {
+            ok: true,
+            resumen: (lista || []).map((o) => ({
+              id: o.id,
+              nombre: o.nombre,
+              rev: o.rev ?? 0,
+              meta: o.meta || null,
+              abierta: Boolean(actual && actual.id === o.id)
+            })),
+            flags: ['PYRO', 'AUDITAR', 'VERIFICADO']
+          };
+        },
+        'obra.crear': async (datos) => {
+          const nombre = String(datos?.nombre || '').trim().slice(0, 120);
+          if (!nombre) return { ok: false, resumen: { error: 'NOMBRE_REQUERIDO' } };
+          const nuevaObra = obra(nombre, String(datos?.idea || '').trim());
+          if (datos?.meta && typeof datos.meta === 'object') nuevaObra.meta = datos.meta;
+          await navegar(nuevaObra.id, nuevaObra);
+          return {
+            ok: true,
+            antes: { obraId: null },
+            despues: { obraId: actual?.id || nuevaObra.id, nombre },
+            resumen: { id: actual?.id || nuevaObra.id, nombre, rev: actual?.rev ?? 0 },
+            flags: ['PYRO', 'CREAR', 'OFFLINE', 'VERIFICADO']
+          };
+        },
+        'obra.abrir': async (datos) => {
+          const id = String(datos?.id || '').trim();
+          if (!id) return { ok: false, resumen: { error: 'ID_REQUERIDO' } };
+          const previa = actual?.id || null;
+          await navegar(id);
+          return {
+            ok: Boolean(actual && actual.id === id),
+            antes: { obraId: previa },
+            despues: { obraId: actual?.id || null },
+            resumen: actual ? { id: actual.id, nombre: actual.nombre, rev: actual.rev ?? 0 } : { error: 'OBRA_NO_ENCONTRADA' },
+            flags: ['PYRO', 'ACTUALIZAR', 'VERIFICADO']
+          };
+        },
+        'obra.nota': async (datos) => {
+          if (!actual || !db) return { ok: false, resumen: { error: 'SIN_OBRA_ABIERTA' } };
+          const texto = String(datos?.idea ?? '');
+          const antes = { ideaLen: (actual.idea || '').length, rev: actual.rev ?? 0 };
+          if (actual.idea !== texto) {
+            ({ actual, prev } = await guardar(db, actual, texto));
+            if (nota) nota.value = actual.idea || '';
+            if ($('#undo')) $('#undo').disabled = !prev;
+            aviso('Guardado via JSON · revision ' + (actual.rev ?? 0));
+          }
+          const despues = { ideaLen: (actual.idea || '').length, rev: actual.rev ?? 0 };
+          return {
+            ok: true,
+            antes,
+            despues,
+            resumen: { id: actual.id, rev: actual.rev ?? 0, ideaLen: despues.ideaLen },
+            flags: ['PYRO', 'ACTUALIZAR', 'OFFLINE', 'AUTO_AGENTE']
+          };
+        },
+        'vista.cambiar': (datos) => {
+          const destino = String(datos?.vista || 'home').trim();
+          const previa = vista;
+          ver(destino);
+          return {
+            ok: true,
+            antes: { vista: previa },
+            despues: { vista },
+            resumen: { vista },
+            flags: ['PYRO', 'ACTUALIZAR', 'AUTO_AGENTE']
+          };
+        },
+        'piezas.listar': async () => {
+          if (!actual || !db) return { ok: false, resumen: { error: 'SIN_OBRA_ABIERTA' } };
+          const fotos = await listar(db, actual.id);
+          return {
+            ok: true,
+            resumen: {
+              obraId: actual.id,
+              total: fotos.length,
+              piezas: fotos.map((f) => ({
+                id: f.id,
+                nombre: f.nombre || f.name || '',
+                tipo: f.tipo || f.mime || (f.blob && f.blob.type) || '',
+                bytes: f.bytes || (f.blob && f.blob.size) || 0,
+                ancho: f.ancho || f.w || null,
+                alto: f.alto || f.h || null
+              }))
+            },
+            flags: ['PYRO', 'AUDITAR', 'VERIFICADO']
+          };
+        },
+        'escena.estado': () => ({
+          ok: true,
+          resumen: {
+            vista,
+            obraId: actual?.id || null,
+            obraNombre: actual?.nombre || '',
+            escenas: Array.isArray(actual?.escenas) ? actual.escenas : [],
+            elenco: Array.isArray(actual?.elenco) ? actual.elenco : [],
+            contexto: window.PYRORIG_STATE || {}
+          },
+          flags: ['PYRO', 'AUDITAR', 'VERIFICADO']
+        }),
+        'escena.guardar': async (datos) => {
+          if (!actual || !db) return { ok: false, resumen: { error: 'SIN_OBRA_ABIERTA' } };
+          if (!Array.isArray(datos?.escenas)) return { ok: false, resumen: { error: 'ESCENAS_ARRAY_REQUERIDO' } };
+          const antes = { totalEscenas: Array.isArray(actual.escenas) ? actual.escenas.length : 0 };
+          await guardarEscenas(db, actual.id, datos.escenas);
+          actual.escenas = datos.escenas;
+          const despues = { totalEscenas: datos.escenas.length };
+          return {
+            ok: true,
+            antes,
+            despues,
+            resumen: { obraId: actual.id, totalEscenas: despues.totalEscenas },
+            flags: ['PYRO', 'CAPA_AJUSTE', 'OFFLINE', 'VERIFICADO']
+          };
+        },
+        'escena.geometria': () => {
+          const canvases = [...document.querySelectorAll('canvas')].map((c, idx) => {
+            const r = c.getBoundingClientRect();
+            return {
+              indice: idx,
+              id: c.id || null,
+              anchoPx: c.width,
+              altoPx: c.height,
+              viewport: { w: Math.round(r.width), h: Math.round(r.height) }
+            };
+          });
+          return {
+            ok: true,
+            resumen: { vista, totalCanvas: canvases.length, canvases },
+            flags: ['PYRO', 'AUDITAR', 'VERIFICADO']
+          };
+        }
+      }
+    });
+  };
+  if (window.GEOKATU_AGENT) registrarPyrorigEnBus(window.GEOKATU_AGENT);
+  else {
+    window.__GEOKATU_AGENT_QUEUE__ = window.__GEOKATU_AGENT_QUEUE__ || [];
+    window.__GEOKATU_AGENT_QUEUE__.push(registrarPyrorigEnBus);
+  }
+}

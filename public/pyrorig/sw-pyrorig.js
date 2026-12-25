@@ -1,6 +1,7 @@
 // PYRORIG · Service Worker 100% Offline-First (alcance aislado /pyrorig)
-const CACHE = 'pyrorig-offline-v70';
+const CACHE = 'pyrorig-offline-v70-ab1';
 const ASSETS = [
+  '/katu/agent-bus.js?v=1',
   "/pyrorig/factory/progreso.mjs",
   "/pyrorig/factory/autovincular.mjs",
   "/pyrorig/core/produccion.mjs", "/pyrorig/ui/produccion.mjs",
@@ -145,7 +146,7 @@ self.addEventListener('fetch', ev => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const esDoc = req.mode === 'navigate' || url.pathname === '/pyrorig' || url.pathname === '/pyrorig.html';
-  const esAsset = url.pathname.startsWith('/pyrorig/') || url.pathname.startsWith('/edt/v-edt-vivo-1/inter-') || url.pathname === '/katu/katu-embed.js';
+  const esAsset = url.pathname.startsWith('/pyrorig/') || url.pathname.startsWith('/edt/v-edt-vivo-1/inter-') || (url.pathname === '/katu/katu-embed.js' || url.pathname === '/katu/agent-bus.js');
   if (!esDoc && !esAsset) return;
 
   if (esDoc) {

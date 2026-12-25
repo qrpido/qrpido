@@ -53,3 +53,13 @@ Al correr embebida (`?embed=1`), se expone `window.GEOKATU_EDT_BRIDGE`:
 - Separar siempre **evidencia observada** de **hipótesis**.
 - Cero secretos, cero tokens y cero PII de clientes finales en prompts, tablas o evidencias.
 - En tableros grandes (+500 tickets), consultar únicamente el ticket objetivo y sus dependencias paginadas.
+
+
+---
+
+## 7. Protocolo Dual JSON-Primero (`window.GEOKATU_AGENT`) — Obligatorio para ahorro de tokens
+Los humanos operan la interfaz visual HTML; **los agentes NUNCA deben gastar tokens leyendo DOM/CSS ni simulando clics cuando exista comando JSON**.
+1. **Des descubrimiento barato:** llama primero a `window.GEOKATU_AGENT.manifest()` (~250 tokens) para conocer las operaciones y `flags` permitidos del modulo activo (`edt`, `wa_cmv`, `pyrorig`).
+2. **Lectura estructurada:** usa `await window.GEOKATU_AGENT.state('resumen')` en lugar de inspeccionar nodos HTML.
+3. **Ejecucion y lotes:** usa `await window.GEOKATU_AGENT.exec(cmd)` o `await window.GEOKATU_AGENT.batch([...])` enviando `flags` ordenados (ej. `["PYRO","CAPA_AJUSTE","VERIFICADO"]`). El bus traduce los `flags` localmente a espanol a $0 IA y sella el recibo en la cadena de custodia `SHA-256`.
+4. **Cero secretos:** cualquier payload con tokens, API keys o credenciales es rechazado fail-closed (`SECRETO_BLOQUEADO_EN_PAYLOAD`).

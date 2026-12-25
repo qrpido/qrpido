@@ -2447,6 +2447,196 @@
     window.addEventListener('offline', function () {
       renderizar(estado);
     });
+
+    // __WACMV_AGENT_ADAPTER_V1__ · Control JSON directo de WhatsApp CMV (0 DOM, 0 secretos)
+    (function registrarWaCmvEnBus() {
+      function resumirTenant() {
+        var pbs = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+        var aprobados = 0;
+        var descartados = 0;
+        for (var i = 0; i < pbs.length; i++) {
+          if (pbs[i] && pbs[i].estado === 'aprobada') aprobados++;
+          else if (pbs[i] && pbs[i].estado === 'descartada') descartados++;
+        }
+        return {
+          comercioId: String(estado.comercioId || ''),
+          modoOperativo: estado.modo_operativo || estado.modoOperativo || null,
+          tono: estado.tono || null,
+          totalPlaybooks: pbs.length,
+          aprobados: aprobados,
+          descartados: descartados,
+          pendientes: Math.max(0, pbs.length - aprobados - descartados),
+          conversaciones: Array.isArray(estado.conversaciones) ? estado.conversaciones.length : 0,
+          preordenes: Array.isArray(estado.preordenes) ? estado.preordenes.length : 0,
+          online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+        };
+      }
+      function conectar(bus) {
+        if (!bus || typeof bus.registerModule !== 'function') return;
+        bus.registerModule('wa_cmv', {
+          version: '1.1',
+          descripcion: 'Operacion JSON viva de WhatsApp 24/7: estado, configuracion sin secretos, playbooks en lote y simulador.',
+          flagsRecomendados: ['WA', 'ACTUALIZAR', 'APROBAR', 'RECHAZAR', 'SIMULAR', 'AUDITAR', 'VERIFICADO'],
+          opsMeta: {
+            'tenant.estado': { datos: 'ninguno', salida: 'Resumen operativo del comercio sin credenciales' },
+            'tenant.configurar': { datos: '{ modoOperativo?, tono? }', salida: 'Actualiza parametros operativos y sincroniza' },
+            'playbook.listar': { datos: '{ estadoFiltro? }', salida: 'Lista compacta de respuestas del asistente' },
+            'playbook.aprobar_lote': { datos: '{ ids: string[], accion?: "aprobada"|"descartada" }', salida: 'Aprueba o descarta lote en 1 solo JSON' },
+            'playbook.upsert': { datos: '{ id?, titulo?, pregunta, respuesta, estado? }', salida: 'Crea o edita una respuesta del asistente' },
+            'vista.navegar': { datos: '{ pestana, subtab? }', salida: 'Cambia pestana/subtab interna' },
+            'simulador.probar': { datos: '{ mensaje }', salida: 'Envia prueba al endpoint /api/wa/simular' }
+          },
+          state: resumirTenant,
+          handlers: {
+            'tenant.estado': function () {
+              return { ok: true, resumen: resumirTenant(), flags: ['WA', 'AUDITAR', 'VERIFICADO'] };
+            },
+            'tenant.configurar': function (datos) {
+              var antes = {
+                modoOperativo: estado.modo_operativo || estado.modoOperativo || null,
+                tono: estado.tono || null
+              };
+              if (datos && typeof datos.modoOperativo === 'string' && datos.modoOperativo.trim()) {
+                estado.modo_operativo = datos.modoOperativo.trim().slice(0, 32);
+                estado.modoOperativo = estado.modo_operativo;
+              }
+              if (datos && typeof datos.tono === 'string' && datos.tono.trim()) {
+                estado.tono = datos.tono.trim().slice(0, 32);
+              }
+              var despues = {
+                modoOperativo: estado.modo_operativo || estado.modoOperativo || null,
+                tono: estado.tono || null
+              };
+              guardarEstado(estado);
+              if (typeof programarGuardadoTenantRemoto === 'function') programarGuardadoTenantRemoto(estado);
+              renderizar(estado);
+              return { ok: true, antes: antes, despues: despues, resumen: despues, flags: ['WA', 'ACTUALIZAR', 'AUTO_AGENTE'] };
+            },
+            'playbook.listar': function (datos) {
+              var filtro = datos && datos.estadoFiltro ? String(datos.estadoFiltro) : '';
+              var pbs = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+              var out = [];
+              for (var i = 0; i < pbs.length; i++) {
+                var item = pbs[i];
+                if (!item) continue;
+                if (filtro && item.estado !== filtro) continue;
+                out.push({
+                  id: item.id || ('pb_' + i),
+                  titulo: String(item.titulo || item.categoria || '').slice(0, 80),
+                  pregunta: String(item.pregunta || item.disparador || '').slice(0, 140),
+                  respuesta: String(item.respuesta || '').slice(0, 220),
+                  estado: item.estado || 'pendiente'
+                });
+              }
+              return { ok: true, resumen: { total: out.length, items: out }, flags: ['WA', 'AUDITAR', 'VERIFICADO'] };
+            },
+            'playbook.aprobar_lote': function (datos) {
+              var ids = Array.isArray(datos && datos.ids) ? datos.ids.map(String) : [];
+              var accion = datos && datos.accion === 'descartada' ? 'descartada' : 'aprobada';
+              if (!ids.length) return { ok: false, resumen: { error: 'IDS_REQUERIDOS' } };
+              var pbs = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+              var setIds = Object.create(null);
+              for (var i = 0; i < ids.length; i++) setIds[ids[i]] = true;
+              var antesResumen = resumirTenant();
+              var modificados = [];
+              for (var j = 0; j < pbs.length; j++) {
+                if (pbs[j] && setIds[String(pbs[j].id)]) {
+                  pbs[j].estado = accion;
+                  modificados.push(String(pbs[j].id));
+                }
+              }
+              guardarEstado(estado);
+              if (typeof programarGuardadoTenantRemoto === 'function') programarGuardadoTenantRemoto(estado);
+              renderizar(estado);
+              var despuesResumen = resumirTenant();
+              return {
+                ok: true,
+                antes: { aprobados: antesResumen.aprobados, descartados: antesResumen.descartados },
+                despues: { aprobados: despuesResumen.aprobados, descartados: despuesResumen.descartados },
+                resumen: { accion: accion, modificados: modificados.length, ids: modificados },
+                flags: ['WA', accion === 'aprobada' ? 'APROBAR' : 'RECHAZAR', 'AUTO_AGENTE', 'VERIFICADO']
+              };
+            },
+            'playbook.upsert': function (datos) {
+              var pregunta = String((datos && datos.pregunta) || '').trim().slice(0, 240);
+              var respuesta = String((datos && datos.respuesta) || '').trim().slice(0, 600);
+              if (!pregunta || !respuesta) return { ok: false, resumen: { error: 'PREGUNTA_Y_RESPUESTA_REQUERIDAS' } };
+              estado.playbooks = Array.isArray(estado.playbooks) ? estado.playbooks : [];
+              var id = String((datos && datos.id) || ('pb_' + Date.now())).slice(0, 64);
+              var existente = null;
+              for (var i = 0; i < estado.playbooks.length; i++) {
+                if (estado.playbooks[i] && String(estado.playbooks[i].id) === id) {
+                  existente = estado.playbooks[i];
+                  break;
+                }
+              }
+              var antes = existente ? { id: existente.id, estado: existente.estado || 'pendiente' } : { id: null };
+              if (existente) {
+                existente.pregunta = pregunta;
+                existente.respuesta = respuesta;
+                if (datos && datos.titulo) existente.titulo = String(datos.titulo).slice(0, 80);
+                if (datos && datos.estado) existente.estado = String(datos.estado).slice(0, 24);
+              } else {
+                estado.playbooks.push({
+                  id: id,
+                  titulo: String((datos && datos.titulo) || 'Respuesta JSON').slice(0, 80),
+                  pregunta: pregunta,
+                  respuesta: respuesta,
+                  estado: String((datos && datos.estado) || 'pendiente').slice(0, 24)
+                });
+              }
+              guardarEstado(estado);
+              if (typeof programarGuardadoTenantRemoto === 'function') programarGuardadoTenantRemoto(estado);
+              renderizar(estado);
+              return {
+                ok: true,
+                antes: antes,
+                despues: { id: id, estado: String((datos && datos.estado) || (existente && existente.estado) || 'pendiente') },
+                resumen: { id: id, creado: !existente },
+                flags: ['WA', existente ? 'ACTUALIZAR' : 'CREAR', 'AUTO_AGENTE']
+              };
+            },
+            'vista.navegar': function (datos) {
+              var pestana = String((datos && datos.pestana) || 'estado');
+              if (typeof activarPestana === 'function') activarPestana(pestana);
+              if (datos && datos.subtab && typeof activarSubtab === 'function') activarSubtab(String(datos.subtab));
+              return { ok: true, resumen: { pestana: pestana, subtab: (datos && datos.subtab) || null }, flags: ['WA', 'AUTO_AGENTE'] };
+            },
+            'simulador.probar': async function (datos) {
+              var texto = String((datos && datos.mensaje) || '').trim().slice(0, 500);
+              if (!texto) return { ok: false, resumen: { error: 'MENSAJE_REQUERIDO' } };
+              if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                return { ok: false, resumen: { error: 'SIN_CONEXION_PARA_SIMULADOR' } };
+              }
+              var token = '';
+              try {
+                if (typeof obtenerIdToken === 'function') token = await obtenerIdToken();
+              } catch {
+                token = '';
+              }
+              var headers = { 'Content-Type': 'application/json' };
+              if (token) headers.Authorization = 'Bearer ' + token;
+              var res = await window.fetch('/api/wa/simular', {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({ comercioId: String(estado.comercioId || ''), mensaje: texto })
+              });
+              var body = await res.json().catch(function () { return {}; });
+              return {
+                ok: res.ok,
+                resumen: { status: res.status, respuesta: body },
+                flags: ['WA', 'SIMULAR', 'NUBE', 'AUTO_AGENTE']
+              };
+            }
+          }
+        });
+      }
+      if (window.GEOKATU_AGENT) conectar(window.GEOKATU_AGENT);
+      else {
+        window.__GEOKATU_AGENT_QUEUE__ = window.__GEOKATU_AGENT_QUEUE__ || [];
+        window.__GEOKATU_AGENT_QUEUE__.push(conectar);
+      }
+    })();
   }
 
   if (document.readyState === 'loading') {

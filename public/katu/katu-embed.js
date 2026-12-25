@@ -30,6 +30,19 @@
 
   // 1. Auto-cargar /edt/v-edt-vivo-1/edt-inspector.js en todas las apps internas (PYRORIG, POS, WMS, etc.)
   //    para que el boton "Inspeccionar" de EDT funcione dentro del iframe.
+  // 0. Auto-cargar GEOKATU Agent Bus v1 (protocolo dual JSON-primero para agentes)
+  function cargarAgentBusSiFalta() {
+    if (window.GEOKATU_AGENT || document.querySelector('script[src*="/katu/agent-bus.js"]')) return;
+    var sc = document.createElement('script');
+    sc.src = '/katu/agent-bus.js?v=1';
+    sc.async = true;
+    sc.onload = function () {
+      avisarPadre({ type: 'geokatu:agent-bus:ready', path: window.location.pathname });
+    };
+    (document.head || document.documentElement).appendChild(sc);
+  }
+  cargarAgentBusSiFalta();
+
   function cargarInspectorEdtSiFalta() {
     if (!isEmbedded) return;
     if (window.__EDT_INSPECTOR_LOADED__ || document.querySelector('script[src*="edt-inspector.js"]')) return;

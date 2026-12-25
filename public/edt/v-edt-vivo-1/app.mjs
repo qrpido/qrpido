@@ -4016,3 +4016,147 @@ $('btn-reset-pass')?.addEventListener('click', async () => {
   if (!em) return toast(L('auth.enterEmail'));
   try { await resetPassword(em); toast(L('auth.sent')); } catch (e) { toast(issue(e)); }
 });
+
+// __EDT_AGENT_ADAPTER_V1__ · Control JSON directo de EDT (caja negra auditable, 0 DOM)
+if (typeof window !== 'undefined') {
+  const registrarEdtEnBus = (bus) => {
+    if (!bus || typeof bus.registerModule !== 'function') return;
+    bus.registerModule('edt', {
+      version: '1.1',
+      descripcion: 'Caja negra auditable de proyectos, tickets por tipo, gramatica de flags y cierre diario.',
+      flagsRecomendados: ['EDT', 'CREAR', 'ACTUALIZAR', 'CERRAR', 'CIERRE_DIARIO', 'OFFLINE', 'NUBE', 'VERIFICADO'],
+      opsMeta: {
+        'proyectos.listar': { datos: 'ninguno', salida: 'Lista compacta de proyectos/carpetas disponibles' },
+        'proyecto.abrir': { datos: '{ projectId }', salida: 'Abre proyecto/carpeta en memoria' },
+        'tickets.listar': { datos: '{ state?, type?, limit? }', salida: 'Lista compacta de tickets del proyecto abierto' },
+        'ticket.leer': { datos: '{ ticketId }', salida: 'Detalle estructurado de un ticket' },
+        'ticket.actualizar': { datos: '{ ticketId, patch, comment? }', salida: 'Actualiza ticket (offline o nube) con diff' },
+        'ticket.flags': { datos: '{ ticketId, flags: string[], nota?, patch? }', salida: 'Registra huella traducida ($0 IA) y cadena SHA-256' },
+        'cierre.consolidar': { datos: '{ fecha?, nota? }', salida: 'Consolida resumen diario de tickets en un bloque auditable' }
+      },
+      state: () => ({
+        localMode: Boolean(S.localMode),
+        view: S.view || 'inicio',
+        projectId: S.proj?.project?.id || null,
+        projectName: S.proj?.project?.nombre || null,
+        totalProjects: Array.isArray(S.projects) ? S.projects.length : 0,
+        totalTickets: Array.isArray(S.proj?.tickets) ? S.proj.tickets.length : 0,
+        ticketActivo: S.tid || null
+      }),
+      handlers: {
+        'proyectos.listar': () => ({
+          ok: true,
+          resumen: (S.projects || []).map((pr) => ({
+            id: pr.id,
+            nombre: pr.nombre || pr.id,
+            abierto: Boolean(S.proj?.project?.id === pr.id)
+          })),
+          flags: ['EDT', 'AUDITAR', 'VERIFICADO']
+        }),
+        'proyecto.abrir': async (datos) => {
+          const pid = String(datos?.projectId || '').trim();
+          if (!pid) return { ok: false, resumen: { error: 'PROJECT_ID_REQUERIDO' } };
+          const previo = S.proj?.project?.id || null;
+          await abrirProyecto(pid);
+          return {
+            ok: Boolean(S.proj && S.proj.project && S.proj.project.id === pid),
+            antes: { projectId: previo },
+            despues: { projectId: S.proj?.project?.id || null },
+            resumen: S.proj?.project ? { id: S.proj.project.id, nombre: S.proj.project.nombre, tickets: (S.proj.tickets || []).length } : { error: 'NO_ABIERTO' },
+            flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO']
+          };
+        },
+        'tickets.listar': (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const stFilter = datos?.state ? String(datos.state) : '';
+          const tpFilter = datos?.type ? String(datos.type) : '';
+          const limit = Math.max(1, Math.min(200, Number(datos?.limit) || 50));
+          const items = (S.proj.tickets || [])
+            .filter((t) => (!stFilter || t.state === stFilter) && (!tpFilter || t.type === tpFilter || t.tipo === tpFilter))
+            .slice(0, limit)
+            .map((t) => ({
+              id: t.id,
+              titulo: String(t.title || t.titulo || '').slice(0, 100),
+              state: t.state || 'pendiente',
+              type: t.type || t.tipo || 'general',
+              revision: Number(t.revision || 1)
+            }));
+          return {
+            ok: true,
+            resumen: { projectId: S.proj.project?.id || null, total: items.length, items },
+            flags: ['EDT', 'AUDITAR', 'VERIFICADO']
+          };
+        },
+        'ticket.leer': (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const tid = String(datos?.ticketId || S.tid || '').trim();
+          const t = (S.proj.tickets || []).find((x) => x.id === tid);
+          if (!t) return { ok: false, resumen: { error: 'TICKET_NO_ENCONTRADO', ticketId: tid } };
+          return { ok: true, resumen: t, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+        },
+        'ticket.actualizar': async (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const tid = String(datos?.ticketId || S.tid || '').trim();
+          const cur = (S.proj.tickets || []).find((x) => x.id === tid);
+          if (!cur) return { ok: false, resumen: { error: 'TICKET_NO_ENCONTRADO', ticketId: tid } };
+          const patch = Object.assign({}, datos?.patch && typeof datos.patch === 'object' ? datos.patch : {});
+          if (datos?.comment) patch.comment = String(datos.comment).slice(0, 400);
+          const antes = { state: cur.state || null, revision: Number(cur.revision || 1) };
+          const ok = await guardarTicket(tid, patch, 'Actualizado via JSON');
+          const after = (S.proj.tickets || []).find((x) => x.id === tid) || cur;
+          const despues = { state: after.state || null, revision: Number(after.revision || 1) };
+          return {
+            ok: Boolean(ok),
+            antes,
+            despues,
+            resumen: { ticketId: tid, state: despues.state, revision: despues.revision },
+            flags: ['EDT', 'ACTUALIZAR', S.localMode ? 'OFFLINE' : 'NUBE', 'AUTO_AGENTE']
+          };
+        },
+        'ticket.flags': async (datos, ctx) => {
+          const flags = Array.isArray(datos?.flags) && datos.flags.length ? datos.flags : ctx.flags;
+          const trad = ctx.bus.describeFlags(flags, 'ticket.flags');
+          if (!trad.orden.length) return { ok: false, resumen: { error: 'FLAGS_REQUERIDOS' } };
+          const tid = String(datos?.ticketId || ctx.ticketId || S.tid || '').trim();
+          const nota = datos?.nota ? ' · ' + String(datos.nota).slice(0, 180) : '';
+          const lineaHuella = '[' + trad.huella + '] ' + trad.texto + nota;
+          let guardadoEnTicket = false;
+          if (S.proj && tid && (S.proj.tickets || []).some((x) => x.id === tid)) {
+            const patch = Object.assign({}, datos?.patch && typeof datos.patch === 'object' ? datos.patch : {}, { comment: lineaHuella });
+            guardadoEnTicket = Boolean(await guardarTicket(tid, patch, 'Huella registrada'));
+          }
+          return {
+            ok: true,
+            resumen: { ticketId: tid || null, guardadoEnTicket, lineaHuella },
+            flags: trad.orden
+          };
+        },
+        'cierre.consolidar': (datos) => {
+          const fecha = String(datos?.fecha || new Date().toISOString().slice(0, 10)).slice(0, 10);
+          const tks = Array.isArray(S.proj?.tickets) ? S.proj.tickets : [];
+          const porEstado = {};
+          for (const t of tks) {
+            const st = String(t.state || 'sin_estado');
+            porEstado[st] = (porEstado[st] || 0) + 1;
+          }
+          return {
+            ok: true,
+            resumen: {
+              fecha,
+              projectId: S.proj?.project?.id || null,
+              totalTickets: tks.length,
+              porEstado,
+              nota: datos?.nota ? String(datos.nota).slice(0, 240) : null
+            },
+            flags: ['EDT', 'CIERRE_DIARIO', S.localMode ? 'OFFLINE' : 'NUBE', 'VERIFICADO']
+          };
+        }
+      }
+    });
+  };
+  if (window.GEOKATU_AGENT) registrarEdtEnBus(window.GEOKATU_AGENT);
+  else {
+    window.__GEOKATU_AGENT_QUEUE__ = window.__GEOKATU_AGENT_QUEUE__ || [];
+    window.__GEOKATU_AGENT_QUEUE__.push(registrarEdtEnBus);
+  }
+}
