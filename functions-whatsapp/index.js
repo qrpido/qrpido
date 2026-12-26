@@ -99,6 +99,16 @@ const box = require('./src/v11/inbox').inbox({ db, key, route });
 const verify = (token) => admin.auth().verifyIdToken(token, true);
 const options = { region: 'us-central1', secrets: [WA_VAULT_KEY], maxInstances: 10, memory: '256MiB' };
 const verifyAppCheck = (token) => admin.appCheck().verifyToken(token);
+const { evaluarAppCheck } = require('./src/security/appCheckMonitor');
+function conMonitoreoAppCheck(endpoint, fn) {
+  return async (req, res) => {
+    if (req.method !== 'OPTIONS') {
+      const ac = await evaluarAppCheck({ req, res, verifyAppCheck, endpoint });
+      if (!ac.ok) return res.status(401).json({ ok: false, error: 'APP_CHECK_REQUERIDO' });
+    }
+    return fn(req, res);
+  };
+}
 const waPortalApi = onRequest(options, handler({ db, key, box, verify, verifyAppCheck }));
 const WA_RETRY_MAX_AGE_MS = 90 * 1000;
 
@@ -240,11 +250,11 @@ const waCredencialesApi = onRequest(
     maxInstances: 10,
     secrets: [WA_VAULT_KEY],
   },
-  createCredentialsApiHandler({
+  conMonitoreoAppCheck('waCredencialesApi', createCredentialsApiHandler({
     db,
     getVaultKey: resolverVaultKey,
     verifyIdToken: verify,
-  }),
+  })),
 );
 
 const waPlaybookGenerarApi = onRequest(
@@ -254,10 +264,10 @@ const waPlaybookGenerarApi = onRequest(
     maxInstances: 10,
     secrets: [WA_VAULT_KEY],
   },
-  createPlaybookGeneratorApiHandler({
+  conMonitoreoAppCheck('waPlaybookGenerarApi', createPlaybookGeneratorApiHandler({
     db,
     verifyIdToken: verify,
-  }),
+  })),
 );
 
 const waSimuladorApi = onRequest(
@@ -267,12 +277,12 @@ const waSimuladorApi = onRequest(
     maxInstances: 10,
     secrets: [WA_VAULT_KEY],
   },
-  createChatSimulatorApiHandler({
+  conMonitoreoAppCheck('waSimuladorApi', createChatSimulatorApiHandler({
     db,
     verifyIdToken: verify,
     getGeminiApiKey,
     simulate,
-  }),
+  })),
 );
 
 function observarCanal(coleccion){

@@ -39,6 +39,8 @@ async function registrarUsoAtomico({
   turnosCapa1Playbook = 0,
   turnosCapa2Ia = 0,
   tokensAhorradosEst = 0,
+  respuestasDeterministas = 0,
+  intervencionesHumanas = 0,
 }) {
   const periodo = obtenerPeriodoMensual(ahoraMs);
   const docId = construirIdTelemetria(comercioId, periodo);
@@ -67,6 +69,8 @@ async function registrarUsoAtomico({
   if (turnosCapa1Playbook) payload.turnos_capa1_playbook = inc(turnosCapa1Playbook);
   if (turnosCapa2Ia) payload.turnos_capa2_ia = inc(turnosCapa2Ia);
   if (tokensAhorradosEst) payload.tokens_ahorrados_est = inc(tokensAhorradosEst);
+  if (respuestasDeterministas) payload.respuestas_deterministas = inc(respuestasDeterministas);
+  if (intervencionesHumanas) payload.intervenciones_humanas = inc(intervencionesHumanas);
 
   await ref.set(payload, { merge: true });
 
@@ -97,10 +101,44 @@ async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
     turnos_capa1_playbook: Number(data.turnos_capa1_playbook || 0),
     turnos_capa2_ia: Number(data.turnos_capa2_ia || 0),
     tokens_ahorrados_est: Number(data.tokens_ahorrados_est || 0),
+    respuestas_deterministas: Number(
+      data.respuestas_deterministas ??
+        (Number(data.turnos_capa0_cero_tokens || 0) + Number(data.turnos_transaccionales || 0)),
+    ),
+    consultas_ia: Number(data.llamadas_ia ?? data.llamadas_gemini ?? 0),
+    tokens_consumidos: Number(data.tokens_ia ?? data.tokens_totales_gemini ?? 0),
+    intervenciones_humanas: Number(data.intervenciones_humanas || 0),
   };
 }
 
+
+function formatearCsvResumen(filas = []) {
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = [
+    'comercioId',
+    'periodo',
+    'mensajes_recibidos',
+    'respuestas_deterministas',
+    'consultas_ia',
+    'tokens_consumidos',
+    'intervenciones_humanas',
+  ].join(',');
+  const body = filas.map((f) =>
+    [
+      esc(f.comercioId),
+      esc(f.periodo),
+      Number(f.mensajes_entrantes || 0),
+      Number(f.respuestas_deterministas || 0),
+      Number(f.consultas_ia || 0),
+      Number(f.tokens_consumidos || 0),
+      Number(f.intervenciones_humanas || 0),
+    ].join(','),
+  );
+  return [head, ...body].join('\n');
+}
+
 module.exports = {
+  formatearCsvResumen,
   TOKENS_ESTIMADOS_POR_TURNO_IA,
   obtenerPeriodoMensual,
   construirIdTelemetria,

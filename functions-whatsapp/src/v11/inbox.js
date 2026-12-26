@@ -301,6 +301,8 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
         turnos_capa0_cero_tokens: inc(decision.layer === 'CAPA_0' ? 1 : 0),
         turnos_capa1_playbook: inc(decision.layer === 'CAPA_1' ? 1 : 0),
         turnos_transaccionales: inc(['AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0),
+        respuestas_deterministas: inc(['CAPA_0', 'AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0),
+        intervenciones_humanas: inc(decision.human || !id || !auto ? 1 : 0),
       },
       { merge: true },
     );

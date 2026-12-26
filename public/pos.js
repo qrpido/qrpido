@@ -20,6 +20,116 @@ let controlFacturacionActivo = null; // 🚦 Control de cupo y recargas
 let catalogoLocal = [];
 let carrito = [];
 import {conectarCaja} from './katu/caja-wa.mjs';
+
+// === GK45-C · DIÁLOGOS TÁCTILES BLOQUEANTES (CERO DIÁLOGOS NATIVOS) ===
+function notificarPos(mensaje) {
+    const txt = String(mensaje ?? '').trim();
+    if (!txt) return;
+    if (typeof window.mostrarAvisoPos === 'function') {
+        window.mostrarAvisoPos(txt);
+        return;
+    }
+    let toast = document.getElementById('gk-pos-toast-fallback');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'gk-pos-toast-fallback';
+        toast.setAttribute('role', 'status');
+        toast.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:100000;max-width:min(420px,92vw);padding:12px 16px;border-radius:14px;background:#101620;color:#f8fafc;border:1px solid #334155;font:600 14px/1.4 system-ui;box-shadow:0 12px 32px rgba(0,0,0,.45);white-space:pre-line;text-align:center';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = txt;
+    toast.style.display = 'block';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { toast.style.display = 'none'; }, 4200);
+}
+
+window.notificarPos = notificarPos;
+
+function crearDialogoPosBase(titulo, mensaje) {
+    const d = document.createElement('dialog');
+    d.style.cssText = 'margin:auto;z-index:100001;border:1px solid #334155;border-radius:20px;background:#101620;color:#f8fafc;width:min(420px,92vw);padding:20px;font:15px/1.45 system-ui;box-shadow:0 24px 60px rgba(0,0,0,.6)';
+    const h = document.createElement('h3');
+    h.textContent = titulo || 'Confirmar acción';
+    h.style.cssText = 'margin:0 0 10px;font-size:17px;font-weight:700;color:#ffffff';
+    const p = document.createElement('p');
+    p.textContent = String(mensaje ?? '');
+    p.style.cssText = 'margin:0 0 16px;font-size:14px;color:#cbd5e1;white-space:pre-line';
+    d.append(h, p);
+    return d;
+}
+
+function confirmarAccionPos(mensaje, { titulo = 'Confirmar acción', textoConfirmar = 'Confirmar', textoCancelar = 'Cancelar', peligro = false } = {}) {
+    return new Promise((resolve) => {
+        const d = crearDialogoPosBase(titulo, mensaje);
+        const acciones = document.createElement('div');
+        acciones.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap';
+        const btnNo = document.createElement('button');
+        btnNo.type = 'button';
+        btnNo.textContent = textoCancelar;
+        btnNo.style.cssText = 'min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer';
+        const btnSi = document.createElement('button');
+        btnSi.type = 'button';
+        btnSi.textContent = textoConfirmar;
+        btnSi.style.cssText = 'min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:' + (peligro ? '#ef4444' : '#ff913e') + ';color:' + (peligro ? '#ffffff' : '#16100b') + ';font-weight:700;cursor:pointer';
+        let cerrado = false;
+        const fin = (val) => {
+            if (cerrado) return;
+            cerrado = true;
+            try { if (d.open) d.close(); } catch (_) {}
+            d.remove();
+            resolve(Boolean(val));
+        };
+        btnNo.onclick = () => fin(false);
+        btnSi.onclick = () => fin(true);
+        d.addEventListener('cancel', (ev) => { ev.preventDefault(); fin(false); });
+        acciones.append(btnNo, btnSi);
+        d.append(acciones);
+        document.body.appendChild(d);
+        if (typeof d.showModal === 'function') d.showModal();
+        else { d.setAttribute('open', ''); d.style.position = 'fixed'; d.style.inset = '0'; }
+        btnSi.focus();
+    });
+}
+
+function pedirTextoPos(mensaje, valorInicial = '', { titulo = 'Ingresar dato', textoConfirmar = 'Aceptar', textoCancelar = 'Cancelar' } = {}) {
+    return new Promise((resolve) => {
+        const d = crearDialogoPosBase(titulo, mensaje);
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = String(valorInicial ?? '');
+        inp.style.cssText = 'width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;margin:0 0 16px;border-radius:12px;border:1px solid #475569;background:#0b1220;color:#f8fafc;font-size:15px';
+        const acciones = document.createElement('div');
+        acciones.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap';
+        const btnNo = document.createElement('button');
+        btnNo.type = 'button';
+        btnNo.textContent = textoCancelar;
+        btnNo.style.cssText = 'min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer';
+        const btnSi = document.createElement('button');
+        btnSi.type = 'button';
+        btnSi.textContent = textoConfirmar;
+        btnSi.style.cssText = 'min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:#ff913e;color:#16100b;font-weight:700;cursor:pointer';
+        let cerrado = false;
+        const fin = (val) => {
+            if (cerrado) return;
+            cerrado = true;
+            try { if (d.open) d.close(); } catch (_) {}
+            d.remove();
+            resolve(val);
+        };
+        btnNo.onclick = () => fin(null);
+        btnSi.onclick = () => fin(inp.value);
+        inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fin(inp.value); } });
+        d.addEventListener('cancel', (ev) => { ev.preventDefault(); fin(null); });
+        acciones.append(btnNo, btnSi);
+        d.append(inp, acciones);
+        document.body.appendChild(d);
+        if (typeof d.showModal === 'function') d.showModal();
+        else { d.setAttribute('open', ''); d.style.position = 'fixed'; d.style.inset = '0'; }
+        inp.focus();
+        inp.select();
+    });
+}
+
 const cajaWa=conectarCaja({uid:()=>idNegocio,actor:()=>auth.currentUser?.uid||'local',
 limpiar:()=>{carrito=[];pagosAcumuladosTicket=[];renderizarCarrito();actualizarVisorRemanente();},vacio:()=>!carrito.length,buscar:id=>catalogoLocal.find(p=>p.id_prod===id),agregar:agregarAlCarrito});
 let ticketsEnEspera = [];
@@ -182,7 +292,7 @@ AuthGate.inicializar({
                     var dataOp = docOperario.data();
                     if (dataOp.requiere_cambio_password) {
                         if (dataOp.expiracion_clave_temporal && new Date() > new Date(dataOp.expiracion_clave_temporal)) {
-                            alert("La contrasena provisional ha expirado. Solicita al administrador restablecer tu clave.");
+                            notificarPos("La contrasena provisional ha expirado. Solicita al administrador restablecer tu clave.");
                             await AuthGate.cerrarSesion();
                             return;
                         }
@@ -393,10 +503,10 @@ window.alternarFlashCamaraPOS = async () => {
                 }
             }
         }
-        alert("La linterna no está disponible en este lente o dispositivo.");
+        notificarPos("La linterna no está disponible en este lente o dispositivo.");
     } catch (e) {
         console.warn("Fallo al alternar linterna:", e);
-        alert("Tu dispositivo o navegador no permitió encender la linterna.");
+        notificarPos("Tu dispositivo o navegador no permitió encender la linterna.");
     }
 };
 
@@ -525,7 +635,7 @@ window.escanearParaPOS = () => {
         () => {}
     ).catch(err => {
         console.error("Error al iniciar cámara POS:", err);
-        alert("Comprueba los permisos de cámara en tu navegador.");
+        notificarPos("Comprueba los permisos de cámara en tu navegador.");
         window.cerrarCamaraPOS();
     });
 };
@@ -551,7 +661,7 @@ inputBuscador.addEventListener('keydown', (e) => {
         const matchSoloMultiplicador = entrada.match(/^([0-9]+(?:\.[0-9]{1,3})?)\*$/);
         if (matchSoloMultiplicador) {
             if (carrito.length === 0) {
-                alert("El carrito está vacío. Escanea un producto primero antes de multiplicar.");
+                notificarPos("El carrito está vacío. Escanea un producto primero antes de multiplicar.");
                 inputBuscador.value = '';
                 return;
             }
@@ -560,7 +670,7 @@ inputBuscador.addEventListener('keydown', (e) => {
             const cantidadSanitizada = sanitizarCantidadSegura(matchSoloMultiplicador[1], esPesable);
 
             if (!cantidadSanitizada) {
-                alert("⚠️ Cantidad multiplicadora inválida o fuera de rango (0.001 - 9999).");
+                notificarPos("⚠️ Cantidad multiplicadora inválida o fuera de rango (0.001 - 9999).");
                 inputBuscador.value = '';
                 return;
             }
@@ -584,7 +694,7 @@ inputBuscador.addEventListener('keydown', (e) => {
                 multiplicador = factorValidado;
                 terminoBusqueda = resto;
             } else if (resto.length > 0) {
-                alert("⚠️ Multiplicador no válido. Se usará cantidad base (1).");
+                notificarPos("⚠️ Multiplicador no válido. Se usará cantidad base (1).");
             }
         }
 
@@ -668,9 +778,9 @@ function procesarEntradaCodigo(termino, factorMultiplicador = 1) {
             agregarAlCarrito(prod, factorMultiplicador);
         }
     } else if (coincidencias.length > 1) {
-        alert(`Hay ${coincidencias.length} productos con ese nombre. Usa el código de barras.`);
+        notificarPos(`Hay ${coincidencias.length} productos con ese nombre. Usa el código de barras.`);
     } else {
-        alert("⚠️ Producto no encontrado en el inventario.");
+        notificarPos("⚠️ Producto no encontrado en el inventario.");
         if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
     }
 }
@@ -744,7 +854,7 @@ function actualizarCantidadDirecta(index, valorStr) {
     const prodCatalogo = catalogoLocal.find(p => p.id_prod === item.id_prod);
 
     if (!cantidadValidada) {
-        alert("⚠️ Ingresa una cantidad válida mayor a 0 y menor a 9,999.");
+        notificarPos("⚠️ Ingresa una cantidad válida mayor a 0 y menor a 9,999.");
         renderizarCarrito();
         return;
     }
@@ -994,7 +1104,7 @@ function actualizarBadgeTicketsEspera() {
 
 document.getElementById('btn-pausar-ticket').addEventListener('click', () => {
     if(cajaWa.asignado()){if(typeof window.mostrarAvisoPos==='function')window.mostrarAvisoPos('Devuelve el pedido a WhatsApp antes de suspender el ticket.');return;}
-    if (carrito.length === 0) return alert("El ticket actual está vacío.");
+    if (carrito.length === 0) return notificarPos("El ticket actual está vacío.");
 
     const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const nuevoTicketPausado = {
@@ -1012,7 +1122,7 @@ document.getElementById('btn-pausar-ticket').addEventListener('click', () => {
     pagosAcumuladosTicket = []; // Limpia memoria de abonos de la venta pausada
     renderizarCarrito();
     actualizarVisorRemanente();
-    alert(`Ticket puesto en espera (#${nuevoTicketPausado.id}). Caja lista para el siguiente cliente.`);
+    notificarPos(`Ticket puesto en espera (#${nuevoTicketPausado.id}). Caja lista para el siguiente cliente.`);
 });
 
 
@@ -1046,9 +1156,9 @@ function abrirModalTicketsEspera() {
  });
 
         lista.querySelectorAll('.btn-recuperar').forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 const idx = Number(btn.dataset.idx);
-                if (carrito.length > 0 && !confirm("Hay productos en el carrito actual. ¿Deseas reemplazarlos por este ticket pausado?")) {
+                if (carrito.length > 0 && !(await confirmarAccionPos("Hay productos en el carrito actual. ¿Deseas reemplazarlos por este ticket pausado?", { titulo: "Recuperar ticket", textoConfirmar: "Reemplazar" }))) {
                     return;
                 }
                carrito = [...ticketsEnEspera[idx].items];
@@ -1063,9 +1173,9 @@ function abrirModalTicketsEspera() {
         });
 
         lista.querySelectorAll('.btn-descartar').forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 const idx = Number(btn.dataset.idx);
-                if (confirm("¿Descartar definitivamente este ticket?")) {
+                if (await confirmarAccionPos("¿Descartar definitivamente este ticket?", { titulo: "Descartar ticket", textoConfirmar: "Descartar", peligro: true })) {
                     ticketsEnEspera.splice(idx, 1);
                     sincronizarTicketsEnEsperaStorage();
                     abrirModalTicketsEspera();
@@ -1208,7 +1318,7 @@ function procesarAbonoPago(metodo) {
         if (typeof window.mostrarAvisoPos === 'function') {
             window.mostrarAvisoPos("El carrito está vacío.");
         } else {
-            alert("El carrito está vacío.");
+            notificarPos("El carrito está vacío.");
         }
         return;
     }
@@ -1229,7 +1339,7 @@ function procesarAbonoPago(metodo) {
                     window.mostrarAvisoPos("Límite de 1.300 facturas alcanzado. Se permite facturar hasta realizar el Cierre Z de hoy.");
                 }
             } else {
-                alert("Has alcanzado el límite de 1.300 facturas de tu plan y no tienes un turno activo aperturado hoy. Realiza una recarga para continuar.");
+                notificarPos("Has alcanzado el límite de 1.300 facturas de tu plan y no tienes un turno activo aperturado hoy. Realiza una recarga para continuar.");
                 return;
             }
         }
@@ -1315,7 +1425,7 @@ window.seleccionarModoTarjeta = async function(modo) {
     const pasarelaConfigurada = cfg.pasarela_activa && cfg.pasarela_activa !== 'MANUAL' && cfg.pasarela_public_key;
 
     if ((modo === 'NFC' || modo === 'QR') && !pasarelaConfigurada) {
-        alert('FUNCION PLAN ULTRA:\n\nPara cobrar por Contacto NFC o Codigo QR Dinamico con altavoz inteligente, configura tu llave de pasarela (Bold / Wompi) en el menu de Configuracion -> Plan Ultra.');
+        notificarPos('FUNCION PLAN ULTRA:\n\nPara cobrar por Contacto NFC o Codigo QR Dinamico con altavoz inteligente, configura tu llave de pasarela (Bold / Wompi) en el menu de Configuracion -> Plan Ultra.');
         document.getElementById('modal-datafono').style.display = 'none';
         await window.abrirModalConfiguracionPOS();
         const btnTabUltra = document.querySelector('[data-cfg-tab="cfg-ultra"]');
@@ -1461,10 +1571,10 @@ document.getElementById('btn-cancelar-datafono').addEventListener('click', () =>
     montoPendienteDatafonoTemporal = 0;
 });
 
-document.getElementById('btn-confirmar-datafono').addEventListener('click', () => {
+document.getElementById('btn-confirmar-datafono').addEventListener('click', async () => {
     const panelQr = document.getElementById('panel-tarjeta-qr');
     if (panelQr && panelQr.style.display === 'block') {
-        if (!confirm('El cobro QR aun no ha sido confirmado por el banco. ¿Deseas asentar este pago bajo tu responsabilidad como DECLARADO MANUAL?')) {
+        if (!(await confirmarAccionPos('El cobro QR aun no ha sido confirmado por el banco. ¿Deseas asentar este pago bajo tu responsabilidad como DECLARADO MANUAL?', { titulo: 'Pago QR manual', textoConfirmar: 'Asentar manual', peligro: true }))) {
             return;
         }
     }
@@ -1527,7 +1637,7 @@ function aplicarAbonoConfirmado(metodo, monto, referencia = null) {
         ejecutarVentaFinalDefinitiva();
     } else {
         const falta = totalTicket - pagado;
-        alert(`Abono de $${monto.toLocaleString('es-CO')} recibido por ${metodo}.\nFaltan $${falta.toLocaleString('es-CO')} para completar la orden.`);
+        notificarPos(`Abono de $${monto.toLocaleString('es-CO')} recibido por ${metodo}.\nFaltan $${falta.toLocaleString('es-CO')} para completar la orden.`);
     }
 }
 
@@ -1536,14 +1646,14 @@ async function ejecutarVentaFinalDefinitiva() {
     if (ventaEnProceso) return;
     ventaEnProceso = true;
     try { return await ejecutarVentaFinalDefinitivaInterna(); }
-    catch (error) { alert('No se pudo completar la operación: ' + error.message); }
+    catch (error) { notificarPos('No se pudo completar la operación: ' + error.message); }
     finally { ventaEnProceso = false; }
 }
 
 async function ejecutarVentaFinalDefinitivaInterna() {
     if(!cajaWa.validar(carrito)) return;
     if (!turnoCajaActivo || turnoCajaActivo.estado !== 'ABIERTA') {
-        alert("⚠️ La caja está cerrada. Debes abrir el turno primero.");
+        notificarPos("⚠️ La caja está cerrada. Debes abrir el turno primero.");
         abrirModalAperturaCaja();
         return;
     }
@@ -1580,7 +1690,7 @@ async function ejecutarVentaFinalDefinitivaInterna() {
 
         const prodMaestro = catalogoLocal.find(p => p.id_prod === item.id_prod);
         if (!prodMaestro) {
-            alert('⚠️ Error de Integridad: Producto "' + item.nombre + '" inválido.');
+            notificarPos('⚠️ Error de Integridad: Producto "' + item.nombre + '" inválido.');
             return;
         }
 
@@ -1673,7 +1783,7 @@ async function ejecutarVentaFinalDefinitivaInterna() {
  const nombre = (document.getElementById('dian-nombre')?.value || '').trim();
  const email = (document.getElementById('dian-email')?.value || '').trim();
  if (!nit || !nombre || !email) {
- alert("Para factura electrónica DIAN debes ingresar NIT/CC, Nombre y Correo.");
+ notificarPos("Para factura electrónica DIAN debes ingresar NIT/CC, Nombre y Correo.");
  return;
  }
  datosCliente = { tipo_documento: tipoDoc, nit: nit, dv: dv, nombre: nombre, email: email };
@@ -1804,7 +1914,7 @@ async function ejecutarVentaFinalDefinitivaInterna() {
  }
 
     } else {
-        alert("Error al procesar la venta: " + res.error);
+        notificarPos("Error al procesar la venta: " + res.error);
     }
 
     document.getElementById('txt-conexion').innerText = "EN LÍNEA";
@@ -2091,7 +2201,7 @@ window.descargarRespaldoOfflineTxt = () => {
         if (typeof window.mostrarAvisoPos === 'function') {
             window.mostrarAvisoPos("No hay tickets pendientes en la cola offline.");
         } else {
-            alert("No hay tickets pendientes en la cola offline.");
+            notificarPos("No hay tickets pendientes en la cola offline.");
         }
         return;
     }
@@ -2107,8 +2217,8 @@ window.descargarRespaldoOfflineTxt = () => {
     document.body.removeChild(a);
     URL.revokeObjectURL(urlBlob);
 
-    setTimeout(() => {
-        if (confirm("Respaldo descargado exitosamente. ¿Deseas vaciar la memoria de tickets pendientes para liberar espacio en el teléfono?")) {
+    setTimeout(async () => {
+        if (await confirmarAccionPos("Respaldo descargado exitosamente. ¿Deseas vaciar la memoria de tickets pendientes para liberar espacio en el teléfono?", { titulo: "Liberar memoria local", textoConfirmar: "Vaciar memoria", peligro: true })) {
             localStorage.setItem(claveCola, "[]");
             actualizarIndicadorCola();
             if (typeof window.mostrarAvisoPos === 'function') {
@@ -2124,7 +2234,7 @@ window.procesarArchivoRespaldoSeleccionado = (event) => {
     if (!file) return;
 
     if (!navigator.onLine) {
-        alert("Debes tener conexión a Internet activa para verificar y subir el respaldo a la nube.");
+        notificarPos("Debes tener conexión a Internet activa para verificar y subir el respaldo a la nube.");
         event.target.value = '';
         return;
     }
@@ -2134,18 +2244,18 @@ window.procesarArchivoRespaldoSeleccionado = (event) => {
         try {
             const tickets = JSON.parse(e.target.result);
             if (!Array.isArray(tickets) || tickets.length === 0) {
-                alert("El archivo no contiene un formato de tickets válido.");
+                notificarPos("El archivo no contiene un formato de tickets válido.");
                 return;
             }
 
             document.getElementById('txt-conexion').innerText = "VERIFICANDO...";
             const res = await GeokatuDB.PosService.analizarYSincronizarRespaldo(idNegocio, tickets);
 
-            alert(`Resultado del análisis de respaldo:\n\nTotal en archivo: ${res.total}\nDuplicados descartados: ${res.duplicados}\nSincronizados en Firestore: ${res.sincronizados}`);
+            notificarPos(`Resultado del análisis de respaldo:\n\nTotal en archivo: ${res.total}\nDuplicados descartados: ${res.duplicados}\nSincronizados en Firestore: ${res.sincronizados}`);
             actualizarIndicadorCola();
         } catch (err) {
             console.error("[Respaldo Error]", err);
-            alert("Error al procesar el archivo: formato no compatible.");
+            notificarPos("Error al procesar el archivo: formato no compatible.");
         } finally {
             document.getElementById('txt-conexion').innerText = "EN LÍNEA";
             event.target.value = '';
@@ -2157,13 +2267,13 @@ window.procesarArchivoRespaldoSeleccionado = (event) => {
 // 3. Cierre de sesión atómico mediante AuthGate
 window.cerrarSesionCajeroPOS = async function() {
     window.cerrarMenuOpcionesPOS();
-    if (carrito.length > 0 && !confirm("Hay articulos en el carrito actual. Deseas salir sin completar la venta?")) {
+    if (carrito.length > 0 && !(await confirmarAccionPos("Hay articulos en el carrito actual. ¿Deseas salir sin completar la venta?", { titulo: "Cerrar sesión", textoConfirmar: "Salir", peligro: true }))) {
         return;
     }
     try {
         await AuthGate.cerrarSesion();
     } catch (e) {
-        alert("Error al cerrar sesion: " + e.message);
+        notificarPos("Error al cerrar sesion: " + e.message);
     }
 };
 
@@ -2411,7 +2521,7 @@ window.confirmarDatosDian = () => {
     const email = (document.getElementById('dian-email')?.value || '').trim();
 
     if (!nit || !nombre || !email) {
-        alert("Digita NIT/Cédula, Razón Social y Correo Electrónico.");
+        notificarPos("Digita NIT/Cédula, Razón Social y Correo Electrónico.");
         return;
     }
 
@@ -2560,18 +2670,18 @@ document.getElementById('btn-cerrar-modal-balanza').addEventListener('click', ()
 document.getElementById('btn-conectar-usb').addEventListener('click', async () => {
     try {
         await balanza.conectarUSB(9600);
-        alert("Báscula USB conectada correctamente.");
+        notificarPos("Báscula USB conectada correctamente.");
     } catch (err) {
-        alert("No se pudo conectar por USB: " + err.message);
+        notificarPos("No se pudo conectar por USB: " + err.message);
     }
 });
 
 document.getElementById('btn-conectar-ble').addEventListener('click', async () => {
     try {
         await balanza.conectarBluetooth();
-        alert("Báscula Bluetooth emparejada correctamente.");
+        notificarPos("Báscula Bluetooth emparejada correctamente.");
     } catch (err) {
-        alert("No se pudo conectar por Bluetooth: " + err.message);
+        notificarPos("No se pudo conectar por Bluetooth: " + err.message);
     }
 });
 
@@ -2584,7 +2694,7 @@ document.getElementById('btn-reporte-balanza').addEventListener('click', () => {
     const reporte = balanza.generarReporteDiagnostico();
     const textoReporte = JSON.stringify(reporte, null, 2);
     navigator.clipboard.writeText(textoReporte);
-    alert("📋 Diagnóstico copiado al portapapeles. Pégalo en tu canal de soporte para homologar el firmware de este modelo.");
+    notificarPos("📋 Diagnóstico copiado al portapapeles. Pégalo en tu canal de soporte para homologar el firmware de este modelo.");
 });
 
 // ==========================================
@@ -2638,7 +2748,7 @@ function confirmarPesajeModal() {
     const pesoValidado = sanitizarCantidadSegura(inputVal, true, 300.000); // 300 kg límite razonable de balanza comercial
 
     if (!pesoValidado) {
-        alert("⚠️ Por favor ingresa un peso numérico válido mayor a 0.001 kg y máximo 300 kg.");
+        notificarPos("⚠️ Por favor ingresa un peso numérico válido mayor a 0.001 kg y máximo 300 kg.");
         return;
     }
 
@@ -2687,11 +2797,11 @@ document.getElementById('btn-ejecutar-anulacion').addEventListener('click', asyn
     const motivo = document.getElementById('anulacion-motivo').value;
 
     if (!ticketId) {
-        alert("Por favor ingresa el identificador del ticket a anular.");
+        notificarPos("Por favor ingresa el identificador del ticket a anular.");
         return;
     }
 
-    if (!confirm(`¿Confirmas la anulación del ticket ${ticketId}? Se devolverán los productos al inventario.`)) {
+    if (!(await confirmarAccionPos(`¿Confirmas la anulación del ticket ${ticketId}? Se devolverán los productos al inventario.`, { titulo: "Anular ticket", textoConfirmar: "Anular venta", peligro: true }))) {
         return;
     }
 
@@ -2699,7 +2809,7 @@ document.getElementById('btn-ejecutar-anulacion').addEventListener('click', asyn
     const res = await GeokatuDB.PosService.anularVentaPOS(idNegocio, ticketId, motivo);
 
     if (res.success) {
-        alert(res.mensaje);
+        notificarPos(res.mensaje);
 
         const original = res.ventaOriginal;
         if (original && original.id_sesion && original.id_sesion === turnoCajaActivo?.id_sesion) {
@@ -2737,7 +2847,7 @@ document.getElementById('btn-ejecutar-anulacion').addEventListener('click', asyn
 
         cerrarModalAnulacion();
     } else {
-        alert("Error al anular: " + res.error);
+        notificarPos("Error al anular: " + res.error);
     }
     document.getElementById('txt-conexion').innerText = "EN LÍNEA";
 });
@@ -2783,7 +2893,7 @@ function abrirModalAperturaCaja() {
 document.getElementById('btn-confirmar-apertura')?.addEventListener('click', async () => { 
     const base = parseFloat(document.getElementById('input-base-caja').value);
     if (isNaN(base) || base < 0) {
-        alert("Ingresa un monto de base válido (puede ser 0 si no hay sencillo).");
+        notificarPos("Ingresa un monto de base válido (puede ser 0 si no hay sencillo).");
         return;
     }
 
@@ -2793,7 +2903,7 @@ document.getElementById('btn-confirmar-apertura')?.addEventListener('click', asy
         const prepago = Number(controlFacturacionActivo.facturas_prepago_saldo) || 0;
         const emitidas = Number(controlFacturacionActivo.facturas_emitidas_mes) || 0;
         if (emitidas >= (gratis + prepago)) {
-            alert("🛑 Has alcanzado el límite de 1.300 facturas de tu plan. Debes recargar cupo antes de aperturar un nuevo turno de caja.");
+            notificarPos("🛑 Has alcanzado el límite de 1.300 facturas de tu plan. Debes recargar cupo antes de aperturar un nuevo turno de caja.");
             return;
         }
     }
@@ -2814,7 +2924,7 @@ document.getElementById('btn-confirmar-apertura')?.addEventListener('click', asy
  }
  window.mostrarAvisoPos(cajaNumeroActiva + ' abierta con base de $' + base.toLocaleString('es-CO') + '. Buenas ventas.');
  } else {
-        alert("Error al abrir caja: " + res.error);
+        notificarPos("Error al abrir caja: " + res.error);
     }
 });
 
@@ -2839,18 +2949,18 @@ document.getElementById('btn-guardar-mov-caja').addEventListener('click', async 
     const monto = parseFloat(document.getElementById('mov-monto').value);
     const motivo = document.getElementById('mov-motivo').value.trim();
 
-    if (isNaN(monto) || monto <= 0) return alert("Ingresa un monto válido.");
-    if (!motivo) return alert("Por favor describe el motivo de la salida o entrada.");
+    if (isNaN(monto) || monto <= 0) return notificarPos("Ingresa un monto válido.");
+    if (!motivo) return notificarPos("Por favor describe el motivo de la salida o entrada.");
 
     const res = await GeokatuDB.PosService.registrarMovimientoMenorCaja(idNegocio, tipo, monto, motivo, cajaNumeroActiva);
 
     if (res.success) {
         turnoCajaActivo.movimientos_menores = turnoCajaActivo.movimientos_menores || [];
         turnoCajaActivo.movimientos_menores.push(res.movimiento);
-        alert(`Movimiento registrado: ${tipo === 'SALIDA' ? 'Retiro de' : 'Entrada de'} $${monto.toLocaleString()}`);
+        notificarPos(`Movimiento registrado: ${tipo === 'SALIDA' ? 'Retiro de' : 'Entrada de'} $${monto.toLocaleString()}`);
         document.getElementById('modal-movimiento-caja').style.display = 'none';
     } else {
-        alert("Error al registrar movimiento: " + res.error);
+        notificarPos("Error al registrar movimiento: " + res.error);
     }
 });
 
@@ -2978,13 +3088,13 @@ document.getElementById('btn-cancelar-cierre-z').addEventListener('click', () =>
 document.getElementById('btn-confirmar-cierre-z').addEventListener('click', async () => {
     const contado = parseFloat(document.getElementById('cz-input-contado').value);
     if (isNaN(contado) || contado < 0) {
-        alert("Por favor digita la cantidad de dinero físico contado en la gaveta.");
+        notificarPos("Por favor digita la cantidad de dinero físico contado en la gaveta.");
         return;
     }
 
     // --- CAMINO 1: INFORME X (AUDITORÍA GERENCIAL SIN CERRAR TURNO) ---
     if (modoArqueoActual === 'INFORME_X') {
-        const supervisor = prompt("Ingresa el correo o nombre del Supervisor/Gerente que audita:", "Gerencia");
+        const supervisor = await pedirTextoPos("Ingresa el correo o nombre del Supervisor/Gerente que audita:", "Gerencia", { titulo: "Auditoría · Informe X", textoConfirmar: "Registrar" });
         if (!supervisor) return;
 
          document.getElementById('txt-conexion').innerText = "REGISTRANDO AUDITORÍA...";
@@ -3001,16 +3111,16 @@ document.getElementById('btn-confirmar-cierre-z').addEventListener('click', asyn
   });
  }, 300);
 
-            alert("Auditoría (Informe X) generada con éxito. La caja continúa operando normalmente.");
+            notificarPos("Auditoría (Informe X) generada con éxito. La caja continúa operando normalmente.");
         } else {
-            alert("Error al registrar auditoría: " + resX.error);
+            notificarPos("Error al registrar auditoría: " + resX.error);
         }
         document.getElementById('txt-conexion').innerText = "EN LÍNEA";
         return;
     }
 
     // --- CAMINO 2: CIERRE Z (SELLADO DEFINITIVO DE CAJA) ---
-    if (!confirm("¿Deseas sellar y cerrar definitivamente este turno de caja?")) {
+    if (!(await confirmarAccionPos("¿Deseas sellar y cerrar definitivamente este turno de caja?", { titulo: "Cierre Z definitivo", textoConfirmar: "Cerrar turno", peligro: true }))) {
         return;
     }
 
@@ -3044,9 +3154,9 @@ document.getElementById('btn-confirmar-cierre-z').addEventListener('click', asyn
   });
  }, 300);
 
-        alert(res.offline ? "Cierre Z guardado en este dispositivo. Pendiente de sincronizar con el servidor." : "Turno sellado y Cierre Z registrado exitosamente.");
+        notificarPos(res.offline ? "Cierre Z guardado en este dispositivo. Pendiente de sincronizar con el servidor." : "Turno sellado y Cierre Z registrado exitosamente.");
     } else {
-        alert("Error al cerrar caja: " + res.error);
+        notificarPos("Error al cerrar caja: " + res.error);
     }
     document.getElementById('txt-conexion').innerText = "EN LÍNEA";
 });
@@ -3115,7 +3225,7 @@ function armarTirillaInformeX(informe) {
 // =========================================================================
 async function abrirCajonManual() {
     if (!turnoCajaActivo || turnoCajaActivo.estado !== 'ABIERTA') {
-        alert("La caja está cerrada. Debes abrir turno primero.");
+        notificarPos("La caja está cerrada. Debes abrir turno primero.");
         return;
     }
 
@@ -3134,9 +3244,9 @@ document.getElementById('btn-abrir-cajon').addEventListener('click', abrirCajonM
 // =========================================================================
 // 14. MEJORAS DE MOSTRADOR: NOTAS, VENTA LIBRE Y DEVOLUCIÓN PARCIAL
 // =========================================================================
-window.agregarNotaItem = function(index) {
+window.agregarNotaItem = async function(index) {
     const notaActual = carrito[index].nota || "";
-    const nuevaNota = prompt("Instrucción o nota de preparación para este ítem:", notaActual);
+    const nuevaNota = await pedirTextoPos("Instrucción o nota de preparación para este ítem:", notaActual, { titulo: "Nota del ítem", textoConfirmar: "Guardar nota" });
     if (nuevaNota !== null) {
         carrito[index].nota = escaparHtmlPos(nuevaNota.trim().substring(0, 120));
         renderizarCarrito();
@@ -3158,7 +3268,7 @@ document.getElementById('btn-agregar-libre')?.addEventListener('click', () => {
     const pre = parseFloat(document.getElementById('libre-precio').value);
     const iva = document.getElementById('libre-iva').value;
 
-    if (isNaN(pre) || pre <= 0) return alert("Ingresa un precio válido.");
+    if (isNaN(pre) || pre <= 0) return notificarPos("Ingresa un precio válido.");
 
     carrito.push({
         id_prod: "GENERICO_" + Date.now(),
@@ -3188,9 +3298,9 @@ window.abrirModalDevolucionParcial = async function(ticketId) {
     const db = getFirestore();
     const snap = await getDoc(doc(db, `Directorio/${idNegocio}/Ventas_POS`, ticketId));
 
-    if (!snap.exists()) return alert("El ticket escaneado no existe en el sistema.");
+    if (!snap.exists()) return notificarPos("El ticket escaneado no existe en el sistema.");
     const venta = snap.data();
-    if (venta.anulado) return alert("Este ticket ya fue anulado previamente.");
+    if (venta.anulado) return notificarPos("Este ticket ya fue anulado previamente.");
 
     document.getElementById('dev-ticket-tag').innerText = ticketId;
     const lista = document.getElementById('dev-lista-items');
@@ -3237,16 +3347,16 @@ document.getElementById('btn-ejecutar-dev-parcial')?.addEventListener('click', a
         });
     });
 
-    if (itemsADevolver.length === 0) return alert("Selecciona al menos un artículo para devolver.");
+    if (itemsADevolver.length === 0) return notificarPos("Selecciona al menos un artículo para devolver.");
 
     const res = await GeokatuDB.PosService.devolucionParcialPOS(idNegocio, window.ticketEnDevolucion.id, itemsADevolver);
     if (res.success) {
-        alert(`Devolución exitosa. Reembolso: $${res.totalReembolsado.toLocaleString('es-CO')}. Se restituyó el inventario.`);
+        notificarPos(`Devolución exitosa. Reembolso: $${res.totalReembolsado.toLocaleString('es-CO')}. Se restituyó el inventario.`);
         document.getElementById('modal-devolucion-parcial').style.display = 'none';
         catalogoLocal = GeokatuDB.PosService.cargarCatalogoDesdeCache(idNegocio);
         renderizarGridCatalogo();
     } else {
-        alert("Error en devolución: " + res.error);
+        notificarPos("Error en devolución: " + res.error);
     }
 });
 
@@ -3257,8 +3367,8 @@ document.getElementById('btn-establecer-nueva-pass')?.addEventListener('click', 
     const p1 = document.getElementById('input-nueva-pass').value;
     const p2 = document.getElementById('input-confirmar-pass').value;
 
-    if (p1.length < 6) return alert("La contraseña debe tener mínimo 6 caracteres.");
-    if (p1 !== p2) return alert("Las contraseñas no coinciden.");
+    if (p1.length < 6) return notificarPos("La contraseña debe tener mínimo 6 caracteres.");
+    if (p1 !== p2) return notificarPos("Las contraseñas no coinciden.");
 
     try {
                 const { getAuth, updatePassword } = await import(
@@ -3324,12 +3434,12 @@ document.getElementById('btn-establecer-nueva-pass')?.addEventListener('click', 
             console.warn("[POS] Índice global omitido o sin permisos:", eDocGlobal.message);
         }
 
-        alert("Contraseña personalizada actualizada correctamente. ¡Bienvenido!");
+        notificarPos("Contraseña personalizada actualizada correctamente. ¡Bienvenido!");
 
         document.getElementById('modal-cambio-password-obligatorio').style.display = 'none';
         await inicializarCaja();
     } catch (err) {
-        alert("Error actualizando contraseña: " + err.message);
+        notificarPos("Error actualizando contraseña: " + err.message);
     }
 });
 // =========================================================================
@@ -3423,7 +3533,7 @@ window.abrirModalCopiaComprobante = function() {
 window.generarCopiaComprobante = async function() {
     const input = document.getElementById('input-buscar-ticket-id');
     const tktId = input ? input.value.trim() : '';
-    if (!tktId) return alert("Ingresa un ID de ticket válido.");
+    if (!tktId) return notificarPos("Ingresa un ID de ticket válido.");
 
     document.getElementById('modal-buscar-copia').style.display = 'none';
 
@@ -3513,7 +3623,7 @@ window.actualizarEstadoVisualBotonWhatsApp = async function() {
 window.enviarFacturaWhatsApp = async function() {
     const cfg = await GeokatuDB.PosService.obtenerConfiguracionTerminalPOS(idNegocio);
     if (!cfg || !cfg.whatsapp_facturas_activo) {
-        alert('El envio de facturas por WhatsApp esta desactivado. Activalo gratis en el menu de Configuracion -> Automatizaciones.');
+        notificarPos('El envio de facturas por WhatsApp esta desactivado. Activalo gratis en el menu de Configuracion -> Automatizaciones.');
         document.getElementById('modal-factura-qr').style.display = 'none';
         await window.abrirModalConfiguracionPOS();
         const btnTabFunc = document.querySelector('[data-cfg-tab="cfg-funciones"]');
@@ -3524,7 +3634,7 @@ window.enviarFacturaWhatsApp = async function() {
     const inputWp = document.getElementById('input-whatsapp-cliente');
     const rawTel = inputWp ? inputWp.value.replace(/\D/g, '') : '';
     if (!rawTel || rawTel.length < 7) {
-        alert("Digita un numero de WhatsApp valido.");
+        notificarPos("Digita un numero de WhatsApp valido.");
         return;
     }
     const numCompleto = rawTel.length === 10 ? ('57' + rawTel) : rawTel;
@@ -3542,12 +3652,13 @@ window.guardarConfiguracionDesdeModal = async function() {
 
     if (waSwitch) {
         if (numIngresado.length < 7) {
-            alert('Debes ingresar el numero de WhatsApp de tu negocio para activar esta funcion.');
+            notificarPos('Debes ingresar el numero de WhatsApp de tu negocio para activar esta funcion.');
             return;
         }
         if (numInscrito && numIngresado !== numInscrito) {
-            const aceptaDiferente = confirm(
-                'AVISO DE SEGURIDAD:\n\nEl numero ingresado (' + numIngresado + ') es diferente al WhatsApp inscrito originalmente en el comercio (' + numInscrito + ').\n\n¿Confirmas y autorizas usar este numero diferente para tu terminal POS?'
+            const aceptaDiferente = await confirmarAccionPos(
+                'AVISO DE SEGURIDAD:\n\nEl numero ingresado (' + numIngresado + ') es diferente al WhatsApp inscrito originalmente en el comercio (' + numInscrito + ').\n\n¿Confirmas y autorizas usar este numero diferente para tu terminal POS?',
+                { titulo: 'Verificación de WhatsApp', textoConfirmar: 'Autorizar número', peligro: true }
             );
             if (!aceptaDiferente) return;
         }
