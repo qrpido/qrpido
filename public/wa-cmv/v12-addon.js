@@ -388,30 +388,79 @@
 
     const simMessages = document.getElementById('sim-messages');
     if (simMessages && simMessages.parentElement && !document.getElementById('gk12-qa-bar')) {
+      simMessages.parentElement.classList.add('has-gk12-qa');
       const qaBar = el('div', 'gk12-qa-bar');
       qaBar.id = 'gk12-qa-bar';
       const qaLabel = el('span', '', 'Sandbox QA aislado · Turnos: 0 / 6');
       const btnResetQa = el('button', 'gk12-btn gk12-btn-primary', 'Reiniciar chat QA');
       btnResetQa.type = 'button';
 
-      const obs = new MutationObserver(function () {
+      const actualizarContadorQa = function () {
         const turnos = simMessages.querySelectorAll('.sim-bubble-user').length;
         if (turnos >= 6) {
           qaLabel.textContent = 'Sandbox QA (' + turnos + ' turnos): Reinicia el chat para simular otro tipo de cliente.';
         } else {
           qaLabel.textContent = 'Sandbox QA aislado · Turnos: ' + turnos + ' / 6';
         }
-      });
+      };
+
+      const obs = new MutationObserver(actualizarContadorQa);
       obs.observe(simMessages, { childList: true });
 
-      btnResetQa.addEventListener('click', function () {
+      btnResetQa.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const btnLimpiar = document.getElementById('btn-sim-reset');
+        if (btnLimpiar) btnLimpiar.click();
         simMessages.textContent = '';
-        qaLabel.textContent = 'Chat QA reiniciado. Prueba otro perfil (apurado, regateador o comprobante).';
+        qaLabel.textContent = 'Sandbox QA aislado · Turnos: 0 / 6 (Chat reiniciado)';
       });
 
       qaBar.appendChild(qaLabel);
       qaBar.appendChild(btnResetQa);
       simMessages.parentElement.insertBefore(qaBar, simMessages);
+    }
+
+    // Selector rapido de tipo de negocio en la encuesta (sincronizado con #select-modo-operativo)
+    const wizShell = document.querySelector('#subpanel-encuesta .wizard-shell');
+    const hiddenModo = document.getElementById('select-modo-operativo');
+    if (wizShell && hiddenModo && !document.getElementById('gk12-wizard-mode-bar')) {
+      const modos = [
+        { val: 'comercio_ventas', label: 'Tienda' },
+        { val: 'servicios_citas', label: 'Citas' },
+        { val: 'soporte_campana', label: 'Soporte' },
+        { val: 'atencion_general', label: 'General' },
+      ];
+      const bar = el('div', 'gk12-wizard-mode-bar');
+      bar.id = 'gk12-wizard-mode-bar';
+      bar.appendChild(el('span', 'gk12-wizard-mode-label', 'Modo:'));
+      const pills = [];
+      const syncPills = function () {
+        const cur = hiddenModo.value || 'comercio_ventas';
+        pills.forEach(function (p) {
+          p.classList.toggle('is-active', p.dataset.modo === cur);
+        });
+      };
+      modos.forEach(function (m) {
+        const b = el('button', 'gk12-mode-pill', m.label);
+        b.type = 'button';
+        b.dataset.modo = m.val;
+        b.addEventListener('click', function () {
+          const optBtn = document.querySelector('.gk-tactile-select[data-for="select-modo-operativo"] [data-value="' + m.val + '"]');
+          if (optBtn) {
+            optBtn.click();
+          } else {
+            hiddenModo.value = m.val;
+            hiddenModo.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          syncPills();
+        });
+        pills.push(b);
+        bar.appendChild(b);
+      });
+      hiddenModo.addEventListener('change', syncPills);
+      syncPills();
+      wizShell.insertBefore(bar, wizShell.firstChild);
     }
   }
 

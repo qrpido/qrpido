@@ -1,11 +1,7 @@
 'use strict';
 
 /**
- * GEOKATU GWA-12 · Nucleo Determinista Comercial, Agenda Atomica y Cobro ($0 tokens).
- * - Compatible con agendaEngine.js, catalogoEngine.js y webhookPasarelasPOS (Wompi / Bold).
- * - Bloqueos atomicos con TTL de 15 minutos en wa12_slot_locks.
- * - Cierre de venta estrictamente idempotente (commerce_id:reference_code).
- * - Freno explicito CANCELADO_USUARIO y venta cruzada contextual (max 1 sugerencia).
+ * GEOKATU GWA-12.1 · Nucleo Determinista Comercial, Agenda Atomica, FAQ/Horarios y Cobro ($0 tokens).
  */
 
 const crypto = require('node:crypto');
@@ -56,6 +52,33 @@ function fechaColombiaIso(ms = Date.now()) {
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function firstNonEmpty(...vals) {
+  for (const v of vals) {
+    const s = String(v ?? '').trim();
+    if (s) return s;
+  }
+  return '';
+}
+
+function resolverDatosOperativosTenant(tenant = {}) {
+  const ans = tenant.perfil_encuesta?.respuestas || {};
+  const vars = tenant.variables_negocio || {};
+  const cfg = tenant.config || {};
+  return {
+    nombre_negocio: firstNonEmpty(vars.nombre_negocio, ans.p01_nombre, cfg.nombre_comercial, tenant.nombre, 'nuestro negocio'),
+    horarios: firstNonEmpty(vars.horarios, ans.p05_horarios, cfg.horarios),
+    ubicacion: firstNonEmpty(vars.ubicacion, ans.p06_ubicacion, cfg.ubicacion),
+    medios_pago: firstNonEmpty(vars.medios_pago, ans.p08_medios_pago),
+    modo_operativo: String(tenant.modo_operativo || 'comercio_ventas'),
+  };
+}
+
+function etiquetaObjetoPorModo(modo) {
+  if (modo === 'servicios_citas') return 'esta cita';
+  if (modo === 'soporte_campana' || modo === 'atencion_general') return 'este caso';
+  return 'este pedido';
 }
 
 async function leerReglasComercio(db, comercioId) {
@@ -149,6 +172,22 @@ function seleccionarVentaCruzada(productoPrincipal, reglas = {}) {
     if (!sug) continue;
     if (!trig || nombreNorm.includes(trig) || catNorm.includes(trig) || skuNorm === trig) {
       return sug.slice(0, 180);
+    }
+  }
+  return null;
+}
+
+function buscarFaqReglas(q, reglas = {}) {
+  const faqs = Array.isArray(reglas?.faq_responses) ? reglas.faq_responses : [];
+  if (!q || !faqs.length) return null;
+  for (const item of faqs) {
+    if (!item || typeof item.reply !== 'string' || !item.reply.trim()) continue;
+    const trigs = Array.isArray(item.triggers) ? item.triggers : [];
+    for (const rawT of trigs) {
+      const nt = normalizarTextoMatch(rawT);
+      if (nt && (q === nt || (nt.length >= 4 && (` ${q} `).includes(` ${nt} `)))) {
+        return item;
+      }
     }
   }
   return null;
@@ -523,6 +562,9 @@ async function evaluarFlujoComercialDeterminista({
   const q = normalizarTextoMatch(texto);
   if (!q) return null;
 
+  const datosOp = resolverDatosOperativosTenant(tenant);
+
+  // 1. Freno de salida explicito adaptado al modo operativo (pedido / cita / caso)
   if (CANCELAR_CONVERSACION_RE.test(q)) {
     if (!simulacion && db && tenant?.comercioId && chat) {
       const sessId = `${tenant.comercioId}__${chat}`;
@@ -548,8 +590,9 @@ async function evaluarFlujoComercialDeterminista({
         { merge: true }
       );
     }
+    const objeto = etiquetaObjetoPorModo(datosOp.modo_operativo);
     return {
-      text: 'Listo, cancelamos esta gestión sin ningún compromiso y no te enviaremos más recordatorios de este pedido. Cuando nos necesites, solo vuelve a escribirnos.',
+      text: `Listo, cancelamos esta gestión sin ningún compromiso y no te enviaremos más recordatorios de ${objeto}. Cuando nos necesites, solo vuelve a escribirnos.`,
       human: false,
       draft: null,
       layer: 'CAPA_0',
@@ -565,6 +608,52 @@ async function evaluarFlujoComercialDeterminista({
   const comercioId = tenant.comercioId;
   const reglas = await leerReglasComercio(db, comercioId);
 
+  // 2. Consulta directa de horarios y/o direccion/ubicacion (resuelve Turno 3 combinado sin derivar a humano)
+  const pideHorario = /\b(horario|horarios|hora de atencion|a que hora|abren|cierran|atienden)\b/.test(q);
+  const pideUbicacion = /\b(direccion|ubicacion|donde estan|donde quedan|cobertura|sede|pereira|dosquebradas)\b/.test(q);
+  if (pideHorario || pideUbicacion) {
+    const partes = [];
+    if (pideHorario && datosOp.horarios) {
+      partes.push(`Nuestro horario de atención en ${datosOp.nombre_negocio} es: ${datosOp.horarios}.`);
+    }
+    if (pideUbicacion && datosOp.ubicacion) {
+      partes.push(`Nos encuentras en: ${datosOp.ubicacion}.`);
+    }
+    if (partes.length) {
+      const cta = datosOp.modo_operativo === 'servicios_citas'
+        ? '¿Deseas agendar un horario disponible?'
+        : datosOp.modo_operativo === 'comercio_ventas'
+          ? '¿Deseas consultar el catálogo o iniciar un pedido?'
+          : '¿En qué más te podemos ayudar hoy?';
+      partes.push(cta);
+      return {
+        text: partes.join('\n\n'),
+        human: false,
+        layer: 'CAPA_0',
+        ids: [
+          ...(pideHorario && datosOp.horarios ? ['pb_horarios'] : []),
+          ...(pideUbicacion && datosOp.ubicacion ? ['pb_ubicacion'] : []),
+        ],
+        tags: ['@Consulta'],
+        buzzFlags: { intent_flag: 'consulta', urgency_flag: 'normal', objection_flag: 'ninguna' },
+      };
+    }
+  }
+
+  // 3. Coincidencia determinista con faq_responses de wa12_commerce_rules (parche JSON)
+  const faqMatch = buscarFaqReglas(q, reglas);
+  if (faqMatch) {
+    return {
+      text: faqMatch.reply,
+      human: false,
+      layer: 'CAPA_0',
+      ids: [faqMatch.id || 'v12_faq'],
+      tags: ['@Consulta'],
+      buzzFlags: { intent_flag: 'consulta', urgency_flag: 'normal', objection_flag: 'ninguna' },
+    };
+  }
+
+  // 4. Consulta de agenda / citas / disponibilidad
   if (
     tenant.capacidades?.agenda_bloques === true &&
     /\b(cita|agenda|agendar|disponibilidad|horarios disponibles|cupo|turno|corte|barba|consulta|manana|hoy)\b/.test(q)
@@ -622,6 +711,7 @@ async function evaluarFlujoComercialDeterminista({
     };
   }
 
+  // 5. Consulta determinista de catalogo / precios / pedido
   if (
     tenant.capacidades?.catalogo_stock !== false &&
     /\b(precio|precios|cuanto vale|cuanto cuesta|catalogo|menu|tienen|venden|disponible|stock|quiero pedir|comprar|pollo|combo|producto)\b/.test(q)
@@ -700,9 +790,12 @@ module.exports = {
   construirIdempotencyKey,
   formatearCop,
   fechaColombiaIso,
+  resolverDatosOperativosTenant,
+  etiquetaObjetoPorModo,
   leerReglasComercio,
   consultarCatalogoDeterminista,
   seleccionarVentaCruzada,
+  buscarFaqReglas,
   consultarDisponibilidadAgenda,
   bloquearCupoAtomico,
   liberarCupoAtomico,

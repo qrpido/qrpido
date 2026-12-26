@@ -180,3 +180,72 @@
   gap: 8px;
   font-size: 0.78rem;
 }
+
+/* GWA-12.1 FIXES · P1 & P2 */
+[hidden] {
+  display: none !important;
+}
+
+.sim-panel.is-active.has-gk12-qa,
+.sim-panel.is-active:has(#gk12-qa-bar) {
+  display: grid !important;
+  grid-template-rows: auto auto minmax(0, 1fr) auto !important;
+}
+
+.sim-panel.has-gk12-qa #sim-messages {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+}
+
+.gk12-qa-bar {
+  position: relative;
+  z-index: 6;
+  margin: 6px 10px 0 !important;
+  flex-shrink: 0;
+}
+
+#audit-bottom-sheet.bottom-sheet-overlay {
+  z-index: 9999 !important;
+}
+
+#audit-bottom-sheet .bottom-sheet-contenido {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  max-height: 86dvh !important;
+}
+
+.gk12-wizard-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.gk12-wizard-mode-label {
+  font-size: 0.74rem;
+  color: #a9b4c7;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.gk12-mode-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dbe4f3;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gk12-mode-pill.is-active {
+  background: #ff6b00;
+  border-color: #ff6b00;
+  color: #0b0d12;
+}

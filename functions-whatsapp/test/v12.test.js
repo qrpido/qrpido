@@ -355,3 +355,63 @@ test('6. Freno CANCELADO_USUARIO y aislamiento total de Sandbox QA', async () =>
   assert.equal(qa.sugerir_reinicio_qa, true);
   assert.equal(qa.auditoria_cta.tiene_cta, true);
 });
+
+test('7. GWA-12.1: Turno 3 (horario y direccion en Pereira), FAQ allowlist y copy adaptado por modo', async () => {
+  const db = createMockDb({
+    'wa12_commerce_rules/CO_CLINICA': {
+      faq_responses: [
+        { id: 'qa_prep', triggers: ['requisitos consulta'], reply: 'Llega 10 minutos antes con tu documento.' },
+      ],
+    },
+  });
+  const tenantClinica = {
+    comercioId: 'CO_CLINICA',
+    v12_comercial: true,
+    modo_operativo: 'servicios_citas',
+    capacidades: { agenda_bloques: true, catalogo_stock: false, preordenes: false },
+    variables_negocio: { nombre_negocio: 'Clinica Dental Sonrisa QA', horarios: '', ubicacion: '' },
+    perfil_encuesta: {
+      respuestas: {
+        p01_nombre: 'Clinica Dental Sonrisa QA',
+        p05_horarios: 'Lun a Sab 8:00 a 18:00',
+        p06_ubicacion: 'Cra 7 # 18-45 Centro, Pereira',
+      },
+    },
+  };
+
+  const rHorDir = await evaluarFlujoComercialDeterminista({
+    db,
+    tenant: tenantClinica,
+    chat: 'chat_t3',
+    texto: 'Cual es su horario de atencion y direccion en Pereira?',
+  });
+  assert.ok(rHorDir);
+  assert.equal(rHorDir.human, false);
+  assert.match(rHorDir.text, /Lun a Sab 8:00 a 18:00/);
+  assert.match(rHorDir.text, /Cra 7 # 18-45 Centro, Pereira/);
+
+  const rCancelCita = await evaluarFlujoComercialDeterminista({
+    db,
+    tenant: tenantClinica,
+    chat: 'chat_t3',
+    texto: 'cancelar conversacion',
+  });
+  assert.match(rCancelCita.text, /de esta cita/);
+
+  const rCancelSoporte = await evaluarFlujoComercialDeterminista({
+    db,
+    tenant: { comercioId: 'CO_SOP', v12_comercial: true, modo_operativo: 'soporte_campana' },
+    chat: 'chat_sop',
+    texto: 'cancelar conversacion',
+  });
+  assert.match(rCancelSoporte.text, /de este caso/);
+
+  const rFaq = await evaluarFlujoComercialDeterminista({
+    db,
+    tenant: tenantClinica,
+    chat: 'chat_t3',
+    texto: 'cuales son los requisitos consulta por favor',
+  });
+  assert.ok(rFaq);
+  assert.match(rFaq.text, /10 minutos antes/);
+});

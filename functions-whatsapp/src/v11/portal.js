@@ -54,18 +54,47 @@ function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
         });
         check(out.ok, out.error || 'NO_RESUELTO');
         result = out;
+      } else if (action === 'bandeja') {
+        const ahora = Date.now();
+        const snap = await db
+          .collection('wa11_inbox')
+          .doc(uid)
+          .collection('wa11_chats')
+          .limit(60)
+          .get();
+        const heads = snap.docs
+          .map((d) => {
+            const x = d.data() || {};
+            return {
+              id: d.id,
+              masked: x.masked || 'Chat',
+              last: Number(x.last || 0),
+              until: Number(x.until || 0),
+              human: x.human === true,
+              reason: x.reason || '',
+              revision: Number(x.revision || 0),
+              epoch: Number(x.epoch || 0),
+              lastTag: x.lastTag || '',
+            };
+          })
+          .filter((h) => h.until > ahora)
+          .sort((a, b2) => b2.until - a.until);
+        result = { heads };
       } else if (action === 'buzz-informe') {
         const periodo = obtenerPeriodoMensual();
-        const [buzzSnap, statsSnap, reglasDoc] = await Promise.all([
+        const [tSnap, buzzSnap, statsSnap, reglasDoc] = await Promise.all([
+          db.doc(`wa_tenants/${uid}`).get(),
           db.collection(COLECCIONES_V12.buzz).doc(`${uid}_${periodo}`).get(),
           db.doc(`wa11_stats/${uid}_${periodo}`).get(),
           leerReglasComercio(db, uid),
         ]);
+        const tenantData = tSnap.exists ? tSnap.data() || {} : {};
         result = {
           informe: generarInformeProactivoOwner({
             buzzDoc: buzzSnap.exists ? buzzSnap.data() : {},
             statsDoc: statsSnap.exists ? statsSnap.data() : {},
             reglasDoc,
+            modoOperativo: tenantData.modo_operativo || 'comercio_ventas',
           }),
         };
       } else if (action === 'exportar-paquete-ia') {

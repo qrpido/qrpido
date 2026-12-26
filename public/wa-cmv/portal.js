@@ -439,11 +439,20 @@
             say('note', heads.length ? 'Elige una conversación.' : 'No hay conversaciones abiertas.');
           else if (heads.find((h) => h.id === selected)?.revision !== rev) refresh();
         },
-        () => {
-          clear();
-          heads = [];
-          render();
-          say('note', 'No se pudo abrir la bandeja. Revisa tu sesión y las reglas.');
+        async () => {
+          if (user !== u) return;
+          try {
+            const d = await post('bandeja', {});
+            if (user !== u) return;
+            heads = Array.isArray(d.heads) ? d.heads : [];
+            render();
+            say('note', heads.length ? 'Elige una conversación.' : 'No hay conversaciones abiertas.');
+          } catch (_) {
+            clear();
+            heads = [];
+            render();
+            say('note', 'No se pudo abrir la bandeja. Revisa tu conexión e intenta de nuevo.');
+          }
         },
       );
   });

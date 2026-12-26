@@ -5,6 +5,7 @@ const { FieldValue: { increment: inc } } = require('firebase-admin/firestore');
 const { normalizarTextoMatch: n } = require('../playbooks/playbookEngine');
 const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
 const { buildButtons, buildOptions } = require('./interactive');
+const { leerReglasComercio, seleccionarVentaCruzada } = require('../v12/commercialEngine');
 
 const DRAFT_TTL_MS = 15 * 60000;
 const STOP_CAT = new Set([
@@ -211,7 +212,10 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
     await batch.commit();
   }
 
-  const text = `Pre-orden registrada en ${nombreNegocio}.\n- Codigo: ${preordenId}\n- Producto: ${cantidad} x ${item.nombre}\n- Total oficial: ${formatoCop(subtotal, item.moneda)}\n- Estado: pendiente de confirmacion del comercio (no descuenta inventario definitivo hasta confirmacion).${sim ? ' [Simulacion]' : ''}`;
+  const reglasPre = tenant.v12_comercial === true ? await leerReglasComercio(db, comercioId) : {};
+  const crossPre = seleccionarVentaCruzada(item, reglasPre);
+  const crossPreTxt = crossPre ? `\n- Sugerencia adicional: ${crossPre}` : '';
+  const text = `Pre-orden registrada en ${nombreNegocio}.\n- Codigo: ${preordenId}\n- Producto: ${cantidad} x ${item.nombre}\n- Total oficial: ${formatoCop(subtotal, item.moneda)}${crossPreTxt}\n- Estado: pendiente de confirmacion del comercio (no descuenta inventario definitivo hasta confirmacion).${sim ? ' [Simulacion]' : ''}`;
   return {
     text,
     interactive: buildButtons(text, [
@@ -416,11 +420,29 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
   // 3. Crear pre-orden por texto
   if (!scored.length) {
     const disp = productos.filter((p) => p.disponible).slice(0, 4);
-    const text = `Elige el producto que deseas pedir en ${nombreNegocio}:\n${disp.map((p, i) => lineaProducto(p, i)).join('\n')}`;
+    const reglasV12 = tenant.v12_comercial === true ? await leerReglasComercio(db, comercioId) : {};
+    if (!disp.length) {
+      const muestra = productos.slice(0, 4);
+      const altVals = Object.values(reglasV12.out_of_stock_alternatives || {});
+      const altTxt = altVals.length ? `\nAlternativa sugerida: ${altVals[0]}` : '';
+      const listaTxt = muestra.length ? `\n${muestra.map((p, i) => lineaProducto(p, i)).join('\n')}` : '';
+      const text = `En este momento no hay unidades con stock disponible en ${nombreNegocio}.${listaTxt}${altTxt}\nSi prefieres salir, escribe "cancelar conversación".`;
+      return {
+        text,
+        draft: null,
+        human: false,
+        layer: 'CATALOGO_TX',
+        ids: ['tx_preorden_sin_disponibles'],
+        tags: ['@Consulta'],
+      };
+    }
+    const cross = seleccionarVentaCruzada(disp[0], reglasV12);
+    const crossTxt = cross ? `\nComplemento sugerido: ${cross}` : '';
+    const text = `Elige el producto que deseas pedir en ${nombreNegocio}:\n${disp.map((p, i) => lineaProducto(p, i)).join('\n')}${crossTxt}`;
     return {
       text,
       interactive: construirInteractivoProductos(text, disp),
-      draft: disp.length ? { kind: 'catalogo_items', items: disp.map((p) => ({ productoId: p.productoId, nombre: p.nombre })), until: nowMs + DRAFT_TTL_MS } : null,
+      draft: { kind: 'catalogo_items', items: disp.map((p) => ({ productoId: p.productoId, nombre: p.nombre })), until: nowMs + DRAFT_TTL_MS },
       human: false,
       layer: 'CATALOGO_TX',
       ids: ['tx_preorden_aclarar'],

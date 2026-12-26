@@ -46,14 +46,22 @@ function approved(t) {
   const a = { habilitada: true, solo_aprobadas: true };
   const ans = t.perfil_encuesta?.respuestas || {};
   const vars = {
-    nombre_negocio: ans.p01_nombre,
-    nombre_agente: ans.p02_nombre,
-    horarios: ans.p05_horarios,
-    ubicacion: ans.p06_ubicacion,
+    nombre_negocio: ans.p01_nombre || t.config?.nombre_comercial,
+    nombre_agente: ans.p02_nombre || ans.p02_nombre_bot,
+    horarios: ans.p05_horarios || t.config?.horarios,
+    ubicacion: ans.p06_ubicacion || t.config?.ubicacion,
     medios_pago: ans.p08_medios_pago,
     costo_domicilio: ans.p07_domicilio_costo,
-    ...t.variables_negocio,
   };
+  if (t.variables_negocio && typeof t.variables_negocio === 'object') {
+    for (const [k, v] of Object.entries(t.variables_negocio)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        vars[k] = v;
+      } else if (!(k in vars)) {
+        vars[k] = v;
+      }
+    }
+  }
   return (Array.isArray(t.playbooks) ? t.playbooks : [])
     .filter(
       (p) =>

@@ -94,7 +94,7 @@ function registrarBuzzEnBatch({
   return { docId, periodo };
 }
 
-function generarInformeProactivoOwner({ buzzDoc = {}, statsDoc = {}, reglasDoc = {} } = {}) {
+function generarInformeProactivoOwner({ buzzDoc = {}, statsDoc = {}, reglasDoc = {}, modoOperativo = 'comercio_ventas' } = {}) {
   const recomendaciones = [];
 
   const abandonosHora = buzzDoc.abandonos_por_hora && typeof buzzDoc.abandonos_por_hora === 'object'
@@ -139,7 +139,12 @@ function generarInformeProactivoOwner({ buzzDoc = {}, statsDoc = {}, reglasDoc =
       prioridad: 'media',
       area: 'conversion',
       hallazgo: 'No tienes reglas de venta cruzada configuradas todavía.',
-      accion_sugerida: 'Agrega 2 o 3 pares en cross_sell_rules (ej. plato principal -> bebida) para subir ticket promedio.',
+      accion_sugerida:
+        modoOperativo === 'servicios_citas'
+          ? 'Agrega 2 o 3 sugerencias en cross_sell_rules (ej. consulta -> valoración preventiva o servicio complementario).'
+          : modoOperativo === 'soporte_campana' || modoOperativo === 'atencion_general'
+            ? 'Agrega sugerencias de continuidad o servicios complementarios en cross_sell_rules según tu operación.'
+            : 'Agrega 2 o 3 pares en cross_sell_rules (ej. plato principal -> bebida) para subir ticket promedio.',
     });
   }
 
@@ -157,7 +162,7 @@ function generarInformeProactivoOwner({ buzzDoc = {}, statsDoc = {}, reglasDoc =
 }
 
 function construirPaqueteAuditoriaFrontera({ comercioId, tenant = {}, buzzDoc = {}, statsDoc = {}, reglasDoc = {} }) {
-  const informe = generarInformeProactivoOwner({ buzzDoc, statsDoc, reglasDoc });
+  const informe = generarInformeProactivoOwner({ buzzDoc, statsDoc, reglasDoc, modoOperativo: tenant.modo_operativo || 'comercio_ventas' });
   const huellaBuzz = {
     schema: 'GEOKATU-BUZZ-EXPORT/1',
     comercioId,
