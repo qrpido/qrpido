@@ -281,7 +281,23 @@ function observarCanal(coleccion){
    await require('./src/comercio/canal').sincronizar(db,e.params.uid);
  });
 }
+const gkProyectarCatalogo = onDocumentWritten(
+  { region: 'us-central1', document: 'Directorio/{uid}/productos/{productoId}', retry: true, maxInstances: 4 },
+  async (e) => {
+    const before = e.data?.before?.exists ? e.data.before.data() : null;
+    const after = e.data?.after?.exists ? e.data.after.data() : null;
+    await require('./src/comercio/catalogoPublico').sincronizarProductoPublico(
+      db,
+      e.params.uid,
+      e.params.productoId,
+      before,
+      after,
+    );
+  },
+);
+
 module.exports = {
+  gkProyectarCatalogo,
   gkCambioPlan:observarCanal('gk_suscripciones'),
   gkCambioCanal:observarCanal('wa_tenants'),
   gkCambioDirectorio:observarCanal('Directorio'),

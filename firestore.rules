@@ -95,12 +95,8 @@ service cloud.firestore {
     // ==========================================================
     // 0. PERMISOS GLOBALES PARA ESCÁNER PROFUNDO (RADAR Y WMS)
     // ==========================================================
-    match /{path=**}/productos/{productoId} {
-      allow read: if true; 
-    }
-
-    match /{path=**}/stock_ubicaciones/{ubicacionId} {
-      allow read: if true; 
+    match /{path=**}/catalogo_publico/{productoId} {
+      allow read: if true;
     }
 
     // ==========================================================
@@ -160,6 +156,7 @@ service cloud.firestore {
       // SUBCOLECCIONES DE CATÁLOGO, LOGÍSTICA Y PEDIDOS
       // --------------------------------------------------------
       match /productos/{productoId} {
+          allow read: if onboarding(userId) || isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
           function saldoValido(){
             let anterior = resource == null ? 0 : resource.data.get('stock_reservado',0);
             let d = request.resource.data;
@@ -189,9 +186,15 @@ service cloud.firestore {
 
           // SUBCOLECCIÓN DE BINS Y ESTANTES FÍSICOS
           match /stock_ubicaciones/{ubicacionId} {
-              allow read: if true;
+              allow read: if onboarding(userId) || isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
               allow write: if onboarding(userId) || isOwner(userId) || isEmployeeOf(userId);
           }
+      }
+
+      // PROYECCIÓN PÚBLICA DEL CATÁLOGO (ESCRITURA EXCLUSIVA DEL SERVIDOR)
+      match /catalogo_publico/{productoId} {
+          allow read: if true;
+          allow write: if false;
       }
 
       // HISTORIAL DE KARDEX Y MOVIMIENTOS FÍSICOS

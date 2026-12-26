@@ -734,7 +734,9 @@
 
         let carrito = {};
         function disponibleGK(p){
-          if(p.agotado||p.agotado_manual||p.eliminado||p.activo===false)return 0;
+          if(!p||p.agotado||p.agotado_manual||p.eliminado||p.activo===false)return 0;
+          const tieneStock=p.stock_actual!=null||p.stock_total!=null||p.stockTotal!=null||p.stock!=null||p.stock_piso!=null||p.stock_piso_venta!=null||p.stockPiso!=null;
+          if(!tieneStock)return p.disponible===false?0:999;
           const b=Number(p.stock_bodega||0),piso=p.stock_piso??p.stock_piso_venta??p.stockPiso;
           const total=Number(p.stock_actual??p.stock_total??p.stockTotal??p.stock??(Number(piso)+b));
           const venta=p.vender_bodega||piso==null?total:Math.min(piso,total-b);
@@ -1606,7 +1608,7 @@
                 var badgeStockHTML = '';
                 if (estaAgotado) {
                     badgeStockHTML = '<span class="badge-stock sin-stock">Agotado</span>';
-                } else if (datosNegocio.mostrar_stock_publico !== true) {
+                } else if (datosNegocio.mostrar_stock_publico !== true || (p.stock_actual == null && p.stock_piso == null && p.stock_total == null)) {
                     badgeStockHTML = '<span class="badge-stock en-piso">Disponible</span>';
                 } else if (estaEnPiso) {
                     badgeStockHTML = '<span class="badge-stock en-piso">● ' + stockNum + ' en mostrador</span>';

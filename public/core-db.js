@@ -109,6 +109,7 @@ const _SCHEMA = {
     ColeccionDirectorio: "Directorio",
     ColeccionCatalogos: "Catalogos_Centrales", // Bóveda matriz para franquicias (Hub & Spoke)
     SubColeccionProductos: "productos",
+    SubColeccionCatalogoPublico: "catalogo_publico",
     SubColeccionUbicacionesStock: "stock_ubicaciones"
 };
 
@@ -1860,6 +1861,43 @@ obtenerContactoComercio: async (idNegocio) => {
                 return { success: true };
             } catch (e) { return { success: false, error: e.message }; }
         },
+        sanitizarProductoPublico: (p) => {
+            if (!p || p.eliminado === true || p.activo === false) return null;
+            const nombre = String(p.nombre || p.titulo || '').trim().slice(0, 150);
+            if (!nombre) return null;
+            const b = Number(p.stock_bodega ?? p.stockBodega ?? 0);
+            const piso = p.stock_piso ?? p.stock_piso_venta ?? p.stockPiso;
+            const tieneStock = p.stock_actual != null || p.stock_total != null || p.stockTotal != null || p.stock != null || piso != null;
+            let disp = p.disponible !== undefined ? Boolean(p.disponible) : true;
+            if (p.agotado === true || p.agotado_manual === true) {
+                disp = false;
+            } else if (tieneStock) {
+                const total = Number(p.stock_actual ?? p.stock_total ?? p.stockTotal ?? p.stock ?? (Number(piso || 0) + b));
+                const venta = p.vender_bodega === true || piso == null ? total : Math.min(Number(piso), total - b);
+                disp = Number.isFinite(venta) && (venta - Number(p.stock_reservado || 0)) > 0;
+            }
+            const out = {
+                id_prod: String(p.id_prod || p.id || ''),
+                nombre,
+                precio: Number.isFinite(Number(p.precio)) ? Math.max(0, Math.round(Number(p.precio))) : 0,
+                categoria: String(p.categoria || 'General').trim().slice(0, 64) || 'General',
+                disponible: disp,
+                agotado: !disp,
+                en_piso_venta: Boolean(disp && (piso == null ? p.en_piso_venta !== false : Number(piso) > 0)),
+                es_pesable: p.es_pesable === true,
+                orden: Number.isFinite(Number(p.orden)) ? Number(p.orden) : 0
+            };
+            for (const k of ['imagen','cuerpo_texto','cuerpo_articulo','unidad_medida','layout','etiqueta_retail','badge_retail','geohash','tipo_modelo','moneda']) {
+                if (typeof p[k] === 'string' && p[k].trim()) out[k] = p[k].trim();
+            }
+            if (p.codigo_barras !== undefined && p.codigo_barras !== null && String(p.codigo_barras).trim()) {
+                out.codigo_barras = String(p.codigo_barras).trim();
+            }
+            for (const k of ['precio_anterior','descuento_pct','lat','lng']) {
+                if (p[k] !== undefined && p[k] !== null && Number.isFinite(Number(p[k]))) out[k] = Number(p[k]);
+            }
+            return out;
+        },
         // Compilador Zero-Reads: Construye el JSON base del catalogo en Storage CDN y el diccionario mapa_precios en el documento raiz
         compilarCatalogoJSON: async (idNegocio, soloActualizarPrecios = false) => {
             try {
@@ -1892,10 +1930,13 @@ obtenerContactoComercio: async (idNegocio) => {
                 // 2. Si cambio la estructura del catalogo (alta, edicion de foto/nombre/layout o baja), subir catalogo_base.json al CDN de Storage
                 if (!soloActualizarPrecios && navigator.onLine) {
                     try {
+                        const listaPublica = listaLocal
+                            .map(p => GeokatuDB.AdminService.sanitizarProductoPublico(p))
+                            .filter(Boolean);
                         const jsonString = JSON.stringify({
                             v: selloAhora,
                             id: idNegocio,
-                            p: listaLocal
+                            p: listaPublica
                         });
                         const blobJson = new Blob([jsonString], { type: 'application/json' });
                         const rutaJson = 'productos/' + idNegocio + '/catalogo_base.json';
@@ -1911,7 +1952,8 @@ obtenerContactoComercio: async (idNegocio) => {
                 }
 
                 await setDoc(doc(db, _SCHEMA.ColeccionDirectorio, idNegocio), payloadRaiz, { merge: true });
-                localStorage.setItem('geokatu_cache_prods_' + idNegocio, JSON.stringify(listaLocal));
+                const cachePubSanitizada = listaLocal.map(p => GeokatuDB.AdminService.sanitizarProductoPublico(p)).filter(Boolean);
+                localStorage.setItem('geokatu_cache_prods_' + idNegocio, JSON.stringify(cachePubSanitizada));
                 delete _cacheLocales[idNegocio];
                 return { success: true, version: selloAhora };
             } catch (errComp) {
@@ -2566,7 +2608,6 @@ obtenerContactoComercio: async (idNegocio) => {
                                 if (filtradosJson.length > 0) {
                                     const prodsConPrecios = GeokatuDB.RadarService.hidratarPreciosEnCatalogo(filtradosJson, mapaPreciosRaiz);
                                     localStorage.setItem(claveProdsPub, JSON.stringify(prodsConPrecios));
-                                    localStorage.setItem('geokatu_catalogo_' + idNegocio, JSON.stringify(prodsConPrecios));
                                     if (versionRemota) localStorage.setItem(claveVerPub, versionRemota);
                                     return { success: true, data: prodsConPrecios, ultimoDoc: null, desdeJsonCDN: true };
                                 }
@@ -2582,7 +2623,8 @@ obtenerContactoComercio: async (idNegocio) => {
                 const rutaCatalogo = dataNeg._meta.idParaProductos;
                 const esFranquicia = dataNeg._meta.esFranquicia;
                 const coleccionBase = esFranquicia ? _SCHEMA.ColeccionCatalogos : _SCHEMA.ColeccionDirectorio;
-                const productosRef = collection(db, coleccionBase, rutaCatalogo, _SCHEMA.SubColeccionProductos);
+                const subcolPublica = esFranquicia ? _SCHEMA.SubColeccionProductos : _SCHEMA.SubColeccionCatalogoPublico;
+                const productosRef = collection(db, coleccionBase, rutaCatalogo, subcolPublica);
                 
                 let queryConstraints = [];
                 if (filtros && filtros.limite) queryConstraints.push(limit(filtros.limite));
@@ -2598,12 +2640,8 @@ obtenerContactoComercio: async (idNegocio) => {
                     querySnapshot.forEach((docSnap) => {
                         const d = docSnap.data();
                         if (d.eliminado !== true) {
-                            resultados.push({ 
-                                id_prod: docSnap.id, 
-                                stock_actual: d.stock_actual !== undefined ? Number(d.stock_actual) : 0,
-                                en_piso_venta: d.en_piso_venta !== undefined ? Boolean(d.en_piso_venta) : false,
-                                ...d 
-                            });
+                            const limpioPub = GeokatuDB.AdminService.sanitizarProductoPublico({ id_prod: docSnap.id, ...d });
+                            if (limpioPub) resultados.push(limpioPub);
                         }
                     });
                 }
@@ -2743,11 +2781,11 @@ obtenerContactoComercio: async (idNegocio) => {
             if (navigator.onLine) {
                 try {
                     const queries = [
-                        query(collectionGroup(db, _SCHEMA.SubColeccionProductos), where("codigo_barras", "==", barcodeClean))
+                        query(collectionGroup(db, _SCHEMA.SubColeccionCatalogoPublico), where("codigo_barras", "==", barcodeClean))
                     ];
 
                     if (esNumeroValido) {
-                        queries.push(query(collectionGroup(db, _SCHEMA.SubColeccionProductos), where("codigo_barras", "==", barcodeNum)));
+                        queries.push(query(collectionGroup(db, _SCHEMA.SubColeccionCatalogoPublico), where("codigo_barras", "==", barcodeNum)));
                     }
 
                     const snapshots = await Promise.all(queries.map(q => getDocs(q).catch(err => {
@@ -2810,7 +2848,7 @@ obtenerContactoComercio: async (idNegocio) => {
                 const promises = [];
                 for (const b of bounds) {
                     const q = query(
-                        collectionGroup(db, _SCHEMA.SubColeccionProductos),
+                        collectionGroup(db, _SCHEMA.SubColeccionCatalogoPublico),
                         orderBy('geohash'),
                         startAt(b[0]),
                         endAt(b[1])
