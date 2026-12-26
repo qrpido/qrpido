@@ -459,11 +459,25 @@
         bar.appendChild(b);
       });
       hiddenModo.addEventListener('change', syncPills);
+      const mb = document.getElementById('modo-badge');
+      if (mb) new MutationObserver(syncPills).observe(mb, { childList: true, characterData: true, subtree: true });
       syncPills();
+      setTimeout(syncPills, 700);
+      setTimeout(syncPills, 2000); /* v12d-p2-sync */
       wizShell.insertBefore(bar, wizShell.firstChild);
     }
   }
 
+  if (window.firebase && typeof window.firebase.auth === 'function') {
+    try {
+      window.firebase.auth().onAuthStateChanged(function (u) {
+        const mn = document.getElementById('v-meta-note');
+        if (u && mn && /Primero inicia sesi/i.test(mn.textContent || '')) {
+          mn.textContent = 'Sesión activa. Listo para conectar con Meta.';
+        }
+      });
+    } catch (_) {}
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', montarPanelV12);
   } else {
