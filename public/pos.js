@@ -993,7 +993,7 @@ function actualizarBadgeTicketsEspera() {
 }
 
 document.getElementById('btn-pausar-ticket').addEventListener('click', () => {
-    if(cajaWa.asignado())return alert('Devuelve el pedido a WhatsApp antes de suspender el ticket.');
+    if(cajaWa.asignado()){if(typeof window.mostrarAvisoPos==='function')window.mostrarAvisoPos('Devuelve el pedido a WhatsApp antes de suspender el ticket.');return;}
     if (carrito.length === 0) return alert("El ticket actual está vacío.");
 
     const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

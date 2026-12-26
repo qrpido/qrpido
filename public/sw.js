@@ -114,6 +114,8 @@ const urlsToCache = [
   '/wa-cmv/manifest.json',
   '/wa-cmv/portal.js',
   '/wa-cmv/sdk/firebase-app-compat.js',
+  '/wa-cmv/sdk/firebase-app-check-compat.js',
+  '/wa-cmv/appcheck-init.js',
   '/wa-cmv/sdk/firebase-auth-compat.js',
   '/wa-cmv/sdk/firebase-firestore-compat.js',
   '/wa-cmv/styles.css',
