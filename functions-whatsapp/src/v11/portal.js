@@ -2,6 +2,7 @@
 const { signup } = require('./signup');
 const { providers } = require('./router');
 const { check } = require('./graph');
+const { evaluarAppCheck } = require('../security/appCheckMonitor');
 const { guardarItemBoveda, leerSecretoBoveda } = require('../security/credentialsVault');
 const { gestionarCalendarioPortal } = require('./calendarSync');
 const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
@@ -13,7 +14,7 @@ const {
   aplicarParcheJsonComercio,
 } = require('../v12/buzzAndPatch');
 
-function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
+function handler({ db, key, box, verify, verifyAppCheck, connect = signup({ db, key }) }) {
   return async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST' || !req.is('application/json'))
@@ -24,6 +25,8 @@ function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
     const uid = session?.uid;
     if (!uid || uid === 'plataforma' || !/^[\w-]{2,64}$/.test(uid))
       return res.status(401).json({ ok: false, error: 'INICIA_SESION' });
+    const ac = await evaluarAppCheck({ req, res, verifyAppCheck, endpoint: 'waPortalApi:' + (req.path.split('/').pop() || ''), uid });
+    if (!ac.ok) return res.status(401).json({ ok: false, error: 'APP_CHECK_REQUERIDO' });
     try {
       const action = req.path.split('/').pop(),
         b = req.body || {};

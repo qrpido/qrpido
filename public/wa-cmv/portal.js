@@ -21,14 +21,21 @@
   async function post(action, body = {}) {
     const actor = user;
     if (!actor || !navigator.onLine) throw Error('Inicia sesión y comprueba tu conexión.');
-    const token = await actor.getIdToken();
-    if (actor !== user) throw Error('Sesión cambiada');
-    const r = await fetch('/api/wa/v11/' + action, {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      cache: 'no-store',
-      body: JSON.stringify(body),
-    });
+    const enviar = async (refrescar) => {
+      const token = await actor.getIdToken(refrescar);
+      const ac = typeof window.obtenerTokenAppCheckWa === 'function' ? await window.obtenerTokenAppCheckWa(refrescar) : '';
+      if (actor !== user) throw Error('Sesión cambiada');
+      const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+      if (ac) headers['X-Firebase-AppCheck'] = ac;
+      return fetch('/api/wa/v11/' + action, {
+        method: 'POST',
+        headers,
+        cache: 'no-store',
+        body: JSON.stringify(body),
+      });
+    };
+    let r = await enviar(false);
+    if (r.status === 401 && actor === user) r = await enviar(true);
     const data = await r.json();
     if (actor !== user) throw Error('Sesión cambiada');
     if (!data.ok) throw Error(data.error || 'Error de conexión');

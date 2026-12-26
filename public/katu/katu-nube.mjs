@@ -280,10 +280,10 @@ async function obtenerSesionNube() {
     }
     const user = cachedAuth?.currentUser;
     if (!user || !user.uid) return null;
-    const token = await user.getIdToken();
+    const token = await user.getIdToken(Boolean(forzarRefresco));
     let appCheckToken = '';
     if (cachedAppCheckMod && cachedAppCheck && typeof cachedAppCheckMod.getToken === 'function') {
-      const ac = await cachedAppCheckMod.getToken(cachedAppCheck, false).catch(() => null);
+      const ac = await cachedAppCheckMod.getToken(cachedAppCheck, Boolean(forzarRefresco)).catch(() => null);
       appCheckToken = String(ac?.token || '');
     }
     return { uid: user.uid, token, appCheckToken };
@@ -420,7 +420,7 @@ export async function drenarColaWmsNube({
       });
       if(res.status===403&&op.tipo==='producto_upsert'&&!op.payload.revisionNube&&!op.soloStock){
         res=await fetchImpl('/api/wa/v11/comercio',{method:'POST',cache:'no-store',
-          headers:{'Content-Type':'application/json',Authorization:'Bearer '+sesion.token},
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+sesion.token,...(sesion.appCheckToken?{'X-Firebase-AppCheck':sesion.appCheckToken}:{})},
           body:JSON.stringify({accion:'alta',id:op.id,sede:sesion.uid,producto:decodificarDocumentoFirestore(body)})});
       }
       if(!res.ok){conflicto=[400,409,412].includes(res.status);break}

@@ -1,5 +1,5 @@
 // GEOKATU · Service Worker Raiz Unificado Offline-First (SA-07 · cleanUrls + 0 redirecciones en cache)
-const CACHE_NAME = 'geokatu-cache-v44-comercios';
+const CACHE_NAME = 'geokatu-cache-v45-gk45';
 const urlsToCache = [
   '/manifest-geokatu.json','/katu/comercio.mjs','/katu/planes.mjs',
   '/katu/catalogo-agente.mjs','/katu/caja-wa.mjs','/katu/agent-bus.js?v=2',
@@ -180,7 +180,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/edt-api') || url.pathname.startsWith('/wa-api')) return;
+  if (url.pathname.startsWith('/edt-api') || url.pathname.startsWith('/wa-api') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/') || url.pathname === '/sw.js') return;
 
   // Navegaciones y cargas de iframe (mode === 'navigate'): Network-First con unwrap 301 y fallback cleanUrl
   if (req.mode === 'navigate') {

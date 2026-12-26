@@ -98,7 +98,8 @@ const route = require('./src/v11/router').router({ db, key });
 const box = require('./src/v11/inbox').inbox({ db, key, route });
 const verify = (token) => admin.auth().verifyIdToken(token, true);
 const options = { region: 'us-central1', secrets: [WA_VAULT_KEY], maxInstances: 10, memory: '256MiB' };
-const waPortalApi = onRequest(options, handler({ db, key, box, verify }));
+const verifyAppCheck = (token) => admin.appCheck().verifyToken(token);
+const waPortalApi = onRequest(options, handler({ db, key, box, verify, verifyAppCheck }));
 const WA_RETRY_MAX_AGE_MS = 90 * 1000;
 
 const waAtender = onDocumentCreated(

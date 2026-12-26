@@ -1,11 +1,18 @@
 import {obtenerSesionNube} from './katu-nube.mjs?v=sa12';
 export async function api(datos,uid){
-  const sesion=await obtenerSesionNube();
+  let sesion=await obtenerSesionNube();
   if(!sesion) throw Error('Inicia sesión y comprueba tu conexión.');
   if(uid && uid!==sesion.uid && !['listar','estadoCaja','tomar','liberar','cerrar'].includes(datos.accion)) throw Error('Se requiere la cuenta titular de esta sede.');
-  const res=await fetch('/api/wa/v11/comercio',{method:'POST',cache:'no-store',
-    headers:{Authorization:'Bearer '+sesion.token,'Content-Type':'application/json'},
-    body:JSON.stringify({...datos,sede:uid}),signal:AbortSignal.timeout(15000)});
+  const enviar=async s=>{
+    const headers={Authorization:'Bearer '+s.token,'Content-Type':'application/json'};
+    if(s.appCheckToken)headers['X-Firebase-AppCheck']=s.appCheckToken;
+    return fetch('/api/wa/v11/comercio',{method:'POST',cache:'no-store',headers,body:JSON.stringify({...datos,sede:uid}),signal:AbortSignal.timeout(15000)});
+  };
+  let res=await enviar(sesion);
+  if(res.status===401){
+    const fresca=await obtenerSesionNube({forzarRefresco:true});
+    if(fresca&&fresca.uid===sesion.uid){sesion=fresca;res=await enviar(sesion);}
+  }
   const data=await res.json();
   if(!res.ok||!data.ok)throw Error(data.error||'Servicio no disponible');
   return data;
