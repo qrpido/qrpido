@@ -1372,7 +1372,7 @@ exports.consolidarCierreZSiigo = functions.firestore
 // ============================================================================
 // 19. WEBHOOK SEGURO DE PASARELA WOMPI (Validación Criptográfica con Checksum)
 // ============================================================================
-exports.webhookWompiEventos = functions.runWith({ secrets: [secretoWebhooks] })
+exports.webhookWompiEventos = functions.runWith({ secrets: [secretoWebhooks], maxInstances: 5 })
     .https.onRequest(async (req, res) => {
         if (req.method !== 'POST') {
             return res.status(405).send('Método no permitido');
@@ -2039,7 +2039,7 @@ exports.crearOrdenCobroPasarelaPOS = onCall({ memory: "256MB", maxInstances: 20 
     };
 });
 
-exports.webhookPasarelasPOS = functions.https.onRequest(async (req, res) => {
+exports.webhookPasarelasPOS = functions.runWith({ maxInstances: 5 }).https.onRequest(async (req, res) => {
     if (req.method !== "POST") {
         return res.status(405).send("Metodo no permitido");
     }
@@ -2928,7 +2928,7 @@ exports.proxyIACliente = onCall({ memory: '512MB', timeoutSeconds: 180, maxInsta
 // ============================================================================
 // 25. VISOR PUBLICO DE COMPROBANTES DIGITALES (QR 24H UNIFICADO COL / VEN)
 // ============================================================================
-exports.obtenerComprobantePublico = functions.https.onRequest(async (req, res) => {
+exports.obtenerComprobantePublico = functions.runWith({ maxInstances: 5 }).https.onRequest(async (req, res) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
     res.set("Access-Control-Allow-Headers", "Content-Type");
