@@ -1921,25 +1921,14 @@ obtenerContactoComercio: async (idNegocio) => {
         },
         guardarProducto: async (idNegocio, idProducto, dataObj) => {
             try {
-// === CANDADO FREEMIUM: MÁXIMO 150 PRODUCTOS GRATIS ===
-                const claveCacheLim = 'geokatu_catalogo_' + idNegocio;
-                const listaActualLim = JSON.parse(localStorage.getItem(claveCacheLim) || '[]')
-                    .filter(function(p) { return GeokatuDB.AdminService.esProductoTiendaValido(p) && !p.eliminado; });
-
-                const infoTiendaLim = await GeokatuDB.LocalService.getDetails(idNegocio);
-                const datosComercioLim = (infoTiendaLim && infoTiendaLim.data) ? infoTiendaLim.data : {};
-                const planComercio = datosComercioLim.plan_suscripcion || (datosComercioLim.premium ? 'PRO' : 'FREEMIUM');
-
-                if (!idProducto && planComercio === 'FREEMIUM' && listaActualLim.length >= 150) {
-                    return {
-                        success: false,
-                        limite_freemium: true,
-                        error: 'Has alcanzado el limite de 150 productos gratuitos. Activa el Plan Pro para catalogo ilimitado y WMS.'
-                    };
+                if(!idProducto){
+                    const info=await GeokatuDB.LocalService.getDetails(idNegocio);
+                    const d=info.data||{};
+                    const max=Number(d.gk_cupo || (d.premium?2000:100));
+                    const lista=JSON.parse(localStorage.getItem('geokatu_catalogo_'+idNegocio)||'[]');
+                    if(d.gk_hasta!=null && d.gk_hasta<=Date.now())return {success:false,error:'Renueva tu plan para agregar productos.'};
+                    if(lista.filter(p=>p&&!p.eliminado).length>=max)return {success:false,error:'Alcanzaste el límite de '+max+' productos. Consulta tu plan.'};
                 }
-                // === FIN CANDADO FREEMIUM ===
-
-
                 const rutaProds = _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos;
                 const docRef = idProducto 
                     ? doc(db, rutaProds, idProducto)
@@ -1983,7 +1972,12 @@ obtenerContactoComercio: async (idNegocio) => {
                     };
                     batchAlta.set(ubiInicialRef, payloadUbiInicial, { merge: true });
                 }
-                await batchAlta.commit();
+                try {await batchAlta.commit();}
+                catch(err){
+                    if(idProducto||err.code!=='permission-denied'||auth.currentUser?.uid!==idNegocio)throw err;
+                    const {api}=await import('./katu/comercio.mjs');
+                    await api({accion:'alta',id:docRef.id,producto:payloadFinal,ubicacion:payloadUbiInicial},idNegocio);
+                }
 
                 // Actualizar en caliente la cache local unificada y compilar JSON + mapa_precios
                 try {

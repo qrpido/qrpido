@@ -8,7 +8,7 @@ import {
 } from './katu-bus.mjs?v=sa12';
 
 import {
-  CAUSAS_SALIDA,
+  CAUSAS_SALIDA, ambitoWms, fijarAmbitoWms,
   normalizarProductoWms,
   cargarInventarioWmsLocal,
   guardarInventarioWmsLocal,
@@ -92,12 +92,21 @@ function actualizarEstadoSyncUi() {
 }
 
 async function sincronizarWmsConNube({ silencioso = false, descargar = false } = {}) {
+  const cuenta=ambitoWms();
+  if(!cuenta || state.syncEstado==='sincronizando')return;
   state.syncEstado = 'sincronizando';
   actualizarEstadoSyncUi();
 
   const drain = await drenarColaWmsNube();
+  if(cuenta!==ambitoWms())return;
+  if(drain.revisiones?.size){
+    for(const p of state.productos)if(drain.revisiones.has(p.id))p.revisionNube=drain.revisiones.get(p.id);
+    guardarInventarioWmsLocal(state.productos);
+  }
+  if(drain.conflicto)toast('Conflicto de inventario. Revisa el saldo con el titular antes de continuar.');
   if (descargar) {
     const pull = await cargarInventarioWmsNube();
+    if(cuenta!==ambitoWms())return;
     if (pull.ok && pull.productos.length > 0) {
       state.productos = guardarInventarioWmsLocal(
         fusionarInventariosWms(state.productos, pull.productos, cargarColaWmsLocal()),
@@ -229,6 +238,7 @@ function guardarProductoDesdeSheet() {
   }
   const ctx = cargarContextoNegocioLocal();
   const nuevo = normalizarProductoWms({
+    revisionNube:state.productos.find(p=>p.id===state.editandoId)?.revisionNube,
     id: state.editandoId || 'sku_' + Date.now(),
     sku: val('sku-codigo') || 'SKU-' + String(Date.now()).slice(-4),
     nombre,
@@ -278,7 +288,7 @@ function ejecutarMovimientoEnActivo(productoId, cantidad, nota = '') {
     state.productos = guardarInventarioWmsLocal(state.productos);
     state.kardex.unshift(res.movimiento);
     state.kardex = guardarKardexLocal(state.kardex);
-    encolarOperacionWms({ tipo: 'producto_upsert', id: res.producto.id, payload: res.producto });
+    encolarOperacionWms({ tipo: 'producto_upsert', id: res.producto.id, soloStock: true, payload: res.producto });
     encolarOperacionWms({ tipo: 'kardex_create', id: res.movimiento.id, payload: res.movimiento });
     void sincronizarWmsConNube({ silencioso: true });
     bus.emitir(EVENTOS_KATU.STOCK_MOVIDO, {
@@ -528,6 +538,15 @@ function init() {
     void sincronizarWmsConNube({ silencioso: true, descargar: false });
   });
   void suscribirSesionFirebase((user) => {
+    if((user?.uid||'')!==ambitoWms()){
+      fijarAmbitoWms(user?.uid);
+      cerrarPanelNuevo();
+      state.editandoId=state.productoActivoId='';
+      state.productos=cargarInventarioWmsLocal();
+      state.kardex=cargarKardexLocal();
+      state.syncEstado='local';
+      render();actualizarEstadoSyncUi();
+    }
     if (!user) return;
     void sincronizarWmsConNube({ silencioso: true, descargar: true });
   });

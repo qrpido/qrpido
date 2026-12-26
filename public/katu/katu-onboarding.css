@@ -527,3 +527,22 @@ html[data-kf-open="1"],html[data-kf-open="1"] body{overflow:hidden;height:100dvh
 .kf-time-stepper.is-disabled{opacity:.42;pointer-events:none}
 .kf-time-btn{height:30px;font-size:.95rem;padding:0}
 .kf-time-val{font-size:.84rem}
+
+.gk-ver-demo{background:transparent;border:0;color:#ffd0aa;text-decoration:underline;text-underline-offset:4px;padding:10px;cursor:pointer;font:inherit}
+.kf-step-card.gk-planes{max-height:calc(100dvh - 155px);overflow:auto;display:block;overscroll-behavior:contain}
+.gk-plan{display:block;width:100%;padding:11px 14px;margin:8px 0;text-align:left;background:#151c27;color:white;border:1px solid #465166;border-radius:14px;cursor:pointer}
+.gk-plan[aria-pressed=true]{border-color:#ff963e;background:#32251d}
+.gk-plan small{display:block;color:#c7d0da;margin-top:4px}
+.gk-planes label{display:block;font-size:13px;padding:10px 0}
+@media(max-height:700px){.kf-v5-hero{padding-block:10px!important;gap:6px!important}.gk-ver-demo{padding:5px}}
+
+.kf-step-card.gk-planes label{display:flex;align-items:center;gap:9px;line-height:1.25}
+.kf-step-card.gk-planes label input[type=checkbox]{width:21px!important;height:21px!important;min-height:21px!important;flex:0 0 21px;accent-color:#ff903d;margin:0}
+.kf-step-card.gk-planes button:last-child{background:transparent!important;color:#ffd1a5!important;text-decoration:underline}
+.gk-enlaces{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;font-size:13px}
+.gk-enlaces button{min-height:40px;padding:5px 7px}
+.gk-plan:focus-visible,.gk-enlaces button:focus-visible{outline:3px solid #ffad61;outline-offset:2px}
+.gk-pasos{width:100%;text-align:left}
+.gk-pasos p{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #80808050;font-size:13px}
+.gk-pasos strong{color:#ffaf66}.gk-pasos .listo{color:#50dba8}
+.kf-step-card.is-celebration{overflow:auto;max-height:calc(100dvh - 145px)}

@@ -280,20 +280,8 @@ async function refrescarMetricasWhatsApp({ forzar = false } = {}) {
 }
 
 
-async function refrescarBilletera({ forzar = false } = {}) {
-  if (!state.config) return;
-  if (state.walletLoading && !forzar) return;
-  const key = state.projectKey;
-  state.walletLoading = true;
-  if (!state.wallet) {
-    const raw = cargarBilleteraCacheLocal(key);
-    state.wallet = raw ? evaluarEstadoBilletera({ ...raw, _fuente: 'cache_offline' }) : evaluarEstadoBilletera({});
-  }
-  const data = await cargarBilleteraCliente(key);
-  state.walletLoading = false;
-  if (state.projectKey !== key) return;
-  state.wallet = data;
-  if (state.activeModule === 'tablas') renderTablasVista();
+async function refrescarBilletera() {
+  // La vigencia sólo se solicita desde el botón de la tarjeta.
 }
 
 async function refrescarAccesoGeo({ forzar = false } = {}) {
@@ -357,173 +345,22 @@ function asegurarSwitcherDualTopbar() {
 }
 
 function renderModuloGeo() {
-  if (state.geoAccess?.autorizado) {
-    const gate = document.querySelector('#sa-stage #sa-geo-gate');
-    if (gate) gate.hidden = true;
-    renderIframeModulo('mapa');
-    return;
-  }
-
-  const host = document.getElementById('sa-stage');
-  if (!host) return;
-  const frameWrap = host.querySelector('#sa-frame-wrap');
-  if (frameWrap) frameWrap.hidden = true;
-  const barOld = host.querySelector('#sa-stage-bar');
-  if (barOld) barOld.hidden = true;
-  const tablasWrap = host.querySelector('#sa-tablas-root');
-  if (tablasWrap) tablasWrap.hidden = true;
-  const cfgWrap = host.querySelector('#sa-config-root');
-  if (cfgWrap) cfgWrap.hidden = true;
-  const hubWrap = host.querySelector('#sa-hub-root');
-  if (hubWrap) hubWrap.hidden = true;
-  const toolsOld = host.querySelector('#sa-tools-root');
-  if (toolsOld) toolsOld.hidden = true;
-
-  let gate = host.querySelector('#sa-geo-gate');
-  if (!gate) {
-    gate = document.createElement('div');
-    gate.id = 'sa-geo-gate';
-    gate.className = 'sa-geo-gate';
-    host.append(gate);
-  }
-  gate.hidden = false;
-  gate.replaceChildren();
-
-  const card = document.createElement('section');
-  card.className = 'card sa-geo-card';
-
-  const ico = document.createElement('div');
-  ico.className = 'sa-geo-ico';
-  ico.innerHTML = ICONOS_SVG.shield;
-
-  const pill = document.createElement('span');
-  pill.className = 'sa-stat-pill';
-  pill.textContent = 'Acceso exclusivo clientes verificados';
-
-  const h2 = document.createElement('h2');
-  h2.className = 'sa-geo-title';
-  h2.textContent = 'Ventana GEO · Territorio real GEOKATU';
-
-  const p = document.createElement('p');
-  p.className = 'sa-geo-desc';
-  p.textContent = 'GEO muestra el mapa vectorial offline y los comercios verificados en terreno. Completa tu verificacion KYC o inicia sesion con tu cuenta verificada para desbloquearlo.';
-
-  const actions = document.createElement('div');
-  actions.className = 'sa-geo-actions';
-
-  const linkKyc = document.createElement('a');
-  linkKyc.className = 'btn sm primary sa-link-btn';
-  linkKyc.href = '/kyc';
-  linkKyc.textContent = 'Verificar cuenta (KYC)';
-
-  const btnRetry = document.createElement('button');
-  btnRetry.type = 'button';
-  btnRetry.className = 'btn sm ghost';
-  btnRetry.textContent = state.geoChecking ? 'Verificando...' : 'Comprobar acceso';
-  btnRetry.addEventListener('click', () => void refrescarAccesoGeo({ forzar: true }));
-
-  const btnBack = document.createElement('button');
-  btnBack.type = 'button';
-  btnBack.className = 'btn sm ghost';
-  btnBack.textContent = 'Volver a KATU';
-  btnBack.addEventListener('click', () => activarModulo('edt'));
-
-  actions.append(linkKyc, btnRetry, btnBack);
-  card.append(ico, pill, h2, p, actions);
-  gate.append(card);
+  renderIframeModulo('mapa');
 }
 
+import {resumen as resumenComercio} from '../../katu/planes.mjs';
 function construirTarjetaBilleteraPrepago() {
-  const card = document.createElement('section');
-  card.className = 'card sa-wallet-card';
-  const w = state.wallet || evaluarEstadoBilletera({});
-
-  const head = document.createElement('div');
-  head.className = 'row-between';
-
-  const left = document.createElement('div');
-  const h3 = document.createElement('h3');
-  h3.className = 'sa-wa-title';
-  h3.textContent = 'Billetera KATU y Garantia';
-  const sub = document.createElement('small');
-  sub.className = 'sa-wa-sub';
-  sub.textContent = `Plan prepago · Instalacion $${formatearNumero(POLITICA_COMERCIAL.instalacionCop)} (3 meses garantia) · Recargas $${formatearNumero(POLITICA_COMERCIAL.recargaEstandarCop)}`;
-  left.append(h3, sub);
-
-  const badge = document.createElement('span');
-  badge.className = 'sa-wallet-badge sa-wallet-' + w.estado;
-  badge.textContent = w.etiqueta;
-
-  head.append(left, badge);
-  card.append(head);
-
-  const grid = document.createElement('div');
-  grid.className = 'sa-wallet-grid';
-  const items = [
-    ['Saldo protegido', '$' + formatearNumero(w.saldoCop) + ' COP'],
-    ['Tokens disponibles', formatearNumero(w.tokensDisponibles)],
-    ['Inactividad (limite 30d)', `${w.diasInactivo} / ${POLITICA_COMERCIAL.diasHibernacion} dias`],
-    ['Devolucion garantizada', `${POLITICA_COMERCIAL.devolucionDiasCalendario} dias calendario`],
-  ];
-  for (const [lbl, val] of items) {
-    const box = document.createElement('div');
-    box.className = 'sa-wallet-stat';
-    const sp = document.createElement('span');
-    sp.textContent = lbl;
-    const st = document.createElement('strong');
-    st.textContent = val;
-    box.append(sp, st);
-    grid.append(box);
-  }
-  card.append(grid);
-
-  const msg = document.createElement('p');
-  msg.className = 'sa-wallet-msg';
-  msg.textContent = w.mensaje;
-  card.append(msg);
-
-  if (w.ultimoTxSui || w.ultimoHashLibro) {
-    const proof = document.createElement('small');
-    proof.className = 'sa-wallet-proof';
-    const tx = w.ultimoTxSui ? `SUI: ${w.ultimoTxSui.slice(0, 18)}...` : '';
-    const h = w.ultimoHashLibro ? `Hash: ${w.ultimoHashLibro.slice(0, 16)}...` : '';
-    proof.textContent = ['Libro inmutable', tx, h].filter(Boolean).join(' · ');
-    card.append(proof);
-  }
-
-  const foot = document.createElement('div');
-  foot.className = 'row-between sa-wa-foot';
-
-  const btnSync = document.createElement('button');
-  btnSync.type = 'button';
-  btnSync.className = 'btn sm ghost';
-  btnSync.textContent = state.walletLoading ? '...' : 'Actualizar saldo';
-  btnSync.addEventListener('click', () => void refrescarBilletera({ forzar: true }));
-
-  const rightBtns = document.createElement('div');
-  rightBtns.className = 'row-gap';
-
-  if (w.puedeReactivar) {
-    const btnReact = document.createElement('button');
-    btnReact.type = 'button';
-    btnReact.className = 'btn sm primary';
-    btnReact.textContent = 'Reactivar Agente';
-    btnReact.addEventListener('click', () => activarModulo('whatsapp'));
-    rightBtns.append(btnReact);
-  } else {
-    const btnRecarga = document.createElement('button');
-    btnRecarga.type = 'button';
-    btnRecarga.className = 'btn sm primary';
-    btnRecarga.textContent = 'Recargar $50.000';
-    btnRecarga.addEventListener('click', () => {
-      mostrarAviso('Recarga prepago ($50.000 COP) se acredita con sello contable en Billeteras_IA.');
-    });
-    rightBtns.append(btnRecarga);
-  }
-
-  foot.append(btnSync, rightBtns);
-  card.append(foot);
-  return card;
+  const card=document.createElement('section');
+  card.className='card sa-wallet-card';
+  const title=document.createElement('strong');title.textContent='Suscripción GEOKATU';
+  const info=document.createElement('p');info.textContent=resumenComercio;
+  const btn=document.createElement('button');btn.type='button';btn.className='btn sm primary';btn.textContent='Consultar vigencia';
+  btn.onclick=async()=>{try{
+    const {api}=await import('../../katu/comercio.mjs');
+    const s=await api({accion:'estado'});
+    info.textContent=s.activa?'Plan '+s.plan+' · hasta '+new Date(s.hasta).toLocaleDateString('es-CO'):'Sin suscripción activa. '+resumenComercio;
+  }catch(e){info.textContent=e.message}};
+  card.append(title,info,btn);return card;
 }
 
 function notificarContextoAFrames() {
@@ -1574,7 +1411,7 @@ function renderModalKatuCmv() {
   const temas = [
     ['Agente WhatsApp', 'como funciona whatsapp'],
     ['Ventas POS / WMS', 'ventas pos inventario'],
-    ['Precios y Garantia', 'cuanto vale y garantia'],
+    ['Planes y precios', 'cuanto vale y garantia'],
     ['Mapa GEO / KYC', 'mapa geo kyc'],
   ];
   for (const [lbl, q] of temas) {
@@ -2181,7 +2018,7 @@ function renderSidebarUsuarioRaiz(drawer) {
     grid.className = 'sa-drawer-grid';
     const itemsNeg = [
       ['config', 'Identidad y Branding', 'Nombre, horario y color'],
-      ['tablas', 'Billetera y Saldo', 'Plan $180k y garantia'],
+      ['tablas', 'Mi suscripción', 'Planes mensuales'],
     ];
     if (!bp || bp.id === 'whatsapp' || bp.id === 'pos_catalogo') {
       itemsNeg.push(['whatsapp', 'Agente WhatsApp', 'Respuestas y demo']);

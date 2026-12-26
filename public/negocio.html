@@ -733,7 +733,19 @@
 
 
         let carrito = {};
+        function disponibleGK(p){
+          if(p.agotado||p.agotado_manual||p.eliminado||p.activo===false)return 0;
+          const b=Number(p.stock_bodega||0),piso=p.stock_piso??p.stock_piso_venta??p.stockPiso;
+          const total=Number(p.stock_actual??p.stock_total??p.stockTotal??p.stock??(Number(piso)+b));
+          const venta=p.vender_bodega||piso==null?total:Math.min(piso,total-b);
+          const factor=p.es_pesable?1000:1;
+          return Math.max(0,Math.floor((venta-Number(p.stock_reservado||0)+1e-9)*factor)/factor)||0;
+        }
         let productosMemoria = [];
+        import('/katu/catalogo-agente.mjs').then(m=>{
+          const conectar=()=>m.conectar(window.GEOKATU_AGENT,()=>idNegocio);
+          if(window.GEOKATU_AGENT) conectar(); else window.addEventListener('load',conectar,{once:true});
+        }).catch(()=>console.warn('Catálogo de agente sin conexión'));
         let categoriasGlobales = [];
         let filtroActual = 'Todas';
         let busquedaActualLocal = "";
@@ -1329,7 +1341,7 @@
                 }
 
                 // Solo si la estructura del catalogo cambio (o es la primera visita), descarga el JSON desde el CDN de Storage (0 lecturas a la subcoleccion productos)
-                var resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 150 });
+                var resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 2000 });
 
                 if (resProds.success && resProds.data) {
                     productosMemoria = resProds.data.filter(function(p) { return p.eliminado !== true; });
@@ -1477,7 +1489,7 @@
                     }
                 } catch (eC) {}
             }
-            const { success, data } = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 150, forzarNube: true });
+            const { success, data } = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 2000, forzarNube: true });
             if (success && data) {
                 productosMemoria = data.filter(p => p.eliminado !== true);
                 productosMemoria.sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
@@ -1586,7 +1598,7 @@
                 var card = document.createElement('div');
                 var lClass = p.layout || 'layout-grid';
                 
-                var stockNum = Number(p.stock_actual) || 0;
+                var stockNum = disponibleGK(p);
                 var estaAgotado = (p.agotado === true) || (stockNum <= 0);
                 var estaEnPiso = Boolean(p.en_piso_venta);
 
@@ -1733,7 +1745,7 @@
             const prod = productosMemoria.find(p => p.id_prod === id);
             if (!prod || !Number.isFinite(cambio)) return;
 
-            const stockDisponible = Number(prod.stock_actual) || 0;
+            const stockDisponible = disponibleGK(prod);
             const estaAgotado = prod.agotado === true || stockDisponible <= 0;
 
             if (estaAgotado && cambio > 0) {
@@ -1848,6 +1860,24 @@
                 msg += " Cliente: " + nombre + "\n";
                 if (notas) msg += " Nota: " + notas + "\n";
                 if (userLat && userLng) msg += " Ubicación: https://www.google.com/maps?q=" + userLat + "," + userLng + "\n";
+                const perfilGK=datosNegocio||{};
+                if(perfilGK.gk_hasta>Date.now() && perfilGK.gk_canal &&
+                   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(numFinal)))).map(n=>n.toString(16).padStart(2,'0')).join('')===perfilGK.gk_canal){
+                  const filas=Object.entries(carrito).map(([id,item])=>[id,Number(item.cant),Number(productosMemoria.find(p=>p.id_prod===id)?.precio)]);
+                  const detalle=[nombre,notas,userLat&&userLng?('GPS '+userLat+','+userLng):''].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' ');
+                  if(filas.length&&filas.length<=30&&detalle.length<=350&&filas.every(([id,q,p])=>/^[a-zA-Z0-9_-]{1,96}$/.test(id)&&q>=0.001&&q<=999&&Number.isSafeInteger(p)&&p>0)){
+                    const lineas=filas.map(row=>row.join(':')).join(',');
+                    const llave='gk43.envio.'+idNegocio;
+                    let previo;
+                    try{previo=JSON.parse(sessionStorage.getItem(llave))}catch{}
+                    const huella=JSON.stringify([lineas,detalle]);
+                    const nonce=previo?.huella===huella&&Date.now()-previo.ts<300000?previo.nonce:crypto.randomUUID().replaceAll('-','').slice(0,24);
+                    const codigo='Pedido GEOKATU '+nonce+'\n'+lineas+'\n'+detalle;
+                    if(codigo.length<=1600){
+                      sessionStorage.setItem(llave,JSON.stringify({nonce,huella,ts:Date.now()}));msg=codigo;
+                    }
+                  }
+                }
                 window.open("https://wa.me/" + numFinal + "?text=" + encodeURIComponent(msg), '_blank');
             } catch (err) {
                 alert("Error al preparar el pedido: " + err.message);
@@ -2626,6 +2656,7 @@
   };
 </script>
                 <script src="/katu/katu-embed.js?v=sa12" defer></script>
+<script src="/katu/agent-bus.js?v=2"></script>
 </body>
 </html>
 

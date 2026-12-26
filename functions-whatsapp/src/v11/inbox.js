@@ -445,6 +445,7 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       }
     } else if (parts.length && parts.every((x) => ['text', 'button', 'interactive'].includes(x.kind))) {
       decision = await route(t, textoUnido, false, {
+        mensajeId: item,
         chat,
         nowMs: now(),
         actionId: [...parts].reverse().find((x) => x.actionId)?.actionId || '',

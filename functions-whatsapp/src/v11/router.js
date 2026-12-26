@@ -193,6 +193,8 @@ function router({ db, key, call = classify }) {
   return async function route(t, message, sim = false, ctx = {}) {
     const s = String(message || '').trim(),
       q = n(s);
+    if(s.startsWith('Pedido GEOKATU ') && s.length<=2200 && db && t?.comercioId)
+      return require('../comercio/pedidos').pedidoWeb({db,tenant:t,chat:ctx.chat,message:s,sim,nowMs:ctx.nowMs||Date.now()});
     if (/\b(asesor|humano|operador|persona real|hablar con alguien|agente)\b/.test(q))
       return handoff('humano');
     if (/\b(pague|comprobante|consigne|transferi|ya pagado)\b/.test(q)) {
@@ -221,7 +223,7 @@ function router({ db, key, call = classify }) {
     if (db && t?.comercioId) {
       const txCtx = {
         db,
-        tenant: t,
+        tenant: {...t, mensajeGK:ctx.mensajeId},
         message: s,
         norm: q,
         chat: ctx.chat || '',
@@ -232,6 +234,7 @@ function router({ db, key, call = classify }) {
         key,
         calendarSync: ctx.calendarSync || null,
       };
+
       const txAgenda = await manejarAgendaV11(txCtx);
       if (txAgenda) return { ...txAgenda, buzzFlags: detectarBuzzFlags({ texto: s, capa: txAgenda.layer || 'AGENDA_TX' }) };
       const txCat = await manejarCatalogoV11(txCtx);

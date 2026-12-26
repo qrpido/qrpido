@@ -103,7 +103,7 @@
       telefono_solicitado: '',
       estado_activacion: 'no_iniciado',
       activacion_solicitada_en_ms: null,
-      activo: true,
+      activo: !!esDemo,
       modo_operativo: 'comercio_ventas',
       capacidades: {
         catalogo_stock: true,
@@ -148,53 +148,17 @@
       stats: null,
       telemetria: {
         periodo: periodoActualYYYYMM(),
-        mensajes_entrantes: esDemo ? 24 : 0,
-        mensajes_salientes: esDemo ? 24 : 0,
-        sesiones_ventana_24h: esDemo ? 11 : 0,
-        tokens_totales_gemini: esDemo ? 6420 : 0,
-        preordenes_creadas: esDemo ? 3 : 0,
-        turnos_capa0_cero_tokens: esDemo ? 14 : 0,
-        turnos_capa1_playbook: esDemo ? 6 : 0,
-        turnos_capa2_ia: esDemo ? 4 : 0,
-        tokens_ahorrados_est: esDemo ? 5754 : 0,
+        mensajes_entrantes: 0,
+        mensajes_salientes: 0,
+        sesiones_ventana_24h: 0,
+        tokens_totales_gemini: 0,
+        preordenes_creadas: 0,
+        turnos_capa0_cero_tokens: 0,
+        turnos_capa1_playbook: 0,
+        turnos_capa2_ia: 0,
+        tokens_ahorrados_est: 0,
       },
-      preordenes: esDemo
-        ? [
-            {
-              preordenId: 'PO-demo-001',
-              comercioId,
-              cliente_nombre: 'Laura Gómez',
-              modalidad: 'domicilio',
-              total_oficial: 49000,
-              moneda: 'COP',
-              estado: 'pendiente_confirmacion',
-              items_resumen: '3x Producto ejemplo',
-            },
-          ]
-        : [],
-      gestiones: esDemo
-        ? [
-            {
-              casoId: 'CASO-001',
-              comercioId,
-              cliente_nombre: 'Camila Rojas',
-              etiqueta_cierre: '@Confirma',
-              resumen: 'Confirmó cita para mañana 09:00 - 11:00.',
-            },
-          ]
-        : [],
-      conversaciones: esDemo
-        ? [
-            {
-              conversacionId: `${comercioId}__chat_001`,
-              comercioId,
-              nombre_cliente: 'Carlos Ruiz',
-              ultimo_mensaje: 'Hola, ¿me confirmas el horario de hoy?',
-              ultima_etiqueta_cierre: '@Consulta',
-              handoff_activo: false,
-            },
-          ]
-        : [],
+      preordenes: [], gestiones: [], conversaciones: [],
       conexiones: crearConexionesIniciales(),
       colaOffline: [],
     };
@@ -569,6 +533,9 @@
       if (snapDoc) {
         tenantDocIdRemoto = snapDoc.id;
         const d = snapDoc.data() || {};
+        estado.verificacion_comercio=d.verificacion_comercio||{};
+        estado.servicio_suspendido=!!d.servicio_suspendido;
+        estado.bot_pausado_global=!!d.bot_pausado_global;
         if (typeof d.activo === 'boolean') estado.activo = d.activo;
         if (typeof d.modo_operativo === 'string') estado.modo_operativo = d.modo_operativo;
         if (d.capacidades && typeof d.capacidades === 'object') {
@@ -592,6 +559,7 @@
         if (typeof d.proyecto_edt_id === 'string' && d.proyecto_edt_id.trim()) {
           estado.proyecto_edt_id = d.proyecto_edt_id.trim();
         }
+        if(d.wa11&&d.phone_number_id)estado.lineaGestionadaGK=true;
         if (typeof d.telefono_solicitado === 'string') {
           estado.telefono_solicitado = d.telefono_solicitado;
         }
@@ -800,8 +768,10 @@
       estado.conexiones.meta_whatsapp &&
       estado.conexiones.meta_whatsapp.estado === 'conectado';
 
-    const est = metaConectado ? 'activo' : estado.estado_activacion || 'no_iniciado';
+    const est = metaConectado || (estado.estado_activacion==='activo'&&estado.verificacion_comercio?.estado==='verificado') ? 'activo' : estado.estado_activacion==='pendiente_activacion'?'pendiente_activacion':'no_iniciado';
 
+    if(inputTel)inputTel.readOnly=!!estado.lineaGestionadaGK;
+    if(btnActivar)btnActivar.hidden=!!estado.lineaGestionadaGK;
     if (inputTel && document.activeElement !== inputTel) {
       inputTel.value = estado.telefono_solicitado || '';
     }
@@ -810,7 +780,7 @@
       badge.className = 'badge';
       if (est === 'activo') {
         badge.classList.add('badge-ok');
-        badge.textContent = 'WhatsApp activo';
+        badge.textContent = 'Línea vinculada';
       } else if (est === 'pendiente_activacion') {
         badge.classList.add('badge-warn');
         badge.textContent = 'En activación';
@@ -1442,17 +1412,19 @@
     setTxt('tenant-label', nombreVisible);
     setTxt('modo-badge', MODO_LABELS[estado.modo_operativo] || 'Tienda');
 
+    const revisadoGK=estado.playbooks?.some(p=>['aprobada','personalizada'].includes(p?.estado_auditoria)&&String(p.texto||'').trim())&&estado.playbooks.every(p=>['aprobada','personalizada','descartada'].includes(p?.estado_auditoria));
+    const canalListo=Boolean(revisadoGK&&estado.activo&&sesionUsuarioActual&&estado.estado_activacion==='activo'&&estado.verificacion_comercio?.estado==='verificado'&&!estado.servicio_suspendido&&!estado.bot_pausado_global);
     const led = document.getElementById('bot-led');
     if (led) {
-      led.classList.toggle('led-on', Boolean(estado.activo));
-      led.classList.toggle('led-off', !estado.activo);
+      led.classList.toggle('led-on', canalListo);
+      led.classList.toggle('led-off', !canalListo);
     }
 
     const btnToggle = document.getElementById('btn-toggle-bot');
     const stateLabel = document.getElementById('bot-state-label');
     if (btnToggle && stateLabel) {
       btnToggle.setAttribute('aria-pressed', String(estado.activo));
-      stateLabel.textContent = estado.activo ? 'ON' : 'OFF';
+      stateLabel.textContent = !estado.activo?'Pausado':canalListo?'Habilitado':sesionUsuarioActual?'En revisión':'Prueba';
     }
 
     const syncText = document.getElementById('sync-status-text');

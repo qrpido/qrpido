@@ -19,6 +19,9 @@ let idNegocio = localStorage.getItem('geokatu_active_uid') || null;
 let controlFacturacionActivo = null; // 🚦 Control de cupo y recargas
 let catalogoLocal = [];
 let carrito = [];
+import {conectarCaja} from './katu/caja-wa.mjs';
+const cajaWa=conectarCaja({uid:()=>idNegocio,actor:()=>auth.currentUser?.uid||'local',
+limpiar:()=>{carrito=[];pagosAcumuladosTicket=[];renderizarCarrito();actualizarVisorRemanente();},vacio:()=>!carrito.length,buscar:id=>catalogoLocal.find(p=>p.id_prod===id),agregar:agregarAlCarrito});
 let ticketsEnEspera = [];
 let balanza = null;
 let pesoEnVivoActual = 0.000;
@@ -990,6 +993,7 @@ function actualizarBadgeTicketsEspera() {
 }
 
 document.getElementById('btn-pausar-ticket').addEventListener('click', () => {
+    if(cajaWa.asignado())return alert('Devuelve el pedido a WhatsApp antes de suspender el ticket.');
     if (carrito.length === 0) return alert("El ticket actual está vacío.");
 
     const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1199,6 +1203,7 @@ document.querySelectorAll('.btn-pay[data-pago]').forEach(function(btn) {
 });
 
 function procesarAbonoPago(metodo) {
+    if(!cajaWa.validar(carrito))return;
     if (carrito.length === 0) {
         if (typeof window.mostrarAvisoPos === 'function') {
             window.mostrarAvisoPos("El carrito está vacío.");
@@ -1505,6 +1510,7 @@ window.recuperarIntentoPagoPendientePOS = async function() {
 
 
 function aplicarAbonoConfirmado(metodo, monto, referencia = null) {
+    if(!cajaWa.validar(carrito))return;
     pagosAcumuladosTicket.push({
         metodo: metodo,
         monto: Math.round(monto),
@@ -1535,6 +1541,7 @@ async function ejecutarVentaFinalDefinitiva() {
 }
 
 async function ejecutarVentaFinalDefinitivaInterna() {
+    if(!cajaWa.validar(carrito)) return;
     if (!turnoCajaActivo || turnoCajaActivo.estado !== 'ABIERTA') {
         alert("⚠️ La caja está cerrada. Debes abrir el turno primero.");
         abrirModalAperturaCaja();
@@ -1686,12 +1693,12 @@ async function ejecutarVentaFinalDefinitivaInterna() {
     };
 
     document.getElementById('txt-conexion').innerText = "REGISTRANDO...";
-    const res = await GeokatuDB.PosService.procesarVentaLote(idNegocio, ticketPayload);
+    const res = cajaWa.asignado() ? await cajaWa.cerrar(ticketPayload)
+      : await GeokatuDB.PosService.procesarVentaLote(idNegocio, ticketPayload);
 
     if (res.success) {
         localStorage.setItem(claveUbicacionesVenta, JSON.stringify(ubicacionesVenta));
         ultimoTicketIdVendido = res.ticketId || res.localId;
-        
         if (typeof window.mostrarAvisoPos === 'function') {
             window.mostrarAvisoPos("Venta asentada con éxito. Ticket: " + ultimoTicketIdVendido);
         }

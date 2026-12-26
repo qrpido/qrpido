@@ -3,6 +3,10 @@
 // Compatible con firestore.rules (productos, stock_ubicaciones, Movimientos_Kardex).
 // Cero CDN, cero select nativo, cero dialogos nativos, cero emojis.
 
+let cuenta='';
+export function fijarAmbitoWms(uid){cuenta=String(uid||'')}
+export function ambitoWms(){return cuenta}
+export function claveWms(k){return k+'.43.'+(cuenta?'uid.'+encodeURIComponent(cuenta):'local')}
 export const WMS_INVENTARIO_KEY = 'geokatu.wms.inventario.v1';
 export const WMS_KARDEX_KEY = 'geokatu.wms.kardex.v1';
 export const WMS_COLA_KEY = 'geokatu.wms.cola.v1';
@@ -26,19 +30,20 @@ export function normalizarSku(raw) {
 export function normalizarProductoWms(raw = {}) {
   const id = String(raw.id || 'sku_' + Date.now()).trim().slice(0, 64);
   const sku = normalizarSku(raw.sku || raw.codigo || id) || 'SKU-001';
-  const stockPiso = Math.max(0, Math.round(Number(raw.stockPiso ?? raw.stock_piso ?? 0) * 100) / 100 || 0);
-  const stockBodega = Math.max(0, Math.round(Number(raw.stockBodega ?? raw.stock_bodega ?? 0) * 100) / 100 || 0);
-  const minimo = Math.max(0, Math.round(Number(raw.minimo ?? 3) * 100) / 100 || 0);
+  const stockPiso = Math.max(0, Math.round(Number(raw.stockPiso ?? raw.stock_piso ?? 0) * 1000) / 1000 || 0);
+  const stockBodega = Math.max(0, Math.round(Number(raw.stockBodega ?? raw.stock_bodega ?? 0) * 1000) / 1000 || 0);
+  const minimo = Math.max(0, Math.round(Number(raw.minimo ?? 3) * 1000) / 1000 || 0);
   const precio = Math.max(0, Math.round(Number(raw.precio ?? 0)) || 0);
   return {
     id,
+    revisionNube:raw.revisionNube||'',
     sku,
     nombre: String(raw.nombre || 'Producto sin nombre').trim().slice(0, 120) || 'Producto sin nombre',
     categoria: String(raw.categoria || 'General').trim().slice(0, 48) || 'General',
     precio,
     stockPiso,
     stockBodega,
-    stockTotal: Math.round((stockPiso + stockBodega) * 100) / 100,
+    stockTotal: Math.round((stockPiso + stockBodega) * 1000) / 1000,
     minimo,
     ubicacion: String(raw.ubicacion || 'B1-A1').trim().toUpperCase().slice(0, 32) || 'B1-A1',
     sedeId: String(raw.sedeId || 'principal').trim().slice(0, 48) || 'principal',
@@ -47,24 +52,12 @@ export function normalizarProductoWms(raw = {}) {
 }
 
 export function crearInventarioInicialWms() {
-  return [
-    normalizarProductoWms({
-      id: 'sku_demo_01',
-      sku: 'SKU-001',
-      nombre: 'Producto demo principal',
-      categoria: 'General',
-      precio: 15000,
-      stockPiso: 6,
-      stockBodega: 18,
-      minimo: 5,
-      ubicacion: 'P1-E1',
-    }),
-  ];
+  return [];
 }
 
 export function cargarInventarioWmsLocal(storage = globalThis.localStorage) {
   try {
-    const raw = storage?.getItem(WMS_INVENTARIO_KEY);
+    const raw = storage?.getItem(claveWms(WMS_INVENTARIO_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed.map(normalizarProductoWms);
@@ -78,7 +71,7 @@ export function cargarInventarioWmsLocal(storage = globalThis.localStorage) {
 export function guardarInventarioWmsLocal(lista, storage = globalThis.localStorage) {
   const clean = (Array.isArray(lista) ? lista : []).slice(0, 2000).map(normalizarProductoWms);
   try {
-    storage?.setItem(WMS_INVENTARIO_KEY, JSON.stringify(clean));
+    storage?.setItem(claveWms(WMS_INVENTARIO_KEY), JSON.stringify(clean));
   } catch {
     // Ignorar cuota
   }
@@ -87,7 +80,7 @@ export function guardarInventarioWmsLocal(lista, storage = globalThis.localStora
 
 export function cargarKardexLocal(storage = globalThis.localStorage) {
   try {
-    const raw = storage?.getItem(WMS_KARDEX_KEY);
+    const raw = storage?.getItem(claveWms(WMS_KARDEX_KEY));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -98,7 +91,7 @@ export function cargarKardexLocal(storage = globalThis.localStorage) {
 export function guardarKardexLocal(lista, storage = globalThis.localStorage) {
   const clean = (Array.isArray(lista) ? lista : []).slice(0, 1000);
   try {
-    storage?.setItem(WMS_KARDEX_KEY, JSON.stringify(clean));
+    storage?.setItem(claveWms(WMS_KARDEX_KEY), JSON.stringify(clean));
   } catch {
     // Ignorar cuota
   }
@@ -118,7 +111,7 @@ export function aplicarMovimientoWms(producto, {
   ahoraMs = Date.now(),
 } = {}) {
   const p = normalizarProductoWms(producto);
-  const cant = Math.round(Number(cantidad) * 100) / 100;
+  const cant = Math.round(Number(cantidad) * 1000) / 1000;
   if (!Number.isFinite(cant) || cant <= 0) {
     throw new Error('CANTIDAD_INVALIDA');
   }
@@ -191,8 +184,8 @@ export function calcularResumenWms(productos = []) {
   }
   return {
     totalSkus: lista.length,
-    totalPiso: Math.round(totalPiso * 100) / 100,
-    totalBodega: Math.round(totalBodega * 100) / 100,
+    totalPiso: Math.round(totalPiso * 1000) / 1000,
+    totalBodega: Math.round(totalBodega * 1000) / 1000,
     alertasBajo,
     valorInventario: Math.round(valorInventario),
   };

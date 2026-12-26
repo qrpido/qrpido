@@ -28,7 +28,9 @@ function handler({ db, key, box, verify, connect = signup({ db, key }) }) {
       const action = req.path.split('/').pop(),
         b = req.body || {};
       let result;
-      if (['inicio', 'finalizar'].includes(action)) {
+      if(action==='comercio'){
+        result=await require('../comercio/portal').comercio(db,uid,b);
+      } else if (['inicio', 'finalizar'].includes(action)) {
         check(session.email_verified === true, 'VERIFICA_CORREO');
         result = await connect(uid, action, b);
       } else if (action === 'tickets-conciliacion') {

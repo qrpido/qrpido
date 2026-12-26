@@ -124,7 +124,7 @@ function signup({ db, key, api = graph, env = process.env }) {
           coexistencia: coex,
           telefono_solicitado: line.display_phone_number || '',
           estado_activacion: 'activo',
-          activo: t.activo ?? true,
+          activo: t.activo === true && require('../comercio/canal').revisado(t),
           verificacion_comercio: { estado: 'verificado' },
           limites: t.limites || { conversaciones_24h_mes: 500, tokens_mes: 1500000 },
           actualizado_en_ms: Date.now(),

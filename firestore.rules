@@ -75,7 +75,7 @@ service cloud.firestore {
         'premium','red_afiliados','fecha_registro','kyc_verificado','firma_digital','saldo_logistica',
         'saldo_comisiones','ordenes_validadas','intentos_whatsapp','total_referidos_entregados',
         'estado_aliado','requiere_auditoria','owner_email','uid_dueno','reclamado','dueno_registrado',
-        'facturacion_control','control_topografia']);
+        'facturacion_control','control_topografia','gk_hasta','gk_canal','gk_cupo']);
     }
     function isValidString(text, min, max) {
       return text is string && text.size() >= min && text.size() <= max;
@@ -110,7 +110,7 @@ service cloud.firestore {
       allow read: if true;
       
       // Alta inicial: las finanzas se inicializan por servidor o superadmin.
-      allow create: if finanzasIniciales(request.resource.data) && (
+      allow create: if finanzasIniciales(request.resource.data) && !request.resource.data.keys().hasAny(['gk_hasta','gk_canal','gk_cupo']) && (
         (isModeradorOrAdmin() && request.resource.data.get('premium', false) == false) ||
         (isAuthenticated() && request.auth.uid == userId &&
          request.resource.data.keys().hasAll(['nombre','email','tipo_modelo']) &&
@@ -160,7 +160,19 @@ service cloud.firestore {
       // SUBCOLECCIONES DE CATÁLOGO, LOGÍSTICA Y PEDIDOS
       // --------------------------------------------------------
       match /productos/{productoId} {
-          allow create, update: if onboarding(userId)
+          function saldoValido(){
+            let anterior = resource == null ? 0 : resource.data.get('stock_reservado',0);
+            let d = request.resource.data;
+            return d.get('stock_reservado',0)==anterior &&
+              (!d.keys().hasAny(['stock_actual']) || d.stock_actual>=0) &&
+              (anterior==0 || (d.get('stock_actual',0)>=anterior &&
+                (d.get('vender_bodega',false) || d.stock_actual-d.get('stock_bodega',0)>=anterior) &&
+                !d.diff(resource.data).affectedKeys().hasAny(['precio','eliminado','activo','agotado','stock_piso','stock_bodega','vender_bodega','es_pesable'])));
+          }
+          function permiteAlta(){
+            return resource != null || !exists(/databases/$(database)/documents/gk_suscripciones/$(userId));
+          }
+          allow create, update: if permiteAlta() && saldoValido() && (onboarding(userId)
                       || (
                         (isOwner(userId) || isEmployeeOf(userId))
                         && request.resource.data.keys().hasAll(['nombre', 'precio'])
@@ -171,9 +183,9 @@ service cloud.firestore {
                         && (!request.resource.data.keys().hasAny(['cuerpo_articulo']) || isValidString(request.resource.data.cuerpo_articulo, 0, 500))
                         && (!request.resource.data.keys().hasAny(['cuerpo_texto']) || isValidString(request.resource.data.cuerpo_texto, 0, 2000))
                         && (!request.resource.data.keys().hasAny(['imagen']) || isValidString(request.resource.data.imagen, 0, 2048))
-                      );
+                      ));
                       
-          allow delete: if onboarding(userId) || isOwner(userId);
+          allow delete: if resource.data.get("stock_reservado",0)==0 && (onboarding(userId) || isOwner(userId));
 
           // SUBCOLECCIÓN DE BINS Y ESTANTES FÍSICOS
           match /stock_ubicaciones/{ubicacionId} {
@@ -258,6 +270,7 @@ service cloud.firestore {
         allow list: if isOwner(userId) || isEmployeeOf(userId) || isModeradorOrAdmin();
 
         allow create: if (isOwner(userId) || isEmployeeOf(userId))
+                      && !ticketId.matches('WA-GK-.*')
                       && request.resource.data.keys().hasAll(['total', 'productos', 'metodo_pago', 'timestamp_caja'])
                       && request.resource.data.total is number
                       && request.resource.data.total >= 0
@@ -660,6 +673,11 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
       allow read: if isSuperAdmin();
       allow write: if false;
     }
+    // Sólo se proyecta la vigencia de los comercios con consentimiento.
+    match /gk_radar/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
     match /wa_tenants/{tenantId} {
       allow get: if isAuthenticated() && (
         isSuperAdmin() ||
@@ -683,7 +701,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
         isOwner(resource.data.comercioId) &&
         request.resource.data.comercioId == resource.data.comercioId &&
         request.resource.data.get('phone_number_id', null) == resource.data.get('phone_number_id', null) &&
-        (!resource.data.get('wa11', false) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['estado_activacion'])) &&
+        (!resource.data.get('wa11', false) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['estado_activacion','telefono_solicitado'])) &&
         request.resource.data.get('estado_activacion', resource.data.get('estado_activacion', 'no_iniciado')) in ['no_iniciado', 'pendiente_activacion', resource.data.get('estado_activacion', 'no_iniciado')] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'activo',
@@ -749,6 +767,7 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
         isEmployeeOf(resource.data.comercioId)
       ) &&
       request.resource.data.comercioId == resource.data.comercioId &&
+      resource.data.get('origen','') != 'web' &&
       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'actualizado_en_ms']) &&
       request.resource.data.estado in ['pendiente_confirmacion', 'confirmada', 'despachada', 'cancelada'];
     }

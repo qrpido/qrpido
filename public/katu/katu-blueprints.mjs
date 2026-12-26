@@ -1,6 +1,7 @@
 // GEOKATU · Blueprints de Proyectos, Encuesta Tactil 3 Tarjetas, Revision Tinder y Gemelo Digital (SA-12)
 // 100% puro, Offline-First, cero CDN, cero dialogos nativos, cero emojis UI.
 
+import {resumen} from './planes.mjs';
 import { POLITICA_COMERCIAL } from '../edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa12';
 
 export const ONBOARDING_STORAGE_KEY = 'geokatu.katu.onboarding.v1';
@@ -61,7 +62,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
       'Sube PDF, capturas, audios o enlace web de tu catalogo (sin reescribir 30 productos).',
       'Aprueba cada respuesta en contexto y prueba tu gemelo digital con /reiniciar.',
     ]),
-    precioResumen: 'Instalacion $180.000 COP (3 meses garantia · devolucion 60 dias) · Recargas $50.000 COP',
+    precioResumen: resumen,
     perfilBase: 'comercio',
     modulos: Object.freeze(['hub', 'whatsapp', 'tablas', 'config', 'edt']),
     moduloPrueba: 'whatsapp',
@@ -94,7 +95,7 @@ export const BLUEPRINTS_PROYECTO = Object.freeze([
       'Control de bodega y piso de venta con historial claro.',
       'Opera 100 % sin internet y sincroniza al volver la senal.',
     ]),
-    precioResumen: 'Instalacion $180.000 COP (3 meses garantia · devolucion 60 dias) · Uso offline incluido',
+    precioResumen: resumen,
     perfilBase: 'comercio',
     modulos: Object.freeze(['hub', 'pos', 'wms', 'catalogo', 'tablas', 'config', 'edt']),
     moduloPrueba: 'wms',
@@ -315,6 +316,7 @@ export function crearEstadoOnboarding(raw = {}) {
   return {
     version: 3,
     blueprintId: bpId,
+    preferidoGK:['base','crecimiento','escala'].includes(d.preferidoGK)?d.preferidoGK:'base',
     paso: String(d.paso || 'elegir'),
     pasoMaximoIdx: Math.max(0, Number(d.pasoMaximoIdx || 0) || 0),
     haUsadoAgente: d.haUsadoAgente === 'si' || d.haUsadoAgente === 'no' ? d.haUsadoAgente : '',
@@ -806,7 +808,7 @@ export function generarGuiaKatuDeterminista({
       mensaje: `Llevas ${prog.porcentaje}% en ${bp.titulo}. Siguiente paso: ${prog.siguiente.titulo}.`,
       accionesRapidas: [
         {
-          texto: prog.siguiente.id === 'activar_plan' ? 'Activar plan ($180.000)' : 'Completar paso ahora',
+          texto: prog.siguiente.id === 'activar_plan' ? 'Ver planes' : 'Completar paso ahora',
           modulo: prog.siguiente.modulo || bp.moduloPrueba,
           accion: prog.siguiente.id === 'activar_plan' ? 'abrir_pago' : 'abrir_modulo',
         },
@@ -824,7 +826,7 @@ export function generarGuiaKatuDeterminista({
       mensaje: `Tu Agente WhatsApp de ${st.proyectoNombre || bp.titulo} esta listo. Revisa tu actividad o ajusta respuestas en 1 toque.`,
       accionesRapidas: [
         { texto: 'Abrir Agente WhatsApp', modulo: 'whatsapp', accion: 'abrir_modulo' },
-        { texto: 'Ver billetera y garantia', modulo: 'tablas', accion: 'abrir_modulo' },
+        { texto: 'Consultar suscripción', modulo: 'tablas', accion: 'abrir_modulo' },
       ],
     },
     pos_catalogo: {

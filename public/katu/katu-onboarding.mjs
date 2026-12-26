@@ -130,6 +130,8 @@ function guardarRespuestasEnPerfilWhatsAppLocal(st) {
   }
 }
 
+import {planes} from './planes.mjs';
+import {api,nodo,panel,boton} from './comercio.mjs';
 export function crearControladorOnboardingKatu({
   onAplicarBlueprint = () => {},
   onAbrirModulo = () => {},
@@ -298,6 +300,10 @@ export function crearControladorOnboardingKatu({
       catalogoPrevio,
       whatsappRegistrado: st.proyectoWhatsapp
     });
+    if(audit.ok && !audit.resumen?.nonceCoincide){
+      audit.bloqueado=true;
+      audit.errores=['El archivo no corresponde al paquete actual. Exporta el ZIP de nuevo y usa ese código de sesión.'];
+    }
     cuarentenaJson = audit;
     mostrarPegarJson = false;
     errorPaso = '';
@@ -605,8 +611,8 @@ export function crearControladorOnboardingKatu({
       const intro = document.createElement('div');
       intro.className = 'kf-v5-intro';
       intro.innerHTML =
-        '<h1>Tu negocio atendiendo 24/7</h1>' +
-        '<p>Empieza <span class="gk-hi">gratis</span> en tu tel\u00e9fono y activa tu <span class="gk-hi">asistente</span> comercial en minutos.</p>';
+        '<h1>Tu WhatsApp atiende 24/7</h1>' +
+        '<p>Prueba el agente <span class="gk-hi">gratis</span> con tu catálogo antes de conectar tu número.</p>';
       stage.append(intro);
 
       const hero = document.createElement('section');
@@ -616,8 +622,8 @@ export function crearControladorOnboardingKatu({
       const badges = document.createElement('div');
       badges.className = 'kf-v5-badges';
       badges.innerHTML =
-        '<span class="gk-pill-live"><span class="gk-live-dot" aria-hidden="true"></span>En l\u00ednea 24/7</span>' +
-        '<span class="gk-pill-price">Desde $80.000/mes</span>';
+        '<span class="gk-pill-live"><span class="gk-live-dot" aria-hidden="true"></span>Prueba sin pago</span>' +
+        '<span class="gk-pill-price">Desde $' + planes.base.cop.toLocaleString('es-CO') + '/mes</span>';
 
       const head = document.createElement('div');
       head.className = 'kf-v5-head';
@@ -626,12 +632,11 @@ export function crearControladorOnboardingKatu({
           '<path d="M24 4C12.95 4 4 12.78 4 23.62c0 3.74 1.07 7.24 2.93 10.22L4.2 44l10.52-2.68A20.2 20.2 0 0 0 24 43.24c11.05 0 20-8.78 20-19.62S35.05 4 24 4Z" fill="#25D366"/>' +
           '<path d="M33.34 28.43c-.51-.26-3.01-1.48-3.48-1.65-.47-.17-.81-.26-1.15.26-.34.51-1.32 1.65-1.62 1.99-.3.34-.6.38-1.11.13-.51-.26-2.16-.79-4.12-2.52-1.52-1.35-2.55-3.02-2.85-3.53-.3-.51-.03-.79.23-1.04.23-.23.51-.6.77-.9.26-.3.34-.51.51-.85.17-.34.09-.64-.04-.9-.13-.26-1.15-2.76-1.58-3.78-.41-.99-.84-.86-1.15-.87h-.98c-.34 0-.9.13-1.37.64-.47.51-1.79 1.75-1.79 4.26s1.83 4.94 2.09 5.28c.26.34 3.61 5.5 8.74 7.71 1.22.53 2.17.84 2.92 1.08 1.23.39 2.34.33 3.22.2.98-.15 3.01-1.23 3.44-2.42.43-1.19.43-2.21.3-2.42-.13-.21-.47-.34-.98-.6Z" fill="#FFFFFF"/>' +
         '</svg>' +
-        '<h2>Agente WhatsApp 24/7</h2>';
+        '<h2>De la consulta al pedido</h2>';
 
       const copy = document.createElement('p');
       copy.className = 'kf-v5-copy';
-      copy.textContent = 'Atiende clientes al instante con precios oficiales, agenda citas sin cruces y cierra pedidos incluso cuando est\u00e1s cerrado.';
-
+      copy.textContent = 'El agente responde con tus precios y recibe pedidos. Tú confirmas la venta en caja.';
       const chips = document.createElement('div');
       chips.className = 'kf-v5-chips';
       chips.innerHTML =
@@ -644,7 +649,7 @@ export function crearControladorOnboardingKatu({
       btnCta.className = 'kf-v5-cta';
       btnCta.dataset.blueprint = 'whatsapp';
       btnCta.innerHTML =
-        '<span>Activar Agente WhatsApp</span>' +
+        '<span>Crear mi agente</span>' +
         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
       btnCta.addEventListener('click', () => {
         st = marcarMisionOnboarding({ ...st, blueprintId: 'whatsapp' }, 'elegir_ruta');
@@ -654,14 +659,44 @@ export function crearControladorOnboardingKatu({
         irAPaso(nextPaso);
       });
 
-      hero.append(badges, head, copy, chips, btnCta);
+      const muestra=nodo('button','Ver una conversación','gk-ver-demo');
+      muestra.type='button';
+      muestra.onclick=()=>{
+        const d=panel('Prueba el mostrador');
+        const respuesta=nodo('p','Ejemplo · Café Semilla, Pereira. Elige una pregunta.');
+        respuesta.style.cssText='padding:15px;background:#203b35;border-radius:16px;color:white';
+        d.append(respuesta);
+        for(const [q,a] of [
+          ['¿Están abiertos?','Hoy atendemos de 8 a. m. a 6 p. m. Tenemos café y pan recién horneado. ¿Qué te gustaría pedir?'],
+          ['¿Hay croissants?','Se agotaron. Tenemos pan de queso, almojábanas y tostadas. ¿Cuál te gustaría?'],
+          ['Dos cafés','2 cafés a $4.000 cada uno. Total $8.000. ¿Los recoges o te los enviamos?']
+        ])d.append(boton(q,()=>{respuesta.textContent=a}));
+        d.append(document.createElement('br'),boton('Probar con mi negocio',()=>{d.close();btnCta.click()}));
+      };
+      const comparar=nodo('button','Ver planes','gk-ver-demo');
+      comparar.type='button';
+      comparar.onclick=()=>{
+        const d=panel('Planes mensuales');
+        d.append(nodo('p','Valores en COP. Incluyen agente de WhatsApp, catálogo, POS e inventario. El mapa requiere verificación y tu permiso.'));
+        for(const [id,plan] of Object.entries(planes)){
+          const b=nodo('button','','gk-plan');
+          b.type='button';b.setAttribute('aria-pressed',String(id===st.preferidoGK));
+          b.append(nodo('strong',plan.nombre+' · $'+plan.cop.toLocaleString('es-CO')+'/mes'),
+            nodo('small',({base:'Configúralo tú',crecimiento:'Con acompañamiento',escala:'Para catálogos amplios'})[id]+' · '+plan.productos+' productos'));
+          b.onclick=()=>{guardar({preferidoGK:id});d.close();btnCta.click()};
+          d.append(b);
+        }
+        d.append(nodo('p','Elige un plan para iniciar la prueba. Solo se activa tras verificar el pago.'));
+      };
+      const enlaces=nodo('div','','gk-enlaces');enlaces.append(muestra,comparar);
+      hero.append(badges, head, copy, chips, btnCta, enlaces);
       stage.append(hero);
 
       const suite = document.createElement('div');
       suite.className = 'kf-v5-suite';
       const suiteLabel = document.createElement('div');
       suiteLabel.className = 'kf-v5-suite-label';
-      suiteLabel.textContent = 'Suite incluida gratis offline';
+      suiteLabel.textContent = 'Herramientas incluidas según tu plan';
 
       const dock = document.createElement('div');
       dock.className = 'kf-v5-dock';
@@ -720,7 +755,7 @@ export function crearControladorOnboardingKatu({
     else if (st.paso === 'registro') {
       const card = document.createElement('div');
       card.className = 'kf-step-card';
-      card.innerHTML = `<span class="kf-pill">${bp.titulo}</span><h2>Crea tu cuenta en 1 toque</h2><p>Inicia sesion con Google para guardar tu avance en la nube sin volver a iniciar sesion despues.</p>`;
+      card.innerHTML = `<span class="kf-pill">${bp.titulo}</span><h2>Prueba con tu negocio</h2><p>Usa Google para solicitar un plan o prueba en este teléfono sin cuenta. La simulación no envía mensajes a clientes.</p>`;
 
       const actions = document.createElement('div');
       actions.className = 'kf-stack';
@@ -744,7 +779,7 @@ export function crearControladorOnboardingKatu({
         irAPaso('wa_negocio');
       });
 
-      actions.append(btnGoogle, btnLocal);
+      actions.append(btnGoogle);
       card.append(actions);
       stage.append(card, crearBarraInferior({ mostrarAtras: true, textoSiguiente: 'Probar local', onSiguiente: () => btnLocal.click() }));
     }
@@ -1178,7 +1213,7 @@ export function crearControladorOnboardingKatu({
           meta.className = 'kf-muted-hi';
           meta.textContent =
             `${q.resumen.totalProductos} producto(s) · ${q.resumen.totalPlaybooks} respuesta(s) · ` +
-            (q.resumen.nonceCoincide ? 'Firma de sesion verificada.' : 'Origen externo: revisa alertas.');
+            (q.resumen.nonceCoincide ? 'Código de sesión coincidente.' : 'Origen externo: revisa alertas.');
           card.append(meta);
 
           const ul = document.createElement('ul');
@@ -1789,7 +1824,7 @@ export function crearControladorOnboardingKatu({
         card,
         crearBarraInferior({
           mostrarAtras: true,
-          textoSiguiente: 'Activar mi Agente',
+          textoSiguiente: 'Elegir mi plan',
           onSiguiente: () => {
             st = marcarMisionOnboarding(st, 'prueba_producto');
             irAPaso('activar_plan');
@@ -1920,30 +1955,36 @@ export function crearControladorOnboardingKatu({
     else if (st.paso === 'activar_plan') {
       const card = document.createElement('div');
       card.className = 'kf-step-card';
-      card.innerHTML = `<span class="kf-pill ok">Paso final · Activacion</span><h2>Activa tu plan y ponlo a trabajar 24/7</h2><p>${
-        st.blueprintId === 'whatsapp'
-          ? `Tu agente de ${st.proyectoNombre} ya esta probado. Al activar tu plan te guiamos paso a paso para conectar tu WhatsApp oficial en Meta (video y asistencia virtual).`
-          : `Tu proyecto "${st.proyectoNombre || bp.titulo}" esta listo para operar con respaldo en la nube.`
-      }</p><div class="kf-price-box"><div><span>Instalacion y puesta en marcha</span><strong>$180.000 COP</strong></div><div><span>Garantia real</span><strong>3 meses · Devolucion 60 dias</strong></div><div><span>Recargas prepago</span><strong>$50.000 COP sin mensualidades</strong></div></div>`;
-
-      const actions = document.createElement('div');
-      actions.className = 'kf-stack';
-      const linkPay = document.createElement('a');
-      linkPay.className = 'btn primary full sa-link-btn kf-big-btn';
-      linkPay.href = '/pasarelas';
-      linkPay.target = '_blank';
-      linkPay.rel = 'noopener';
-      linkPay.textContent = 'Pagar y activar suscripcion';
-
-      const btnConfirm = document.createElement('button');
-      btnConfirm.type = 'button';
-      btnConfirm.className = 'btn ghost full';
-      btnConfirm.textContent = 'Ya active / Entrar a mi espacio';
-      btnConfirm.addEventListener('click', () => completarPagoYCelebrar());
-
-      actions.append(linkPay, btnConfirm);
-      card.append(actions);
-      stage.append(card, crearBarraInferior({ mostrarAtras: true, textoSiguiente: 'Entrar', onSiguiente: () => completarPagoYCelebrar() }));
+      card.classList.add('gk-planes');
+      card.append(nodo('h2','Elige tu plan'),nodo('p','Mensualidad en pesos colombianos. La solicitud no genera un cobro.'));
+      let elegido=Object.hasOwn(planes,st.preferidoGK)?st.preferidoGK:'base';
+      const opciones=[];
+      const detalles=['Configúralo tú','Con acompañamiento','Para catálogos amplios'];
+      for(const [id,plan] of Object.entries(planes)){
+        const b=nodo('button','','gk-plan');
+        b.type='button';
+        b.append(nodo('strong',plan.nombre+' · $'+plan.cop.toLocaleString('es-CO')+'/mes'),nodo('small',detalles[opciones.length]+' · '+plan.productos+' productos'));
+        b.setAttribute('aria-pressed',String(id===elegido));
+        b.onclick=()=>{elegido=id;guardar({preferidoGK:id});aviso.textContent='';opciones.forEach(o=>o.setAttribute('aria-pressed',String(o===b)))};
+        opciones.push(b);card.append(b);
+      }
+      const geo=nodo('input','');geo.type='checkbox';
+      const label=nodo('label',' Publicar mi negocio verificado en el mapa');label.prepend(geo);
+      const aviso=nodo('p','');aviso.setAttribute('role','status');
+      async function consultar(solicitar){
+        if(!estaAutenticado()){onDispararGoogleAuth();aviso.textContent='Inicia sesión y vuelve a intentarlo.';return}
+        const cuenta=obtenerUid(),seleccion=elegido;
+        aviso.textContent='Consultando el estado de tu plan…';
+        try{
+          const r=await api({accion:solicitar?'solicitar':'canal',plan:seleccion,publicar:geo.checked},cuenta);
+          if(cuenta!==obtenerUid()||seleccion!==elegido||!card.isConnected)return;
+          if(r.activa&&r.plan===seleccion){completarPagoYCelebrar();return}
+          aviso.textContent=(r.activa?'Sigue vigente '+planes[r.plan].nombre+'. ':'')+
+            (r.solicitado===seleccion?'Solicitud recibida. Falta verificar el pago de '+planes[seleccion].nombre+'.':'Aún no hay una solicitud para este plan.');
+        }catch{aviso.textContent='No se pudo confirmar el estado. Revisa la conexión y pulsa Verificar activación.'}
+      }
+      card.append(label,aviso,boton('Solicitar plan',()=>consultar(true)),boton('Verificar activación',()=>consultar(false)));
+      stage.append(card,crearBarraInferior({mostrarAtras:true,textoSiguiente:'Guardar y salir',onSiguiente:()=>{persistirContextoNegocio();ocultarOverlay()}}));
     }
 
     // ------------------------------------------------------------------
@@ -1952,12 +1993,26 @@ export function crearControladorOnboardingKatu({
     else if (st.paso === 'celebracion') {
       const card = document.createElement('div');
       card.className = 'kf-step-card is-celebration';
-      card.innerHTML = `<div class="kf-cel-ico">${SVG_BP.spark}</div><span class="kf-pill ok">100% · Registro completado</span><h2>Felicidades! Mira lo que tienes</h2><p>Tu proyecto "${st.proyectoNombre || bp.titulo}" quedo activo con tus herramientas y tu asistente KATU listo.</p><div class="kf-katu-intro"><span class="kf-bp-ico">${SVG_BP.katu}</span><div><strong>Asistente KATU activado</strong><small>Te guia con tus herramientas y pasos siguientes.</small></div></div>`;
-
+      card.append(nodo('h2','Tu espacio GEOKATU'),nodo('p','Revisa la conexión de tu número y aprueba las respuestas antes de encender el agente.'));
+      const lista=nodo('div','','gk-pasos');lista.setAttribute('role','status');
+      async function revisar(){
+        lista.textContent='Verificando tu comercio…';
+        try{
+          const id=obtenerUid(),r=await api({accion:'canal'},id);
+          if(id!==obtenerUid()||!card.isConnected)return;
+          lista.replaceChildren();
+          for(const [ok,nombre] of [[r.activa,'Pago verificado'],[r.vinculado,'Línea verificada en Meta'],[r.revision,'Respuestas revisadas'],[r.disponible,'Canal habilitado'],[r.catalogo,'Pedidos de catálogo'],[r.publico,'Visible en el mapa']]){
+            const fila=nodo('p',nombre);fila.append(nodo('strong',ok?'Listo':nombre==='Visible en el mapa'&&!r.consentimiento?'Opcional':'Pendiente',ok?'listo':''));
+            lista.append(fila);
+          }
+        }catch{lista.textContent='No se pudo verificar el estado. Revisa tu conexión.'}
+      }
+      card.append(lista,boton('Actualizar estado',revisar));void revisar();
+      const wa=nodo('a','Configurar WhatsApp','btn primary full');wa.href='/geokatu-whatsapp-cmv';card.append(wa);
       const btnGoHub = document.createElement('button');
       btnGoHub.type = 'button';
       btnGoHub.className = 'btn primary full kf-big-btn';
-      btnGoHub.textContent = 'Entrar a mi espacio KATU';
+      btnGoHub.textContent = 'Abrir mis herramientas';
       btnGoHub.addEventListener('click', () => {
         ocultarOverlay();
         onAbrirModulo('herramientas');

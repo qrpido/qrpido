@@ -172,6 +172,7 @@ const wa12RetomaScheduler = onSchedule(
     secrets: [WA_VAULT_KEY],
   },
   async () => {
+    await require('./src/comercio/pedidos').vencer(db).catch(e=>console.error('GK43_VENCIMIENTOS',e.code));
     await ejecutarBarridoRetomas({
       db,
       sendWithin24h: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
@@ -273,7 +274,18 @@ const waSimuladorApi = onRequest(
   }),
 );
 
+function observarCanal(coleccion){
+ return onDocumentWritten({region:'us-central1',document:coleccion+'/{uid}',retry:true,maxInstances:4},async e=>{
+   if(coleccion==='Directorio'&&e.data?.before.exists&&e.data?.after.exists&&
+      e.data.before.data().estado_moderacion===e.data.after.data().estado_moderacion)return;
+   await require('./src/comercio/canal').sincronizar(db,e.params.uid);
+ });
+}
 module.exports = {
+  gkCambioPlan:observarCanal('gk_suscripciones'),
+  gkCambioCanal:observarCanal('wa_tenants'),
+  gkCambioDirectorio:observarCanal('Directorio'),
+  gkCambioConsentimiento:observarCanal('gk_solicitudes'),
   waPortalApi,
   waAtender,
   wa12OnTicketConciliacion,

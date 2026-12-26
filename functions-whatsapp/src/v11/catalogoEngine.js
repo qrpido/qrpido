@@ -23,12 +23,9 @@ function formatoCop(valor, moneda = 'COP') {
   return `$${num.toLocaleString('es-CO')} ${moneda}`;
 }
 
-async function leerProductosTenant(db, comercioId) {
+async function leerProductosTenant(db, comercioId, objetivo, resumen=false) {
   const dirDoc = db.collection('Directorio').doc(comercioId);
-  let snap = await dirDoc.collection('productos').limit(120).get();
-  if (!snap || snap.empty) {
-    snap = await dirDoc.collection('Inventario').limit(120).get();
-  }
+  const snap = await require('../comercio/inventario').paginaProductos(dirDoc,objetivo,resumen);
   const items = [];
   for (const doc of snap?.docs || []) {
     const p = doc.data() || {};
@@ -36,9 +33,8 @@ async function leerProductosTenant(db, comercioId) {
     const nombre = String(p.nombre || p.titulo || '').trim();
     if (!nombre) continue;
     const precioNum = Number(p.precio);
-    const precio = Number.isFinite(precioNum) && precioNum >= 0 ? precioNum : null;
-    const rawStock = p.stock_actual !== undefined ? p.stock_actual : p.stock;
-    const stock = Number.isFinite(Number(rawStock)) ? Math.max(0, Math.floor(Number(rawStock))) : 0;
+    const precio = Number.isFinite(precioNum) && precioNum > 0 ? precioNum : null;
+    const stock = require('../comercio/inventario').disponible(p);
     items.push({
       productoId: doc.id,
       sku: String(p.sku || doc.id).trim(),
@@ -174,11 +170,21 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
   }
 
   const subtotal = Math.round(item.precio * cantidad * 100) / 100;
-  const preordenId = sim
+  let preordenId = sim
     ? `PO-SIM-${comercioId.slice(0, 6).toUpperCase()}`
     : `PO-${comercioId.slice(0, 8)}-${nowMs}-${crypto.randomBytes(3).toString('hex')}`;
 
-  if (!sim && tenant.capacidades?.preordenes !== false) {
+  if (!sim && tenant.reservasGK && tenant.capacidades?.preordenes !== false) {
+    try {
+      const o=await require('../comercio/pedidos').reservar({db,uid:comercioId,chat,
+        nonce:tenant.mensajeGK||preordenId,lineas:[[item.productoId,cantidad,item.precio]],nowMs});
+      if(o.estado!=='pendiente_confirmacion')return {text:'El pedido ya se procesó. Estado '+o.estado,human:false,layer:'CATALOGO_TX'};
+      preordenId=o.preordenId;
+    } catch(e) {
+      if(!e.publicCode)throw e;
+      return {text:'No se reservó el producto. Un asesor revisará la disponibilidad.',human:true,why:'reserva',layer:'HUMANO'};
+    }
+  } else if (!sim && tenant.capacidades?.preordenes !== false) {
     const periodo = obtenerPeriodoMensual(nowMs);
     const batch = db.batch();
     batch.set(db.collection('wa_preordenes').doc(preordenId), {
@@ -215,7 +221,7 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
   const reglasPre = tenant.v12_comercial === true ? await leerReglasComercio(db, comercioId) : {};
   const crossPre = seleccionarVentaCruzada(item, reglasPre);
   const crossPreTxt = crossPre ? `\n- Sugerencia adicional: ${crossPre}` : '';
-  const text = `Pre-orden registrada en ${nombreNegocio}.\n- Codigo: ${preordenId}\n- Producto: ${cantidad} x ${item.nombre}\n- Total oficial: ${formatoCop(subtotal, item.moneda)}${crossPreTxt}\n- Estado: pendiente de confirmacion del comercio (no descuenta inventario definitivo hasta confirmacion).${sim ? ' [Simulacion]' : ''}`;
+  const text = `Pre-orden registrada en ${nombreNegocio}.\n- Codigo: ${preordenId}\n- Producto: ${cantidad} x ${item.nombre}\n- Total oficial: ${formatoCop(subtotal, item.moneda)}${crossPreTxt}\n- Estado: ${tenant.reservasGK && !sim ? "reserva de 15 minutos, " : ""}pendiente de confirmacion del comercio (no descuenta inventario definitivo hasta confirmacion).${sim ? ' [Simulacion]' : ''}`;
   return {
     text,
     interactive: buildButtons(text, [
@@ -246,10 +252,7 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     const [, preordenId, modalidad] = mPoMode;
     if (modalidad === 'recogida') {
       if (!sim) {
-        await db.collection('wa_preordenes').doc(preordenId).set(
-          { entrega: { modalidad: 'recogida' }, actualizado_en_ms: nowMs },
-          { merge: true }
-        );
+        if(!await require('../comercio/pedidos').modificarChat(db,comercioId,chat,preordenId,{modalidad:'recogida'}))return {text:'El pedido no está disponible para este cambio.',human:false,layer:'CATALOGO_TX'};
       }
       return {
         text: `Perfecto, registramos tu pre-orden ${preordenId} para recogida en tienda en ${nombreNegocio}.${sim ? ' [Simulacion]' : ''}`,
@@ -274,10 +277,7 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
   if (mPoCancel) {
     const preordenId = mPoCancel[1];
     if (!sim) {
-      await db.collection('wa_preordenes').doc(preordenId).set(
-        { estado: 'cancelada', actualizado_en_ms: nowMs },
-        { merge: true }
-      );
+      if(!await require('../comercio/pedidos').modificarChat(db,comercioId,chat,preordenId,null))return {text:'El pedido no está disponible para este cambio.',human:false,layer:'CATALOGO_TX'};
     }
     const text = `Tu pre-orden ${preordenId} en ${nombreNegocio} fue cancelada.${sim ? ' [Simulacion]' : ''}`;
     return {
@@ -296,10 +296,7 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     const direccion = String(message || '').trim().slice(0, 300);
     if (direccion.length >= 5) {
       if (!sim) {
-        await db.collection('wa_preordenes').doc(activeDraft.preordenId).set(
-          { entrega: { modalidad: 'domicilio', direccion }, actualizado_en_ms: nowMs },
-          { merge: true }
-        );
+        if(!await require('../comercio/pedidos').modificarChat(db,comercioId,chat,activeDraft.preordenId,{modalidad:'domicilio',direccion}))return {text:'El pedido no está disponible para este cambio.',human:false,layer:'CATALOGO_TX'};
       }
       return {
         text: `Direccion registrada para tu pre-orden ${activeDraft.preordenId} en ${nombreNegocio}: "${direccion}". El comercio te confirmara el despacho por este chat.${sim ? ' [Simulacion]' : ''}`,
@@ -322,6 +319,13 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     }
   }
 
+  const mostrador=require('../comercio/mostrador');
+  if(act==='gk:horario'||(!act&&/^(?:hola )?(?:horarios?|estan abiertos?|estan atendiendo|hay servicio|a que hora (?:abren|cierran))$/.test(norm))){
+    const r=mostrador.horario(tenant,nowMs);
+    if(r)return r;
+    if(act==='gk:horario')return {text:'Un asesor te confirmará el horario.',human:true,layer:'HUMANO',draft:null};
+  }
+  norm=norm.replace(/\b(?:tienn|tienem|tienenx)\b/g,'tienen').replace(/\b(?:qro|kiero)\b/g,'quiero').replace(/\b(?:precIo|presio)\b/gi,'precio').replace(/^hay /,'tienen ');
   // 1. Determinar intencion desde boton directo, draft de productos o texto
   const mCatOrder = act.match(/^cat:order:([^:]{1,80}):(\d{1,2})$/);
   let intencion = act === 'cat:list' ? 'consultar' : mCatOrder ? 'pedir' : detectarIntencionCatalogo(norm);
@@ -335,9 +339,11 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     }
   }
 
+  if(!intencion&&activeDraft?.fallosGK&&!act&&norm.split(' ').length<=4&&!/\b(pago|cita|asesor|direccion|horario|gracias|cancelar|adios|domicilio)\b/.test(norm))intencion='consultar';
   if (!intencion) return null;
 
-  const productos = await leerProductosTenant(db, comercioId);
+  const objetivo = mCatOrder ? mCatOrder[1] : draftSel?.productoId;
+  const productos = await leerProductosTenant(db, comercioId, objetivo, act==='cat:list'||/^(menu|catalogo|productos)$/.test(norm));
   if (!productos.length) {
     return {
       text: `Aun no hay productos cargados en el catalogo digital de ${nombreNegocio}. Dejo tu consulta a cargo de un asesor para ayudarte.`,
@@ -371,6 +377,10 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
   const { cantidad, tokens } = act === 'cat:list' ? { cantidad: 1, tokens: [] } : extraerCantidadYTerminos(norm);
   const scored = buscarEnCatalogo(productos, tokens);
 
+  if(tokens.length&&!scored.length&&productos.some(p=>p.disponible))
+    return mostrador.falta(productos,activeDraft,nowMs);
+  if(scored.length&&!scored[0].p.disponible&&tenant.reservasGK)
+    return mostrador.falta(productos,activeDraft,nowMs,scored[0].p.nombre);
   // 2. Consulta de catalogo / precio / stock
   if (intencion === 'consultar') {
     if (!tokens.length) {

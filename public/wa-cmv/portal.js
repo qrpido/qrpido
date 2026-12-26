@@ -289,7 +289,7 @@
         'meta-note',
         'Línea conectada ' + (d.numero || '') + '. Envía una prueba desde otro teléfono y abre Chats.',
       );
-      say('meta', 'Conectado');
+      say('meta', 'Conectado');void revisarCanal();
     } catch (e) {
       stop('No se completó la conexión · ' + e.message);
       await prepare();
@@ -403,9 +403,31 @@
       stop('No se pudo abrir Meta. Permite las ventanas emergentes e inténtalo de nuevo.');
     }
   };
+  const ficha=document.createElement('section');
+  ficha.setAttribute('aria-live','polite');
+  $('meta-note').after(ficha);
+  let revision=0;
+  async function revisarCanal(publicar){
+    const actor=user,turno=++revision;
+    if(!actor)return;
+    ficha.textContent='Verificando el estado del servicio…';
+    try{
+      const r=await post('comercio',typeof publicar==='boolean'?{accion:'visibilidad',publicar}:{accion:'canal'});
+      if(actor!==user||turno!==revision)return;
+      const nota=document.createElement('p');nota.className='row-meta';
+      nota.textContent=[r.activa?'Plan '+r.plan+' vigente':'Plan pendiente',r.vinculado?'Línea verificada':'Conecta tu número',r.revision?'Respuestas revisadas':'Revisa tus respuestas',r.disponible?'Canal habilitado':'Canal en pausa o pendiente',r.publico?'Visible en el mapa':r.consentimiento?'Mapa pendiente de verificación':'Fuera del mapa'].join(' · ');
+      ficha.replaceChildren(nota);
+      if(r.solicitado){
+        const b=document.createElement('button');b.type='button';b.className='btn-secondary';
+        b.textContent=r.consentimiento?'Retirar del mapa':'Autorizar aparición en el mapa';
+        b.onclick=()=>{if(actor===user)void revisarCanal(!r.consentimiento)};
+        ficha.append(b);
+      }
+    }catch{if(actor===user&&turno===revision)ficha.textContent='No se pudo confirmar el estado. Vuelve a abrir Conexiones.'}
+  }
   const view = document.getElementById('view-conexiones');
   new MutationObserver(() => {
-    if (view.classList.contains('is-active')) prepare();
+    if (view.classList.contains('is-active')){prepare();void revisarCanal()}
   }).observe(view, { attributes: true, attributeFilter: ['class'] });
   auth.onAuthStateChanged((u) => {
     unsubscribe?.();
@@ -413,14 +435,14 @@
     heads = [];
     render();
     session = attempt = null;
-    user = u;
+    user = u;ficha.replaceChildren();revision++;
     $('meta').disabled = true;
     if (!u) {
       say('note', 'Inicia sesión para abrir tu bandeja.');
       say('meta-note', 'Inicia sesión para conectar.');
       return;
     }
-    if (view.classList.contains('is-active')) prepare();
+    if (view.classList.contains('is-active')){prepare();void revisarCanal()}
     say('note', 'Cargando chats…');
     unsubscribe = firebase
       .firestore()

@@ -1,3 +1,4 @@
+import {resumen} from './planes.mjs';
 // GEOKATU · Motor CMV-KATU Proactivo de Plataforma ($0 costo, 0 ms, 100% Offline) (SA-12)
 // Reutiliza la filosofia de ranker local sin LLM para resolver 85-90% de preguntas al instante,
 // guiando proactivamente al usuario a la siguiente accion logica segun su estado real.
@@ -25,7 +26,7 @@ export const BASE_CONOCIMIENTO_KATU = Object.freeze([
           respuesta: `Hola ${nombre}. Soy KATU, tu guia en GEOKATU. Aun no tienes un proyecto creado: elige en 10 segundos que quieres lanzar hoy (Agente WhatsApp, Tienda POS, Finanzas, Serie Animada o Finca) y te dejo todo armado.`,
           acciones: [
             { texto: 'Crear mi primer proyecto', accion: 'abrir_onboarding', primario: true },
-            { texto: 'Ver precios y garantia', accion: 'preguntar', query: 'cuanto vale y garantia' },
+            { texto: 'Ver planes', accion: 'preguntar', query: 'cuanto vale y garantia' },
           ],
         };
       }
@@ -57,26 +58,26 @@ export const BASE_CONOCIMIENTO_KATU = Object.freeze([
       const yaTiene = tieneProyectos && blueprintId === 'whatsapp';
       return {
         intentId: 'whatsapp',
-        respuesta: 'El Agente WhatsApp 24/7 responde preguntas, precios y horarios en piloto automatico, y clasifica cierres (@Pedido, @Confirma, @Reagenda) sin mensualidades amarradas.',
+        respuesta: 'El Agente WhatsApp 24/7 responde preguntas, precios y horarios en piloto automatico, y clasifica cierres (@Pedido, @Confirma, @Reagenda) según tu plan mensual.',
         acciones: [
           yaTiene
             ? { texto: 'Abrir mi Agente WhatsApp', accion: 'abrir_modulo', modulo: 'whatsapp', primario: true }
             : { texto: 'Configurar Agente WhatsApp', accion: 'abrir_onboarding', blueprintId: 'whatsapp', primario: true },
-          { texto: 'Ver precios ($180.000)', accion: 'preguntar', query: 'precio garantia' },
+          { texto: 'Ver mensualidades', accion: 'preguntar', query: 'precio garantia' },
         ],
       };
     },
   }),
   Object.freeze({
     id: 'precios_garantia',
-    claves: ['precio', 'precios', 'cuanto vale', 'costo', 'vale', 'pagar', 'pago', 'suscripcion', 'mensualidad', 'plan', 'garantia', 'devolucion', 'recarga', 'saldo', '180000', '50000'],
+    claves: ['precio', 'precios', 'cuanto vale', 'costo', 'vale', 'pagar', 'pago', 'suscripcion', 'mensualidad', 'plan', 'garantia', 'devolucion', 'recarga', 'saldo', '80000', '180000', '360000'],
     pesoBase: 2.5,
     responder({ tieneProyectos }) {
       return {
         intentId: 'precios_garantia',
-        respuesta: 'Modelo prepago transparente: Instalacion $180.000 COP con 3 meses de garantia real y devolucion en 60 dias calendario. Luego recargas solo cuando uses ($50.000 COP), sin mensualidades obligatorias.',
+        respuesta: resumen,
         acciones: [
-          { texto: tieneProyectos ? 'Activar o recargar plan' : 'Empezar gratis ahora', accion: tieneProyectos ? 'abrir_pago' : 'abrir_onboarding', primario: true },
+          { texto: tieneProyectos ? 'Ver mi plan' : 'Empezar gratis ahora', accion: tieneProyectos ? 'abrir_pago' : 'abrir_onboarding', primario: true },
           { texto: 'Ver Billetera y Garantia', accion: 'abrir_modulo', modulo: 'tablas' },
         ],
       };
@@ -280,7 +281,7 @@ export function responderKatuCmv(consulta = '', contexto = {}) {
       respuesta: `Aun no tienes un proyecto activo, ${ctx.nombre}. Si me dices si buscas Agente WhatsApp, Tienda POS, Finanzas, Serie Animada o Finca te guio al instante, o toca abajo para elegir visualmente.`,
       acciones: [
         { texto: 'Elegir que quiero crear', accion: 'abrir_onboarding', primario: true },
-        { texto: 'Ver precios y garantia', accion: 'preguntar', query: 'precio garantia' },
+        { texto: 'Ver planes', accion: 'preguntar', query: 'precio garantia' },
       ],
     };
   }

@@ -96,11 +96,7 @@ async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', li
     return { ok: false, productos: [], agotados: [], alternativas: [] };
   }
   const dirRef = db.collection('Directorio').doc(String(comercioId));
-  let snap = await dirRef.collection('productos').limit(120).get();
-  if (snap.empty) {
-    snap = await dirRef.collection('Inventario').limit(120).get();
-  }
-
+  const snap = await require('../comercio/inventario').paginaProductos(dirRef);
   const q = normalizarTextoMatch(busqueda);
   const tokensQ = q.split(' ').filter((w) => w.length >= 3);
   const disponibles = [];
@@ -114,11 +110,9 @@ async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', li
     const sku = String(p.sku || p.codigo_barras || doc.id).trim();
     const categoria = String(p.categoria || '').trim();
     const precio = Number(p.precio);
-    if (!Number.isFinite(precio) || precio < 0) continue;
+    if (!Number.isFinite(precio) || precio <= 0) continue;
 
-    const stockRaw = p.stock_actual !== undefined ? p.stock_actual : p.stock;
-    const stock = Number.isFinite(Number(stockRaw)) ? Math.max(0, Number(stockRaw)) : 1;
-
+    const stock = require('../comercio/inventario').disponible(p);
     if (q) {
       const hay = normalizarTextoMatch(`${nombre} ${sku} ${categoria}`);
       const exacto = hay.includes(q);
@@ -469,11 +463,27 @@ async function cerrarVentaIdempotente({
       cerrado_en_ms: ahoraMs,
     };
 
+    let preRef, preSnap, pedRef, pedSnap, lockId, lockRef, lockSnap;
+    if (orderId) {
+      preRef = db.collection('wa_preordenes').doc(String(orderId));
+      preSnap = await tx.get(preRef);
+      if(preSnap.exists && preSnap.data()?.version===43)throw new Error('GK43_CONCILIAR_EN_CAJA');
+      if (preSnap.exists && preSnap.data()?.comercioId !== safeCom) throw new Error("PEDIDO_AJENO");
+      pedRef = db
+        .collection('Directorio')
+        .doc(safeCom)
+        .collection('pedidos_entrantes')
+        .doc(String(orderId));
+      pedSnap = await tx.get(pedRef);
+    }
+    if (slotKey) {
+      lockId = `${safeCom}__${sanitizarIdDoc(slotKey, 48)}`;
+      lockRef = db.collection(COLECCIONES_V12.slotLocks).doc(lockId);
+      lockSnap = await tx.get(lockRef);
+    }
     tx.set(concRef, registro, { merge: false });
 
     if (orderId) {
-      const preRef = db.collection('wa_preordenes').doc(String(orderId));
-      const preSnap = await tx.get(preRef);
       if (preSnap.exists) {
         tx.update(preRef, {
           estado: 'confirmada',
@@ -482,12 +492,6 @@ async function cerrarVentaIdempotente({
           actualizado_en_ms: ahoraMs,
         });
       }
-      const pedRef = db
-        .collection('Directorio')
-        .doc(safeCom)
-        .collection('pedidos_entrantes')
-        .doc(String(orderId));
-      const pedSnap = await tx.get(pedRef);
       if (pedSnap.exists) {
         tx.update(pedRef, {
           estado: 'confirmado',
@@ -498,9 +502,6 @@ async function cerrarVentaIdempotente({
     }
 
     if (slotKey) {
-      const lockId = `${safeCom}__${sanitizarIdDoc(slotKey, 48)}`;
-      const lockRef = db.collection(COLECCIONES_V12.slotLocks).doc(lockId);
-      const lockSnap = await tx.get(lockRef);
       if (lockSnap.exists) {
         const lData = lockSnap.data() || {};
         tx.update(lockRef, {

@@ -15,7 +15,7 @@ import {
 } from './katu-bus.mjs?v=sa12';
 
 import {
-  WMS_COLA_KEY,
+  WMS_COLA_KEY, claveWms, ambitoWms,
   normalizarProductoWms,
 } from './katu-wms.mjs?v=sa12';
 
@@ -133,6 +133,8 @@ export function serializarProductoWmsFirestore(prodRaw = {}) {
       stock_piso: { doubleValue: p.stockPiso },
       stock_bodega: { doubleValue: p.stockBodega },
       stock_total: { doubleValue: p.stockTotal },
+      stock_actual: { doubleValue: p.stockTotal },
+      stock_piso_venta: { doubleValue: p.stockPiso },
       minimo: { doubleValue: p.minimo },
       ubicacion: { stringValue: p.ubicacion },
       sede_id: { stringValue: p.sedeId },
@@ -191,7 +193,7 @@ export function aplicarContextoAPerfilWhatsApp(ctxRaw = {}, storage = globalThis
 // Cola offline WMS (Outbox)
 export function cargarColaWmsLocal(storage = globalThis.localStorage) {
   try {
-    const raw = storage?.getItem(WMS_COLA_KEY);
+    const raw = storage?.getItem(claveWms(WMS_COLA_KEY));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -200,9 +202,9 @@ export function cargarColaWmsLocal(storage = globalThis.localStorage) {
 }
 
 export function guardarColaWmsLocal(cola, storage = globalThis.localStorage) {
-  const clean = (Array.isArray(cola) ? cola : []).slice(0, 500);
+  const clean = (Array.isArray(cola) ? cola : []);
   try {
-    storage?.setItem(WMS_COLA_KEY, JSON.stringify(clean));
+    storage?.setItem(claveWms(WMS_COLA_KEY), JSON.stringify(clean));
   } catch {
     // Ignorar cuota
   }
@@ -219,6 +221,8 @@ export function encolarOperacionWms(operacion, storage = globalThis.localStorage
       : cola;
   filtrada.push({
     ...operacion,
+    operacionId: crypto.randomUUID(),
+    soloStock: !!operacion.soloStock && !cola.some(o=>o.tipo==='producto_upsert'&&o.id===operacion.id&&!o.soloStock),
     encoladoMs: Date.now(),
   });
   return guardarColaWmsLocal(filtrada, storage);
@@ -238,7 +242,7 @@ export function fusionarInventariosWms(localList = [], remoteList = [], colaPend
   for (const l of Array.isArray(localList) ? localList : []) {
     const p = normalizarProductoWms(l);
     const rem = mapa.get(p.id);
-    if (!rem || dirtyIds.has(p.id) || p.actualizadoEnMs >= rem.actualizadoEnMs) {
+    if (!rem || dirtyIds.has(p.id)) {
       mapa.set(p.id, p);
     }
   }
@@ -371,8 +375,9 @@ export async function drenarColaWmsNube({
   const cola = cargarColaWmsLocal(storage);
   if (!cola.length) return { ok: true, procesadas: 0, pendientes: 0, estado: 'nube' };
 
+  const cuenta=ambitoWms();
   const sesion = sesionOverride || (await obtenerSesionNube());
-  if (!sesion) return { ok: false, procesadas: 0, pendientes: cola.length, estado: 'offline' };
+  if (!sesion || cuenta!==ambitoWms() || (!sesionOverride && (!cuenta || cuenta!==sesion.uid))) return { ok: false, procesadas: 0, pendientes: cola.length, estado: 'offline' };
 
   const uidEnc = encodeURIComponent(sesion.uid);
   const headers = construirHeadersFirestore({
@@ -381,10 +386,11 @@ export async function drenarColaWmsNube({
     json: true,
   });
 
-  const restantes = [];
+  const confirmadas=new Set(),revisiones=new Map();let conflicto=false;
   let procesadas = 0;
 
   for (const op of cola) {
+    if(cuenta!==ambitoWms()||!op.operacionId)break;
     try {
       let url = '';
       let body = null;
@@ -392,43 +398,47 @@ export async function drenarColaWmsNube({
         const pid = encodeURIComponent(op.payload.id || op.id);
         url = `${FIRESTORE_BASE}/Directorio/${uidEnc}/productos/${pid}`;
         body = serializarProductoWmsFirestore(op.payload);
+        if(op.soloStock){
+          for(const k of Object.keys(body.fields))if(!k.startsWith('stock_')&&k!=='actualizado_en_ms')delete body.fields[k];
+        }
+        url += '?' + Object.keys(body.fields) .map(k=>'updateMask.fieldPaths='+k).join('&');
+        if(op.payload.revisionNube)url+='&currentDocument.updateTime='+encodeURIComponent(op.payload.revisionNube);
+        else url+='&currentDocument.exists=false';
       } else if (op.tipo === 'kardex_create' && op.payload) {
         const mid = encodeURIComponent(op.payload.id || op.id);
         url = `${FIRESTORE_BASE}/Directorio/${uidEnc}/Movimientos_Kardex/${mid}`;
         body = serializarKardexFirestore(op.payload);
       } else {
-        continue;
+        break;
       }
 
-      const res = await fetchImpl(url, {
+      let res = await fetchImpl(url, {
         method: 'PATCH',
         cache: 'no-store',
         headers,
         body: JSON.stringify(body),
       });
-      if (res.ok) {
-        procesadas += 1;
-      } else if (res.status === 403 || res.status === 400) {
-        // Rechazado por regla/esquema: conservar para inspeccion pero detener lote
-        restantes.push(op);
-        break;
-      } else {
-        restantes.push(op);
+      if(res.status===403&&op.tipo==='producto_upsert'&&!op.payload.revisionNube&&!op.soloStock){
+        res=await fetchImpl('/api/wa/v11/comercio',{method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+sesion.token},
+          body:JSON.stringify({accion:'alta',id:op.id,sede:sesion.uid,producto:decodificarDocumentoFirestore(body)})});
       }
-    } catch {
-      restantes.push(op);
-    }
+      if(!res.ok){conflicto=[400,409,412].includes(res.status);break}
+      if(op.tipo==='producto_upsert'){
+        const r=await res.json();
+        if(!r.updateTime)break;
+        revisiones.set(op.id,r.updateTime);
+      }
+      confirmadas.add(op.operacionId);
+      procesadas++;
+    } catch { break; }
   }
-
-  // Anexar las operaciones no iteradas si hubo break temprano
-  const idxDetenido = procesadas + restantes.length;
-  for (let i = idxDetenido; i < cola.length; i++) {
-    restantes.push(cola[i]);
-  }
-
+  if(cuenta!==ambitoWms())return {ok:false,estado:'sesion'};
+  const restantes=cargarColaWmsLocal(storage).filter(o=>!confirmadas.has(o.operacionId));
+  for(const op of restantes)if(op.tipo==='producto_upsert'&&revisiones.has(op.id))op.payload.revisionNube=revisiones.get(op.id);
   guardarColaWmsLocal(restantes, storage);
   return {
-    ok: restantes.length === 0,
+    ok: restantes.length === 0, revisiones, conflicto,
     procesadas,
     pendientes: restantes.length,
     estado: restantes.length === 0 ? 'nube' : 'pendiente',
@@ -439,23 +449,26 @@ export async function cargarInventarioWmsNube({
   sesionOverride = null,
   fetchImpl = globalThis.fetch,
 } = {}) {
+  const cuenta=ambitoWms();
   const sesion = sesionOverride || (await obtenerSesionNube());
-  if (!sesion) return { ok: false, estado: 'offline', productos: [] };
+  if (!sesion || cuenta!==ambitoWms() || (!sesionOverride && (!cuenta || cuenta!==sesion.uid))) return { ok: false, estado: 'offline', productos: [] };
   const uidEnc = encodeURIComponent(sesion.uid);
   const headers = construirHeadersFirestore({
     token: sesion.token,
     appCheckToken: sesion.appCheckToken,
   });
   try {
-    const res = await fetchImpl(`${FIRESTORE_BASE}/Directorio/${uidEnc}/productos?pageSize=200`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers,
-    });
-    if (res.status === 404 || res.status === 403) return { ok: false, estado: 'sin_datos', productos: [] };
-    if (!res.ok) return { ok: false, estado: 'error_' + res.status, productos: [] };
-    const json = await res.json();
-    const docs = Array.isArray(json?.documents) ? json.documents : [];
+    const docs=[];
+    let cursor='';
+    do {
+      const url=FIRESTORE_BASE+'/Directorio/'+uidEnc+'/productos?pageSize=200'+(cursor?'&pageToken='+encodeURIComponent(cursor):'');
+      const res=await fetchImpl(url,{method:'GET',cache:'no-store',headers});
+      if(!res.ok)return {ok:false,estado:'error_'+res.status,productos:[]};
+      const pagina=await res.json();
+      docs.push(...(pagina.documents||[]));
+      if(!pagina.nextPageToken||pagina.nextPageToken===cursor)break;
+      cursor=pagina.nextPageToken;
+    }while(docs.length<2000);
     const productos = docs
       .map((d) => {
         const dec = decodificarDocumentoFirestore(d);
@@ -463,9 +476,9 @@ export async function cargarInventarioWmsNube({
         const docId = String(d.name || '').split('/').pop() || dec.id;
         return normalizarProductoWms({
           ...dec,
-          id: docId,
-          stockPiso: dec.stock_piso ?? dec.stockPiso ?? dec.stock ?? 0,
-          stockBodega: dec.stock_bodega ?? dec.stockBodega ?? 0,
+          id: docId, revisionNube:d.updateTime||'',
+          stockPiso: dec.stock_actual != null ? Math.max(0,dec.stock_actual - Number(dec.stock_bodega || 0)) : dec.stock_piso ?? dec.stock_piso_venta ?? dec.stockPiso ?? dec.stock ?? 0,
+          stockBodega: Math.min(dec.stock_actual ?? Infinity, dec.stock_bodega ?? dec.stockBodega ?? 0),
           sedeId: dec.sede_id ?? dec.sedeId ?? 'principal',
           actualizadoEnMs: dec.actualizado_en_ms ?? dec.actualizadoEnMs ?? Date.now(),
         });
@@ -477,4 +490,4 @@ export async function cargarInventarioWmsNube({
   }
 }
 
-export { suscribirSesionFirebase };
+export { suscribirSesionFirebase, obtenerSesionNube };

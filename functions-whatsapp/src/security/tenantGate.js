@@ -75,6 +75,11 @@ async function resolverTenantActivo(db, phoneNumberId) {
     return { ok: false, codigo: 'COMERCIO_INEXISTENTE_DIRECTORIO', comercioId };
   }
   const dirData = dirSnap.data() || {};
+  if(process.env.GK_PLANES_ESTRICTOS==='1'||dirData.gk_hasta!=null){
+    const sus=await db.collection('gk_suscripciones').doc(comercioId).get();
+    if(!require('../comercio/canal').revisado(data))return {ok:false,codigo:'REVISION_PENDIENTE',comercioId};
+    if(!require('../comercio/portal').activa(sus.data()))return {ok:false,codigo:'PLAN_INACTIVO',comercioId};
+  }
   const estadoMod = String(dirData.estado_moderacion || 'pendiente').toLowerCase().trim();
   if (dirSnap.exists && ESTADOS_MODERACION_BLOQUEADOS.has(estadoMod)) {
     return { ok: false, codigo: 'COMERCIO_MODERACION_NO_ACTIVA', comercioId, estadoMod };
@@ -84,6 +89,7 @@ async function resolverTenantActivo(db, phoneNumberId) {
     ok: true,
     tenant: {
       ...data,
+      reservasGK: Number(dirData.gk_hasta||0)>Date.now(),
       id: tenantDoc.id,
       comercioId,
       phone_number_id: pid,

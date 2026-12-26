@@ -1,6 +1,6 @@
 import GeokatuDB from './core-db.js';
 import { db } from './firebase-config.js'; 
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { doc, getDoc, collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // === ARQUITECTURA DE ESTADO COORDINADO (SECCIÓN 5 LIBRO TÉCNICO) ===
 let mapa;
@@ -2363,6 +2363,30 @@ function actualizarCapasLejanasWebGL(elegibles, modoZoom) {
 // =========================================================================
 // 🛰️ MOTOR PRINCIPAL DE BARRIDO DIFERENCIAL, ROTACIÓN Y COLISIONES
 // =========================================================================
+let vigenciasGK = new Map();
+let detenerRadarGK,venceRadarGK;
+function pintarRadarGK(){
+    clearTimeout(venceRadarGK);
+    let proximo=Infinity;
+    for(const [uid,hasta] of vigenciasGK){
+      if(hasta<=Date.now())vigenciasGK.delete(uid);
+      else proximo=Math.min(proximo,hasta);
+    }
+    if(Number.isFinite(proximo))venceRadarGK=setTimeout(pintarRadarGK,Math.min(2147483647,Math.max(1,proximo-Date.now()+1)));
+    if(mapa&&datosDescargados)window.barridoRadar();
+}
+function refrescarRadarGK(){
+    detenerRadarGK?.();
+    vigenciasGK.clear();pintarRadarGK();
+    if(document.hidden||!navigator.onLine)return;
+    detenerRadarGK=onSnapshot(query(collection(db,'gk_radar'),where('hasta','>',Date.now())),{includeMetadataChanges:true},snap=>{
+      vigenciasGK=new Map(snap.metadata.fromCache?[]:snap.docs.map(d=>[d.id,d.data().hasta]));
+      pintarRadarGK();
+    },()=>{vigenciasGK.clear();pintarRadarGK()});
+}
+for(const evento of ['online','offline'])window.addEventListener(evento,refrescarRadarGK);
+setTimeout(refrescarRadarGK,0);
+document.addEventListener('visibilitychange',refrescarRadarGK);
 window.barridoRadar = function(filtroTexto = "", opciones = {}) {
     if (!datosDescargados || !mapa) return;
 
@@ -2376,6 +2400,7 @@ window.barridoRadar = function(filtroTexto = "", opciones = {}) {
     // 1. Filtrar universo elegible del directorio público
     let filtrados = (dbDirectorio || []).filter(p => {
         if (!p) return false;
+        if (['comercios','negocios'].includes(catActiva) && !(vigenciasGK.get(String(p.codigo || p.id))>Date.now())) return false;
         if (filtroEanIds && !filtroEanIds.includes(String(p.codigo || p.id))) return false;
 
         if (catActiva === 'inmuebles') {

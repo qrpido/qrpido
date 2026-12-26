@@ -70,7 +70,7 @@ function crearHerramientasCatalogoSoloLectura({ db, comercioId }) {
         if (!haystack.includes(termino)) continue;
       }
 
-      const stockReal = Number.isFinite(Number(p.stock)) ? Math.max(0, Number(p.stock)) : 0;
+      const stockReal = require('../comercio/inventario').disponible(p);
       const precioOficial = Number.isFinite(Number(p.precio)) ? Number(p.precio) : null;
 
       resultados.push({
@@ -116,7 +116,7 @@ function crearHerramientasCatalogoSoloLectura({ db, comercioId }) {
       return { encontrado: true, productoId: pid, disponible: false, stock: 0, motivo: 'INACTIVO' };
     }
 
-    const stockReal = Number.isFinite(Number(p.stock)) ? Math.max(0, Number(p.stock)) : 0;
+    const stockReal = require('../comercio/inventario').disponible(p);
     const precioOficial = Number.isFinite(Number(p.precio)) ? Number(p.precio) : null;
 
     return {
