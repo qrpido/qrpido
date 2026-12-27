@@ -414,6 +414,7 @@ export function escribirCachePublica(storage, idNegocio, productos, meta = {}) {
     catalogo_version: meta.catalogoVersion ? String(meta.catalogoVersion) : null,
     disponibilidad_rev: nextRev,
     estructura_rev: nextEst,
+    precios_rev: Number.isFinite(Number(meta.preciosRev)) ? Number(meta.preciosRev) : 0,
     guardado_en_ms: Number.isFinite(Number(meta.ahoraMs)) ? Number(meta.ahoraMs) : Date.now(),
     productos: limpios,
   };
@@ -500,6 +501,7 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
     catalogo_version: parsed.catalogo_version ? String(parsed.catalogo_version) : null,
     disponibilidad_rev: Number.isFinite(Number(parsed.disponibilidad_rev)) ? Number(parsed.disponibilidad_rev) : 0,
     estructura_rev: Number.isFinite(Number(parsed.estructura_rev)) ? Number(parsed.estructura_rev) : 0,
+    precios_rev: Number.isFinite(Number(parsed.precios_rev)) ? Number(parsed.precios_rev) : 0,
     razon: 'ok',
   };
 }
@@ -642,6 +644,7 @@ export async function resolverCatalogoPublico({
   ahoraMs = Date.now(),
 }) {
   const idStr = String(idNegocio || '');
+  const revalidarPorVersiones = Boolean(filtros && filtros.revalidarPorVersiones);
   const forzarNube = Boolean(filtros && (filtros.forzarNube || filtros.reconexion || filtros.consultarProyeccion));
   const tienePaginacion = Boolean(filtros && filtros.startAfterDoc);
 
@@ -651,7 +654,7 @@ export async function resolverCatalogoPublico({
     // R3: Evitar doble lectura del documento raíz cuando ya fue obtenido en la misma operación
     const infoLocal = (infoNegocio && infoNegocio.success && infoNegocio.vigente !== false)
       ? infoNegocio
-      : await getDetails(idStr, { forzarRed: forzarNube && online });
+      : await getDetails(idStr, { forzarRed: (forzarNube || revalidarPorVersiones) && online });
     if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
       throw new Error(infoLocal?.error || 'No se pudo rutear el catalogo.');
     }
@@ -663,6 +666,7 @@ export async function resolverCatalogoPublico({
     const versionRemota = dataNeg.catalogo_version ? String(dataNeg.catalogo_version) : null;
     const dispRevRemota = Number.isFinite(Number(dataNeg.disponibilidad_version)) ? Number(dataNeg.disponibilidad_version) : 0;
     const estRevRemota = Number.isFinite(Number(dataNeg.catalogo_estructura_rev)) ? Number(dataNeg.catalogo_estructura_rev) : 0;
+    const preciosRevRemota = Number.isFinite(Number(dataNeg.precios_version)) ? Number(dataNeg.precios_version) : 0;
     const urlJsonCatalogo = typeof dataNeg.catalogo_json_url === 'string' && dataNeg.catalogo_json_url.trim()
       ? dataNeg.catalogo_json_url.trim()
       : null;
@@ -672,19 +676,23 @@ export async function resolverCatalogoPublico({
       const versionCoincide = Boolean(versionRemota && estadoCache.catalogo_version === versionRemota);
       const estructuraCoincide = estRevRemota <= estadoCache.estructura_rev;
       const sinCambioDisp = dispRevRemota <= estadoCache.disponibilidad_rev && estructuraCoincide;
+      const sinCambioPrecios = preciosRevRemota <= (estadoCache.precios_rev || 0);
       const cubiertaPorMapa = estructuraCoincide && coberturaMapaDemostrable(
         estadoCache.productos,
         mapaPreciosRaiz,
         estRevRemota,
         estadoCache.estructura_rev,
       );
-      const dispCubierta = sinCambioDisp || cubiertaPorMapa;
+      const dispCubierta = (sinCambioDisp && sinCambioPrecios) || cubiertaPorMapa;
 
       if (!online || (versionCoincide && dispCubierta)) {
-        const hidratados = fusionarMapaPreciosYDisponibilidad(estadoCache.productos, mapaPreciosRaiz, {
-          soloPublico: true,
-          desconectado: !online,
-        });
+        const soloSinCambios = Boolean(online && versionCoincide && sinCambioDisp && sinCambioPrecios);
+        const hidratados = soloSinCambios
+          ? sanitizarListaPublica(estadoCache.productos)
+          : fusionarMapaPreciosYDisponibilidad(estadoCache.productos, mapaPreciosRaiz, {
+              soloPublico: true,
+              desconectado: !online,
+            });
         if (hidratados.length > 0 || (online && versionCoincide && sinCambioDisp)) {
           const revPersistir = online && dispCubierta
             ? Math.max(estadoCache.disponibilidad_rev, dispRevRemota)
@@ -692,11 +700,15 @@ export async function resolverCatalogoPublico({
           const estPersistir = online && estructuraCoincide
             ? Math.max(estadoCache.estructura_rev, estRevRemota)
             : estadoCache.estructura_rev;
+          const preciosPersistir = online && dispCubierta
+            ? Math.max(estadoCache.precios_rev || 0, preciosRevRemota)
+            : (estadoCache.precios_rev || 0);
 
           const resWrite = escribirCachePublica(storage, idStr, hidratados, {
             catalogoVersion: versionRemota || estadoCache.catalogo_version,
             disponibilidadRev: revPersistir,
             estructuraRev: estPersistir,
+            preciosRev: preciosPersistir,
             desconectado: !online,
             controlador,
             ticket,
@@ -705,6 +717,9 @@ export async function resolverCatalogoPublico({
           if (resWrite.descartada) {
             return { success: false, descartada: true, vigente: false, data: [], razon: resWrite.razon };
           }
+          const origenCache = revalidarPorVersiones
+            ? (soloSinCambios ? 'cache_revalidado' : 'cache_delta_mapa')
+            : 'cache';
           return {
             success: true,
             vigente: Boolean(online),
@@ -713,9 +728,11 @@ export async function resolverCatalogoPublico({
             desdeCache: true,
             offline: !online,
             porConfirmar: !online,
-            origen: 'cache',
+            origen: origenCache,
+            lecturasProductos: 0,
             disponibilidad_rev: revPersistir,
             estructura_rev: estPersistir,
+            precios_rev: preciosPersistir,
           };
         }
       }
@@ -797,6 +814,7 @@ export async function resolverCatalogoPublico({
         catalogoVersion: versionRemota,
         disponibilidadRev: maxRevDocs,
         estructuraRev: estRevRemota,
+        preciosRev: preciosRevRemota,
         controlador,
         ticket,
         ahoraMs,

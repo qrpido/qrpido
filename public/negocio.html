@@ -1364,8 +1364,9 @@
                 if (!ticket) return { ok: false, vigente: false, descartada: true };
                 try {
                     await serviciosListos;
-                    const forzarProyeccion = motivo !== 'inicial';
-                    const resNegocio = await GeokatuDB.RadarService.obtenerNegocio(idObjetivo, { forzarRed: forzarProyeccion });
+                    const esForzadoManual = motivo === 'manual_forzado';
+                    const esIncremental = !esForzadoManual;
+                    const resNegocio = await GeokatuDB.RadarService.obtenerNegocio(idObjetivo, { forzarRed: true });
                     if (resNegocio.success && resNegocio.data) {
                         if (idObjetivo !== idNegocio) return { ok: false, vigente: false, descartada: true };
                         try { localStorage.setItem('geokatu_cache_neg_' + idObjetivo, JSON.stringify(resNegocio.data)); } catch {}
@@ -1373,8 +1374,8 @@
                     }
                     const resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idObjetivo, {
                         limite: 2000,
-                        forzarNube: forzarProyeccion,
-                        reconexion: motivo === 'online' || motivo === 'visibilitychange' || motivo === 'pageshow',
+                        forzarNube: esForzadoManual,
+                        revalidarPorVersiones: esIncremental,
                         infoNegocio: resNegocio,
                         controlador: syncCatalogoGK,
                         ticket,

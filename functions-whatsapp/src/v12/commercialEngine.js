@@ -91,47 +91,50 @@ async function leerReglasComercio(db, comercioId) {
   }
 }
 
-async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', limite = 12, reglas = {} }) {
+async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', limite = 12, reglas = {}, tenant = null, fetchJson = null, metricas = null }) {
   if (!db || !comercioId) {
     return { ok: false, productos: [], agotados: [], alternativas: [] };
   }
-  const dirRef = db.collection('Directorio').doc(String(comercioId));
-  const snap = await require('../comercio/inventario').paginaProductos(dirRef);
   const q = normalizarTextoMatch(busqueda);
   const tokensQ = q.split(' ').filter((w) => w.length >= 3);
+  const capLimite = Math.max(1, Math.min(Number(limite) || 5, 12));
+  const { consultarProductosAcotados } = require('../comercio/catalogoIndex');
+  const resAcotado = await consultarProductosAcotados({
+    db,
+    comercioId: String(comercioId),
+    tenant,
+    tokens: tokensQ,
+    queryNorm: q,
+    resumen: !q,
+    maxCandidatos: Math.min(capLimite, 5),
+    fetchJson,
+    metricas,
+  });
+
   const disponibles = [];
   const agotados = [];
 
-  for (const doc of snap.docs) {
-    const p = doc.data() || {};
-    if (p.activo === false || p.eliminado === true) continue;
-    const nombre = String(p.nombre || p.titulo || '').trim();
-    if (!nombre) continue;
-    const sku = String(p.sku || p.codigo_barras || doc.id).trim();
-    const categoria = String(p.categoria || '').trim();
-    const precio = Number(p.precio);
-    if (!Number.isFinite(precio) || precio <= 0) continue;
-
-    const stock = require('../comercio/inventario').disponible(p);
+  for (const p of resAcotado.items || []) {
+    if (p.precio === null || p.precio <= 0) continue;
     if (q) {
-      const hay = normalizarTextoMatch(`${nombre} ${sku} ${categoria}`);
+      const hay = normalizarTextoMatch(`${p.nombre} ${p.sku} ${p.categoria}`);
       const exacto = hay.includes(q);
       const parcial = tokensQ.length > 0 && tokensQ.some((t) => hay.includes(t));
       if (!exacto && !parcial) continue;
     }
 
     const item = {
-      productoId: doc.id,
-      sku,
-      nombre,
-      categoria,
-      precio: Math.round(precio),
-      stock,
+      productoId: p.productoId,
+      sku: p.sku,
+      nombre: p.nombre,
+      categoria: p.categoria,
+      precio: Math.round(p.precio),
+      stock: p.stock,
       duracion_min: Number.isFinite(Number(p.duracion_min)) ? Number(p.duracion_min) : 45,
       moneda: p.moneda || 'COP',
     };
 
-    if (stock > 0) disponibles.push(item);
+    if (p.stock > 0) disponibles.push(item);
     else agotados.push(item);
   }
 
@@ -585,6 +588,7 @@ async function evaluarFlujoComercialDeterminista({
           comercioId: tenant.comercioId,
           chat,
           estado_comercial: 'CANCELADO_USUARIO',
+          proxima_accion_ms: null,
           actualizado_en_ms: ahoraMs,
           expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
         },
@@ -727,6 +731,7 @@ async function evaluarFlujoComercialDeterminista({
       busqueda: limpioBusqueda,
       limite: 5,
       reglas,
+      tenant,
     });
 
     if (!cat.productos.length && cat.agotados.length) {
@@ -760,6 +765,7 @@ async function evaluarFlujoComercialDeterminista({
             ultimo_producto_interes: cat.productos[0].nombre,
             last_user_msg_ms: ahoraMs,
             retoma_count: 0,
+            proxima_accion_ms: ahoraMs + 15 * 60 * 1000,
             actualizado_en_ms: ahoraMs,
             expiresAt: new Date(ahoraMs + DEFAULT_SESSION_TTL_MS),
           },

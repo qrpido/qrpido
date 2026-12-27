@@ -279,6 +279,7 @@ test('4. Retoma scheduler respeta T+15m, T+2h, INACTIVO_CERRADO y bloqueo fuera 
       ultimo_producto_interes: 'Pollo frito combo',
       last_user_msg_ms: base - 20 * 60000,
       ventana_24h_expira_en_ms: base + 20 * 3600000,
+      proxima_accion_ms: base - 5 * 60000,
       retoma_count: 0,
     },
     'wa12_ops_sessions/CO00013__c_fuera24': {
@@ -287,6 +288,7 @@ test('4. Retoma scheduler respeta T+15m, T+2h, INACTIVO_CERRADO y bloqueo fuera 
       estado_comercial: 'carrito_activo',
       last_user_msg_ms: base - 25 * 3600000,
       ventana_24h_expira_en_ms: base - 3600000,
+      proxima_accion_ms: base - 3600000,
       retoma_count: 1,
       consent_flag: true,
     },

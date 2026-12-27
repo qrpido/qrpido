@@ -126,6 +126,44 @@ const _SCHEMA = {
 // 2. CACHÉ EN MEMORIA (Privado)
 // ==========================================
 const _cacheLocales = {};
+// R6: Registro único de listeners de inventario por comercio para evitar suscripciones duplicadas en el mismo dispositivo
+const _listenersInventarioCompartidos = new Map();
+function _suscribirInventarioCompartido(idNegocio, manejador) {
+    const id = String(idNegocio || '');
+    if (!id || typeof manejador !== 'function') return () => {};
+    let entrada = _listenersInventarioCompartidos.get(id);
+    if (!entrada) {
+        const suscriptores = new Set();
+        const productosRef = collection(db, `${_SCHEMA.ColeccionDirectorio}/${id}/${_SCHEMA.SubColeccionProductos}`);
+        const q = query(productosRef, where("eliminado", "==", false));
+        const unsubFs = onSnapshot(q, { includeMetadataChanges: false }, (snapshot) => {
+            const cambios = snapshot.docChanges();
+            suscriptores.forEach((fn) => {
+                try { fn(cambios, snapshot); } catch {}
+            });
+        }, (err) => {
+            console.warn("[Inventario Compartido] Conexión interrumpida:", err.message);
+        });
+        entrada = { suscriptores, unsubFs };
+        _listenersInventarioCompartidos.set(id, entrada);
+    }
+    entrada.suscriptores.add(manejador);
+    return () => {
+        const actual = _listenersInventarioCompartidos.get(id);
+        if (!actual) return;
+        actual.suscriptores.delete(manejador);
+        if (actual.suscriptores.size === 0) {
+            try { actual.unsubFs(); } catch {}
+            _listenersInventarioCompartidos.delete(id);
+        }
+    };
+}
+function _detenerTodosListenersInventario() {
+    for (const [, entrada] of _listenersInventarioCompartidos.entries()) {
+        try { entrada.unsubFs(); } catch {}
+    }
+    _listenersInventarioCompartidos.clear();
+}
 const _cacheContactos = {};
 
 // ==========================================
@@ -1019,19 +1057,19 @@ const GeokatuDB = {
         escucharCambiosStock: (idNegocio, callback) => {
             if (!_verificarAcceso()) return () => {};
             try {
-                const productosRef = collection(db, `${_SCHEMA.ColeccionDirectorio}/${idNegocio}/${_SCHEMA.SubColeccionProductos}`);
-                return onSnapshot(productosRef, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
+                return _suscribirInventarioCompartido(idNegocio, (cambios) => {
+                    cambios.forEach((change) => {
                         if (change.type === "modified" || change.type === "added") {
                             callback({ id_prod: change.doc.id, ...change.doc.data() });
                         }
                     });
                 });
-           } catch (e) {
+            } catch (e) {
                 console.warn("[GEOKATU] Error en radar en vivo de stock:", e);
                 return () => {};
             }
         },
+        detenerListenersInventario: () => _detenerTodosListenersInventario(),
 /**
          * Asienta entrada de mercancía con Costo Promedio Ponderado (CPP)
          * Soporta productos bonificados ($0) sin romper márgenes ni Kardex.
@@ -2567,7 +2605,7 @@ obtenerContactoComercio: async (idNegocio) => {
                     if (f && f.startAfterDoc) queryConstraints.push(startAfter(f.startAfterDoc));
                     const q = query(productosRef, ...queryConstraints);
 
-                    const forzar = Boolean(f && (f.forzarNube || f.reconexion || f.consultarProyeccion));
+                    const forzar = Boolean(f && (f.forzarNube || f.reconexion || f.consultarProyeccion || f.revalidarPorVersiones));
                     let querySnapshot;
                     if (forzar) {
                         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -4243,65 +4281,48 @@ obtenerDestinoPOS: async (idNegocio) => {
             if (!_verificarAcceso() || !navigator.onLine) return () => {};
             try {
                 const claveCache = `geokatu_catalogo_${idNegocio}`;
-                
-                // 1. Hidratación inicial del Map en memoria para evitar lecturas sincrónicas de disco
                 const catalogoArray = JSON.parse(localStorage.getItem(claveCache) || "[]");
                 const catalogoMap = new Map();
                 catalogoArray.forEach(p => catalogoMap.set(p.id_prod, p));
-
                 let debounceTimer = null;
 
-                const productosRef = collection(db, `${_SCHEMA.ColeccionDirectorio}/${idNegocio}/${_SCHEMA.SubColeccionProductos}`);
-                const q = query(productosRef, where("eliminado", "==", false));
-
-                const unsubscribe = onSnapshot(q, { includeMetadataChanges: false }, (snapshot) => {
+                const unsubscribe = _suscribirInventarioCompartido(idNegocio, (cambios) => {
                     let huboModificacion = false;
-
-                    snapshot.docChanges().forEach((change) => {
+                    cambios.forEach((change) => {
                         if (change.type === "modified") {
                             const data = change.doc.data();
                             const prodId = change.doc.id;
                             const nuevoStock = data.stock_actual !== undefined ? data.stock_actual : 0;
                             const nuevoPrecio = data.precio !== undefined ? Number(data.precio) : null;
-
-                            // Actualización O(1) directa en RAM
                             const item = catalogoMap.get(prodId);
                             if (item) {
                                 item.stock_actual = nuevoStock;
                                 if (nuevoPrecio !== null) item.precio = nuevoPrecio;
                                 huboModificacion = true;
                             }
-
-                            // Notificación instantánea a la UI (sin bloqueo de disco)
                             if (typeof callbackDelta === 'function') {
                                 callbackDelta({ id_prod: prodId, stock_actual: nuevoStock, precio: nuevoPrecio });
                             }
                         }
                     });
-
-                    // 2. Debounce de 500ms para volcar el Map a localStorage únicamente cuando la ráfaga cese
                     if (huboModificacion) {
                         clearTimeout(debounceTimer);
                         debounceTimer = setTimeout(() => {
                             try {
-                                const payloadArray = Array.from(catalogoMap.values());
-                                localStorage.setItem(claveCache, JSON.stringify(payloadArray));
+                                localStorage.setItem(claveCache, JSON.stringify(Array.from(catalogoMap.values())));
                             } catch (errStorage) {
                                 console.warn("[Semáforo Stock] Cuota de almacenamiento excedida:", errStorage);
                             }
                         }, 500);
                     }
-                }, (err) => {
-                    console.warn("[Semáforo Stock] Conexión interrumpida o terminal offline:", err.message);
                 });
 
-                // Retornar función de limpieza que cancela el timer pendiente y desuscribe Firestore
                 return () => {
                     clearTimeout(debounceTimer);
                     unsubscribe();
                 };
             } catch (e) {
-                console.warn("[Semáforo Stock] Error al inicializar listener:", e.message);
+                console.warn("[Semáforo Stock] Error inicializando listener:", e.message);
                 return () => {};
             }
         },

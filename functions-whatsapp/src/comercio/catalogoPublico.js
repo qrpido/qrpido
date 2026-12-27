@@ -80,11 +80,26 @@ function firmaPublica(doc) {
 }
 
 /**
- * Sincroniza la proyección pública leyendo el documento privado vigente dentro de una
- * transacción atómica, propagando disponibilidad_version, catalogo_estructura_rev (en altas/bajas)
- * y mapa_precios en Directorio/{uid} únicamente cuando la vista pública cambia.
+ * R4: Filtro previo seguro sin lecturas de Firestore.
+ * Cuando before y after existen y producen una proyección pública idéntica (ej. solo cambia costo,
+ * margen, proveedor o stock pasa de 10 a 9), omitir la transacción ahorra 3 lecturas y preserva
+ * intacta la protección ante eventos fuera de orden, bajas, altas y duplicados.
  */
-async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _afterData, ahoraMs = Date.now()) {
+function esCambioPuramentePrivado(productoId, beforeData, afterData, uid) {
+  if (!beforeData || !afterData || typeof beforeData !== 'object' || typeof afterData !== 'object') {
+    return false;
+  }
+  const prevProj = proyectarProducto(productoId, beforeData, uid);
+  const nextProj = proyectarProducto(productoId, afterData, uid);
+  if (!prevProj || !nextProj) return false;
+  return firmaPublica(prevProj) === firmaPublica(nextProj);
+}
+
+async function sincronizarProductoPublico(db, uid, productoId, beforeData, afterData, ahoraMs = Date.now(), opciones = {}) {
+  if (!opciones?.forzarVerificacion && esCambioPuramentePrivado(productoId, beforeData, afterData, uid)) {
+    return { accion: 'sin_cambios', omitidoPorFiltroPrevio: true, lecturas: 0 };
+  }
+
   const dirRef = db.doc('Directorio/' + uid);
   const prodRef = db.doc('Directorio/' + uid + '/productos/' + productoId);
   const pubRef = db.doc('Directorio/' + uid + '/catalogo_publico/' + productoId);
@@ -106,7 +121,7 @@ async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _aft
     const nuevaRev = Math.max(ahoraMs, prevRev + 1);
 
     if (!next) {
-      if (!pubSnap.exists) return { accion: 'sin_cambios' };
+      if (!pubSnap.exists) return { accion: 'sin_cambios', lecturas: 3 };
       await writer.delete(pubRef);
       if (dirSnap.exists) {
         const entradaBorrado = {
@@ -118,14 +133,15 @@ async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _aft
         }
         await writer.set(dirRef, entradaBorrado, { merge: true });
       }
-      return { accion: 'eliminado', disponibilidad_rev: nuevaRev, catalogo_estructura_rev: nuevaRev };
+      return { accion: 'eliminado', disponibilidad_rev: nuevaRev, catalogo_estructura_rev: nuevaRev, lecturas: 3 };
     }
 
     if (pubSnap.exists && firmaPublica(pubSnap.data()) === firmaPublica(next)) {
-      return { accion: 'sin_cambios' };
+      return { accion: 'sin_cambios', lecturas: 3 };
     }
 
     const esCreacion = !pubSnap.exists;
+    const precioCambio = !pubSnap.exists || Number(pubSnap.data()?.precio) !== next.precio;
     const docPublico = { ...next, disponibilidad_rev: nuevaRev, actualizado_en_ms: ahoraMs };
     await writer.set(pubRef, docPublico, { merge: false });
     if (dirSnap.exists) {
@@ -133,9 +149,8 @@ async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _aft
         disponibilidad_version: nuevaRev,
         mapa_precios: { [productoId]: [next.precio, next.disponible ? 0 : 1] },
       };
-      if (esCreacion) {
-        patchDir.catalogo_estructura_rev = nuevaRev;
-      }
+      if (esCreacion) patchDir.catalogo_estructura_rev = nuevaRev;
+      if (precioCambio) patchDir.precios_version = nuevaRev;
       await writer.set(dirRef, patchDir, { merge: true });
     }
     return {
@@ -143,6 +158,7 @@ async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _aft
       doc: docPublico,
       disponibilidad_rev: nuevaRev,
       ...(esCreacion ? { catalogo_estructura_rev: nuevaRev } : {}),
+      lecturas: 3,
     };
   };
 
@@ -192,4 +208,10 @@ async function sincronizarComercio(db, uid, { confirmar = false, ahoraMs = Date.
   return { uid, confirmar, actualizados, sinCambios, eliminados };
 }
 
-module.exports = { proyectarProducto, firmaPublica, sincronizarProductoPublico, sincronizarComercio };
+module.exports = {
+  proyectarProducto,
+  firmaPublica,
+  esCambioPuramentePrivado,
+  sincronizarProductoPublico,
+  sincronizarComercio,
+};

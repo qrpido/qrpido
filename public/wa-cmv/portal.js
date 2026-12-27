@@ -436,20 +436,16 @@
   new MutationObserver(() => {
     if (view.classList.contains('is-active')){prepare();void revisarCanal()}
   }).observe(view, { attributes: true, attributeFilter: ['class'] });
-  auth.onAuthStateChanged((u) => {
-    unsubscribe?.();
-    clear();
-    heads = [];
-    render();
-    session = attempt = null;
-    user = u;ficha.replaceChildren();revision++;
-    $('meta').disabled = true;
-    if (!u) {
-      say('note', 'Inicia sesión para abrir tu bandeja.');
-      say('meta-note', 'Inicia sesión para conectar.');
-      return;
+  const LIMITE_BANDEJA_CHATS = 50;
+  function desconectarBandeja() {
+    if (typeof unsubscribe === 'function') {
+      try { unsubscribe(); } catch (_) {}
+      unsubscribe = null;
     }
-    if (view.classList.contains('is-active')){prepare();void revisarCanal()}
+  }
+  function conectarBandeja(u) {
+    desconectarBandeja();
+    if (!u || document.visibilityState === 'hidden') return;
     say('note', 'Cargando chats…');
     unsubscribe = firebase
       .firestore()
@@ -458,6 +454,7 @@
       .collection('wa11_chats')
       .where('until', '>', Date.now())
       .orderBy('until', 'desc')
+      .limit(LIMITE_BANDEJA_CHATS)
       .onSnapshot(
         (s) => {
           if (user !== u) return;
@@ -473,7 +470,7 @@
           try {
             const d = await post('bandeja', {});
             if (user !== u) return;
-            heads = Array.isArray(d.heads) ? d.heads : [];
+            heads = Array.isArray(d.heads) ? d.heads.slice(0, LIMITE_BANDEJA_CHATS) : [];
             render();
             say('note', heads.length ? 'Elige una conversación.' : 'No hay conversaciones abiertas.');
           } catch (_) {
@@ -484,6 +481,27 @@
           }
         },
       );
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') desconectarBandeja();
+    else if (user) conectarBandeja(user);
+  });
+  window.addEventListener('pagehide', desconectarBandeja);
+  auth.onAuthStateChanged((u) => {
+    desconectarBandeja();
+    clear();
+    heads = [];
+    render();
+    session = attempt = null;
+    user = u;ficha.replaceChildren();revision++;
+    $('meta').disabled = true;
+    if (!u) {
+      say('note', 'Inicia sesión para abrir tu bandeja.');
+      say('meta-note', 'Inicia sesión para conectar.');
+      return;
+    }
+    if (view.classList.contains('is-active')){prepare();void revisarCanal()}
+    conectarBandeja(u);
   });
   setInterval(() => {
     for (const row of $('log').children)

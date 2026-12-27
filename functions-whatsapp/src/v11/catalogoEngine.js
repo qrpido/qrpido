@@ -6,6 +6,7 @@ const { normalizarTextoMatch: n } = require('../playbooks/playbookEngine');
 const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
 const { buildButtons, buildOptions } = require('./interactive');
 const { leerReglasComercio, seleccionarVentaCruzada } = require('../v12/commercialEngine');
+const { consultarProductosAcotados } = require('../comercio/catalogoIndex');
 
 const DRAFT_TTL_MS = 15 * 60000;
 const STOP_CAT = new Set([
@@ -23,31 +24,21 @@ function formatoCop(valor, moneda = 'COP') {
   return `$${num.toLocaleString('es-CO')} ${moneda}`;
 }
 
-async function leerProductosTenant(db, comercioId, objetivo, resumen=false) {
-  const dirDoc = db.collection('Directorio').doc(comercioId);
-  const snap = await require('../comercio/inventario').paginaProductos(dirDoc,objetivo,resumen);
-  const items = [];
-  for (const doc of snap?.docs || []) {
-    const p = doc.data() || {};
-    if (p.activo === false) continue;
-    const nombre = String(p.nombre || p.titulo || '').trim();
-    if (!nombre) continue;
-    const precioNum = Number(p.precio);
-    const precio = Number.isFinite(precioNum) && precioNum > 0 ? precioNum : null;
-    const stock = require('../comercio/inventario').disponible(p);
-    items.push({
-      productoId: doc.id,
-      sku: String(p.sku || doc.id).trim(),
-      nombre,
-      categoria: String(p.categoria || '').trim(),
-      descripcion: String(p.descripcion || p.cuerpo_articulo || '').trim(),
-      precio,
-      moneda: String(p.moneda || 'COP').trim() || 'COP',
-      stock,
-      disponible: stock > 0 && precio !== null,
-    });
-  }
-  return items;
+async function leerProductosTenant(db, comercioId, objetivo, resumen = false, opciones = {}) {
+  const res = await consultarProductosAcotados({
+    db,
+    comercioId,
+    tenant: opciones.tenant || null,
+    objetivo,
+    tokens: Array.isArray(opciones.tokens) ? opciones.tokens : [],
+    queryNorm: opciones.queryNorm || '',
+    resumen,
+    maxCandidatos: opciones.maxCandidatos || 5,
+    fetchJson: opciones.fetchJson || null,
+    ahoraMs: opciones.ahoraMs || Date.now(),
+    metricas: opciones.metricas || null,
+  });
+  return res.items;
 }
 
 function detectarIntencionCatalogo(normText) {
@@ -343,7 +334,15 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
   if (!intencion) return null;
 
   const objetivo = mCatOrder ? mCatOrder[1] : draftSel?.productoId;
-  const productos = await leerProductosTenant(db, comercioId, objetivo, act==='cat:list'||/^(menu|catalogo|productos)$/.test(norm));
+  const { cantidad, tokens } = act === 'cat:list' ? { cantidad: 1, tokens: [] } : extraerCantidadYTerminos(norm);
+  const esListadoGeneral = act === 'cat:list' || (!objetivo && tokens.length === 0);
+  const productos = await leerProductosTenant(db, comercioId, objetivo, esListadoGeneral, {
+    tenant,
+    tokens,
+    queryNorm: tokens.join(' '),
+    maxCandidatos: 5,
+    ahoraMs: nowMs,
+  });
   if (!productos.length) {
     return {
       text: `Aun no hay productos cargados en el catalogo digital de ${nombreNegocio}. Dejo tu consulta a cargo de un asesor para ayudarte.`,
@@ -374,7 +373,6 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     return crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item: found, cantidad: targetQty, chat, sim, nowMs });
   }
 
-  const { cantidad, tokens } = act === 'cat:list' ? { cantidad: 1, tokens: [] } : extraerCantidadYTerminos(norm);
   const scored = buscarEnCatalogo(productos, tokens);
 
   if(tokens.length&&!scored.length&&productos.some(p=>p.disponible))

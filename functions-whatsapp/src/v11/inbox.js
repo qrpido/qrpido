@@ -170,6 +170,7 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
               last_user_msg_ms: ts,
               ventana_24h_expira_en_ms: ts + day,
               retoma_count: 0,
+              proxima_accion_ms: ts + 15 * 60 * 1000,
               actualizado_en_ms: time,
               expiresAt: new Date(time + 2 * day),
             },

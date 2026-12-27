@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * GEOKATU GWA-12 · Motor de Retomas 24h y Liberacion TTL de Cupos.
- * Consultas de campo unico para operar sin indices compuestos bloqueantes.
+ * GEOKATU GWA-12 / GK45.3 · Motor de Retomas 24h y Liberación TTL de Cupos.
+ * R5: Filtra vencimientos (expires_at_ms <= ahoraMs) y sesiones vencidas (proxima_accion_ms <= ahoraMs)
+ * directamente en Firestore para evitar leer documentos activos que aún no requieren acción.
  */
 
 const {
@@ -21,6 +22,22 @@ const VENTANA_RETOMA_1_MS = 15 * 60 * 1000;
 const VENTANA_RETOMA_2_MS = 2 * 60 * 60 * 1000;
 const CIERRE_INACTIVO_MS = 4 * 60 * 60 * 1000;
 const ESTADOS_ACTIVOS_RETOMA = ['carrito_activo', 'cupo_bloqueado', 'esperando_pago'];
+
+function calcularProximaAccionMs(session = {}, ahoraMs = Date.now()) {
+  if (!session || session.handoff_activo === true) return null;
+  if (session.estado_comercial && !ESTADOS_ACTIVOS_RETOMA.includes(session.estado_comercial)) return null;
+  const ultimoUsuarioMs = Number(session.last_user_msg_ms || session.actualizado_en_ms || ahoraMs);
+  const retomaCount = Number(session.retoma_count || 0);
+  const ventanaHastaMs = Number(session.ventana_24h_expira_en_ms || (ultimoUsuarioMs + 86400000));
+  const cierreVentana = Math.max(0, ventanaHastaMs - 60000);
+
+  let objetivo;
+  if (retomaCount === 0) objetivo = ultimoUsuarioMs + VENTANA_RETOMA_1_MS;
+  else if (retomaCount === 1) objetivo = ultimoUsuarioMs + VENTANA_RETOMA_2_MS;
+  else objetivo = ultimoUsuarioMs + CIERRE_INACTIVO_MS;
+
+  return Math.min(objetivo, cierreVentana);
+}
 
 function construirCopyRetoma(nivel, session, reglas = {}) {
   const custom = reglas?.retoma_copy && typeof reglas.retoma_copy === 'object' ? reglas.retoma_copy : {};
@@ -52,13 +69,18 @@ async function ejecutarBarridoRetomas({
     retomas2Enviadas: 0,
     sesionesCerradasInactivo: 0,
     bloqueadosFuera24h: 0,
+    lecturasProgramadas: 0,
   };
 
+  // 1. Solo locks de cupo ya vencidos
   const locksSnap = await db
     .collection(COLECCIONES_V12.slotLocks)
     .where('status', '==', 'BLOQUEADO')
+    .where('expires_at_ms', '<=', ahoraMs)
+    .orderBy('expires_at_ms', 'asc')
     .limit(Math.max(maxPorCorrida, 100))
     .get();
+  resumen.lecturasProgramadas += locksSnap.docs.length;
 
   for (const doc of locksSnap.docs) {
     const l = doc.data() || {};
@@ -73,11 +95,15 @@ async function ejecutarBarridoRetomas({
     if (lib.liberado) resumen.locksExpirados += 1;
   }
 
+  // 2. Solo tickets de conciliación pendientes ya vencidos
   const tktSnap = await db
     .collection(COLECCIONES_V12.tickets)
     .where('status', '==', ESTADOS_TICKET_CONCILIACION.PENDIENTE_REVISION)
+    .where('expires_at_ms', '<=', ahoraMs)
+    .orderBy('expires_at_ms', 'asc')
     .limit(Math.max(maxPorCorrida, 100))
     .get();
+  resumen.lecturasProgramadas += tktSnap.docs.length;
 
   for (const doc of tktSnap.docs) {
     const t = doc.data() || {};
@@ -94,17 +120,24 @@ async function ejecutarBarridoRetomas({
     if (res.ok && !res.idempotentReplay) resumen.ticketsExpirados += 1;
   }
 
+  // 3. Solo sesiones activas cuya proxima_accion_ms ya venció
   const sessSnap = await db
     .collection(COLECCIONES_V12.sessions)
     .where('estado_comercial', 'in', ESTADOS_ACTIVOS_RETOMA)
+    .where('proxima_accion_ms', '<=', ahoraMs)
+    .orderBy('proxima_accion_ms', 'asc')
     .limit(maxPorCorrida)
     .get();
+  resumen.lecturasProgramadas += sessSnap.docs.length;
 
   const cacheReglas = new Map();
   for (const doc of sessSnap.docs) {
     const s = doc.data() || {};
     if (!s.comercioId || !s.chat) continue;
-    if (s.handoff_activo === true) continue;
+    if (s.handoff_activo === true) {
+      await doc.ref.set({ proxima_accion_ms: null, actualizado_en_ms: ahoraMs }, { merge: true });
+      continue;
+    }
 
     const ultimoUsuarioMs = Number(s.last_user_msg_ms || s.actualizado_en_ms || 0);
     if (!ultimoUsuarioMs) continue;
@@ -120,6 +153,7 @@ async function ejecutarBarridoRetomas({
           estado_comercial: 'INACTIVO_CERRADO',
           motivo_cierre: 'ventana_24h_cerrada',
           requiere_plantilla_meta: s.consent_flag === true,
+          proxima_accion_ms: null,
           actualizado_en_ms: ahoraMs,
         },
         { merge: true }
@@ -135,6 +169,7 @@ async function ejecutarBarridoRetomas({
         {
           estado_comercial: 'INACTIVO_CERRADO',
           motivo_cierre: 'inactividad_sin_respuesta',
+          proxima_accion_ms: null,
           actualizado_en_ms: ahoraMs,
         },
         { merge: true }
@@ -162,7 +197,14 @@ async function ejecutarBarridoRetomas({
     } else if (retomaCount === 1 && inactivoMs >= VENTANA_RETOMA_2_MS) {
       nivelEnviar = 2;
     }
-    if (!nivelEnviar) continue;
+    if (!nivelEnviar) {
+      // Reprogramar proxima_accion_ms para evitar lecturas repetidas antes de tiempo
+      const nextMs = calcularProximaAccionMs(s, ahoraMs);
+      if (nextMs && nextMs > ahoraMs) {
+        await doc.ref.set({ proxima_accion_ms: nextMs, actualizado_en_ms: ahoraMs }, { merge: true });
+      }
+      continue;
+    }
 
     if (!cacheReglas.has(s.comercioId)) {
       cacheReglas.set(s.comercioId, await leerReglasComercio(db, s.comercioId));
@@ -177,10 +219,12 @@ async function ejecutarBarridoRetomas({
         : { ok: false, motivo: 'sin_emisor' };
 
     if (envio.ok) {
+      const siguienteAccionMs = calcularProximaAccionMs({ ...s, retoma_count: nivelEnviar }, ahoraMs);
       await doc.ref.set(
         {
           retoma_count: nivelEnviar,
           ultima_retoma_en_ms: ahoraMs,
+          proxima_accion_ms: siguienteAccionMs,
           actualizado_en_ms: ahoraMs,
         },
         { merge: true }
@@ -194,6 +238,7 @@ async function ejecutarBarridoRetomas({
           estado_comercial: 'INACTIVO_CERRADO',
           motivo_cierre: 'ventana_24h_cerrada',
           requiere_plantilla_meta: s.consent_flag === true,
+          proxima_accion_ms: null,
           actualizado_en_ms: ahoraMs,
         },
         { merge: true }
@@ -209,6 +254,7 @@ module.exports = {
   VENTANA_RETOMA_2_MS,
   CIERRE_INACTIVO_MS,
   ESTADOS_ACTIVOS_RETOMA,
+  calcularProximaAccionMs,
   construirCopyRetoma,
   ejecutarBarridoRetomas,
 };

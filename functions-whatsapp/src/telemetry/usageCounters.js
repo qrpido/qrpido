@@ -1,18 +1,30 @@
 'use strict';
 
 /**
- * Contadores técnicos atómicos en wa_telemetria_uso/{comercioId}_{YYYY-MM} (GWA-05 + GWA-10).
- * - Estrictamente medición técnica (mensajes, sesiones 24h, tokens, llamadas, pre-órdenes, capas 0/1/2).
- * - Sin lógica de facturación, tarifas ni cobros en esta fase.
+ * Contadores técnicos atómicos en wa_telemetria_uso/{comercioId}_{YYYY-MM} (GWA-05 + GWA-10 + GK45.3).
+ * Consolida métricas de negocio y eficiencia de Firestore en una sola escritura/batch.
  */
 
 const admin = require('firebase-admin');
 
-// Referencia medida en pruebas GWA-07 para estimar tokens ahorrados en turnos Capa 0 ($0 tokens)
 const TOKENS_ESTIMADOS_POR_TURNO_IA = 411;
 
+const CAMPOS_EFICIENCIA = [
+  'lecturas_catalogo',
+  'lecturas_inventario',
+  'lecturas_sesion',
+  'lecturas_validacion_pedido',
+  'lecturas_programadas',
+  'cache_hits',
+  'cache_misses',
+  'documentos_recuperados',
+  'documentos_utilizados',
+  'reintentos_transaccion',
+  'latencia_consulta_ms',
+];
+
 function obtenerPeriodoMensual(ahoraMs = Date.now()) {
-  const d = new Date(ahoraMs - 5*3600000);
+  const d = new Date(ahoraMs - 5 * 3600000);
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
@@ -22,8 +34,13 @@ function construirIdTelemetria(comercioId, periodo) {
   return `${comercioId}_${periodo}`;
 }
 
-async function registrarUsoAtomico({
-  db,
+function crearAcumuladorTelemetria() {
+  const acc = {};
+  for (const k of CAMPOS_EFICIENCIA) acc[k] = 0;
+  return acc;
+}
+
+function construirPayloadUso({
   comercioId,
   ahoraMs = Date.now(),
   mensajesEntrantes = 0,
@@ -41,10 +58,10 @@ async function registrarUsoAtomico({
   tokensAhorradosEst = 0,
   respuestasDeterministas = 0,
   intervencionesHumanas = 0,
+  eficiencia = null,
 }) {
   const periodo = obtenerPeriodoMensual(ahoraMs);
   const docId = construirIdTelemetria(comercioId, periodo);
-  const ref = db.collection('wa_telemetria_uso').doc(docId);
   const inc = admin.firestore.FieldValue.increment;
 
   const payload = {
@@ -72,8 +89,27 @@ async function registrarUsoAtomico({
   if (respuestasDeterministas) payload.respuestas_deterministas = inc(respuestasDeterministas);
   if (intervencionesHumanas) payload.intervenciones_humanas = inc(intervencionesHumanas);
 
-  await ref.set(payload, { merge: true });
+  if (eficiencia && typeof eficiencia === 'object') {
+    for (const k of CAMPOS_EFICIENCIA) {
+      const n = Math.round(Number(eficiencia[k] || 0));
+      if (n > 0) payload[k] = inc(n);
+    }
+  }
 
+  return { docId, periodo, payload };
+}
+
+function aplicarTelemetriaEnBatch({ db, batch, ...opts }) {
+  const { docId, periodo, payload } = construirPayloadUso(opts);
+  const ref = db.collection('wa_telemetria_uso').doc(docId);
+  batch.set(ref, payload, { merge: true });
+  return { docId, periodo };
+}
+
+async function registrarUsoAtomico({ db, ...opts }) {
+  const { docId, periodo, payload } = construirPayloadUso(opts);
+  const ref = db.collection('wa_telemetria_uso').doc(docId);
+  await ref.set(payload, { merge: true });
   return { docId, periodo };
 }
 
@@ -83,7 +119,7 @@ async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
   const snap = await db.collection('wa_telemetria_uso').doc(docId).get();
   const data = snap.exists ? snap.data() : {};
 
-  return {
+  const out = {
     docId,
     comercioId,
     periodo,
@@ -109,12 +145,15 @@ async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
     tokens_consumidos: Number(data.tokens_ia ?? data.tokens_totales_gemini ?? 0),
     intervenciones_humanas: Number(data.intervenciones_humanas || 0),
   };
+  for (const k of CAMPOS_EFICIENCIA) {
+    out[k] = Number(data[k] || 0);
+  }
+  return out;
 }
 
-
-function formatearCsvResumen(filas = []) {
+function formatearCsvResumen(filas = [], { incluirEficiencia = false } = {}) {
   const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = [
+  const baseCols = [
     'comercioId',
     'periodo',
     'mensajes_recibidos',
@@ -122,9 +161,10 @@ function formatearCsvResumen(filas = []) {
     'consultas_ia',
     'tokens_consumidos',
     'intervenciones_humanas',
-  ].join(',');
-  const body = filas.map((f) =>
-    [
+  ];
+  const head = (incluirEficiencia ? [...baseCols, ...CAMPOS_EFICIENCIA] : baseCols).join(',');
+  const body = filas.map((f) => {
+    const baseVals = [
       esc(f.comercioId),
       esc(f.periodo),
       Number(f.mensajes_entrantes || 0),
@@ -132,17 +172,24 @@ function formatearCsvResumen(filas = []) {
       Number(f.consultas_ia || 0),
       Number(f.tokens_consumidos || 0),
       Number(f.intervenciones_humanas || 0),
-    ].join(','),
-  );
+    ];
+    if (incluirEficiencia) {
+      for (const k of CAMPOS_EFICIENCIA) baseVals.push(Number(f[k] || 0));
+    }
+    return baseVals.join(',');
+  });
   return [head, ...body].join('\n');
 }
 
 module.exports = {
-  formatearCsvResumen,
   TOKENS_ESTIMADOS_POR_TURNO_IA,
+  CAMPOS_EFICIENCIA,
   obtenerPeriodoMensual,
   construirIdTelemetria,
+  crearAcumuladorTelemetria,
+  construirPayloadUso,
+  aplicarTelemetriaEnBatch,
   registrarUsoAtomico,
   leerUsoPeriodo,
-  leerUsoMensual: leerUsoPeriodo,
+  formatearCsvResumen,
 };
