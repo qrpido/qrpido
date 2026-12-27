@@ -159,7 +159,7 @@ test('GK45.1-C y D: edición en negocio.html no toca stock, no copia caché priv
   assert.ok(!neg.includes("localStorage.getItem('geokatu_catalogo_' + idNegocio)"));
   assert.ok(neg.includes('elStockEdit.disabled = true'));
   assert.match(neg, /if \(!idProd\) \{\s*payload\.stock_actual = stock;/);
-  assert.ok(neg.includes('sanitizarProductoPublicoLocal'));
+  assert.ok(neg.includes('sanitizarProductoPublicoLocal') || neg.includes('sanitizarPublicoGK'));
 
   const core = fs.readFileSync(path.join(process.cwd(), 'public/core-db.js'), 'utf8');
   assert.ok(!core.includes('stock_actual: payloadFinal.stock_actual !== undefined ? Number(payloadFinal.stock_actual) : 0'));

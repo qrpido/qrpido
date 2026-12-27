@@ -1,6 +1,11 @@
 'use strict';
 const { disponible } = require('./inventario');
 
+let FieldValue = null;
+try {
+  ({ FieldValue } = require('firebase-admin/firestore'));
+} catch {}
+
 const CAMPOS_PUBLICOS_STR = [
   ['imagen', 2048],
   ['cuerpo_texto', 2000],
@@ -27,14 +32,16 @@ function proyectarProducto(id, raw, comercioId = '') {
   const disp = disponible(raw);
   const pisoRaw = raw.stock_piso ?? raw.stock_piso_venta ?? raw.stockPiso;
   const enPiso = disp > 0 && (pisoRaw == null ? raw.en_piso_venta !== false : Number(pisoRaw) > 0);
+  const estaDisponible = disp > 0;
 
   const out = {
     id_prod: String(id),
     nombre,
     precio,
     categoria: String(raw.categoria || 'General').trim().slice(0, 64) || 'General',
-    disponible: disp > 0,
-    agotado: disp <= 0,
+    disponible: estaDisponible,
+    agotado: !estaDisponible,
+    estado_disponibilidad: estaDisponible ? 'disponible' : 'agotado',
     en_piso_venta: Boolean(enPiso),
     es_pesable: raw.es_pesable === true,
     orden: Number.isFinite(Number(raw.orden)) ? Number(raw.orden) : 0,
@@ -68,34 +75,61 @@ function firmaPublica(doc) {
   if (!doc) return '';
   const copia = { ...doc };
   delete copia.actualizado_en_ms;
+  delete copia.disponibilidad_rev;
   return JSON.stringify(Object.keys(copia).sort().map((k) => [k, copia[k]]));
 }
 
 /**
  * Sincroniza la proyección pública leyendo el documento privado vigente
- * dentro de una transacción atómica, ignorando payloads retrasados o fuera de orden.
+ * dentro de una transacción atómica, propagando también disponibilidad_version
+ * y mapa_precios en Directorio/{uid} únicamente cuando la vista pública cambia.
  */
 async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _afterData, ahoraMs = Date.now()) {
+  const dirRef = db.doc('Directorio/' + uid);
   const prodRef = db.doc('Directorio/' + uid + '/productos/' + productoId);
   const pubRef = db.doc('Directorio/' + uid + '/catalogo_publico/' + productoId);
 
   const ejecutar = async (reader, writer) => {
-    const [prodSnap, pubSnap] = await Promise.all([reader.get(prodRef), reader.get(pubRef)]);
+    const [prodSnap, pubSnap, dirSnap] = await Promise.all([
+      reader.get(prodRef),
+      reader.get(pubRef),
+      reader.get(dirRef),
+    ]);
     const vigente = prodSnap.exists ? prodSnap.data() : null;
     const next = proyectarProducto(productoId, vigente, uid);
+    const dirData = dirSnap.exists ? (dirSnap.data() || {}) : null;
+    const prevRev = Number(dirData?.disponibilidad_version || pubSnap.data?.()?.disponibilidad_rev || 0) || 0;
+    const nuevaRev = Math.max(ahoraMs, prevRev + 1);
 
     if (!next) {
       if (!pubSnap.exists) return { accion: 'sin_cambios' };
       await writer.delete(pubRef);
-      return { accion: 'eliminado' };
+      if (dirSnap.exists) {
+        const entradaBorrado = FieldValue && typeof FieldValue.delete === 'function'
+          ? { disponibilidad_version: nuevaRev, mapa_precios: { [productoId]: FieldValue.delete() } }
+          : { disponibilidad_version: nuevaRev };
+        await writer.set(dirRef, entradaBorrado, { merge: true });
+      }
+      return { accion: 'eliminado', disponibilidad_rev: nuevaRev };
     }
 
     if (pubSnap.exists && firmaPublica(pubSnap.data()) === firmaPublica(next)) {
       return { accion: 'sin_cambios' };
     }
 
-    await writer.set(pubRef, { ...next, actualizado_en_ms: ahoraMs }, { merge: false });
-    return { accion: 'actualizado', doc: next };
+    const docPublico = { ...next, disponibilidad_rev: nuevaRev, actualizado_en_ms: ahoraMs };
+    await writer.set(pubRef, docPublico, { merge: false });
+    if (dirSnap.exists) {
+      await writer.set(
+        dirRef,
+        {
+          disponibilidad_version: nuevaRev,
+          mapa_precios: { [productoId]: [next.precio, next.disponible ? 0 : 1] },
+        },
+        { merge: true },
+      );
+    }
+    return { accion: 'actualizado', doc: docPublico, disponibilidad_rev: nuevaRev };
   };
 
   if (typeof db.runTransaction === 'function') {
@@ -130,7 +164,10 @@ async function sincronizarComercio(db, uid, { confirmar = false, ahoraMs = Date.
     }
     actualizados++;
     if (confirmar) {
-      await dir.collection('catalogo_publico').doc(d.id).set({ ...next, actualizado_en_ms: ahoraMs }, { merge: false });
+      await dir.collection('catalogo_publico').doc(d.id).set(
+        { ...next, disponibilidad_rev: ahoraMs, actualizado_en_ms: ahoraMs },
+        { merge: false },
+      );
     }
   }
   for (const id of existentes.keys()) {
