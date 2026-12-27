@@ -107,7 +107,7 @@
       ]
     },
     {
-      "collectionGroup": "wa12_conciliation_tickets",
+      "collectionGroup": "wa12_conciliacion_tickets",
       "queryScope": "COLLECTION",
       "fields": [
         {

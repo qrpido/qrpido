@@ -233,6 +233,7 @@ function router({ db, key, call = classify }) {
         draft,
         key,
         calendarSync: ctx.calendarSync || null,
+        metricas: ctx.metricas || null,
       };
 
       const txAgenda = await manejarAgendaV11(txCtx);
@@ -249,6 +250,7 @@ function router({ db, key, call = classify }) {
           texto: s,
           ahoraMs: ctx.nowMs || Date.now(),
           simulacion: sim,
+          metricas: ctx.metricas || null,
         });
         if (detV12) return detV12;
       }

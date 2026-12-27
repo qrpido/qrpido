@@ -38,11 +38,12 @@ test('Telemetría mínima expone los 5 indicadores por comercio y exporta CSV v�
 
   const csv = formatearCsvResumen([uso]);
   const lineas = csv.split('\n');
-  assert.equal(
-    lineas[0],
-    'comercioId,periodo,mensajes_recibidos,respuestas_deterministas,consultas_ia,tokens_consumidos,intervenciones_humanas',
+  assert.ok(
+    lineas[0].startsWith('comercioId,periodo,mensajes_recibidos,respuestas_deterministas,consultas_ia,tokens_consumidos,intervenciones_humanas,lecturas_catalogo'),
   );
-  assert.equal(lineas[1], '"t_pereira","2026-12",120,92,19,9420,9');
+  assert.ok(lineas[1].startsWith('"t_pereira","2026-12",120,92,19,9420,9,'));
+  const csvMin = formatearCsvResumen([uso], { incluirEficiencia: false }).split('\n');
+  assert.equal(csvMin[1], '"t_pereira","2026-12",120,92,19,9420,9');
 });
 
 test('public/pos.js no tiene llamadas a alert(), confirm() ni prompt() y expone modales bloqueantes', () => {

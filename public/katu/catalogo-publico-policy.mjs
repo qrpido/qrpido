@@ -1171,6 +1171,159 @@ export function evaluarEnvioPedidoCheckout({
   };
 }
 
+/**
+ * H2: Crea una copia profunda e inmutable del presupuesto validado y confirmado.
+ * Tanto el mensaje convencional como Pedido GEOKATU se construyen exclusivamente desde aquí.
+ */
+export function crearPresupuestoInmutable({
+  comercioId = '',
+  carrito = {},
+  itemsValidados = {},
+  nombreCliente = '',
+  notas = '',
+  userLat = null,
+  userLng = null,
+}) {
+  const ids = Object.keys(carrito || {})
+    .filter((id) => Number(carrito[id]?.cant || 0) > 0)
+    .sort();
+  let total = 0;
+  const lineas = [];
+  for (const id of ids) {
+    const cant = Math.round(Number(carrito[id].cant) * 1000) / 1000;
+    const prod = itemsValidados[id];
+    if (!prod) throw new Error('ITEM_NO_VALIDADO:' + id);
+    const precio = Number.isFinite(Number(prod.precio)) ? Math.max(0, Math.round(Number(prod.precio))) : 0;
+    const rev = Number.isFinite(Number(prod.disponibilidad_rev)) ? Number(prod.disponibilidad_rev) : 0;
+    const subtotal = Math.round(cant * precio * 100) / 100;
+    total += subtotal;
+    lineas.push(
+      Object.freeze({
+        id_prod: id,
+        nombre: String(prod.nombre || 'Producto'),
+        cant,
+        precio,
+        disponibilidad_rev: rev,
+        subtotal,
+      }),
+    );
+  }
+  total = Math.round(total * 100) / 100;
+  const { huella } = construirHuellaPresupuesto({ comercioId, carrito, items: itemsValidados });
+  return Object.freeze({
+    comercioId: String(comercioId || ''),
+    huella,
+    total,
+    nombreCliente: String(nombreCliente || '').trim(),
+    notas: String(notas || '').trim(),
+    userLat: userLat != null && Number.isFinite(Number(userLat)) ? Number(userLat) : null,
+    userLng: userLng != null && Number.isFinite(Number(userLng)) ? Number(userLng) : null,
+    lineas: Object.freeze(lineas),
+  });
+}
+
+/**
+ * H2: Verifica justo antes de abrir WhatsApp que el comercio, los artículos, cantidades
+ * y la huella sigan coincidiendo exactamente con el presupuesto inmutable confirmado.
+ */
+export function verificarPresupuestoVigenteParaEnvio({
+  presupuestoInmutable,
+  comercioIdActual = '',
+  carritoActual = {},
+}) {
+  if (!presupuestoInmutable || !Array.isArray(presupuestoInmutable.lineas) || !presupuestoInmutable.lineas.length) {
+    return { valido: false, motivo: 'presupuesto_invalido' };
+  }
+  if (String(comercioIdActual || '') !== presupuestoInmutable.comercioId) {
+    return { valido: false, motivo: 'comercio_modificado' };
+  }
+  const idsAct = Object.keys(carritoActual || {})
+    .filter((id) => Number(carritoActual[id]?.cant || 0) > 0)
+    .sort();
+  if (idsAct.length !== presupuestoInmutable.lineas.length) {
+    return { valido: false, motivo: 'carrito_modificado_en_envio' };
+  }
+  const itemsDesdePresupuesto = {};
+  for (let i = 0; i < presupuestoInmutable.lineas.length; i++) {
+    const l = presupuestoInmutable.lineas[i];
+    if (idsAct[i] !== l.id_prod) {
+      return { valido: false, motivo: 'carrito_modificado_en_envio' };
+    }
+    const cantAct = Math.round(Number(carritoActual[l.id_prod].cant) * 1000) / 1000;
+    if (cantAct !== l.cant) {
+      return { valido: false, motivo: 'cantidad_modificada_en_envio' };
+    }
+    itemsDesdePresupuesto[l.id_prod] = { precio: l.precio, disponibilidad_rev: l.disponibilidad_rev };
+  }
+  const { huella, total } = construirHuellaPresupuesto({
+    comercioId: comercioIdActual,
+    carrito: carritoActual,
+    items: itemsDesdePresupuesto,
+  });
+  if (huella !== presupuestoInmutable.huella || total !== presupuestoInmutable.total) {
+    return { valido: false, motivo: 'huella_modificada_en_envio' };
+  }
+  return { valido: true, motivo: 'ok' };
+}
+
+/**
+ * H2: Construye ambos mensajes (convencional y estructurado Pedido GEOKATU)
+ * exclusivamente a partir del presupuesto inmutable sellado.
+ */
+export function construirMensajesDesdePresupuesto({
+  presupuesto,
+  nombreNegocio = 'Comercio',
+  formatearMoneda = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO'),
+  usarFormatoEstructurado = false,
+  nonce = '',
+}) {
+  let msg = 'Hola *' + (nombreNegocio || 'Comercio') + '*!  Quiero hacer este pedido desde Geokatu:\n\n';
+  for (const l of presupuesto.lineas) {
+    msg += '▪ ' + l.cant + 'x ' + l.nombre + ' (' + formatearMoneda(l.subtotal) + ')\n';
+  }
+  msg += '\n *TOTAL: ' + formatearMoneda(presupuesto.total) + '*\n';
+  msg += ' Cliente: ' + presupuesto.nombreCliente + '\n';
+  if (presupuesto.notas) msg += ' Nota: ' + presupuesto.notas + '\n';
+  if (presupuesto.userLat != null && presupuesto.userLng != null) {
+    msg += ' Ubicación: https://www.google.com/maps?q=' + presupuesto.userLat + ',' + presupuesto.userLng + '\n';
+  }
+
+  let estructurado = null;
+  let lineasStr = '';
+  let detalleStr = '';
+  if (usarFormatoEstructurado) {
+    const filas = presupuesto.lineas.map((l) => [l.id_prod, l.cant, l.precio]);
+    detalleStr = [
+      presupuesto.nombreCliente,
+      presupuesto.notas,
+      presupuesto.userLat != null && presupuesto.userLng != null ? ('GPS ' + presupuesto.userLat + ',' + presupuesto.userLng) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+      .replace(/[\r\n]+/g, ' ');
+    if (
+      filas.length &&
+      filas.length <= MAX_REFERENCIAS_PEDIDO &&
+      detalleStr.length <= 350 &&
+      filas.every(([id, q, p]) => /^[a-zA-Z0-9_-]{1,96}$/.test(id) && q >= 0.001 && q <= 999 && Number.isSafeInteger(p) && p > 0)
+    ) {
+      lineasStr = filas.map((r) => r.join(':')).join(',');
+      if (nonce) {
+        const codigo = 'Pedido GEOKATU ' + nonce + '\n' + lineasStr + '\n' + detalleStr;
+        if (codigo.length <= 1600) estructurado = codigo;
+      }
+    }
+  }
+
+  return {
+    mensajeConvencional: msg,
+    mensajeEstructurado: estructurado,
+    mensajeFinal: estructurado || msg,
+    lineasStr,
+    detalleStr,
+  };
+}
+
 export function construirMensajeConsultaAsesor({ nombreNegocio = 'Comercio', items = [], nombreCliente = '', notas = '' }) {
   let msg = `Hola *${nombreNegocio}*! Quiero *CONSULTAR disponibilidad* (sin pedido ni reserva confirmada) para:\n\n`;
   for (const it of Array.isArray(items) ? items : []) {

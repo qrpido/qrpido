@@ -229,7 +229,7 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
   };
 }
 
-async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', sim = false, nowMs = Date.now(), actionId = '', draft = null }) {
+async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', sim = false, nowMs = Date.now(), actionId = '', draft = null, metricas = null }) {
   if (!db || !tenant?.comercioId || tenant?.capacidades?.catalogo_stock !== true) return null;
 
   const comercioId = tenant.comercioId;
@@ -336,13 +336,20 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
   const objetivo = mCatOrder ? mCatOrder[1] : draftSel?.productoId;
   const { cantidad, tokens } = act === 'cat:list' ? { cantidad: 1, tokens: [] } : extraerCantidadYTerminos(norm);
   const esListadoGeneral = act === 'cat:list' || (!objetivo && tokens.length === 0);
-  const productos = await leerProductosTenant(db, comercioId, objetivo, esListadoGeneral, {
+  const resConsulta = await consultarProductosAcotados({
+    db,
+    comercioId,
     tenant,
+    objetivo,
     tokens,
     queryNorm: tokens.join(' '),
+    resumen: esListadoGeneral,
     maxCandidatos: 5,
     ahoraMs: nowMs,
+    metricas,
   });
+  const productos = resConsulta.items || [];
+  const indiceIncompleto = Boolean(resConsulta.indiceIncompleto);
   if (!productos.length) {
     return {
       text: `Aun no hay productos cargados en el catalogo digital de ${nombreNegocio}. Dejo tu consulta a cargo de un asesor para ayudarte.`,
@@ -399,6 +406,19 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
 
     if (!scored.length) {
       const disp = productos.filter((p) => p.disponible).slice(0, 3);
+      if (indiceIncompleto) {
+        const urlCat = tenant.variables_negocio?.url_catalogo || `https://www.geokatu.com/negocio?id=${encodeURIComponent(comercioId)}`;
+        const text = `En este momento no podemos verificar todo el catálogo completo para "${tokens.join(' ')}" en ${nombreNegocio}. Puedes consultarlo directo aquí: ${urlCat} o te conecto con un asesor.`;
+        return {
+          text,
+          interactive: buildButtons(text, [{ id: 'cat:list', title: 'Ver destacados' }, { id: 'sys:humano', title: 'Hablar con asesor' }]),
+          draft: null,
+          human: false,
+          layer: 'CATALOGO_TX',
+          ids: ['tx_catalogo_por_confirmar'],
+          tags: ['@Consulta'],
+        };
+      }
       const alt = disp.length ? `\n\nProductos disponibles ahora:\n${disp.map((p, i) => lineaProducto(p, i)).join('\n')}` : '';
       const text = `No encontramos "${tokens.join(' ')}" en el inventario oficial de ${nombreNegocio}.${alt}`;
       return {

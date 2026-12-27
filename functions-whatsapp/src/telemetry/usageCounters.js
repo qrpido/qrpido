@@ -1,15 +1,15 @@
 'use strict';
 
 /**
- * Contadores técnicos atómicos en wa_telemetria_uso/{comercioId}_{YYYY-MM} (GWA-05 + GWA-10 + GK45.3).
- * Consolida métricas de negocio y eficiencia de Firestore en una sola escritura/batch.
+ * Contadores técnicos atómicos en wa_telemetria_uso/{comercioId}_{YYYY-MM} (GWA-05 + GWA-10 + GK45.3.1).
+ * Consolida métricas de negocio y los 11 indicadores de eficiencia de Firestore en una sola escritura/batch.
  */
 
 const admin = require('firebase-admin');
 
 const TOKENS_ESTIMADOS_POR_TURNO_IA = 411;
 
-const CAMPOS_EFICIENCIA = [
+const CAMPOS_EFICIENCIA = Object.freeze([
   'lecturas_catalogo',
   'lecturas_inventario',
   'lecturas_sesion',
@@ -21,7 +21,7 @@ const CAMPOS_EFICIENCIA = [
   'documentos_utilizados',
   'reintentos_transaccion',
   'latencia_consulta_ms',
-];
+]);
 
 function obtenerPeriodoMensual(ahoraMs = Date.now()) {
   const d = new Date(ahoraMs - 5 * 3600000);
@@ -45,6 +45,7 @@ function construirPayloadUso({
   ahoraMs = Date.now(),
   mensajesEntrantes = 0,
   mensajesSalientes = 0,
+  fallosEnvio = 0,
   sesionesVentana24h = 0,
   tokensEntradaGemini = 0,
   tokensSalidaGemini = 0,
@@ -55,6 +56,7 @@ function construirPayloadUso({
   turnosCapa0CeroTokens = 0,
   turnosCapa1Playbook = 0,
   turnosCapa2Ia = 0,
+  turnosTransaccionales = 0,
   tokensAhorradosEst = 0,
   respuestasDeterministas = 0,
   intervencionesHumanas = 0,
@@ -72,6 +74,7 @@ function construirPayloadUso({
 
   if (mensajesEntrantes) payload.mensajes_entrantes = inc(mensajesEntrantes);
   if (mensajesSalientes) payload.mensajes_salientes = inc(mensajesSalientes);
+  if (fallosEnvio) payload.fallos_envio = inc(fallosEnvio);
   if (sesionesVentana24h) payload.sesiones_ventana_24h = inc(sesionesVentana24h);
   if (tokensEntradaGemini) payload.tokens_entrada_gemini = inc(tokensEntradaGemini);
   if (tokensSalidaGemini) payload.tokens_salida_gemini = inc(tokensSalidaGemini);
@@ -85,6 +88,7 @@ function construirPayloadUso({
   if (turnosCapa0CeroTokens) payload.turnos_capa0_cero_tokens = inc(turnosCapa0CeroTokens);
   if (turnosCapa1Playbook) payload.turnos_capa1_playbook = inc(turnosCapa1Playbook);
   if (turnosCapa2Ia) payload.turnos_capa2_ia = inc(turnosCapa2Ia);
+  if (turnosTransaccionales) payload.turnos_transaccionales = inc(turnosTransaccionales);
   if (tokensAhorradosEst) payload.tokens_ahorrados_est = inc(tokensAhorradosEst);
   if (respuestasDeterministas) payload.respuestas_deterministas = inc(respuestasDeterministas);
   if (intervencionesHumanas) payload.intervenciones_humanas = inc(intervencionesHumanas);
@@ -99,32 +103,34 @@ function construirPayloadUso({
   return { docId, periodo, payload };
 }
 
+function refTelemetria(db, docId) {
+  return typeof db.collection === 'function'
+    ? db.collection('wa_telemetria_uso').doc(docId)
+    : db.doc('wa_telemetria_uso/' + docId);
+}
+
 function aplicarTelemetriaEnBatch({ db, batch, ...opts }) {
   const { docId, periodo, payload } = construirPayloadUso(opts);
-  const ref = db.collection('wa_telemetria_uso').doc(docId);
+  const ref = refTelemetria(db, docId);
   batch.set(ref, payload, { merge: true });
-  return { docId, periodo };
+  return { docId, periodo, payload };
 }
 
 async function registrarUsoAtomico({ db, ...opts }) {
   const { docId, periodo, payload } = construirPayloadUso(opts);
-  const ref = db.collection('wa_telemetria_uso').doc(docId);
+  const ref = refTelemetria(db, docId);
   await ref.set(payload, { merge: true });
   return { docId, periodo };
 }
 
-async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
-  const periodo = obtenerPeriodoMensual(ahoraMs);
-  const docId = construirIdTelemetria(comercioId, periodo);
-  const snap = await db.collection('wa_telemetria_uso').doc(docId).get();
-  const data = snap.exists ? snap.data() : {};
-
+function proyectarFilaUso(data = {}, comercioId = '', periodo = '', docId = '') {
   const out = {
-    docId,
+    docId: docId || construirIdTelemetria(comercioId, periodo),
     comercioId,
     periodo,
     mensajes_entrantes: Number(data.mensajes_entrantes || 0),
     mensajes_salientes: Number(data.mensajes_salientes || 0),
+    fallos_envio: Number(data.fallos_envio || 0),
     sesiones_ventana_24h: Number(data.sesiones_ventana_24h || 0),
     tokens_entrada_gemini: Number(data.tokens_entrada_gemini || 0),
     tokens_salida_gemini: Number(data.tokens_salida_gemini || 0),
@@ -136,6 +142,7 @@ async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
     turnos_capa0_cero_tokens: Number(data.turnos_capa0_cero_tokens || 0),
     turnos_capa1_playbook: Number(data.turnos_capa1_playbook || 0),
     turnos_capa2_ia: Number(data.turnos_capa2_ia || 0),
+    turnos_transaccionales: Number(data.turnos_transaccionales || 0),
     tokens_ahorrados_est: Number(data.tokens_ahorrados_est || 0),
     respuestas_deterministas: Number(
       data.respuestas_deterministas ??
@@ -151,7 +158,15 @@ async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
   return out;
 }
 
-function formatearCsvResumen(filas = [], { incluirEficiencia = false } = {}) {
+async function leerUsoPeriodo({ db, comercioId, ahoraMs = Date.now() }) {
+  const periodo = obtenerPeriodoMensual(ahoraMs);
+  const docId = construirIdTelemetria(comercioId, periodo);
+  const snap = await refTelemetria(db, docId).get();
+  const data = snap && snap.exists ? snap.data() : {};
+  return proyectarFilaUso(data, comercioId, periodo, docId);
+}
+
+function formatearCsvResumen(filas = [], { incluirEficiencia = true } = {}) {
   const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const baseCols = [
     'comercioId',
@@ -190,6 +205,8 @@ module.exports = {
   construirPayloadUso,
   aplicarTelemetriaEnBatch,
   registrarUsoAtomico,
+  proyectarFilaUso,
   leerUsoPeriodo,
+  leerUsoMensual: leerUsoPeriodo,
   formatearCsvResumen,
 };

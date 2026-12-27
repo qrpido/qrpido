@@ -152,6 +152,8 @@ async function consultarCatalogoDeterminista({ db, comercioId, busqueda = '', li
     productos: disponibles.slice(0, Math.max(1, Math.min(Number(limite) || 12, 30))),
     agotados: agotados.slice(0, 5),
     alternativas,
+    indiceIncompleto: Boolean(resAcotado.indiceIncompleto),
+    origenConsulta: resAcotado.origen || 'acotado',
   };
 }
 
@@ -562,6 +564,7 @@ async function evaluarFlujoComercialDeterminista({
   texto = '',
   ahoraMs = Date.now(),
   simulacion = false,
+  metricas = null,
 }) {
   const q = normalizarTextoMatch(texto);
   if (!q) return null;
@@ -732,7 +735,19 @@ async function evaluarFlujoComercialDeterminista({
       limite: 5,
       reglas,
       tenant,
+      metricas,
     });
+    if (cat.indiceIncompleto && !cat.productos.length && !cat.agotados.length) {
+      const urlCat = tenant.variables_negocio?.url_catalogo || `https://www.geokatu.com/negocio?id=${encodeURIComponent(comercioId)}`;
+      return {
+        text: `En este momento no pudimos verificar la referencia "${limpioBusqueda || texto}" en el catálogo completo. Revísala en ${urlCat} o escribe si deseas que un asesor te confirme disponibilidad.`,
+        human: false,
+        layer: 'CAPA_0',
+        ids: ['v12_catalogo_por_confirmar'],
+        tags: ['@Consulta'],
+        buzzFlags: { intent_flag: 'compra', urgency_flag: 'media', objection_flag: 'indice_incompleto' },
+      };
+    }
 
     if (!cat.productos.length && cat.agotados.length) {
       const altTxt = cat.alternativas.length

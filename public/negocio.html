@@ -662,6 +662,9 @@
             construirMensajeConsultaAsesor as construirConsultaAsesorGK,
             ESTADOS_DISPONIBILIDAD as ESTADOS_DISP_GK,
             MAX_REFERENCIAS_PEDIDO as MAX_REFERENCIAS_PEDIDO_GK,
+            crearPresupuestoInmutable as crearPresupuestoInmutableGK,
+            verificarPresupuestoVigenteParaEnvio as verificarPresupuestoEnvioGK,
+            construirMensajesDesdePresupuesto as construirMensajesPresupuestoGK,
         } from './katu/catalogo-publico-policy.mjs';
         const serviciosListos = import('./core-db.js').then(module => { GeokatuDB = module.default; });
        import './estudio-imagen-universal.js';
@@ -1288,6 +1291,7 @@
         let ultimoSyncOkMs = 0;
         let promesaSyncEnCurso = null;
         let comercioSyncEnCurso = '';
+        let envioPedidoEnCurso = false;
 
         function mostrarDialogoTactilCatalogo({ titulo = 'Aviso', mensaje = '', textoPrimario = 'Entendido', accionPrimaria = null, textoSecundario = '', accionSecundaria = null }) {
             let overlay = document.getElementById('gk-dialogo-checkout');
@@ -1858,6 +1862,13 @@
         // 4. CONTROL DEL CARRITO
         // =========================================================================
         window.actualizarCarrito = function(id, cambio) {
+            if (envioPedidoEnCurso) {
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Confirmación en curso',
+                    mensaje: 'Espera un segundo mientras terminamos de validar tu pedido actual antes de modificar el carrito.',
+                });
+                return;
+            }
             const prod = productosMemoria.find(p => p.id_prod === id);
             if (!prod || !Number.isFinite(cambio)) return;
 
@@ -1965,6 +1976,7 @@
         };
 
         window.limpiarCarrito = function() {
+            if (envioPedidoEnCurso) return;
             carrito = {};
             localStorage.removeItem('geokatu_cart_' + idNegocio);
             renderizarCatalogo(filtroActual);
@@ -2064,6 +2076,11 @@
                 });
                 return { ok: false, bloqueado: true, motivo: 'sin_conexion' };
             }
+
+            if (envioPedidoEnCurso) {
+                return { ok: false, bloqueado: true, motivo: 'envio_en_curso' };
+            }
+            envioPedidoEnCurso = true;
 
             var btnSubmit = document.getElementById('btn-enviar-pedido');
             if (btnSubmit) {
@@ -2173,8 +2190,18 @@
                     return { ok: false, bloqueado: true, motivo: evaluacion.motivo };
                 }
 
-                // Alinear precioAceptado al presupuesto recién confirmado y validado
+                // H2: Sellar copia inmutable del presupuesto validado y confirmado antes de consultar contacto
                 var itemsVal = evaluacion.itemsValidados || {};
+                var presupuestoInmutable = crearPresupuestoInmutableGK({
+                    comercioId: idNegocio,
+                    carrito: carrito,
+                    itemsValidados: itemsVal,
+                    nombreCliente: nombre,
+                    notas: notas,
+                    userLat: userLat,
+                    userLng: userLng,
+                });
+
                 idsCarrito.forEach(function(idC) {
                     if (carrito[idC] && itemsVal[idC]) {
                         carrito[idC].precioAceptado = Number(itemsVal[idC].precio) || 0;
@@ -2183,6 +2210,19 @@
                 try { localStorage.setItem('geokatu_cart_' + idNegocio, JSON.stringify(carrito)); } catch {}
 
                 var res = await GeokatuDB.LocalService.obtenerContactoComercio(idNegocio);
+                var verifPostContacto = verificarPresupuestoEnvioGK({
+                    presupuestoInmutable: presupuestoInmutable,
+                    comercioIdActual: idNegocio,
+                    carritoActual: carrito,
+                });
+                if (!verifPostContacto.valido) {
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Tu carrito cambió',
+                        mensaje: 'Detectamos un cambio en tu carrito o comercio durante la confirmación. Cancelamos el envío para proteger el total exacto y conservamos tu carrito.',
+                    });
+                    return { ok: false, bloqueado: true, motivo: verifPostContacto.motivo };
+                }
+
                 var c = (res.success && res.data) ? res.data : {};
                 var numTel = (c.whatsapp || c.whatsApp || (c.telefonos && c.telefonos[0]) || '').toString().replace(/\D/g, '');
 
@@ -2206,44 +2246,59 @@
                 }
 
                 var numFinal = numTel.length === 10 ? ('57' + numTel) : numTel;
-                var msg = "Hola *" + (datosNegocio.nombre || 'Comercio') + "*!  Quiero hacer este pedido desde Geokatu:\n\n";
-
-                var total = 0;
-                for (var idxId = 0; idxId < idsCarrito.length; idxId++) {
-                    var id = idsCarrito[idxId];
-                    var prod = itemsVal[id] || productosMemoria.find(function(p) { return p.id_prod === id; });
-                    if (prod) {
-                        var sub = carrito[id].cant * (Number(prod.precio) || 0);
-                        total += sub;
-                        msg += "▪ " + carrito[id].cant + "x " + (prod.nombre || "Producto") + " (" + window.formatearMoneda(sub) + ")\n";
-                    }
-                }
-
-                msg += "\n *TOTAL: " + window.formatearMoneda(total) + "*\n";
-                msg += " Cliente: " + nombre + "\n";
-                if (notas) msg += " Nota: " + notas + "\n";
-                if (userLat && userLng) msg += " Ubicación: https://www.google.com/maps?q=" + userLat + "," + userLng + "\n";
                 const perfilGK = datosNegocio || {};
-                if (perfilGK.gk_hasta > Date.now() && perfilGK.gk_canal &&
-                    Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(numFinal)))).map(n => n.toString(16).padStart(2, '0')).join('') === perfilGK.gk_canal) {
-                    const filas = idsCarrito.map((id) => [id, Number(carrito[id].cant), Number((itemsVal[id] || productosMemoria.find(p => p.id_prod === id))?.precio)]);
-                    const detalle = [nombre, notas, userLat && userLng ? ('GPS ' + userLat + ',' + userLng) : ''].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' ');
-                    if (filas.length && filas.length <= MAX_REFERENCIAS_PEDIDO_GK && detalle.length <= 350 && filas.every(([id, q, p]) => /^[a-zA-Z0-9_-]{1,96}$/.test(id) && q >= 0.001 && q <= 999 && Number.isSafeInteger(p) && p > 0)) {
-                        const lineas = filas.map(row => row.join(':')).join(',');
-                        const llave = 'gk43.envio.' + idNegocio;
-                        let previo;
-                        try { previo = JSON.parse(sessionStorage.getItem(llave)); } catch {}
-                        const huella = JSON.stringify([lineas, detalle]);
-                        const nonce = previo?.huella === huella && Date.now() - previo.ts < 300000 ? previo.nonce : crypto.randomUUID().replaceAll('-', '').slice(0, 24);
-                        const codigo = 'Pedido GEOKATU ' + nonce + '\n' + lineas + '\n' + detalle;
-                        if (codigo.length <= 1600) {
-                            sessionStorage.setItem(llave, JSON.stringify({ nonce, huella, ts: Date.now() }));
-                            msg = codigo;
-                        }
+                var canalVerificado = false;
+                if (perfilGK.gk_hasta > Date.now() && perfilGK.gk_canal) {
+                    var digestCanal = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(numFinal))))
+                        .map(n => n.toString(16).padStart(2, '0')).join('');
+                    canalVerificado = digestCanal === perfilGK.gk_canal;
+                }
+
+                // H2: Construir ambos formatos exclusivamente desde presupuestoInmutable
+                var previoMsg = construirMensajesPresupuestoGK({
+                    presupuesto: presupuestoInmutable,
+                    nombreNegocio: datosNegocio.nombre || 'Comercio',
+                    formatearMoneda: window.formatearMoneda,
+                    usarFormatoEstructurado: canalVerificado,
+                });
+                var msg = previoMsg.mensajeConvencional;
+                if (canalVerificado && previoMsg.lineasStr) {
+                    const llave = 'gk43.envio.' + presupuestoInmutable.comercioId;
+                    let previo;
+                    try { previo = JSON.parse(sessionStorage.getItem(llave)); } catch {}
+                    const huellaEnv = JSON.stringify([previoMsg.lineasStr, previoMsg.detalleStr]);
+                    const nonce = previo?.huella === huellaEnv && Date.now() - previo.ts < 300000
+                        ? previo.nonce
+                        : crypto.randomUUID().replaceAll('-', '').slice(0, 24);
+                    var armado = construirMensajesPresupuestoGK({
+                        presupuesto: presupuestoInmutable,
+                        nombreNegocio: datosNegocio.nombre || 'Comercio',
+                        formatearMoneda: window.formatearMoneda,
+                        usarFormatoEstructurado: true,
+                        nonce: nonce,
+                    });
+                    if (armado.mensajeEstructurado) {
+                        sessionStorage.setItem(llave, JSON.stringify({ nonce, huella: huellaEnv, ts: Date.now() }));
+                        msg = armado.mensajeEstructurado;
                     }
                 }
+
+                // H2: Revalidación final de huella inmediatamente antes de abrir WhatsApp
+                var verifFinal = verificarPresupuestoEnvioGK({
+                    presupuestoInmutable: presupuestoInmutable,
+                    comercioIdActual: idNegocio,
+                    carritoActual: carrito,
+                });
+                if (!verifFinal.valido) {
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Envío cancelado por cambio',
+                        mensaje: 'El carrito o comercio cambió antes de abrir WhatsApp. Tu carrito se conservó sin enviar un total distinto al aprobado.',
+                    });
+                    return { ok: false, bloqueado: true, motivo: verifFinal.motivo };
+                }
+
                 window.open("https://wa.me/" + numFinal + "?text=" + encodeURIComponent(msg), '_blank');
-                return { ok: true, enviado: true, total };
+                return { ok: true, enviado: true, total: presupuestoInmutable.total, huella: presupuestoInmutable.huella };
             } catch (err) {
                 marcarCarritoPorConfirmarEnMemoria(idsCarrito);
                 mostrarDialogoTactilCatalogo({
@@ -2255,6 +2310,7 @@
                 });
                 return { ok: false, bloqueado: true, motivo: 'excepcion', error: err.message };
             } finally {
+                envioPedidoEnCurso = false;
                 if (btnSubmit) {
                     btnSubmit.disabled = false;
                     document.getElementById('pedido-enviar-texto').textContent = "Enviar por WhatsApp";

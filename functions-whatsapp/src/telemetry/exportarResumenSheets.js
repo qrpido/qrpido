@@ -1,5 +1,20 @@
 'use strict';
-const { obtenerPeriodoMensual, formatearCsvResumen } = require('./usageCounters');
+const { obtenerPeriodoMensual, proyectarFilaUso, formatearCsvResumen } = require('./usageCounters');
+
+function construirFilasResumen(docs = [], periodo = '') {
+  return (Array.isArray(docs) ? docs : []).map((d) => {
+    const data = (typeof d.data === 'function' ? d.data() : d.data) || {};
+    const idDoc = String(d.id || '');
+    const comercioId = data.comercioId || (periodo ? idDoc.replace('_' + periodo, '') : idDoc);
+    return proyectarFilaUso(data, comercioId, periodo || data.periodo || '', idDoc);
+  });
+}
+
+async function exportarResumenCsvPeriodo({ db, periodo = obtenerPeriodoMensual() }) {
+  const snap = await db.collection('wa_telemetria_uso').where('periodo', '==', periodo).get();
+  const filas = construirFilasResumen(snap?.docs || [], periodo);
+  return formatearCsvResumen(filas, { incluirEficiencia: true });
+}
 
 if (require.main === module) {
   (async () => {
@@ -7,25 +22,14 @@ if (require.main === module) {
     const admin = require('firebase-admin');
     if (!admin.apps.length) admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'geo-katu' });
     const db = admin.firestore();
-    const snap = await db.collection('wa_telemetria_uso').where('periodo', '==', periodo).get();
-    const filas = snap.docs.map((d) => {
-      const data = d.data() || {};
-      return {
-        comercioId: data.comercioId || d.id.replace('_' + periodo, ''),
-        periodo,
-        mensajes_entrantes: Number(data.mensajes_entrantes || 0),
-        respuestas_deterministas: Number(
-          data.respuestas_deterministas ??
-            (Number(data.turnos_capa0_cero_tokens || 0) + Number(data.turnos_transaccionales || 0)),
-        ),
-        consultas_ia: Number(data.llamadas_ia ?? data.llamadas_gemini ?? 0),
-        tokens_consumidos: Number(data.tokens_ia ?? data.tokens_totales_gemini ?? 0),
-        intervenciones_humanas: Number(data.intervenciones_humanas || 0),
-      };
-    });
-    console.log(formatearCsvResumen(filas));
+    console.log(await exportarResumenCsvPeriodo({ db, periodo }));
   })().catch((e) => {
     console.error(e.message);
     process.exitCode = 1;
   });
 }
+
+module.exports = {
+  construirFilasResumen,
+  exportarResumenCsvPeriodo,
+};

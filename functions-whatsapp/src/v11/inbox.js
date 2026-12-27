@@ -5,7 +5,7 @@ const {
 } = require('firebase-admin/firestore');
 const { resolverTenantActivo } = require('../security/tenantGate');
 const { leerSecretoBoveda, cifrarValor, descifrarValor } = require('../security/credentialsVault');
-const { obtenerPeriodoMensual } = require('../telemetry/usageCounters');
+const { obtenerPeriodoMensual, crearAcumuladorTelemetria, aplicarTelemetriaEnBatch } = require('../telemetry/usageCounters');
 const { verificarYConsumirRateLimit } = require('../limits/rateLimiter');
 const { graph, check } = require('./graph');
 const { handoff } = require('./router');
@@ -292,21 +292,20 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
         pid: a.pid,
         expiresAt: new Date(time + day),
       });
-    batch.set(
-      counter(uid, p),
-      {
-        comercioId: uid,
-        periodo: p,
-        mensajes_salientes: inc(id ? 1 : 0),
-        fallos_envio: inc(id ? 0 : 1),
-        turnos_capa0_cero_tokens: inc(decision.layer === 'CAPA_0' ? 1 : 0),
-        turnos_capa1_playbook: inc(decision.layer === 'CAPA_1' ? 1 : 0),
-        turnos_transaccionales: inc(['AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0),
-        respuestas_deterministas: inc(['CAPA_0', 'AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0),
-        intervenciones_humanas: inc(decision.human || !id || !auto ? 1 : 0),
-      },
-      { merge: true },
-    );
+    aplicarTelemetriaEnBatch({
+      db,
+      batch,
+      comercioId: uid,
+      ahoraMs: time,
+      mensajesSalientes: id ? 1 : 0,
+      fallosEnvio: id ? 0 : 1,
+      turnosCapa0CeroTokens: decision.layer === 'CAPA_0' ? 1 : 0,
+      turnosCapa1Playbook: decision.layer === 'CAPA_1' ? 1 : 0,
+      turnosTransaccionales: ['AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0,
+      respuestasDeterministas: ['CAPA_0', 'AGENDA_TX', 'CATALOGO_TX'].includes(decision.layer) ? 1 : 0,
+      intervencionesHumanas: decision.human || !id || !auto ? 1 : 0,
+      eficiencia: decision.eficiencia || null,
+    });
     registrarHuellaEnBatch({
       db,
       batch,
@@ -357,14 +356,24 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
   }
 
   async function work(uid, chat, item) {
+    const metricas = crearAcumuladorTelemetria();
     const h = head(uid, chat),
       r = msg(h, item);
-    const m = (await r.get()).data();
+    const mSnap = await r.get();
+    metricas.lecturas_sesion += 1;
+    const m = mSnap.data();
+    if (m) metricas.documentos_recuperados += 1;
     if (!m || m.dir !== 'in' || m.status !== 'queued' || m.expiresAt.toMillis() <= now()) return;
-    const a = (await h.get()).data();
+    const aSnap = await h.get();
+    metricas.lecturas_sesion += 1;
+    const a = aSnap.data();
+    if (a) metricas.documentos_recuperados += 1;
     if (!a || a.human || a.latest !== item || a.until <= now()) return;
     const outbox = msg(h, hash('bot:' + item));
-    const prior = (await outbox.get()).data();
+    const priorSnap = await outbox.get();
+    metricas.lecturas_sesion += 1;
+    const prior = priorSnap.data();
+    if (prior) metricas.documentos_recuperados += 1;
     if (prior) {
       if (prior.status === 'sending') {
         if (prior.at + 18000 > now()) throw Error('ENVIO_PENDIENTE');
@@ -396,6 +405,9 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       .orderBy('at', 'desc')
       .limit(8)
       .get();
+    metricas.lecturas_sesion += Math.max(1, history.docs.length);
+    metricas.documentos_recuperados += history.docs.length;
+    metricas.documentos_utilizados += history.docs.length;
     const parts = history.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter(
@@ -453,6 +465,7 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
         nowMs: now(),
         actionId: [...parts].reverse().find((x) => x.actionId)?.actionId || '',
         draft: activeDraft,
+        metricas,
       });
       if (decision.abrirTicketConciliacion && t.v12_comercial === true) {
         const cand = extraerDatosCandidatosTexto(textoUnido);
@@ -482,11 +495,12 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
         nowMs: now(),
       });
       decision = tr.ok && tr.text
-        ? await route(t, tr.text, false, { chat, nowMs: now(), actionId: '', draft: activeDraft })
+        ? await route(t, tr.text, false, { chat, nowMs: now(), actionId: '', draft: activeDraft, metricas })
         : handoff('audio');
     } else {
       decision = handoff('adjunto');
     }
+    if (decision && typeof decision === 'object') decision.eficiencia = metricas;
     let out;
     try {
       out = await dispatch(

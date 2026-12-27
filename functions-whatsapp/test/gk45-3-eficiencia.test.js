@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { consultarCatalogoDeterminista } = require('../src/v12/commercialEngine');
+const { consultarCatalogoDeterminista, COLECCIONES_V12 } = require('../src/v12/commercialEngine');
 const { manejarCatalogoV11 } = require('../src/v11/catalogoEngine');
 const { consultarProductosAcotados, limpiarCacheIndice } = require('../src/comercio/catalogoIndex');
 const { sincronizarProductoPublico } = require('../src/comercio/catalogoPublico');
@@ -452,10 +452,10 @@ test('GK45.3 R6 + Telemetría: 11 contadores consolidados en batch, listeners ac
   assert.ok(portal.includes("window.addEventListener('pagehide'"));
 
   const idxs = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'firestore.indexes.json'), 'utf8')).indexes;
-  for (const col of ['wa12_slot_locks', 'wa12_conciliation_tickets', 'wa12_ops_sessions']) {
+  for (const col of [COLECCIONES_V12.slotLocks, COLECCIONES_V12.tickets, COLECCIONES_V12.sessions]) {
     assert.ok(idxs.some((i) => i.collectionGroup === col), 'Falta índice compuesto para ' + col);
   }
 
   const sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes('geokatu-cache-v45-3-gk45'));
+  assert.ok(sw.includes('geokatu-cache-v45-3-1-gk45'));
 });
