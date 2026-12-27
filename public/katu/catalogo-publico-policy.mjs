@@ -1,5 +1,5 @@
-// GEOKATU · Política pura compartida de catálogo público, caché versionada y disponibilidad (GK45.2)
-export const FORMATO_CACHE_PUBLICA = 'gk45_2_v1';
+// GEOKATU · Política pura compartida de catálogo público, caché versionada y disponibilidad (GK45.2.1)
+export const FORMATO_CACHE_PUBLICA = 'gk45_2_v2';
 
 export const ESTADOS_DISPONIBILIDAD = Object.freeze({
   DISPONIBLE: 'disponible',
@@ -103,12 +103,10 @@ export function resolverEstadoDisponibilidadPublica(p, { desconectado = false, v
     p.estado_disponibilidad === ESTADOS_DISPONIBILIDAD.AGOTADO ||
     p.estado_disponibilidad === ESTADOS_DISPONIBILIDAD.POR_CONFIRMAR;
 
-  // Rechazar tipos no booleanos (ej. "false" o "true") o estado desconocido
   if (p.disponible !== undefined && !tieneDisp) return ESTADOS_DISPONIBILIDAD.POR_CONFIRMAR;
   if (p.agotado !== undefined && !tieneAgot) return ESTADOS_DISPONIBILIDAD.POR_CONFIRMAR;
   if (p.estado_disponibilidad !== undefined && !tieneEstValido) return ESTADOS_DISPONIBILIDAD.POR_CONFIRMAR;
 
-  // Contradicción explícita entre disponible y agotado
   if (tieneDisp && tieneAgot && p.disponible === p.agotado) {
     return ESTADOS_DISPONIBILIDAD.POR_CONFIRMAR;
   }
@@ -135,7 +133,6 @@ export function resolverEstadoDisponibilidadPublica(p, { desconectado = false, v
     return p.disponible ? ESTADOS_DISPONIBILIDAD.DISPONIBLE : ESTADOS_DISPONIBILIDAD.AGOTADO;
   }
 
-  // No inferir disponibilidad únicamente por ausencia de agotado o agotado === false
   if (tieneAgot && p.agotado === true) {
     return ESTADOS_DISPONIBILIDAD.AGOTADO;
   }
@@ -283,12 +280,6 @@ function resolverEntradaMapa(entrada) {
   return { precio, estado };
 }
 
-/**
- * Fusiona precio y disponibilidad por separado.
- * - Un precio nuevo por sí solo no modifica existencias ni estado de disponibilidad.
- * - Deriva disponible y agotado del mismo estado confirmado (jamás ambos true).
- * - Por defecto (soloPublico: true) devuelve objetos nuevos estrictamente saneados.
- */
 export function fusionarMapaPreciosYDisponibilidad(listaProductos, mapaPrecios, opciones = {}) {
   if (!Array.isArray(listaProductos)) return [];
   const { soloPublico = true, desconectado = false, vigenciaDesconocida = false } = opciones;
@@ -346,52 +337,116 @@ export function invalidarCachePublica(storage, idNegocio) {
   try { storage.removeItem(claveCacheVer(idNegocio)); } catch {}
 }
 
+function leerSobreActualSinEfectos(storage, idStr) {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(claveCacheProds(idStr));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      parsed.formato === FORMATO_CACHE_PUBLICA &&
+      String(parsed.comercioId || '') === idStr &&
+      Array.isArray(parsed.productos)
+    ) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * Persiste la caché pública aplicando protección monotónica (F2):
+ * nunca permite que una revisión inferior o un ticket descartado sobrescriba una superior.
+ */
 export function escribirCachePublica(storage, idNegocio, productos, meta = {}) {
+  const idStr = String(idNegocio);
+  const nextRev = Number.isFinite(Number(meta.disponibilidadRev)) ? Number(meta.disponibilidadRev) : 0;
+  const nextEst = Number.isFinite(Number(meta.estructuraRev)) ? Number(meta.estructuraRev) : 0;
+  const forzarSobrescritura = Boolean(meta.forzarSobrescritura);
+
+  if (!forzarSobrescritura) {
+    const previo = leerSobreActualSinEfectos(storage, idStr);
+    if (previo) {
+      const prevRev = Number.isFinite(Number(previo.disponibilidad_rev)) ? Number(previo.disponibilidad_rev) : 0;
+      const prevEst = Number.isFinite(Number(previo.estructura_rev)) ? Number(previo.estructura_rev) : 0;
+      if (prevRev > 0 && nextRev < prevRev) {
+        return {
+          guardado: false,
+          descartada: true,
+          razon: 'revision_obsoleta',
+          productos: sanitizarListaPublica(previo.productos),
+          sobre: previo,
+        };
+      }
+      if (prevEst > 0 && nextEst > 0 && nextEst < prevEst) {
+        return {
+          guardado: false,
+          descartada: true,
+          razon: 'estructura_obsoleta',
+          productos: sanitizarListaPublica(previo.productos),
+          sobre: previo,
+        };
+      }
+    }
+  }
+
+  if (meta.controlador && meta.ticket) {
+    const aceptada = meta.controlador.puedeAplicar(meta.ticket, nextRev, nextEst);
+    if (!aceptada) {
+      return {
+        guardado: false,
+        descartada: true,
+        razon: 'controlador_descarto',
+        productos: [],
+        sobre: null,
+      };
+    }
+  }
+
   const limpios = sanitizarListaPublica(productos, {
     desconectado: Boolean(meta.desconectado),
     vigenciaDesconocida: Boolean(meta.vigenciaDesconocida),
   });
   const sobre = {
     formato: FORMATO_CACHE_PUBLICA,
-    comercioId: String(idNegocio),
+    comercioId: idStr,
     catalogo_version: meta.catalogoVersion ? String(meta.catalogoVersion) : null,
-    disponibilidad_rev: Number.isFinite(Number(meta.disponibilidadRev)) ? Number(meta.disponibilidadRev) : 0,
+    disponibilidad_rev: nextRev,
+    estructura_rev: nextEst,
     guardado_en_ms: Number.isFinite(Number(meta.ahoraMs)) ? Number(meta.ahoraMs) : Date.now(),
     productos: limpios,
   };
   let guardado = false;
   if (storage) {
     try {
-      storage.setItem(claveCacheProds(idNegocio), JSON.stringify(sobre));
+      storage.setItem(claveCacheProds(idStr), JSON.stringify(sobre));
       if (sobre.catalogo_version) {
-        storage.setItem(claveCacheVer(idNegocio), sobre.catalogo_version);
+        storage.setItem(claveCacheVer(idStr), sobre.catalogo_version);
       } else {
-        storage.removeItem(claveCacheVer(idNegocio));
+        storage.removeItem(claveCacheVer(idStr));
       }
       guardado = true;
     } catch {
-      invalidarCachePublica(storage, idNegocio);
+      invalidarCachePublica(storage, idStr);
     }
   }
-  return { guardado, productos: limpios, sobre };
+  return { guardado, descartada: false, productos: limpios, sobre };
 }
 
-/**
- * Lee y valida la caché pública versionada.
- * - Si detecta formato heredado (array o formato antiguo) o comercio distinto,
- *   descarta el marcador de versión y migra/sanitiza o invalida la copia antes de devolver.
- */
 export function leerCachePublica(storage, idNegocio, opciones = {}) {
   const idStr = String(idNegocio);
   if (!storage) {
-    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, razon: 'sin_storage' };
+    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, estructura_rev: 0, razon: 'sin_storage' };
   }
   const claveP = claveCacheProds(idStr);
   const claveV = claveCacheVer(idStr);
   let cruda = null;
   try { cruda = storage.getItem(claveP); } catch { cruda = null; }
   if (!cruda) {
-    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, razon: 'ausente' };
+    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, estructura_rev: 0, razon: 'ausente' };
   }
 
   let parsed;
@@ -399,7 +454,7 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
     parsed = JSON.parse(cruda);
   } catch {
     invalidarCachePublica(storage, idStr);
-    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, razon: 'corrupta' };
+    return { valida: false, migrada: false, productos: [], catalogo_version: null, disponibilidad_rev: 0, estructura_rev: 0, razon: 'corrupta' };
   }
 
   const esSobreActual =
@@ -411,7 +466,6 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
     Array.isArray(parsed.productos);
 
   if (!esSobreActual) {
-    // Copia heredada o de otro comercio: eliminar marcador de versión y purgar campos privados
     try { storage.removeItem(claveV); } catch {}
     const origenLista = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.productos) ? parsed.productos : []);
     const saneados = sanitizarListaPublica(origenLista, { vigenciaDesconocida: true });
@@ -419,7 +473,9 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
       escribirCachePublica(storage, idStr, saneados, {
         catalogoVersion: null,
         disponibilidadRev: 0,
+        estructuraRev: 0,
         vigenciaDesconocida: true,
+        forzarSobrescritura: true,
       });
     } else {
       invalidarCachePublica(storage, idStr);
@@ -430,6 +486,7 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
       productos: saneados,
       catalogo_version: null,
       disponibilidad_rev: 0,
+      estructura_rev: 0,
       razon: 'formato_heredado',
     };
   }
@@ -444,6 +501,7 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
     productos: limpios,
     catalogo_version: parsed.catalogo_version ? String(parsed.catalogo_version) : null,
     disponibilidad_rev: Number.isFinite(Number(parsed.disponibilidad_rev)) ? Number(parsed.disponibilidad_rev) : 0,
+    estructura_rev: Number.isFinite(Number(parsed.estructura_rev)) ? Number(parsed.estructura_rev) : 0,
     razon: 'ok',
   };
 }
@@ -453,6 +511,17 @@ export function crearControladorSincronizacion(idComercioInicial = '') {
   let secuenciaEmitida = 0;
   let secuenciaAplicada = 0;
   let revAplicada = 0;
+  let estAplicada = 0;
+
+  function validarSinMutar(ticket, rev = 0, est = 0) {
+    if (!ticket || ticket.comercioId !== comercioActivo) return false;
+    const revNum = Number.isFinite(Number(rev)) ? Number(rev) : 0;
+    const estNum = Number.isFinite(Number(est)) ? Number(est) : 0;
+    if (revAplicada > 0 && revNum < revAplicada) return false;
+    if (estAplicada > 0 && estNum > 0 && estNum < estAplicada) return false;
+    if (revNum === revAplicada && ticket.seq < secuenciaAplicada) return false;
+    return true;
+  }
 
   return {
     cambiarComercio(nuevoId) {
@@ -460,6 +529,7 @@ export function crearControladorSincronizacion(idComercioInicial = '') {
       secuenciaEmitida += 1;
       secuenciaAplicada = secuenciaEmitida;
       revAplicada = 0;
+      estAplicada = 0;
       return comercioActivo;
     },
     iniciar(idComercio) {
@@ -468,25 +538,43 @@ export function crearControladorSincronizacion(idComercioInicial = '') {
       secuenciaEmitida += 1;
       return { comercioId: id, seq: secuenciaEmitida };
     },
-    puedeAplicar(ticket, rev = 0) {
-      if (!ticket || ticket.comercioId !== comercioActivo) return false;
-      if (ticket.seq < secuenciaAplicada) return false;
+    verificar(ticket, rev = 0, est = 0) {
+      return validarSinMutar(ticket, rev, est);
+    },
+    puedeAplicar(ticket, rev = 0, est = 0) {
+      if (!validarSinMutar(ticket, rev, est)) return false;
       const revNum = Number.isFinite(Number(rev)) ? Number(rev) : 0;
-      if (revNum > 0 && revAplicada > 0 && revNum < revAplicada) return false;
-      secuenciaAplicada = ticket.seq;
+      const estNum = Number.isFinite(Number(est)) ? Number(est) : 0;
+      if (ticket.seq > secuenciaAplicada) secuenciaAplicada = ticket.seq;
       if (revNum > revAplicada) revAplicada = revNum;
+      if (estNum > estAplicada) estAplicada = estNum;
       return true;
     },
     estado() {
-      return { comercioActivo, secuenciaEmitida, secuenciaAplicada, revAplicada };
+      return { comercioActivo, secuenciaEmitida, secuenciaAplicada, revAplicada, estAplicada };
     },
   };
 }
 
 /**
- * Orquestador puro de lectura pública de productos (D2 + E).
- * Usado por RadarService.obtenerProductosPublicos y verificado directamente en pruebas.
+ * F1: Verifica cobertura demostrable 1:1 del mapa_precios sobre la caché sin aceptar {} vacío
+ * ni esconder altas/eliminaciones.
  */
+export function coberturaMapaDemostrable(productosCache, mapaPreciosRaiz, estRevRemota = 0, estRevCache = 0) {
+  if (estRevRemota > estRevCache) return false;
+  if (!mapaPreciosRaiz || typeof mapaPreciosRaiz !== 'object' || Array.isArray(mapaPreciosRaiz)) return false;
+  const clavesMapa = Object.keys(mapaPreciosRaiz);
+  if (clavesMapa.length === 0) return false;
+  if (!Array.isArray(productosCache) || productosCache.length === 0) return false;
+  if (clavesMapa.length !== productosCache.length) return false;
+  const setMapa = new Set(clavesMapa);
+  for (const p of productosCache) {
+    const idP = String(p?.id_prod || p?.id || '');
+    if (!idP || !setMapa.has(idP)) return false;
+  }
+  return true;
+}
+
 export async function resolverCatalogoPublico({
   idNegocio,
   filtros = {},
@@ -495,59 +583,88 @@ export async function resolverCatalogoPublico({
   getDetails,
   fetchJson,
   leerProyeccionFirestore,
+  controlador = null,
+  ticket = null,
   ahoraMs = Date.now(),
 }) {
   const idStr = String(idNegocio || '');
   const forzarNube = Boolean(filtros && (filtros.forzarNube || filtros.reconexion || filtros.consultarProyeccion));
   const tienePaginacion = Boolean(filtros && filtros.startAfterDoc);
 
-  // Migrar o validar caché heredada antes de cualquier uso
   const estadoCache = leerCachePublica(storage, idStr, { desconectado: !online });
 
   try {
     const infoLocal = await getDetails(idStr, { forzarRed: forzarNube && online });
-    if (!infoLocal || !infoLocal.success) {
+    if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
       throw new Error(infoLocal?.error || 'No se pudo rutear el catalogo.');
     }
 
     const dataNeg = infoLocal.data || {};
-    const mapaPreciosRaiz = dataNeg.mapa_precios && typeof dataNeg.mapa_precios === 'object' ? dataNeg.mapa_precios : null;
+    const mapaPreciosRaiz = dataNeg.mapa_precios && typeof dataNeg.mapa_precios === 'object' && !Array.isArray(dataNeg.mapa_precios)
+      ? dataNeg.mapa_precios
+      : null;
     const versionRemota = dataNeg.catalogo_version ? String(dataNeg.catalogo_version) : null;
     const dispRevRemota = Number.isFinite(Number(dataNeg.disponibilidad_version)) ? Number(dataNeg.disponibilidad_version) : 0;
+    const estRevRemota = Number.isFinite(Number(dataNeg.catalogo_estructura_rev)) ? Number(dataNeg.catalogo_estructura_rev) : 0;
     const urlJsonCatalogo = typeof dataNeg.catalogo_json_url === 'string' && dataNeg.catalogo_json_url.trim()
       ? dataNeg.catalogo_json_url.trim()
       : null;
 
-    // CAPA 1: Caché pública en formato actual, versión editorial coincidente y sin forzar proyección
+    // CAPA 1: Caché pública en formato actual, con cobertura demostrable de estructura y disponibilidad (F1)
     if (estadoCache.valida && !tienePaginacion && !forzarNube) {
       const versionCoincide = Boolean(versionRemota && estadoCache.catalogo_version === versionRemota);
-      const dispCubierta = dispRevRemota <= estadoCache.disponibilidad_rev || Boolean(mapaPreciosRaiz);
+      const estructuraCoincide = estRevRemota <= estadoCache.estructura_rev;
+      const sinCambioDisp = dispRevRemota <= estadoCache.disponibilidad_rev && estructuraCoincide;
+      const cubiertaPorMapa = estructuraCoincide && coberturaMapaDemostrable(
+        estadoCache.productos,
+        mapaPreciosRaiz,
+        estRevRemota,
+        estadoCache.estructura_rev,
+      );
+      const dispCubierta = sinCambioDisp || cubiertaPorMapa;
+
       if (!online || (versionCoincide && dispCubierta)) {
         const hidratados = fusionarMapaPreciosYDisponibilidad(estadoCache.productos, mapaPreciosRaiz, {
           soloPublico: true,
           desconectado: !online,
         });
-        if (hidratados.length > 0 || (online && versionCoincide)) {
-          const { productos } = escribirCachePublica(storage, idStr, hidratados, {
+        if (hidratados.length > 0 || (online && versionCoincide && sinCambioDisp)) {
+          const revPersistir = online && dispCubierta
+            ? Math.max(estadoCache.disponibilidad_rev, dispRevRemota)
+            : estadoCache.disponibilidad_rev;
+          const estPersistir = online && estructuraCoincide
+            ? Math.max(estadoCache.estructura_rev, estRevRemota)
+            : estadoCache.estructura_rev;
+
+          const resWrite = escribirCachePublica(storage, idStr, hidratados, {
             catalogoVersion: versionRemota || estadoCache.catalogo_version,
-            disponibilidadRev: Math.max(estadoCache.disponibilidad_rev, dispRevRemota),
+            disponibilidadRev: revPersistir,
+            estructuraRev: estPersistir,
             desconectado: !online,
+            controlador,
+            ticket,
             ahoraMs,
           });
+          if (resWrite.descartada) {
+            return { success: false, descartada: true, vigente: false, data: [], razon: resWrite.razon };
+          }
           return {
             success: true,
-            data: productos,
+            vigente: Boolean(online),
+            data: resWrite.productos,
             ultimoDoc: null,
             desdeCache: true,
             offline: !online,
+            porConfirmar: !online,
             origen: 'cache',
-            disponibilidad_rev: Math.max(estadoCache.disponibilidad_rev, dispRevRemota),
+            disponibilidad_rev: revPersistir,
+            estructura_rev: estPersistir,
           };
         }
       }
     }
 
-    // CAPA 2: JSON estático en Storage CDN (solo cuando NO se fuerza proyección autoritativa ni hay paginación)
+    // CAPA 2: JSON estático en Storage CDN (solo si no se fuerza proyección y no hay cambios estructurales/disponibilidad descubiertos)
     if (urlJsonCatalogo && online && !tienePaginacion && !forzarNube && typeof fetchJson === 'function') {
       try {
         const sep = urlJsonCatalogo.indexOf('?') !== -1 ? '&' : '?';
@@ -556,22 +673,37 @@ export async function resolverCatalogoPublico({
           const arrayBase = Array.isArray(paqueteJson) ? paqueteJson : (Array.isArray(paqueteJson.p) ? paqueteJson.p : null);
           if (arrayBase) {
             const jsonRev = Number.isFinite(Number(paqueteJson.v)) ? Number(paqueteJson.v) : 0;
-            const jsonDesactualizado = dispRevRemota > jsonRev && !mapaPreciosRaiz;
-            if (!jsonDesactualizado) {
-              const limpiosJson = fusionarMapaPreciosYDisponibilidad(arrayBase, mapaPreciosRaiz, { soloPublico: true });
+            const limpiosBase = sanitizarListaPublica(arrayBase);
+            const estCubierta = estRevRemota <= jsonRev;
+            const dispCubiertaJson =
+              (dispRevRemota <= jsonRev && estCubierta) ||
+              (estCubierta && coberturaMapaDemostrable(limpiosBase, mapaPreciosRaiz, estRevRemota, jsonRev));
+
+            if (dispCubiertaJson) {
+              const limpiosJson = fusionarMapaPreciosYDisponibilidad(limpiosBase, mapaPreciosRaiz, { soloPublico: true });
               if (limpiosJson.length > 0) {
-                const { productos } = escribirCachePublica(storage, idStr, limpiosJson, {
+                const revFinal = Math.max(jsonRev, dispRevRemota);
+                const estFinal = Math.max(jsonRev, estRevRemota);
+                const resWrite = escribirCachePublica(storage, idStr, limpiosJson, {
                   catalogoVersion: versionRemota,
-                  disponibilidadRev: Math.max(jsonRev, dispRevRemota),
+                  disponibilidadRev: revFinal,
+                  estructuraRev: estFinal,
+                  controlador,
+                  ticket,
                   ahoraMs,
                 });
+                if (resWrite.descartada) {
+                  return { success: false, descartada: true, vigente: false, data: [], razon: resWrite.razon };
+                }
                 return {
                   success: true,
-                  data: productos,
+                  vigente: true,
+                  data: resWrite.productos,
                   ultimoDoc: null,
                   desdeJsonCDN: true,
                   origen: 'cdn_json',
-                  disponibilidad_rev: Math.max(jsonRev, dispRevRemota),
+                  disponibilidad_rev: revFinal,
+                  estructura_rev: estFinal,
                 };
               }
             }
@@ -583,53 +715,264 @@ export async function resolverCatalogoPublico({
     // CAPA 3: Proyección autoritativa en Firestore (catalogo_publico o franquicia)
     const resFs = await leerProyeccionFirestore(dataNeg, filtros);
     const crudosFs = Array.isArray(resFs?.docs) ? resFs.docs : [];
+
+    // F3: Si Firestore no pudo leer del servidor, jamás acreditar datos locales como vigentes
+    if (resFs && resFs.vigente === false) {
+      const respaldo = leerCachePublica(storage, idStr, { vigenciaDesconocida: true });
+      const fallback = respaldo.productos.length > 0 ? respaldo.productos : marcarListaPorConfirmar(crudosFs);
+      return {
+        success: fallback.length > 0,
+        vigente: false,
+        porConfirmar: true,
+        offline: true,
+        desdeCache: true,
+        data: fallback,
+        ultimoDoc: null,
+        origen: 'respaldo_no_vigente',
+        error: resFs.error || 'No se pudo confirmar disponibilidad vigente en servidor.',
+      };
+    }
+
     const resultados = sanitizarListaPublica(crudosFs);
+    const maxRevDocs = resultados.reduce((acc, it) => Math.max(acc, Number(it.disponibilidad_rev || 0)), dispRevRemota);
 
     if (!tienePaginacion) {
-      // Catálogo vacío confirmado también sobrescribe la caché para retirar artículos anteriores
-      const maxRevDocs = resultados.reduce((acc, it) => Math.max(acc, Number(it.disponibilidad_rev || 0)), dispRevRemota);
-      const { productos } = escribirCachePublica(storage, idStr, resultados, {
+      const resWrite = escribirCachePublica(storage, idStr, resultados, {
         catalogoVersion: versionRemota,
         disponibilidadRev: maxRevDocs,
+        estructuraRev: estRevRemota,
+        controlador,
+        ticket,
         ahoraMs,
       });
+      if (resWrite.descartada) {
+        return { success: false, descartada: true, vigente: false, data: [], razon: resWrite.razon };
+      }
       return {
         success: true,
-        data: productos,
+        vigente: true,
+        data: resWrite.productos,
         ultimoDoc: resFs?.ultimoDoc || null,
         desdeCache: false,
         origen: 'proyeccion_firestore',
         disponibilidad_rev: maxRevDocs,
+        estructura_rev: estRevRemota,
       };
+    }
+
+    if (controlador && ticket && !controlador.puedeAplicar(ticket, maxRevDocs, estRevRemota)) {
+      return { success: false, descartada: true, vigente: false, data: [], razon: 'controlador_descarto' };
     }
 
     return {
       success: true,
+      vigente: true,
       data: resultados,
       ultimoDoc: resFs?.ultimoDoc || null,
       desdeCache: false,
       origen: 'proyeccion_firestore',
-      disponibilidad_rev: dispRevRemota,
+      disponibilidad_rev: maxRevDocs,
+      estructura_rev: estRevRemota,
     };
   } catch (e) {
-    // Respaldo por error (D2.3): siempre saneado y marcado Por confirmar, jamás crudo
     const respaldo = leerCachePublica(storage, idStr, { vigenciaDesconocida: true });
     if (respaldo.productos.length > 0) {
       return {
         success: true,
+        vigente: false,
         data: respaldo.productos,
         ultimoDoc: null,
         desdeCache: true,
         offline: true,
         porConfirmar: true,
         origen: 'respaldo_error',
+        error: e?.message || String(e),
       };
     }
     return {
       success: false,
+      vigente: false,
       data: [],
       error: 'Error obteniendo productos',
       details: e?.message || String(e),
     };
   }
+}
+
+/**
+ * F3 + P1: Valida en servidor ÚNICAMENTE los IDs del carrito (en lugar de descargar todo el catálogo).
+ */
+export async function validarItemsCarritoVigente({
+  idNegocio,
+  ids = [],
+  online = true,
+  leerProductoServidor,
+  controlador = null,
+  ticket = null,
+}) {
+  if (!online) {
+    return { ok: false, vigente: false, offline: true, descartada: false, razon: 'sin_conexion', items: {}, lecturas: 0 };
+  }
+  const unicos = Array.from(new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || '').trim()).filter(Boolean))).slice(0, 30);
+  if (unicos.length === 0) {
+    return { ok: false, vigente: false, offline: false, descartada: false, razon: 'carrito_vacio', items: {}, lecturas: 0 };
+  }
+  if (typeof leerProductoServidor !== 'function') {
+    return { ok: false, vigente: false, offline: false, descartada: false, razon: 'sin_lector', items: {}, lecturas: 0 };
+  }
+
+  try {
+    const respuestas = await Promise.all(unicos.map(async (id) => ({ id, res: await leerProductoServidor(id) })));
+    let maxRev = 0;
+    const items = {};
+    for (const { id, res } of respuestas) {
+      if (!res || res.vigente === false) {
+        return {
+          ok: false,
+          vigente: false,
+          offline: Boolean(res?.offline),
+          descartada: false,
+          razon: 'datos_no_vigentes',
+          items: {},
+          lecturas: unicos.length,
+        };
+      }
+      if (!res.exists) {
+        items[id] = {
+          id_prod: id,
+          eliminado: true,
+          disponible: false,
+          agotado: true,
+          estado_disponibilidad: ESTADOS_DISPONIBILIDAD.AGOTADO,
+        };
+        continue;
+      }
+      const limpio = sanitizarProductoPublico({ id_prod: id, ...(res.data || {}) });
+      if (!limpio) {
+        items[id] = {
+          id_prod: id,
+          eliminado: true,
+          disponible: false,
+          agotado: true,
+          estado_disponibilidad: ESTADOS_DISPONIBILIDAD.AGOTADO,
+        };
+        continue;
+      }
+      const rev = Number(limpio.disponibilidad_rev || 0);
+      if (rev > maxRev) maxRev = rev;
+      items[id] = limpio;
+    }
+
+    if (controlador && ticket && !controlador.puedeAplicar(ticket, maxRev, 0)) {
+      return {
+        ok: false,
+        vigente: false,
+        offline: false,
+        descartada: true,
+        razon: 'respuesta_descartada',
+        items: {},
+        lecturas: unicos.length,
+      };
+    }
+
+    return {
+      ok: true,
+      vigente: true,
+      offline: false,
+      descartada: false,
+      razon: 'ok',
+      disponibilidad_rev: maxRev,
+      items,
+      lecturas: unicos.length,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      vigente: false,
+      offline: false,
+      descartada: false,
+      razon: 'error_red',
+      error: err?.message || String(err),
+      items: {},
+      lecturas: unicos.length,
+    };
+  }
+}
+
+/**
+ * F3: Evaluación estricta de autorización antes de enviar un pedido formal.
+ */
+export function evaluarEnvioPedidoCheckout({
+  online = true,
+  carrito = {},
+  productosActuales = [],
+  validacion = null,
+  preciosAntes = {},
+}) {
+  const idsCarrito = Object.keys(carrito || {}).filter((id) => Number(carrito[id]?.cant || 0) > 0);
+  if (idsCarrito.length === 0) {
+    return { permitido: false, motivo: 'carrito_vacio', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio: [] };
+  }
+  if (!online) {
+    return { permitido: false, motivo: 'sin_conexion', puedeConsultarAsesor: false, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
+  }
+  if (!validacion || validacion.descartada === true) {
+    return { permitido: false, motivo: 'respuesta_descartada', puedeConsultarAsesor: false, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
+  }
+  if (validacion.ok !== true || validacion.vigente !== true) {
+    return { permitido: false, motivo: 'error_validacion', puedeConsultarAsesor: true, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
+  }
+
+  const mapaActual = new Map();
+  for (const p of Array.isArray(productosActuales) ? productosActuales : []) {
+    if (p && p.id_prod) mapaActual.set(String(p.id_prod), p);
+  }
+  const mapaVal = validacion.items && typeof validacion.items === 'object' ? validacion.items : null;
+
+  const agotados = [];
+  const porConfirmar = [];
+  const cambiosPrecio = [];
+
+  for (const id of idsCarrito) {
+    const p = (mapaVal && mapaVal[id]) || mapaActual.get(id) || null;
+    if (!p || p.eliminado === true) {
+      agotados.push(p?.nombre || id);
+      continue;
+    }
+    const estado = resolverEstadoDisponibilidadPublica(p);
+    if (estado === ESTADOS_DISPONIBILIDAD.AGOTADO) {
+      agotados.push(p.nombre || id);
+    } else if (estado !== ESTADOS_DISPONIBILIDAD.DISPONIBLE) {
+      porConfirmar.push(p.nombre || id);
+    } else if (preciosAntes[id] !== undefined && Number(p.precio) !== Number(preciosAntes[id])) {
+      cambiosPrecio.push({
+        id_prod: id,
+        nombre: p.nombre || id,
+        precioAnterior: Number(preciosAntes[id]),
+        precioVigente: Number(p.precio),
+      });
+    }
+  }
+
+  if (agotados.length > 0) {
+    return { permitido: false, motivo: 'agotados', puedeConsultarAsesor: false, agotados, porConfirmar, cambiosPrecio };
+  }
+  if (porConfirmar.length > 0) {
+    return { permitido: false, motivo: 'por_confirmar', puedeConsultarAsesor: true, agotados, porConfirmar, cambiosPrecio };
+  }
+  if (cambiosPrecio.length > 0) {
+    return { permitido: false, requiereConfirmacionPrecio: true, motivo: 'cambio_precio', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio };
+  }
+  return { permitido: true, motivo: 'ok', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio: [] };
+}
+
+export function construirMensajeConsultaAsesor({ nombreNegocio = 'Comercio', items = [], nombreCliente = '', notas = '' }) {
+  let msg = `Hola *${nombreNegocio}*! Quiero *CONSULTAR disponibilidad* (sin pedido ni reserva confirmada) para:\n\n`;
+  for (const it of Array.isArray(items) ? items : []) {
+    msg += `▪ ${it.cant}x ${it.nombre || it.id_prod}\n`;
+  }
+  if (nombreCliente) msg += `\nCliente: ${nombreCliente}\n`;
+  if (notas) msg += `Nota: ${notas}\n`;
+  msg += '\n¿Me confirmas por favor si tienen existencias y precio vigente?';
+  return msg;
 }

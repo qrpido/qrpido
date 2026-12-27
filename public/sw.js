@@ -1,5 +1,5 @@
 // GEOKATU · Service Worker Raiz Unificado Offline-First (SA-07 · cleanUrls + 0 redirecciones en cache)
-const CACHE_NAME = 'geokatu-cache-v45-2-gk45';
+const CACHE_NAME = 'geokatu-cache-v45-2-1-gk45';
 const urlsToCache = [
   '/manifest-geokatu.json','/katu/comercio.mjs','/katu/planes.mjs','/katu/catalogo-publico-policy.mjs',
   '/katu/catalogo-agente.mjs','/katu/caja-wa.mjs','/katu/agent-bus.js?v=2',

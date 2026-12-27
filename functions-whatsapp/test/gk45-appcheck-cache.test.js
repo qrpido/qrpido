@@ -95,7 +95,7 @@ test('WMS alta adjunta X-Firebase-AppCheck y Service Worker excluye /api/, /__/ 
   assert.equal(hdrs['X-Firebase-AppCheck'], 'ac_test_123');
 
   const sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes('geokatu-cache-v45-2-gk45'));
+  assert.ok(sw.includes('geokatu-cache-v45-2-1-gk45'));
   assert.ok(sw.includes("startsWith('/api/')"));
   assert.ok(sw.includes("startsWith('/__/')"));
   assert.ok(sw.includes("=== '/sw.js'"));

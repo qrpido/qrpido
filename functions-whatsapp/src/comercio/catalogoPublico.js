@@ -80,8 +80,8 @@ function firmaPublica(doc) {
 }
 
 /**
- * Sincroniza la proyección pública leyendo el documento privado vigente
- * dentro de una transacción atómica, propagando también disponibilidad_version
+ * Sincroniza la proyección pública leyendo el documento privado vigente dentro de una
+ * transacción atómica, propagando disponibilidad_version, catalogo_estructura_rev (en altas/bajas)
  * y mapa_precios en Directorio/{uid} únicamente cuando la vista pública cambia.
  */
 async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _afterData, ahoraMs = Date.now()) {
@@ -98,38 +98,52 @@ async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _aft
     const vigente = prodSnap.exists ? prodSnap.data() : null;
     const next = proyectarProducto(productoId, vigente, uid);
     const dirData = dirSnap.exists ? (dirSnap.data() || {}) : null;
-    const prevRev = Number(dirData?.disponibilidad_version || pubSnap.data?.()?.disponibilidad_rev || 0) || 0;
+    const prevRev = Math.max(
+      Number(dirData?.disponibilidad_version || 0) || 0,
+      Number(dirData?.catalogo_estructura_rev || 0) || 0,
+      Number(pubSnap.exists ? pubSnap.data()?.disponibilidad_rev : 0) || 0,
+    );
     const nuevaRev = Math.max(ahoraMs, prevRev + 1);
 
     if (!next) {
       if (!pubSnap.exists) return { accion: 'sin_cambios' };
       await writer.delete(pubRef);
       if (dirSnap.exists) {
-        const entradaBorrado = FieldValue && typeof FieldValue.delete === 'function'
-          ? { disponibilidad_version: nuevaRev, mapa_precios: { [productoId]: FieldValue.delete() } }
-          : { disponibilidad_version: nuevaRev };
+        const entradaBorrado = {
+          disponibilidad_version: nuevaRev,
+          catalogo_estructura_rev: nuevaRev,
+        };
+        if (FieldValue && typeof FieldValue.delete === 'function') {
+          entradaBorrado.mapa_precios = { [productoId]: FieldValue.delete() };
+        }
         await writer.set(dirRef, entradaBorrado, { merge: true });
       }
-      return { accion: 'eliminado', disponibilidad_rev: nuevaRev };
+      return { accion: 'eliminado', disponibilidad_rev: nuevaRev, catalogo_estructura_rev: nuevaRev };
     }
 
     if (pubSnap.exists && firmaPublica(pubSnap.data()) === firmaPublica(next)) {
       return { accion: 'sin_cambios' };
     }
 
+    const esCreacion = !pubSnap.exists;
     const docPublico = { ...next, disponibilidad_rev: nuevaRev, actualizado_en_ms: ahoraMs };
     await writer.set(pubRef, docPublico, { merge: false });
     if (dirSnap.exists) {
-      await writer.set(
-        dirRef,
-        {
-          disponibilidad_version: nuevaRev,
-          mapa_precios: { [productoId]: [next.precio, next.disponible ? 0 : 1] },
-        },
-        { merge: true },
-      );
+      const patchDir = {
+        disponibilidad_version: nuevaRev,
+        mapa_precios: { [productoId]: [next.precio, next.disponible ? 0 : 1] },
+      };
+      if (esCreacion) {
+        patchDir.catalogo_estructura_rev = nuevaRev;
+      }
+      await writer.set(dirRef, patchDir, { merge: true });
     }
-    return { accion: 'actualizado', doc: docPublico, disponibilidad_rev: nuevaRev };
+    return {
+      accion: 'actualizado',
+      doc: docPublico,
+      disponibilidad_rev: nuevaRev,
+      ...(esCreacion ? { catalogo_estructura_rev: nuevaRev } : {}),
+    };
   };
 
   if (typeof db.runTransaction === 'function') {

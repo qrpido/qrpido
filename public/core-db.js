@@ -5,6 +5,7 @@ import {
     leerCachePublica,
     escribirCachePublica,
     resolverCatalogoPublico,
+    validarItemsCarritoVigente,
     ESTADOS_DISPONIBILIDAD,
 } from './katu/catalogo-publico-policy.mjs';
 import { doc, getDoc, getDocFromServer, setDoc, collection, writeBatch, getDocs, getDocsFromServer, query, where, limit, startAfter, orderBy, startAt, endAt, collectionGroup, deleteDoc, getCountFromServer, onSnapshot, increment, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
@@ -1544,15 +1545,13 @@ obtenerContactoComercio: async (idNegocio) => {
             try {
                 const forzarRed = Boolean(opciones && opciones.forzarRed);
                 if (!forzarRed && _cacheLocales[idNegocio]) {
-                    return { success: true, data: _cacheLocales[idNegocio] };
+                    return { success: true, data: _cacheLocales[idNegocio], vigente: true };
+                }
+                if (forzarRed && typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    return { success: false, offline: true, vigente: false, error: "Sin conexión para confirmar datos vigentes." };
                 }
                 const docRef = doc(db, _SCHEMA.ColeccionDirectorio, idNegocio);
-                let docSnap;
-                if (forzarRed && navigator.onLine) {
-                    try { docSnap = await getDocFromServer(docRef); } catch { docSnap = await getDoc(docRef); }
-                } else {
-                    docSnap = await getDoc(docRef);
-                }
+                const docSnap = forzarRed ? await getDocFromServer(docRef) : await getDoc(docRef);
                 if (docSnap.exists()) {
                     const data = docSnap.data();
                     const paisComercio = data.pais || "COL";
@@ -2547,6 +2546,8 @@ obtenerContactoComercio: async (idNegocio) => {
                 filtros,
                 storage: typeof localStorage !== 'undefined' ? localStorage : null,
                 online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+                controlador: filtros?.controlador || null,
+                ticket: filtros?.ticket || null,
                 getDetails: (id, opts) => GeokatuDB.LocalService.getDetails(id, opts),
                 fetchJson: async (url) => {
                     const resp = await fetch(url, { cache: 'no-store' });
@@ -2567,8 +2568,16 @@ obtenerContactoComercio: async (idNegocio) => {
 
                     const forzar = Boolean(f && (f.forzarNube || f.reconexion || f.consultarProyeccion));
                     let querySnapshot;
-                    if (forzar && navigator.onLine) {
-                        try { querySnapshot = await getDocsFromServer(q); } catch { querySnapshot = await getDocs(q); }
+                    if (forzar) {
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            return { docs: [], ultimoDoc: null, vigente: false, offline: true };
+                        }
+                        try {
+                            querySnapshot = await getDocsFromServer(q);
+                        } catch (errSrv) {
+                            // F3: jamás acreditar caché local de Firestore como proyección vigente
+                            return { docs: [], ultimoDoc: null, vigente: false, error: errSrv?.message || 'Error consultando servidor' };
+                        }
                     } else {
                         querySnapshot = await getDocs(q);
                     }
@@ -2584,7 +2593,50 @@ obtenerContactoComercio: async (idNegocio) => {
                             }
                         });
                     }
-                    return { docs, ultimoDoc };
+                    return { docs, ultimoDoc, vigente: true };
+                },
+            });
+        },
+
+        // P1 + F3: Consulta puntual al servidor SOLO para los IDs del carrito (evita descargar 2.000 artículos)
+        validarProductosPublicosPorIds: async (idNegocio, ids = [], opciones = {}) => {
+            const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+            if (!online) {
+                return { ok: false, vigente: false, offline: true, descartada: false, razon: 'sin_conexion', items: {}, lecturas: 0 };
+            }
+            const infoLocal = await GeokatuDB.LocalService.getDetails(idNegocio, { forzarRed: true });
+            if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
+                return {
+                    ok: false,
+                    vigente: false,
+                    offline: Boolean(infoLocal?.offline),
+                    descartada: false,
+                    razon: infoLocal?.offline ? 'sin_conexion' : 'error_red',
+                    error: infoLocal?.error || 'No se pudo validar el comercio en servidor.',
+                    items: {},
+                    lecturas: 0,
+                };
+            }
+            const dataNeg = infoLocal.data || {};
+            const rutaCatalogo = dataNeg._meta?.idParaProductos || idNegocio;
+            const esFranquicia = Boolean(dataNeg._meta?.esFranquicia);
+            const coleccionBase = esFranquicia ? _SCHEMA.ColeccionCatalogos : _SCHEMA.ColeccionDirectorio;
+            const subcolPublica = esFranquicia ? _SCHEMA.SubColeccionProductos : _SCHEMA.SubColeccionCatalogoPublico;
+
+            return validarItemsCarritoVigente({
+                idNegocio,
+                ids,
+                online,
+                controlador: opciones.controlador || null,
+                ticket: opciones.ticket || null,
+                leerProductoServidor: async (idProd) => {
+                    const prodRef = doc(db, coleccionBase, rutaCatalogo, subcolPublica, String(idProd));
+                    const snap = await getDocFromServer(prodRef);
+                    return {
+                        exists: snap.exists(),
+                        data: snap.exists() ? snap.data() : null,
+                        vigente: true,
+                    };
                 },
             });
         },

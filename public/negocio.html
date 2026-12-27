@@ -658,6 +658,8 @@
             leerCachePublica as leerCachePublicaGK,
             escribirCachePublica as escribirCachePublicaGK,
             crearControladorSincronizacion as crearSyncCatalogoGK,
+            evaluarEnvioPedidoCheckout as evaluarCheckoutGK,
+            construirMensajeConsultaAsesor as construirConsultaAsesorGK,
             ESTADOS_DISPONIBILIDAD as ESTADOS_DISP_GK,
         } from './katu/catalogo-publico-policy.mjs';
         const serviciosListos = import('./core-db.js').then(module => { GeokatuDB = module.default; });
@@ -1283,6 +1285,53 @@
 
         const syncCatalogoGK = crearSyncCatalogoGK(idNegocio);
         let ultimoSyncOkMs = 0;
+        let promesaSyncEnCurso = null;
+        let comercioSyncEnCurso = '';
+
+        function mostrarDialogoTactilCatalogo({ titulo = 'Aviso', mensaje = '', textoPrimario = 'Entendido', accionPrimaria = null, textoSecundario = '', accionSecundaria = null }) {
+            let overlay = document.getElementById('gk-dialogo-checkout');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'gk-dialogo-checkout';
+                overlay.setAttribute('role', 'dialog');
+                overlay.setAttribute('aria-modal', 'true');
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,0.72);backdrop-filter:blur(6px);';
+                overlay.innerHTML =
+                    '<div style="width:100%;max-width:380px;background:#16161d;color:#fff;border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.65);font-family:inherit;">' +
+                        '<h3 id="gk-dlg-titulo" style="margin:0 0 10px;font-size:17px;font-weight:800;color:#fff;"></h3>' +
+                        '<p id="gk-dlg-msg" style="margin:0 0 18px;font-size:14px;line-height:1.45;color:rgba(255,255,255,0.85);white-space:pre-line;"></p>' +
+                        '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">' +
+                            '<button type="button" id="gk-dlg-sec" style="display:none;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:#fff;font-weight:700;cursor:pointer;"></button>' +
+                            '<button type="button" id="gk-dlg-pri" style="padding:11px 16px;border-radius:12px;border:none;background:#ff6b00;color:#fff;font-weight:800;cursor:pointer;"></button>' +
+                        '</div>' +
+                    '</div>';
+                document.body.appendChild(overlay);
+            }
+            const cerrar = () => { overlay.style.display = 'none'; };
+            const elT = overlay.querySelector('#gk-dlg-titulo');
+            const elM = overlay.querySelector('#gk-dlg-msg');
+            const btnP = overlay.querySelector('#gk-dlg-pri');
+            const btnS = overlay.querySelector('#gk-dlg-sec');
+            if (elT) elT.textContent = titulo;
+            if (elM) elM.textContent = mensaje;
+            if (btnP) {
+                btnP.textContent = textoPrimario || 'Entendido';
+                btnP.onclick = () => { cerrar(); if (typeof accionPrimaria === 'function') accionPrimaria(); };
+            }
+            if (btnS) {
+                if (textoSecundario) {
+                    btnS.style.display = 'inline-flex';
+                    btnS.textContent = textoSecundario;
+                    btnS.onclick = () => { cerrar(); if (typeof accionSecundaria === 'function') accionSecundaria(); };
+                } else {
+                    btnS.style.display = 'none';
+                    btnS.onclick = null;
+                }
+            }
+            overlay.onclick = (ev) => { if (ev.target === overlay) cerrar(); };
+            overlay.style.display = 'flex';
+        }
+        window.mostrarDialogoTactilCatalogo = mostrarDialogoTactilCatalogo;
 
         function aplicarListaCatalogoEnUI(listaLimpia) {
             productosMemoria = Array.isArray(listaLimpia) ? listaLimpia.slice() : [];
@@ -1298,40 +1347,74 @@
                 if (productosMemoria.length > 0) {
                     aplicarListaCatalogoEnUI(marcarPorConfirmarGK(productosMemoria));
                 }
-                return { ok: false, offline: true };
+                return { ok: false, vigente: false, offline: true, descartada: false };
             }
+            const esAutomatico = motivo === 'online' || motivo === 'visibilitychange' || motivo === 'pageshow' || motivo === 'checkout';
             const idObjetivo = idNegocio;
-            const ticket = syncCatalogoGK.iniciar(idObjetivo);
-            if (!ticket) return { ok: false, descartada: true };
-            try {
-                await serviciosListos;
-                const forzarProyeccion = motivo !== 'inicial';
-                const resNegocio = await GeokatuDB.RadarService.obtenerNegocio(idObjetivo, { forzarRed: forzarProyeccion });
-                if (resNegocio.success && resNegocio.data) {
-                    if (idObjetivo !== idNegocio) return { ok: false, descartada: true };
-                    try { localStorage.setItem('geokatu_cache_neg_' + idObjetivo, JSON.stringify(resNegocio.data)); } catch {}
-                    aplicarDatosNegocioEnDOM(resNegocio.data);
-                }
-                const resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idObjetivo, {
-                    limite: 2000,
-                    forzarNube: forzarProyeccion,
-                    reconexion: motivo === 'online' || motivo === 'visibilitychange' || motivo === 'pageshow',
-                });
-                if (!resProds.success || !Array.isArray(resProds.data)) {
-                    return { ok: false, error: resProds.error || 'sin_datos' };
-                }
-                const rev = Number(resProds.disponibilidad_rev || resNegocio?.data?.disponibilidad_version || 0);
-                if (!syncCatalogoGK.puedeAplicar(ticket, rev)) {
-                    return { ok: false, descartada: true };
-                }
-                const limpios = sanitizarListaPublicaGK(resProds.data, { desconectado: Boolean(resProds.offline) });
-                ultimoSyncOkMs = Date.now();
-                aplicarListaCatalogoEnUI(limpios);
-                return { ok: true, motivo, origen: resProds.origen || 'red', cantidad: limpios.length };
-            } catch (errSync) {
-                console.warn('[GK45.2] Aviso refrescando disponibilidad (' + motivo + '):', errSync.message);
-                return { ok: false, error: errSync.message };
+            if (esAutomatico && promesaSyncEnCurso && comercioSyncEnCurso === idObjetivo) {
+                return promesaSyncEnCurso;
             }
+            if (esAutomatico && (Date.now() - ultimoSyncOkMs < 1500) && productosMemoria.length > 0) {
+                return { ok: true, vigente: true, motivo, deduplicado: true, cantidad: productosMemoria.length };
+            }
+
+            const tarea = (async () => {
+                const ticket = syncCatalogoGK.iniciar(idObjetivo);
+                if (!ticket) return { ok: false, vigente: false, descartada: true };
+                try {
+                    await serviciosListos;
+                    const forzarProyeccion = motivo !== 'inicial';
+                    const resNegocio = await GeokatuDB.RadarService.obtenerNegocio(idObjetivo, { forzarRed: forzarProyeccion });
+                    if (resNegocio.success && resNegocio.data) {
+                        if (idObjetivo !== idNegocio) return { ok: false, vigente: false, descartada: true };
+                        try { localStorage.setItem('geokatu_cache_neg_' + idObjetivo, JSON.stringify(resNegocio.data)); } catch {}
+                        aplicarDatosNegocioEnDOM(resNegocio.data);
+                    }
+                    const resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idObjetivo, {
+                        limite: 2000,
+                        forzarNube: forzarProyeccion,
+                        reconexion: motivo === 'online' || motivo === 'visibilitychange' || motivo === 'pageshow',
+                        controlador: syncCatalogoGK,
+                        ticket,
+                    });
+                    if (resProds.descartada) {
+                        return { ok: false, vigente: false, descartada: true };
+                    }
+                    if (!resProds.success || !Array.isArray(resProds.data)) {
+                        return { ok: false, vigente: false, descartada: false, error: resProds.error || 'sin_datos' };
+                    }
+                    const esVigente = resProds.vigente !== false && !resProds.offline && !resProds.porConfirmar;
+                    const limpios = sanitizarListaPublicaGK(resProds.data, {
+                        desconectado: Boolean(resProds.offline),
+                        vigenciaDesconocida: !esVigente,
+                    });
+                    if (esVigente) ultimoSyncOkMs = Date.now();
+                    aplicarListaCatalogoEnUI(limpios);
+                    return {
+                        ok: esVigente,
+                        vigente: esVigente,
+                        descartada: false,
+                        motivo,
+                        origen: resProds.origen || 'red',
+                        cantidad: limpios.length,
+                    };
+                } catch (errSync) {
+                    console.warn('[GK45.2.1] Aviso refrescando disponibilidad (' + motivo + '):', errSync.message);
+                    if (productosMemoria.length > 0) {
+                        aplicarListaCatalogoEnUI(marcarPorConfirmarGK(productosMemoria));
+                    }
+                    return { ok: false, vigente: false, descartada: false, error: errSync.message };
+                } finally {
+                    if (promesaSyncEnCurso === tarea) {
+                        promesaSyncEnCurso = null;
+                        comercioSyncEnCurso = '';
+                    }
+                }
+            })();
+
+            promesaSyncEnCurso = tarea;
+            comercioSyncEnCurso = idObjetivo;
+            return tarea;
         }
         window.refrescarDisponibilidadVigente = refrescarDisponibilidadVigente;
 
@@ -1364,7 +1447,6 @@
                 if (carritoGuardado) {
                     try { carrito = JSON.parse(carritoGuardado); } catch(e) {}
                 }
-                // 1. Capa de Respuesta Inmediata saneada (migra o descarta caché heredada antes del primer renderizado)
                 var claveNeg = 'geokatu_cache_neg_' + idNegocio;
                 var cacheNegocio = localStorage.getItem(claveNeg);
                 if (cacheNegocio) {
@@ -1385,7 +1467,6 @@
                 }
 
                 await serviciosListos;
-                var ticketInicial = syncCatalogoGK.iniciar(idNegocio);
                 var resNegocio = await GeokatuDB.RadarService.obtenerNegocio(idNegocio, { forzarRed: true });
                 if (!resNegocio.success || !resNegocio.data) {
                     if (!cacheNegocio) {
@@ -1397,17 +1478,21 @@
                 try { localStorage.setItem(claveNeg, JSON.stringify(resNegocio.data)); } catch {}
                 aplicarDatosNegocioEnDOM(resNegocio.data);
 
+                var ticketInicial = syncCatalogoGK.iniciar(idNegocio);
                 var resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, {
                     limite: 2000,
                     forzarNube: !lecturaCache.valida,
+                    controlador: syncCatalogoGK,
+                    ticket: ticketInicial,
                 });
-                if (resProds.success && Array.isArray(resProds.data)) {
-                    var revIni = Number(resProds.disponibilidad_rev || resNegocio.data.disponibilidad_version || 0);
-                    if (syncCatalogoGK.puedeAplicar(ticketInicial, revIni)) {
-                        limiteFilasActual = 10;
-                        ultimoSyncOkMs = Date.now();
-                        aplicarListaCatalogoEnUI(sanitizarListaPublicaGK(resProds.data, { desconectado: Boolean(resProds.offline) }));
-                    }
+                if (!resProds.descartada && resProds.success && Array.isArray(resProds.data)) {
+                    var esVigenteIni = resProds.vigente !== false && !resProds.offline && !resProds.porConfirmar;
+                    limiteFilasActual = 10;
+                    if (esVigenteIni) ultimoSyncOkMs = Date.now();
+                    aplicarListaCatalogoEnUI(sanitizarListaPublicaGK(resProds.data, {
+                        desconectado: Boolean(resProds.offline),
+                        vigenciaDesconocida: !esVigenteIni,
+                    }));
                 }
             } catch (err) {
                 console.error("Fallo inicializando comercio:", err);
@@ -1777,7 +1862,7 @@
 
             if (estaAgotado && cambio > 0) {
                 if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
-                alert("Este producto se encuentra agotado.");
+                mostrarDialogoTactilCatalogo({ titulo: "Producto agotado", mensaje: "Este producto se encuentra agotado en este momento." });
                 return;
             }
 
@@ -1833,51 +1918,182 @@
             window.cerrarModalManual('overlay-checkout');
         };
 
+        async function abrirConsultaAsesorDiferenciada(nombreCliente, notas) {
+            if (!navigator.onLine) {
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Sin conexión',
+                    mensaje: 'Tu carrito sigue guardado. Cuando recuperes conexión podrás consultar o confirmar tu pedido.',
+                });
+                return;
+            }
+            try {
+                await serviciosListos;
+                var res = await GeokatuDB.LocalService.obtenerContactoComercio(idNegocio);
+                var c = (res.success && res.data) ? res.data : {};
+                var numTel = (c.whatsapp || c.whatsApp || (c.telefonos && c.telefonos[0]) || '').toString().replace(/\D/g, '');
+                if (!numTel || numTel.length < 7) {
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Sin canal de WhatsApp',
+                        mensaje: 'Este comercio no tiene un número de WhatsApp activo para consultas.',
+                    });
+                    return;
+                }
+                var numFinal = numTel.length === 10 ? ('57' + numTel) : numTel;
+                var items = Object.keys(carrito).map(function(id) {
+                    var p = productosMemoria.find(function(x) { return x.id_prod === id; });
+                    return { id_prod: id, cant: carrito[id].cant, nombre: p ? p.nombre : id };
+                });
+                var msgConsulta = construirConsultaAsesorGK({
+                    nombreNegocio: datosNegocio.nombre || 'Comercio',
+                    items: items,
+                    nombreCliente: nombreCliente,
+                    notas: notas,
+                });
+                window.open("https://wa.me/" + numFinal + "?text=" + encodeURIComponent(msgConsulta), '_blank');
+            } catch (eCon) {
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'No pudimos abrir la consulta',
+                    mensaje: 'Tu carrito sigue guardado. Intenta nuevamente en unos segundos.',
+                });
+            }
+        }
 
-       // 5. ENVÍO DE PEDIDO POR WHATSAPP (CONEXIÓN PROTEGIDA BAJO DEMANDA)
-        window.enviarPedido = async function() {
+        function marcarCarritoPorConfirmarEnMemoria(ids) {
+            const setIds = new Set(ids || []);
+            if (setIds.size === 0) return;
+            productosMemoria = productosMemoria.map(function(p) {
+                if (!setIds.has(p.id_prod)) return p;
+                return sanitizarPublicoGK(p, { vigenciaDesconocida: true }) || p;
+            });
+            renderizarCatalogo(filtroActual);
+            calcularTotales();
+        }
+
+        // 5. ENVÍO DE PEDIDO POR WHATSAPP (F3: VALIDACIÓN OBLIGATORIA VIGENTE + CONSULTA ACOTADA POR IDs)
+        window.enviarPedido = async function(opcionesEnvio = {}) {
             var nombre = document.getElementById('input-nombre-cliente').value.trim();
             var notas = document.getElementById('input-comentario-pedido').value.trim();
             if (!nombre) {
                 window.CatalogoUI.abrirDatosPedido();
                 document.getElementById('input-nombre-cliente').focus();
-                return alert("Por favor ingresa tu nombre o mesa para identificarte.");
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Falta tu nombre',
+                    mensaje: 'Por favor ingresa tu nombre o mesa para identificarte.',
+                });
+                return { ok: false, bloqueado: true, motivo: 'falta_nombre' };
+            }
+
+            var idsCarrito = Object.keys(carrito).filter(function(idC) { return Number(carrito[idC]?.cant || 0) > 0; });
+            if (idsCarrito.length === 0) {
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Carrito vacío',
+                    mensaje: 'Agrega al menos un producto antes de enviar el pedido.',
+                });
+                return { ok: false, bloqueado: true, motivo: 'carrito_vacio' };
+            }
+
+            // F3: Sin conexión jamás abre WhatsApp; conserva el carrito y marca Por confirmar
+            if (!navigator.onLine) {
+                marcarCarritoPorConfirmarEnMemoria(idsCarrito);
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Sin conexión a internet',
+                    mensaje: 'No podemos confirmar disponibilidad vigente sin conexión. Tu carrito quedó guardado para cuando vuelvas a estar en línea.',
+                });
+                return { ok: false, bloqueado: true, motivo: 'sin_conexion' };
             }
 
             var btnSubmit = document.getElementById('btn-enviar-pedido');
             if (btnSubmit) {
                 btnSubmit.disabled = true;
-                document.getElementById('pedido-enviar-texto').textContent = "Conectando con el comercio…";
+                document.getElementById('pedido-enviar-texto').textContent = "Validando disponibilidad…";
             }
 
             try {
                 await serviciosListos;
-                if (navigator.onLine) {
-                    var preciosAntes = {};
-                    Object.keys(carrito).forEach(function(idC) {
-                        var pPrev = productosMemoria.find(function(x) { return x.id_prod === idC; });
-                        if (pPrev) preciosAntes[idC] = Number(pPrev.precio) || 0;
+                var preciosAntes = {};
+                idsCarrito.forEach(function(idC) {
+                    var pPrev = productosMemoria.find(function(x) { return x.id_prod === idC; });
+                    if (pPrev) preciosAntes[idC] = Number(pPrev.precio) || 0;
+                });
+
+                var validacion;
+                if (GeokatuDB.RadarService && typeof GeokatuDB.RadarService.validarProductosPublicosPorIds === 'function') {
+                    var ticketVal = syncCatalogoGK.iniciar(idNegocio);
+                    validacion = await GeokatuDB.RadarService.validarProductosPublicosPorIds(idNegocio, idsCarrito, {
+                        controlador: syncCatalogoGK,
+                        ticket: ticketVal,
                     });
-                    await refrescarDisponibilidadVigente('enviar_pedido');
-                    var cambiosPedido = [];
-                    var agotadosPedido = [];
-                    Object.keys(carrito).forEach(function(idC) {
-                        var pAct = productosMemoria.find(function(x) { return x.id_prod === idC; });
-                        if (!pAct || estadoDisponibilidadGK(pAct) === ESTADOS_DISP_GK.AGOTADO) {
-                            agotadosPedido.push(pAct ? pAct.nombre : idC);
-                        } else if (preciosAntes[idC] !== undefined && Number(pAct.precio) !== preciosAntes[idC]) {
-                            cambiosPedido.push(pAct.nombre + ': ' + window.formatearMoneda(pAct.precio));
-                        }
-                    });
-                    if (agotadosPedido.length > 0) {
-                        alert('Estos artículos ya no están disponibles y requieren ajuste en tu carrito: ' + agotadosPedido.join(', '));
-                        return;
+                    if (validacion && validacion.ok && validacion.vigente && validacion.items) {
+                        productosMemoria = productosMemoria.map(function(p) {
+                            var act = validacion.items[p.id_prod];
+                            if (!act) return p;
+                            if (act.eliminado) return { ...p, disponible: false, agotado: true, estado_disponibilidad: ESTADOS_DISP_GK.AGOTADO };
+                            return act;
+                        });
+                        ultimoSyncOkMs = Date.now();
+                        renderizarCatalogo(filtroActual);
+                        calcularTotales();
                     }
-                    if (cambiosPedido.length > 0) {
-                        var aceptarNuevo = confirm('Actualizamos los precios vigentes:\n' + cambiosPedido.join('\n') + '\n¿Deseas confirmar el pedido con el nuevo total?');
-                        if (!aceptarNuevo) return;
-                    }
+                } else {
+                    var resRef = await refrescarDisponibilidadVigente('enviar_pedido');
+                    validacion = {
+                        ok: Boolean(resRef && resRef.ok),
+                        vigente: Boolean(resRef && resRef.vigente),
+                        descartada: Boolean(resRef && resRef.descartada),
+                    };
                 }
+
+                var evaluacion = evaluarCheckoutGK({
+                    online: navigator.onLine,
+                    carrito: carrito,
+                    productosActuales: productosMemoria,
+                    validacion: validacion,
+                    preciosAntes: opcionesEnvio.precioConfirmado ? {} : preciosAntes,
+                });
+
+                if (evaluacion.requiereConfirmacionPrecio && !opcionesEnvio.precioConfirmado) {
+                    var detalleCambios = evaluacion.cambiosPrecio.map(function(cp) {
+                        return '• ' + cp.nombre + ': ' + window.formatearMoneda(cp.precioVigente);
+                    }).join('\n');
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Precios actualizados',
+                        mensaje: 'Actualizamos los precios vigentes:\n' + detalleCambios + '\n\n¿Deseas confirmar el pedido con el nuevo total?',
+                        textoPrimario: 'Confirmar nuevo total',
+                        accionPrimaria: function() { window.enviarPedido({ precioConfirmado: true }); },
+                        textoSecundario: 'Cancelar',
+                    });
+                    return { ok: false, bloqueado: true, motivo: 'cambio_precio' };
+                }
+
+                if (!evaluacion.permitido) {
+                    if (evaluacion.motivo === 'agotados') {
+                        mostrarDialogoTactilCatalogo({
+                            titulo: 'Artículos no disponibles',
+                            mensaje: 'Estos artículos ya no están disponibles y requieren ajuste en tu carrito:\n• ' + evaluacion.agotados.join('\n• '),
+                        });
+                        return { ok: false, bloqueado: true, motivo: 'agotados' };
+                    }
+                    if (evaluacion.motivo === 'respuesta_descartada') {
+                        mostrarDialogoTactilCatalogo({
+                            titulo: 'Sincronización en curso',
+                            mensaje: 'Recibimos una actualización más reciente del catálogo. Tu carrito se conservó; intenta confirmar nuevamente.',
+                            textoPrimario: 'Reintentar',
+                            accionPrimaria: function() { window.enviarPedido(); },
+                            textoSecundario: 'Cerrar',
+                        });
+                        return { ok: false, bloqueado: true, motivo: 'respuesta_descartada' };
+                    }
+                    marcarCarritoPorConfirmarEnMemoria(idsCarrito);
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Disponibilidad por confirmar',
+                        mensaje: 'No pudimos confirmar existencias vigentes en el servidor para completar un pedido automático. Tu carrito sigue guardado.',
+                        textoPrimario: 'Consultar al asesor',
+                        accionPrimaria: function() { abrirConsultaAsesorDiferenciada(nombre, notas); },
+                        textoSecundario: 'Guardar carrito',
+                    });
+                    return { ok: false, bloqueado: true, motivo: evaluacion.motivo };
+                }
+
                 var res = await GeokatuDB.LocalService.obtenerContactoComercio(idNegocio);
                 var c = (res.success && res.data) ? res.data : {};
                 var numTel = (c.whatsapp || c.whatsApp || (c.telefonos && c.telefonos[0]) || '').toString().replace(/\D/g, '');
@@ -1885,52 +2101,70 @@
                 if (!numTel || numTel.length < 7) {
                     var telPbx = (c.pbx || '').toString().trim();
                     if (telPbx) {
-                        alert("Este comercio no atiende pedidos por WhatsApp.\nPuedes llamar a su PBX: " + telPbx);
-                        window.location.href = 'tel:' + telPbx.replace(/\D/g, '');
-                        return;
+                        mostrarDialogoTactilCatalogo({
+                            titulo: 'Atención por teléfono',
+                            mensaje: 'Este comercio no atiende pedidos por WhatsApp. Puedes llamar a su PBX: ' + telPbx,
+                            textoPrimario: 'Llamar ahora',
+                            accionPrimaria: function() { window.location.href = 'tel:' + telPbx.replace(/\D/g, ''); },
+                            textoSecundario: 'Cerrar',
+                        });
+                        return { ok: false, bloqueado: true, motivo: 'sin_whatsapp' };
                     }
-                    return alert("Este comercio no tiene canales telefónicos activos.");
+                    mostrarDialogoTactilCatalogo({
+                        titulo: 'Sin canales activos',
+                        mensaje: 'Este comercio no tiene canales telefónicos activos en este momento.',
+                    });
+                    return { ok: false, bloqueado: true, motivo: 'sin_contacto' };
                 }
 
                 var numFinal = numTel.length === 10 ? ('57' + numTel) : numTel;
                 var msg = "Hola *" + (datosNegocio.nombre || 'Comercio') + "*!  Quiero hacer este pedido desde Geokatu:\n\n";
 
-            var total = 0;
-
-            for (var id in carrito) {
-                var prod = productosMemoria.find(function(p) { return p.id_prod === id; });
-                if (prod) {
-                    var sub = carrito[id].cant * (Number(prod.precio) || 0);
-                    total += sub;
-                    msg += "▪ " + carrito[id].cant + "x " + (prod.nombre || "Producto") + " (" + window.formatearMoneda(sub) + ")\n";
+                var total = 0;
+                for (var id in carrito) {
+                    var prod = productosMemoria.find(function(p) { return p.id_prod === id; });
+                    if (prod) {
+                        var sub = carrito[id].cant * (Number(prod.precio) || 0);
+                        total += sub;
+                        msg += "▪ " + carrito[id].cant + "x " + (prod.nombre || "Producto") + " (" + window.formatearMoneda(sub) + ")\n";
+                    }
                 }
-            }
 
-            msg += "\n *TOTAL: " + window.formatearMoneda(total) + "*\n";
+                msg += "\n *TOTAL: " + window.formatearMoneda(total) + "*\n";
                 msg += " Cliente: " + nombre + "\n";
                 if (notas) msg += " Nota: " + notas + "\n";
                 if (userLat && userLng) msg += " Ubicación: https://www.google.com/maps?q=" + userLat + "," + userLng + "\n";
-                const perfilGK=datosNegocio||{};
-                if(perfilGK.gk_hasta>Date.now() && perfilGK.gk_canal &&
-                   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(numFinal)))).map(n=>n.toString(16).padStart(2,'0')).join('')===perfilGK.gk_canal){
-                  const filas=Object.entries(carrito).map(([id,item])=>[id,Number(item.cant),Number(productosMemoria.find(p=>p.id_prod===id)?.precio)]);
-                  const detalle=[nombre,notas,userLat&&userLng?('GPS '+userLat+','+userLng):''].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' ');
-                  if(filas.length&&filas.length<=30&&detalle.length<=350&&filas.every(([id,q,p])=>/^[a-zA-Z0-9_-]{1,96}$/.test(id)&&q>=0.001&&q<=999&&Number.isSafeInteger(p)&&p>0)){
-                    const lineas=filas.map(row=>row.join(':')).join(',');
-                    const llave='gk43.envio.'+idNegocio;
-                    let previo;
-                    try{previo=JSON.parse(sessionStorage.getItem(llave))}catch{}
-                    const huella=JSON.stringify([lineas,detalle]);
-                    const nonce=previo?.huella===huella&&Date.now()-previo.ts<300000?previo.nonce:crypto.randomUUID().replaceAll('-','').slice(0,24);
-                    const codigo='Pedido GEOKATU '+nonce+'\n'+lineas+'\n'+detalle;
-                    if(codigo.length<=1600){
-                      sessionStorage.setItem(llave,JSON.stringify({nonce,huella,ts:Date.now()}));msg=codigo;
+                const perfilGK = datosNegocio || {};
+                if (perfilGK.gk_hasta > Date.now() && perfilGK.gk_canal &&
+                    Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(numFinal)))).map(n => n.toString(16).padStart(2, '0')).join('') === perfilGK.gk_canal) {
+                    const filas = Object.entries(carrito).map(([id, item]) => [id, Number(item.cant), Number(productosMemoria.find(p => p.id_prod === id)?.precio)]);
+                    const detalle = [nombre, notas, userLat && userLng ? ('GPS ' + userLat + ',' + userLng) : ''].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' ');
+                    if (filas.length && filas.length <= 30 && detalle.length <= 350 && filas.every(([id, q, p]) => /^[a-zA-Z0-9_-]{1,96}$/.test(id) && q >= 0.001 && q <= 999 && Number.isSafeInteger(p) && p > 0)) {
+                        const lineas = filas.map(row => row.join(':')).join(',');
+                        const llave = 'gk43.envio.' + idNegocio;
+                        let previo;
+                        try { previo = JSON.parse(sessionStorage.getItem(llave)); } catch {}
+                        const huella = JSON.stringify([lineas, detalle]);
+                        const nonce = previo?.huella === huella && Date.now() - previo.ts < 300000 ? previo.nonce : crypto.randomUUID().replaceAll('-', '').slice(0, 24);
+                        const codigo = 'Pedido GEOKATU ' + nonce + '\n' + lineas + '\n' + detalle;
+                        if (codigo.length <= 1600) {
+                            sessionStorage.setItem(llave, JSON.stringify({ nonce, huella, ts: Date.now() }));
+                            msg = codigo;
+                        }
                     }
-                  }
                 }
                 window.open("https://wa.me/" + numFinal + "?text=" + encodeURIComponent(msg), '_blank');
+                return { ok: true, enviado: true };
             } catch (err) {
-                alert("Error al preparar el pedido: " + err.message);
+                marcarCarritoPorConfirmarEnMemoria(idsCarrito);
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'No pudimos confirmar el pedido',
+                    mensaje: 'Ocurrió un error al validar el pedido (' + err.message + '). Tu carrito se conservó.',
+                    textoPrimario: 'Consultar al asesor',
+                    accionPrimaria: function() { abrirConsultaAsesorDiferenciada(nombre, notas); },
+                    textoSecundario: 'Guardar carrito',
+                });
+                return { ok: false, bloqueado: true, motivo: 'excepcion', error: err.message };
             } finally {
                 if (btnSubmit) {
                     btnSubmit.disabled = false;
