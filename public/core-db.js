@@ -2546,6 +2546,7 @@ obtenerContactoComercio: async (idNegocio) => {
                 filtros,
                 storage: typeof localStorage !== 'undefined' ? localStorage : null,
                 online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+                infoNegocio: filtros?.infoNegocio || null,
                 controlador: filtros?.controlador || null,
                 ticket: filtros?.ticket || null,
                 getDetails: (id, opts) => GeokatuDB.LocalService.getDetails(id, opts),
@@ -2604,22 +2605,26 @@ obtenerContactoComercio: async (idNegocio) => {
             if (!online) {
                 return { ok: false, vigente: false, offline: true, descartada: false, razon: 'sin_conexion', items: {}, lecturas: 0 };
             }
-            const infoLocal = await GeokatuDB.LocalService.getDetails(idNegocio, { forzarRed: true });
-            if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
-                return {
-                    ok: false,
-                    vigente: false,
-                    offline: Boolean(infoLocal?.offline),
-                    descartada: false,
-                    razon: infoLocal?.offline ? 'sin_conexion' : 'error_red',
-                    error: infoLocal?.error || 'No se pudo validar el comercio en servidor.',
-                    items: {},
-                    lecturas: 0,
-                };
+            let rutaCatalogo = opciones?.metaCatalogo?.idParaProductos || null;
+            let esFranquicia = Boolean(opciones?.metaCatalogo?.esFranquicia);
+            if (!rutaCatalogo) {
+                const infoLocal = await GeokatuDB.LocalService.getDetails(idNegocio, { forzarRed: false });
+                if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
+                    return {
+                        ok: false,
+                        vigente: false,
+                        offline: Boolean(infoLocal?.offline),
+                        descartada: false,
+                        razon: infoLocal?.offline ? 'sin_conexion' : 'error_red',
+                        error: infoLocal?.error || 'No se pudo validar el comercio en servidor.',
+                        items: {},
+                        lecturas: 0,
+                    };
+                }
+                const dataNeg = infoLocal.data || {};
+                rutaCatalogo = dataNeg._meta?.idParaProductos || idNegocio;
+                esFranquicia = Boolean(dataNeg._meta?.esFranquicia);
             }
-            const dataNeg = infoLocal.data || {};
-            const rutaCatalogo = dataNeg._meta?.idParaProductos || idNegocio;
-            const esFranquicia = Boolean(dataNeg._meta?.esFranquicia);
             const coleccionBase = esFranquicia ? _SCHEMA.ColeccionCatalogos : _SCHEMA.ColeccionDirectorio;
             const subcolPublica = esFranquicia ? _SCHEMA.SubColeccionProductos : _SCHEMA.SubColeccionCatalogoPublico;
 

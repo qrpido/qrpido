@@ -1,5 +1,6 @@
-// GEOKATU · Política pura compartida de catálogo público, caché versionada y disponibilidad (GK45.2.1)
+// GEOKATU · Política pura compartida de catálogo público, caché versionada y disponibilidad (GK45.2.2)
 export const FORMATO_CACHE_PUBLICA = 'gk45_2_v2';
+export const MAX_REFERENCIAS_PEDIDO = 30;
 
 export const ESTADOS_DISPONIBILIDAD = Object.freeze({
   DISPONIBLE: 'disponible',
@@ -357,10 +358,6 @@ function leerSobreActualSinEfectos(storage, idStr) {
   return null;
 }
 
-/**
- * Persiste la caché pública aplicando protección monotónica (F2):
- * nunca permite que una revisión inferior o un ticket descartado sobrescriba una superior.
- */
 export function escribirCachePublica(storage, idNegocio, productos, meta = {}) {
   const idStr = String(idNegocio);
   const nextRev = Number.isFinite(Number(meta.disponibilidadRev)) ? Number(meta.disponibilidadRev) : 0;
@@ -393,8 +390,13 @@ export function escribirCachePublica(storage, idNegocio, productos, meta = {}) {
     }
   }
 
+  const limpios = sanitizarListaPublica(productos, {
+    desconectado: Boolean(meta.desconectado),
+    vigenciaDesconocida: Boolean(meta.vigenciaDesconocida),
+  });
+
   if (meta.controlador && meta.ticket) {
-    const aceptada = meta.controlador.puedeAplicar(meta.ticket, nextRev, nextEst);
+    const aceptada = meta.controlador.puedeAplicar(meta.ticket, nextRev, nextEst, limpios);
     if (!aceptada) {
       return {
         guardado: false,
@@ -406,10 +408,6 @@ export function escribirCachePublica(storage, idNegocio, productos, meta = {}) {
     }
   }
 
-  const limpios = sanitizarListaPublica(productos, {
-    desconectado: Boolean(meta.desconectado),
-    vigenciaDesconocida: Boolean(meta.vigenciaDesconocida),
-  });
   const sobre = {
     formato: FORMATO_CACHE_PUBLICA,
     comercioId: idStr,
@@ -506,20 +504,44 @@ export function leerCachePublica(storage, idNegocio, opciones = {}) {
   };
 }
 
+/**
+ * G1: Separa estrictamente la revisión global del catálogo de la revisión individual
+ * de cada producto. Las consultas puntuales validan cada artículo contra su propia revisión
+ * y secuencia, sin modificar nunca la revisión global del catálogo.
+ */
 export function crearControladorSincronizacion(idComercioInicial = '') {
   let comercioActivo = String(idComercioInicial || '');
   let secuenciaEmitida = 0;
-  let secuenciaAplicada = 0;
-  let revAplicada = 0;
-  let estAplicada = 0;
+  let seqGlobalAplicada = 0;
+  let revGlobalAplicada = 0;
+  let estGlobalAplicada = 0;
+  const revPorProducto = new Map();
+  const seqPorProducto = new Map();
 
-  function validarSinMutar(ticket, rev = 0, est = 0) {
+  function validarGlobalSinMutar(ticket, rev = 0, est = 0) {
     if (!ticket || ticket.comercioId !== comercioActivo) return false;
     const revNum = Number.isFinite(Number(rev)) ? Number(rev) : 0;
     const estNum = Number.isFinite(Number(est)) ? Number(est) : 0;
-    if (revAplicada > 0 && revNum < revAplicada) return false;
-    if (estAplicada > 0 && estNum > 0 && estNum < estAplicada) return false;
-    if (revNum === revAplicada && ticket.seq < secuenciaAplicada) return false;
+    if (revGlobalAplicada > 0 && revNum < revGlobalAplicada) return false;
+    if (estGlobalAplicada > 0 && estNum > 0 && estNum < estGlobalAplicada) return false;
+    if (revNum === revGlobalAplicada && ticket.seq < seqGlobalAplicada) return false;
+    return true;
+  }
+
+  function validarPuntualSinMutar(ticket, itemsMap = {}) {
+    if (!ticket || ticket.comercioId !== comercioActivo) return false;
+    // Una solicitud lanzada ANTES de que terminara una sincronización global más reciente se descarta
+    if (seqGlobalAplicada > 0 && ticket.seq < seqGlobalAplicada) return false;
+    const entradas = Object.entries(itemsMap || {});
+    for (const [idProd, item] of entradas) {
+      const id = String(idProd || '');
+      if (!id) continue;
+      const revPrev = revPorProducto.get(id) || 0;
+      const seqPrev = seqPorProducto.get(id) || 0;
+      const revItem = Number.isFinite(Number(item?.disponibilidad_rev)) ? Number(item.disponibilidad_rev) : 0;
+      if (revPrev > 0 && revItem > 0 && revItem < revPrev) return false;
+      if (seqPrev > 0 && ticket.seq < seqPrev && (revItem === 0 || revItem <= revPrev)) return false;
+    }
     return true;
   }
 
@@ -527,39 +549,70 @@ export function crearControladorSincronizacion(idComercioInicial = '') {
     cambiarComercio(nuevoId) {
       comercioActivo = String(nuevoId || '');
       secuenciaEmitida += 1;
-      secuenciaAplicada = secuenciaEmitida;
-      revAplicada = 0;
-      estAplicada = 0;
+      seqGlobalAplicada = secuenciaEmitida;
+      revGlobalAplicada = 0;
+      estGlobalAplicada = 0;
+      revPorProducto.clear();
+      seqPorProducto.clear();
       return comercioActivo;
     },
-    iniciar(idComercio) {
+    iniciar(idComercio, tipo = 'global') {
       const id = String(idComercio || '');
       if (id !== comercioActivo) return null;
       secuenciaEmitida += 1;
-      return { comercioId: id, seq: secuenciaEmitida };
+      return { comercioId: id, seq: secuenciaEmitida, tipo };
+    },
+    iniciarPuntual(idComercio) {
+      return this.iniciar(idComercio, 'puntual');
     },
     verificar(ticket, rev = 0, est = 0) {
-      return validarSinMutar(ticket, rev, est);
+      return validarGlobalSinMutar(ticket, rev, est);
     },
-    puedeAplicar(ticket, rev = 0, est = 0) {
-      if (!validarSinMutar(ticket, rev, est)) return false;
+    puedeAplicar(ticket, rev = 0, est = 0, productos = null) {
+      if (!validarGlobalSinMutar(ticket, rev, est)) return false;
       const revNum = Number.isFinite(Number(rev)) ? Number(rev) : 0;
       const estNum = Number.isFinite(Number(est)) ? Number(est) : 0;
-      if (ticket.seq > secuenciaAplicada) secuenciaAplicada = ticket.seq;
-      if (revNum > revAplicada) revAplicada = revNum;
-      if (estNum > estAplicada) estAplicada = estNum;
+      if (ticket.seq > seqGlobalAplicada) seqGlobalAplicada = ticket.seq;
+      if (revNum > revGlobalAplicada) revGlobalAplicada = revNum;
+      if (estNum > estGlobalAplicada) estGlobalAplicada = estNum;
+      if (Array.isArray(productos)) {
+        for (const p of productos) {
+          const id = String(p?.id_prod || p?.id || '');
+          if (!id) continue;
+          const rItem = Number.isFinite(Number(p?.disponibilidad_rev)) ? Number(p.disponibilidad_rev) : 0;
+          if (rItem > (revPorProducto.get(id) || 0)) revPorProducto.set(id, rItem);
+        }
+      }
       return true;
     },
+    puedeAplicarPuntual(ticket, itemsMap = {}) {
+      if (!validarPuntualSinMutar(ticket, itemsMap)) return false;
+      for (const [idProd, item] of Object.entries(itemsMap || {})) {
+        const id = String(idProd || '');
+        if (!id) continue;
+        const rItem = Number.isFinite(Number(item?.disponibilidad_rev)) ? Number(item.disponibilidad_rev) : 0;
+        if (rItem > (revPorProducto.get(id) || 0)) revPorProducto.set(id, rItem);
+        if (ticket.seq > (seqPorProducto.get(id) || 0)) seqPorProducto.set(id, ticket.seq);
+      }
+      // Nunca altera revGlobalAplicada, estGlobalAplicada ni seqGlobalAplicada
+      return true;
+    },
+    revisionProducto(idProd) {
+      return revPorProducto.get(String(idProd || '')) || 0;
+    },
     estado() {
-      return { comercioActivo, secuenciaEmitida, secuenciaAplicada, revAplicada, estAplicada };
+      return {
+        comercioActivo,
+        secuenciaEmitida,
+        secuenciaAplicada: seqGlobalAplicada,
+        revAplicada: revGlobalAplicada,
+        estAplicada: estGlobalAplicada,
+        productosRastreados: revPorProducto.size,
+      };
     },
   };
 }
 
-/**
- * F1: Verifica cobertura demostrable 1:1 del mapa_precios sobre la caché sin aceptar {} vacío
- * ni esconder altas/eliminaciones.
- */
 export function coberturaMapaDemostrable(productosCache, mapaPreciosRaiz, estRevRemota = 0, estRevCache = 0) {
   if (estRevRemota > estRevCache) return false;
   if (!mapaPreciosRaiz || typeof mapaPreciosRaiz !== 'object' || Array.isArray(mapaPreciosRaiz)) return false;
@@ -580,6 +633,7 @@ export async function resolverCatalogoPublico({
   filtros = {},
   storage,
   online = true,
+  infoNegocio = null,
   getDetails,
   fetchJson,
   leerProyeccionFirestore,
@@ -594,7 +648,10 @@ export async function resolverCatalogoPublico({
   const estadoCache = leerCachePublica(storage, idStr, { desconectado: !online });
 
   try {
-    const infoLocal = await getDetails(idStr, { forzarRed: forzarNube && online });
+    // R3: Evitar doble lectura del documento raíz cuando ya fue obtenido en la misma operación
+    const infoLocal = (infoNegocio && infoNegocio.success && infoNegocio.vigente !== false)
+      ? infoNegocio
+      : await getDetails(idStr, { forzarRed: forzarNube && online });
     if (!infoLocal || !infoLocal.success || infoLocal.vigente === false) {
       throw new Error(infoLocal?.error || 'No se pudo rutear el catalogo.');
     }
@@ -610,7 +667,7 @@ export async function resolverCatalogoPublico({
       ? dataNeg.catalogo_json_url.trim()
       : null;
 
-    // CAPA 1: Caché pública en formato actual, con cobertura demostrable de estructura y disponibilidad (F1)
+    // CAPA 1: Caché pública en formato actual, con cobertura demostrable de estructura y disponibilidad
     if (estadoCache.valida && !tienePaginacion && !forzarNube) {
       const versionCoincide = Boolean(versionRemota && estadoCache.catalogo_version === versionRemota);
       const estructuraCoincide = estRevRemota <= estadoCache.estructura_rev;
@@ -664,7 +721,7 @@ export async function resolverCatalogoPublico({
       }
     }
 
-    // CAPA 2: JSON estático en Storage CDN (solo si no se fuerza proyección y no hay cambios estructurales/disponibilidad descubiertos)
+    // CAPA 2: JSON estático en Storage CDN
     if (urlJsonCatalogo && online && !tienePaginacion && !forzarNube && typeof fetchJson === 'function') {
       try {
         const sep = urlJsonCatalogo.indexOf('?') !== -1 ? '&' : '?';
@@ -712,11 +769,10 @@ export async function resolverCatalogoPublico({
       } catch {}
     }
 
-    // CAPA 3: Proyección autoritativa en Firestore (catalogo_publico o franquicia)
+    // CAPA 3: Proyección autoritativa en Firestore
     const resFs = await leerProyeccionFirestore(dataNeg, filtros);
     const crudosFs = Array.isArray(resFs?.docs) ? resFs.docs : [];
 
-    // F3: Si Firestore no pudo leer del servidor, jamás acreditar datos locales como vigentes
     if (resFs && resFs.vigente === false) {
       const respaldo = leerCachePublica(storage, idStr, { vigenciaDesconocida: true });
       const fallback = respaldo.productos.length > 0 ? respaldo.productos : marcarListaPorConfirmar(crudosFs);
@@ -760,7 +816,7 @@ export async function resolverCatalogoPublico({
       };
     }
 
-    if (controlador && ticket && !controlador.puedeAplicar(ticket, maxRevDocs, estRevRemota)) {
+    if (controlador && ticket && !controlador.puedeAplicar(ticket, maxRevDocs, estRevRemota, resultados)) {
       return { success: false, descartada: true, vigente: false, data: [], razon: 'controlador_descarto' };
     }
 
@@ -800,7 +856,9 @@ export async function resolverCatalogoPublico({
 }
 
 /**
- * F3 + P1: Valida en servidor ÚNICAMENTE los IDs del carrito (en lugar de descargar todo el catálogo).
+ * G1 + G3 + P1: Valida en servidor ÚNICAMENTE los IDs del carrito.
+ * - Rechaza explícitamente > MAX_REFERENCIAS_PEDIDO (jamás hace slice silencioso).
+ * - Valida cada producto contra su propia revisión individual (sin compararlo contra la revisión global).
  */
 export async function validarItemsCarritoVigente({
   idNegocio,
@@ -813,9 +871,22 @@ export async function validarItemsCarritoVigente({
   if (!online) {
     return { ok: false, vigente: false, offline: true, descartada: false, razon: 'sin_conexion', items: {}, lecturas: 0 };
   }
-  const unicos = Array.from(new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || '').trim()).filter(Boolean))).slice(0, 30);
+  const unicos = Array.from(new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || '').trim()).filter(Boolean)));
   if (unicos.length === 0) {
     return { ok: false, vigente: false, offline: false, descartada: false, razon: 'carrito_vacio', items: {}, lecturas: 0 };
+  }
+  if (unicos.length > MAX_REFERENCIAS_PEDIDO) {
+    return {
+      ok: false,
+      vigente: false,
+      offline: false,
+      descartada: false,
+      razon: 'limite_referencias',
+      limite: MAX_REFERENCIAS_PEDIDO,
+      cantidad: unicos.length,
+      items: {},
+      lecturas: 0,
+    };
   }
   if (typeof leerProductoServidor !== 'function') {
     return { ok: false, vigente: false, offline: false, descartada: false, razon: 'sin_lector', items: {}, lecturas: 0 };
@@ -823,7 +894,6 @@ export async function validarItemsCarritoVigente({
 
   try {
     const respuestas = await Promise.all(unicos.map(async (id) => ({ id, res: await leerProductoServidor(id) })));
-    let maxRev = 0;
     const items = {};
     for (const { id, res } of respuestas) {
       if (!res || res.vigente === false) {
@@ -858,21 +928,24 @@ export async function validarItemsCarritoVigente({
         };
         continue;
       }
-      const rev = Number(limpio.disponibilidad_rev || 0);
-      if (rev > maxRev) maxRev = rev;
       items[id] = limpio;
     }
 
-    if (controlador && ticket && !controlador.puedeAplicar(ticket, maxRev, 0)) {
-      return {
-        ok: false,
-        vigente: false,
-        offline: false,
-        descartada: true,
-        razon: 'respuesta_descartada',
-        items: {},
-        lecturas: unicos.length,
-      };
+    if (controlador && ticket) {
+      const okCtrl = typeof controlador.puedeAplicarPuntual === 'function'
+        ? controlador.puedeAplicarPuntual(ticket, items)
+        : controlador.puedeAplicar(ticket, 0, 0);
+      if (!okCtrl) {
+        return {
+          ok: false,
+          vigente: false,
+          offline: false,
+          descartada: true,
+          razon: 'respuesta_descartada',
+          items: {},
+          lecturas: unicos.length,
+        };
+      }
     }
 
     return {
@@ -881,7 +954,6 @@ export async function validarItemsCarritoVigente({
       offline: false,
       descartada: false,
       razon: 'ok',
-      disponibilidad_rev: maxRev,
       items,
       lecturas: unicos.length,
     };
@@ -900,24 +972,85 @@ export async function validarItemsCarritoVigente({
 }
 
 /**
- * F3: Evaluación estricta de autorización antes de enviar un pedido formal.
+ * G2: Construye la huella determinista del presupuesto exacto (comercio, productos,
+ * cantidades, precios unitarios, total y revisión por producto).
+ */
+export function construirHuellaPresupuesto({ comercioId = '', carrito = {}, items = {} }) {
+  const ids = Object.keys(carrito || {})
+    .filter((id) => Number(carrito[id]?.cant || 0) > 0)
+    .sort();
+  let total = 0;
+  const lineas = [];
+  for (const id of ids) {
+    const cant = Math.round(Number(carrito[id].cant) * 1000) / 1000;
+    const p = items[id] || {};
+    const precio = Number.isFinite(Number(p.precio)) ? Math.max(0, Math.round(Number(p.precio))) : 0;
+    const rev = Number.isFinite(Number(p.disponibilidad_rev)) ? Number(p.disponibilidad_rev) : 0;
+    total += cant * precio;
+    lineas.push([id, cant, precio, rev]);
+  }
+  total = Math.round(total * 100) / 100;
+  const payload = {
+    comercioId: String(comercioId || ''),
+    total,
+    lineas,
+  };
+  return {
+    comercioId: payload.comercioId,
+    total,
+    lineas,
+    huella: JSON.stringify(payload),
+  };
+}
+
+/**
+ * F3 + G2 + G3: Evaluación estricta de autorización antes de enviar un pedido formal.
+ * - Exige <= MAX_REFERENCIAS_PEDIDO.
+ * - Exige validación en servidor de TODOS los artículos del carrito (sin aprobar locales omitidos).
+ * - Vincula cualquier aceptación de cambio de precio a la huella exacta del presupuesto.
  */
 export function evaluarEnvioPedidoCheckout({
+  comercioId = '',
   online = true,
   carrito = {},
   productosActuales = [],
   validacion = null,
   preciosAntes = {},
+  presupuestoConfirmado = null,
 }) {
   const idsCarrito = Object.keys(carrito || {}).filter((id) => Number(carrito[id]?.cant || 0) > 0);
   if (idsCarrito.length === 0) {
     return { permitido: false, motivo: 'carrito_vacio', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio: [] };
+  }
+  if (idsCarrito.length > MAX_REFERENCIAS_PEDIDO) {
+    return {
+      permitido: false,
+      motivo: 'limite_referencias',
+      limite: MAX_REFERENCIAS_PEDIDO,
+      cantidad: idsCarrito.length,
+      puedeConsultarAsesor: false,
+      agotados: [],
+      porConfirmar: [],
+      cambiosPrecio: [],
+    };
   }
   if (!online) {
     return { permitido: false, motivo: 'sin_conexion', puedeConsultarAsesor: false, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
   }
   if (!validacion || validacion.descartada === true) {
     return { permitido: false, motivo: 'respuesta_descartada', puedeConsultarAsesor: false, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
+  }
+  if (validacion.razon === 'limite_referencias') {
+    return {
+      permitido: false,
+      motivo: 'limite_referencias',
+      limite: MAX_REFERENCIAS_PEDIDO,
+      cantidad: idsCarrito.length,
+      puedeConsultarAsesor: false,
+      agotados: [],
+      porConfirmar: [],
+      cambiosPrecio: [],
+    };
   }
   if (validacion.ok !== true || validacion.vigente !== true) {
     return { permitido: false, motivo: 'error_validacion', puedeConsultarAsesor: true, agotados: [], porConfirmar: idsCarrito, cambiosPrecio: [] };
@@ -927,30 +1060,43 @@ export function evaluarEnvioPedidoCheckout({
   for (const p of Array.isArray(productosActuales) ? productosActuales : []) {
     if (p && p.id_prod) mapaActual.set(String(p.id_prod), p);
   }
-  const mapaVal = validacion.items && typeof validacion.items === 'object' ? validacion.items : null;
+  const tieneMapaVal = Boolean(validacion.items && typeof validacion.items === 'object');
+  const mapaVal = tieneMapaVal ? validacion.items : null;
 
   const agotados = [];
   const porConfirmar = [];
   const cambiosPrecio = [];
+  const itemsResueltos = {};
 
   for (const id of idsCarrito) {
+    // G3: Si hubo validación por IDs, jamás aprobar un artículo que no fue consultado en servidor
+    if (tieneMapaVal && !Object.hasOwn(mapaVal, id)) {
+      porConfirmar.push(mapaActual.get(id)?.nombre || id);
+      continue;
+    }
     const p = (mapaVal && mapaVal[id]) || mapaActual.get(id) || null;
     if (!p || p.eliminado === true) {
-      agotados.push(p?.nombre || id);
+      agotados.push(p?.nombre || mapaActual.get(id)?.nombre || id);
       continue;
     }
     const estado = resolverEstadoDisponibilidadPublica(p);
+    itemsResueltos[id] = p;
     if (estado === ESTADOS_DISPONIBILIDAD.AGOTADO) {
       agotados.push(p.nombre || id);
     } else if (estado !== ESTADOS_DISPONIBILIDAD.DISPONIBLE) {
       porConfirmar.push(p.nombre || id);
-    } else if (preciosAntes[id] !== undefined && Number(p.precio) !== Number(preciosAntes[id])) {
-      cambiosPrecio.push({
-        id_prod: id,
-        nombre: p.nombre || id,
-        precioAnterior: Number(preciosAntes[id]),
-        precioVigente: Number(p.precio),
-      });
+    } else {
+      const precioPrevio = carrito[id]?.precioAceptado !== undefined
+        ? Number(carrito[id].precioAceptado)
+        : (preciosAntes[id] !== undefined ? Number(preciosAntes[id]) : undefined);
+      if (precioPrevio !== undefined && Number.isFinite(precioPrevio) && Number(p.precio) !== precioPrevio) {
+        cambiosPrecio.push({
+          id_prod: id,
+          nombre: p.nombre || id,
+          precioAnterior: precioPrevio,
+          precioVigente: Number(p.precio),
+        });
+      }
     }
   }
 
@@ -960,10 +1106,51 @@ export function evaluarEnvioPedidoCheckout({
   if (porConfirmar.length > 0) {
     return { permitido: false, motivo: 'por_confirmar', puedeConsultarAsesor: true, agotados, porConfirmar, cambiosPrecio };
   }
+
+  const presupuestoActual = construirHuellaPresupuesto({
+    comercioId,
+    carrito,
+    items: itemsResueltos,
+  });
+
+  // G2: Aceptación únicamente válida si la huella exacta coincide (comercio, líneas, precios, total y rev)
   if (cambiosPrecio.length > 0) {
-    return { permitido: false, requiereConfirmacionPrecio: true, motivo: 'cambio_precio', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio };
+    const huellaConf = typeof presupuestoConfirmado === 'string'
+      ? presupuestoConfirmado
+      : (presupuestoConfirmado && typeof presupuestoConfirmado === 'object' ? presupuestoConfirmado.huella : null);
+    const coincideHuella = Boolean(
+      huellaConf &&
+      huellaConf === presupuestoActual.huella &&
+      (typeof presupuestoConfirmado === 'string' || (
+        String(presupuestoConfirmado.comercioId || '') === presupuestoActual.comercioId &&
+        Number(presupuestoConfirmado.total) === presupuestoActual.total
+      ))
+    );
+    if (!coincideHuella) {
+      return {
+        permitido: false,
+        requiereConfirmacionPrecio: true,
+        motivo: 'cambio_precio',
+        puedeConsultarAsesor: false,
+        agotados: [],
+        porConfirmar: [],
+        cambiosPrecio,
+        presupuestoPropuesto: presupuestoActual,
+        itemsValidados: itemsResueltos,
+      };
+    }
   }
-  return { permitido: true, motivo: 'ok', puedeConsultarAsesor: false, agotados: [], porConfirmar: [], cambiosPrecio: [] };
+
+  return {
+    permitido: true,
+    motivo: 'ok',
+    puedeConsultarAsesor: false,
+    agotados: [],
+    porConfirmar: [],
+    cambiosPrecio: [],
+    presupuestoConfirmado: presupuestoActual,
+    itemsValidados: itemsResueltos,
+  };
 }
 
 export function construirMensajeConsultaAsesor({ nombreNegocio = 'Comercio', items = [], nombreCliente = '', notas = '' }) {

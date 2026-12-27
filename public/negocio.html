@@ -661,6 +661,7 @@
             evaluarEnvioPedidoCheckout as evaluarCheckoutGK,
             construirMensajeConsultaAsesor as construirConsultaAsesorGK,
             ESTADOS_DISPONIBILIDAD as ESTADOS_DISP_GK,
+            MAX_REFERENCIAS_PEDIDO as MAX_REFERENCIAS_PEDIDO_GK,
         } from './katu/catalogo-publico-policy.mjs';
         const serviciosListos = import('./core-db.js').then(module => { GeokatuDB = module.default; });
        import './estudio-imagen-universal.js';
@@ -1374,6 +1375,7 @@
                         limite: 2000,
                         forzarNube: forzarProyeccion,
                         reconexion: motivo === 'online' || motivo === 'visibilitychange' || motivo === 'pageshow',
+                        infoNegocio: resNegocio,
                         controlador: syncCatalogoGK,
                         ticket,
                     });
@@ -1482,6 +1484,7 @@
                 var resProds = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, {
                     limite: 2000,
                     forzarNube: !lecturaCache.valida,
+                    infoNegocio: resNegocio,
                     controlador: syncCatalogoGK,
                     ticket: ticketInicial,
                 });
@@ -1866,7 +1869,23 @@
                 return;
             }
 
-            if (!carrito[id]) carrito[id] = { cant: 0 };
+            const existeEnCarrito = Boolean(carrito[id] && Number(carrito[id].cant || 0) > 0);
+            if (!existeEnCarrito && cambio > 0) {
+                const refsActuales = Object.keys(carrito).filter(k => Number(carrito[k]?.cant || 0) > 0).length;
+                if (refsActuales >= MAX_REFERENCIAS_PEDIDO_GK) {
+                    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+                    mostrarDialogoTactilCatalogo({
+                        titulo: "Límite por pedido",
+                        mensaje: "Puedes incluir hasta " + MAX_REFERENCIAS_PEDIDO_GK + " productos distintos por pedido. Finaliza o ajusta tu carrito antes de agregar otra referencia.",
+                    });
+                    return;
+                }
+                carrito[id] = { cant: 0, precioAceptado: Number(prod.precio) || 0 };
+            } else if (!carrito[id]) {
+                return;
+            } else if (carrito[id].precioAceptado === undefined) {
+                carrito[id].precioAceptado = Number(prod.precio) || 0;
+            }
 
             if (navigator.vibrate) navigator.vibrate(30);
             carrito[id].cant = Math.round((Number(carrito[id].cant) + cambio) * 1000) / 1000;
@@ -1901,12 +1920,46 @@
             if (document.getElementById('overlay-checkout').classList.contains('activo')) window.CatalogoUI.resumenCarrito();
         }
 
+        async function revalidarSoloItemsDelCarrito(motivo = 'checkout') {
+            var idsCarrito = Object.keys(carrito).filter(function(idC) { return Number(carrito[idC]?.cant || 0) > 0; });
+            if (!navigator.onLine || idsCarrito.length === 0 || idsCarrito.length > MAX_REFERENCIAS_PEDIDO_GK) {
+                return null;
+            }
+            try {
+                await serviciosListos;
+                if (!GeokatuDB.RadarService || typeof GeokatuDB.RadarService.validarProductosPublicosPorIds !== 'function') {
+                    return null;
+                }
+                var ticketVal = syncCatalogoGK.iniciarPuntual(idNegocio);
+                var val = await GeokatuDB.RadarService.validarProductosPublicosPorIds(idNegocio, idsCarrito, {
+                    controlador: syncCatalogoGK,
+                    ticket: ticketVal,
+                    metaCatalogo: datosNegocio && datosNegocio._meta ? datosNegocio._meta : null,
+                });
+                if (val && val.ok && val.vigente && val.items) {
+                    productosMemoria = productosMemoria.map(function(p) {
+                        var act = val.items[p.id_prod];
+                        if (!act) return p;
+                        if (act.eliminado) return { ...p, disponible: false, agotado: true, estado_disponibilidad: ESTADOS_DISP_GK.AGOTADO };
+                        return act;
+                    });
+                    renderizarCatalogo(filtroActual);
+                    calcularTotales();
+                }
+                return val;
+            } catch (eVal) {
+                console.warn('[GK45.2.2] Aviso validando carrito (' + motivo + '):', eVal.message);
+                return null;
+            }
+        }
+
+        // R2: Al abrir checkout consulta únicamente los artículos del carrito (jamás descarga 2.000 productos)
         window.abrirCheckout = function() {
             window.CatalogoUI.prepararCarrito();
             window.CatalogoUI.resumenCarrito();
             window.abrirModal('overlay-checkout');
-            if (navigator.onLine && (Date.now() - ultimoSyncOkMs > 15000)) {
-                refrescarDisponibilidadVigente('checkout');
+            if (navigator.onLine) {
+                revalidarSoloItemsDelCarrito('abrir_checkout');
             }
         };
 
@@ -1969,7 +2022,7 @@
             calcularTotales();
         }
 
-        // 5. ENVÍO DE PEDIDO POR WHATSAPP (F3: VALIDACIÓN OBLIGATORIA VIGENTE + CONSULTA ACOTADA POR IDs)
+        // 5. ENVÍO DE PEDIDO POR WHATSAPP (G1 + G2 + G3 + F3: VALIDACIÓN COMPLETA Y HUELLA DE PRECIO)
         window.enviarPedido = async function(opcionesEnvio = {}) {
             var nombre = document.getElementById('input-nombre-cliente').value.trim();
             var notas = document.getElementById('input-comentario-pedido').value.trim();
@@ -1992,6 +2045,15 @@
                 return { ok: false, bloqueado: true, motivo: 'carrito_vacio' };
             }
 
+            // G3: Jamás permitir más de 30 referencias distintas ni dejar artículos sin validar
+            if (idsCarrito.length > MAX_REFERENCIAS_PEDIDO_GK) {
+                mostrarDialogoTactilCatalogo({
+                    titulo: 'Límite de referencias excedido',
+                    mensaje: 'Tu carrito tiene ' + idsCarrito.length + ' productos distintos. El máximo por pedido es de ' + MAX_REFERENCIAS_PEDIDO_GK + ' referencias; retira el excedente para continuar.',
+                });
+                return { ok: false, bloqueado: true, motivo: 'limite_referencias' };
+            }
+
             // F3: Sin conexión jamás abre WhatsApp; conserva el carrito y marca Por confirmar
             if (!navigator.onLine) {
                 marcarCarritoPorConfirmarEnMemoria(idsCarrito);
@@ -2012,16 +2074,21 @@
                 await serviciosListos;
                 var preciosAntes = {};
                 idsCarrito.forEach(function(idC) {
-                    var pPrev = productosMemoria.find(function(x) { return x.id_prod === idC; });
-                    if (pPrev) preciosAntes[idC] = Number(pPrev.precio) || 0;
+                    if (carrito[idC] && carrito[idC].precioAceptado !== undefined) {
+                        preciosAntes[idC] = Number(carrito[idC].precioAceptado);
+                    } else {
+                        var pPrev = productosMemoria.find(function(x) { return x.id_prod === idC; });
+                        if (pPrev) preciosAntes[idC] = Number(pPrev.precio) || 0;
+                    }
                 });
 
                 var validacion;
                 if (GeokatuDB.RadarService && typeof GeokatuDB.RadarService.validarProductosPublicosPorIds === 'function') {
-                    var ticketVal = syncCatalogoGK.iniciar(idNegocio);
+                    var ticketVal = syncCatalogoGK.iniciarPuntual(idNegocio);
                     validacion = await GeokatuDB.RadarService.validarProductosPublicosPorIds(idNegocio, idsCarrito, {
                         controlador: syncCatalogoGK,
                         ticket: ticketVal,
+                        metaCatalogo: datosNegocio && datosNegocio._meta ? datosNegocio._meta : null,
                     });
                     if (validacion && validacion.ok && validacion.vigente && validacion.items) {
                         productosMemoria = productosMemoria.map(function(p) {
@@ -2030,7 +2097,6 @@
                             if (act.eliminado) return { ...p, disponible: false, agotado: true, estado_disponibilidad: ESTADOS_DISP_GK.AGOTADO };
                             return act;
                         });
-                        ultimoSyncOkMs = Date.now();
                         renderizarCatalogo(filtroActual);
                         calcularTotales();
                     }
@@ -2043,29 +2109,41 @@
                     };
                 }
 
+                // G2: Vincula confirmación estrictamente a la huella del presupuesto aceptado
+                var presupuestoConf = opcionesEnvio && opcionesEnvio.presupuestoConfirmado ? opcionesEnvio.presupuestoConfirmado : null;
                 var evaluacion = evaluarCheckoutGK({
+                    comercioId: idNegocio,
                     online: navigator.onLine,
                     carrito: carrito,
                     productosActuales: productosMemoria,
                     validacion: validacion,
-                    preciosAntes: opcionesEnvio.precioConfirmado ? {} : preciosAntes,
+                    preciosAntes: preciosAntes,
+                    presupuestoConfirmado: presupuestoConf,
                 });
 
-                if (evaluacion.requiereConfirmacionPrecio && !opcionesEnvio.precioConfirmado) {
+                if (evaluacion.requiereConfirmacionPrecio) {
                     var detalleCambios = evaluacion.cambiosPrecio.map(function(cp) {
-                        return '• ' + cp.nombre + ': ' + window.formatearMoneda(cp.precioVigente);
+                        return '• ' + cp.nombre + ': ' + window.formatearMoneda(cp.precioAnterior) + ' → ' + window.formatearMoneda(cp.precioVigente);
                     }).join('\n');
+                    var propuestaExacta = evaluacion.presupuestoPropuesto;
                     mostrarDialogoTactilCatalogo({
                         titulo: 'Precios actualizados',
-                        mensaje: 'Actualizamos los precios vigentes:\n' + detalleCambios + '\n\n¿Deseas confirmar el pedido con el nuevo total?',
+                        mensaje: 'Actualizamos los precios vigentes:\n' + detalleCambios + '\n\nNuevo total: ' + window.formatearMoneda(propuestaExacta.total) + '\n¿Deseas confirmar el pedido con este total exacto?',
                         textoPrimario: 'Confirmar nuevo total',
-                        accionPrimaria: function() { window.enviarPedido({ precioConfirmado: true }); },
+                        accionPrimaria: function() { window.enviarPedido({ presupuestoConfirmado: propuestaExacta }); },
                         textoSecundario: 'Cancelar',
                     });
-                    return { ok: false, bloqueado: true, motivo: 'cambio_precio' };
+                    return { ok: false, bloqueado: true, motivo: 'cambio_precio', presupuestoPropuesto: propuestaExacta };
                 }
 
                 if (!evaluacion.permitido) {
+                    if (evaluacion.motivo === 'limite_referencias') {
+                        mostrarDialogoTactilCatalogo({
+                            titulo: 'Límite de referencias excedido',
+                            mensaje: 'El máximo permitido por pedido es de ' + MAX_REFERENCIAS_PEDIDO_GK + ' referencias distintas.',
+                        });
+                        return { ok: false, bloqueado: true, motivo: 'limite_referencias' };
+                    }
                     if (evaluacion.motivo === 'agotados') {
                         mostrarDialogoTactilCatalogo({
                             titulo: 'Artículos no disponibles',
@@ -2094,6 +2172,15 @@
                     return { ok: false, bloqueado: true, motivo: evaluacion.motivo };
                 }
 
+                // Alinear precioAceptado al presupuesto recién confirmado y validado
+                var itemsVal = evaluacion.itemsValidados || {};
+                idsCarrito.forEach(function(idC) {
+                    if (carrito[idC] && itemsVal[idC]) {
+                        carrito[idC].precioAceptado = Number(itemsVal[idC].precio) || 0;
+                    }
+                });
+                try { localStorage.setItem('geokatu_cart_' + idNegocio, JSON.stringify(carrito)); } catch {}
+
                 var res = await GeokatuDB.LocalService.obtenerContactoComercio(idNegocio);
                 var c = (res.success && res.data) ? res.data : {};
                 var numTel = (c.whatsapp || c.whatsApp || (c.telefonos && c.telefonos[0]) || '').toString().replace(/\D/g, '');
@@ -2121,8 +2208,9 @@
                 var msg = "Hola *" + (datosNegocio.nombre || 'Comercio') + "*!  Quiero hacer este pedido desde Geokatu:\n\n";
 
                 var total = 0;
-                for (var id in carrito) {
-                    var prod = productosMemoria.find(function(p) { return p.id_prod === id; });
+                for (var idxId = 0; idxId < idsCarrito.length; idxId++) {
+                    var id = idsCarrito[idxId];
+                    var prod = itemsVal[id] || productosMemoria.find(function(p) { return p.id_prod === id; });
                     if (prod) {
                         var sub = carrito[id].cant * (Number(prod.precio) || 0);
                         total += sub;
@@ -2137,9 +2225,9 @@
                 const perfilGK = datosNegocio || {};
                 if (perfilGK.gk_hasta > Date.now() && perfilGK.gk_canal &&
                     Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(numFinal)))).map(n => n.toString(16).padStart(2, '0')).join('') === perfilGK.gk_canal) {
-                    const filas = Object.entries(carrito).map(([id, item]) => [id, Number(item.cant), Number(productosMemoria.find(p => p.id_prod === id)?.precio)]);
+                    const filas = idsCarrito.map((id) => [id, Number(carrito[id].cant), Number((itemsVal[id] || productosMemoria.find(p => p.id_prod === id))?.precio)]);
                     const detalle = [nombre, notas, userLat && userLng ? ('GPS ' + userLat + ',' + userLng) : ''].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' ');
-                    if (filas.length && filas.length <= 30 && detalle.length <= 350 && filas.every(([id, q, p]) => /^[a-zA-Z0-9_-]{1,96}$/.test(id) && q >= 0.001 && q <= 999 && Number.isSafeInteger(p) && p > 0)) {
+                    if (filas.length && filas.length <= MAX_REFERENCIAS_PEDIDO_GK && detalle.length <= 350 && filas.every(([id, q, p]) => /^[a-zA-Z0-9_-]{1,96}$/.test(id) && q >= 0.001 && q <= 999 && Number.isSafeInteger(p) && p > 0)) {
                         const lineas = filas.map(row => row.join(':')).join(',');
                         const llave = 'gk43.envio.' + idNegocio;
                         let previo;
@@ -2154,7 +2242,7 @@
                     }
                 }
                 window.open("https://wa.me/" + numFinal + "?text=" + encodeURIComponent(msg), '_blank');
-                return { ok: true, enviado: true };
+                return { ok: true, enviado: true, total };
             } catch (err) {
                 marcarCarritoPorConfirmarEnMemoria(idsCarrito);
                 mostrarDialogoTactilCatalogo({
