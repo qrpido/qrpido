@@ -7,6 +7,9 @@ const CAMPOS_PUBLICOS_STR = [
   ['cuerpo_articulo', 500],
   ['unidad_medida', 24],
   ['layout', 32],
+  ['hero_tamano_fuente', 16],
+  ['hero_alineacion', 24],
+  ['posicion_imagen', 24],
   ['etiqueta_retail', 40],
   ['badge_retail', 40],
   ['geohash', 32],
@@ -43,6 +46,13 @@ function proyectarProducto(id, raw, comercioId = '') {
       out[k] = raw[k].trim().slice(0, max);
     }
   }
+  if (Array.isArray(raw.galeria) && raw.galeria.length > 0) {
+    const gal = raw.galeria
+      .filter((u) => typeof u === 'string' && u.trim())
+      .map((u) => u.trim().slice(0, 2048))
+      .slice(0, 4);
+    if (gal.length > 0) out.galeria = gal;
+  }
   if (raw.codigo_barras !== undefined && raw.codigo_barras !== null && String(raw.codigo_barras).trim()) {
     out.codigo_barras = String(raw.codigo_barras).trim().slice(0, 64);
   }
@@ -61,27 +71,42 @@ function firmaPublica(doc) {
   return JSON.stringify(Object.keys(copia).sort().map((k) => [k, copia[k]]));
 }
 
-async function sincronizarProductoPublico(db, uid, productoId, beforeData, afterData, ahoraMs = Date.now()) {
-  const ref = db.doc('Directorio/' + uid + '/catalogo_publico/' + productoId);
-  const prev = proyectarProducto(productoId, beforeData, uid);
-  const next = proyectarProducto(productoId, afterData, uid);
+/**
+ * Sincroniza la proyección pública leyendo el documento privado vigente
+ * dentro de una transacción atómica, ignorando payloads retrasados o fuera de orden.
+ */
+async function sincronizarProductoPublico(db, uid, productoId, _beforeData, _afterData, ahoraMs = Date.now()) {
+  const prodRef = db.doc('Directorio/' + uid + '/productos/' + productoId);
+  const pubRef = db.doc('Directorio/' + uid + '/catalogo_publico/' + productoId);
 
-  if (!next) {
-    const cur = await ref.get();
-    if (!cur.exists) return { accion: 'sin_cambios' };
-    await ref.delete();
-    return { accion: 'eliminado' };
-  }
+  const ejecutar = async (reader, writer) => {
+    const [prodSnap, pubSnap] = await Promise.all([reader.get(prodRef), reader.get(pubRef)]);
+    const vigente = prodSnap.exists ? prodSnap.data() : null;
+    const next = proyectarProducto(productoId, vigente, uid);
 
-  if (prev && firmaPublica(prev) === firmaPublica(next)) {
-    const cur = await ref.get();
-    if (cur.exists && firmaPublica(cur.data()) === firmaPublica(next)) {
+    if (!next) {
+      if (!pubSnap.exists) return { accion: 'sin_cambios' };
+      await writer.delete(pubRef);
+      return { accion: 'eliminado' };
+    }
+
+    if (pubSnap.exists && firmaPublica(pubSnap.data()) === firmaPublica(next)) {
       return { accion: 'sin_cambios' };
     }
-  }
 
-  await ref.set({ ...next, actualizado_en_ms: ahoraMs }, { merge: false });
-  return { accion: 'actualizado', doc: next };
+    await writer.set(pubRef, { ...next, actualizado_en_ms: ahoraMs }, { merge: false });
+    return { accion: 'actualizado', doc: next };
+  };
+
+  if (typeof db.runTransaction === 'function') {
+    return db.runTransaction((tx) => ejecutar(tx, tx));
+  }
+  const direct = {
+    get: (ref) => ref.get(),
+    set: (ref, data, opts) => ref.set(data, opts),
+    delete: (ref) => ref.delete(),
+  };
+  return ejecutar(direct, direct);
 }
 
 async function sincronizarComercio(db, uid, { confirmar = false, ahoraMs = Date.now() } = {}) {

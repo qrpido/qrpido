@@ -1295,11 +1295,42 @@
                 if (cacheNegocio) {
                     try { aplicarDatosNegocioEnDOM(JSON.parse(cacheNegocio)); } catch(e) {}
                 }
+                function sanitizarProductoPublicoLocal(p) {
+                    if (!p || p.eliminado === true || p.activo === false) return null;
+                    var nombre = String(p.nombre || p.titulo || '').trim();
+                    if (!nombre) return null;
+                    var disp = p.disponible !== undefined ? Boolean(p.disponible) : !(p.agotado === true || p.agotado_manual === true);
+                    if (p.agotado === true || p.agotado_manual === true) disp = false;
+                    var out = {
+                        id_prod: String(p.id_prod || p.id || ''),
+                        nombre: nombre,
+                        precio: Number.isFinite(Number(p.precio)) ? Math.max(0, Math.round(Number(p.precio))) : 0,
+                        categoria: String(p.categoria || 'General').trim() || 'General',
+                        disponible: disp,
+                        agotado: !disp,
+                        en_piso_venta: p.en_piso_venta !== false && disp,
+                        es_pesable: p.es_pesable === true,
+                        orden: Number.isFinite(Number(p.orden)) ? Number(p.orden) : 0
+                    };
+                    ['imagen','cuerpo_texto','cuerpo_articulo','unidad_medida','layout','hero_tamano_fuente','hero_alineacion','posicion_imagen','etiqueta_retail','badge_retail','geohash','tipo_modelo','moneda'].forEach(function(k) {
+                        if (typeof p[k] === 'string' && p[k].trim()) out[k] = p[k].trim();
+                    });
+                    if (Array.isArray(p.galeria) && p.galeria.length > 0) {
+                        out.galeria = p.galeria.filter(function(u) { return typeof u === 'string' && u.trim(); }).slice(0, 4);
+                    }
+                    if (p.codigo_barras != null && String(p.codigo_barras).trim()) out.codigo_barras = String(p.codigo_barras).trim();
+                    ['precio_anterior','descuento_pct','lat','lng'].forEach(function(k) {
+                        if (p[k] != null && Number.isFinite(Number(p[k]))) out[k] = Number(p[k]);
+                    });
+                    return out;
+                }
+                window.__gkSanitizarPublicoLocal = sanitizarProductoPublicoLocal;
                 if (cacheProds) {
                     try {
                         var prodsParseados = JSON.parse(cacheProds);
                         if (Array.isArray(prodsParseados)) {
-                            productosMemoria = prodsParseados;
+                            productosMemoria = prodsParseados.map(sanitizarProductoPublicoLocal).filter(Boolean);
+                            localStorage.setItem(claveProds, JSON.stringify(productosMemoria));
                             tieneCacheProdsValida = true;
                             categoriasGlobales = Array.from(new Set(productosMemoria.map(function(p) { return p.categoria || "Destacados"; })));
                             construirCarruselCategorias();
@@ -1473,27 +1504,10 @@
         }
 
         async function cargarCatalogoProductos(forzarRed = false) {
-            // Si el dueno acaba de editar in situ, AdminService ya actualizo geokatu_catalogo_{idNegocio} en 0 ms
-            var cacheDueno = localStorage.getItem('geokatu_catalogo_' + idNegocio);
-            if (!forzarRed && cacheDueno) {
-                try {
-                    var listaDueno = JSON.parse(cacheDueno);
-                    if (Array.isArray(listaDueno) && listaDueno.length > 0) {
-                        productosMemoria = listaDueno.filter(function(p) { return p.eliminado !== true; });
-                        productosMemoria.sort(function(a, b) { return (a.orden !== undefined ? a.orden : 0) - (b.orden !== undefined ? b.orden : 0); });
-                        localStorage.setItem('geokatu_cache_prods_' + idNegocio, JSON.stringify(productosMemoria));
-                        categoriasGlobales = Array.from(new Set(productosMemoria.map(function(p) { return p.categoria || "Destacados"; })));
-                        construirCarruselCategorias();
-                        limiteFilasActual = 10;
-                        renderizarCatalogo(filtroActual);
-                        calcularTotales();
-                        return;
-                    }
-                } catch (eC) {}
-            }
-            const { success, data } = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 2000, forzarNube: true });
+            const { success, data } = await GeokatuDB.RadarService.obtenerProductosPublicos(idNegocio, { limite: 2000, forzarNube: Boolean(forzarRed) });
             if (success && data) {
-                productosMemoria = data.filter(p => p.eliminado !== true);
+                var sanitizador = (window.GeokatuDB && GeokatuDB.AdminService && GeokatuDB.AdminService.sanitizarProductoPublico) || window.__gkSanitizarPublicoLocal || function(x) { return x; };
+                productosMemoria = data.map(sanitizador).filter(Boolean);
                 productosMemoria.sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
                 localStorage.setItem('geokatu_cache_prods_' + idNegocio, JSON.stringify(productosMemoria));
                 categoriasGlobales = [...new Set(productosMemoria.map(p => p.categoria || "Destacados"))];
@@ -2391,6 +2405,11 @@
             if (txtGal) txtGal.innerText = "Sin fotos adicionales";
             document.getElementById('btn-eliminar-prod-insitu').style.display = "none";
             document.getElementById('btn-toggle-agotado-insitu').style.display = "none";
+            var elStockNuevo = document.getElementById('prod-edit-stock');
+            if (elStockNuevo) {
+                elStockNuevo.disabled = false;
+                elStockNuevo.placeholder = '0';
+            }
             window.seleccionarLayoutInSitu('layout-grid');
             window.abrirModal('modal-edicion-producto');
         };
@@ -2400,7 +2419,13 @@
             document.getElementById('prod-edit-id').value = p.id_prod;
             document.getElementById('prod-edit-nombre').value = p.nombre || "";
             document.getElementById('prod-edit-precio').value = p.precio !== undefined ? p.precio : "";
-            document.getElementById('prod-edit-stock').value = p.stock_actual !== undefined ? p.stock_actual : 0;
+            var elStockEdit = document.getElementById('prod-edit-stock');
+            if (elStockEdit) {
+                elStockEdit.value = '';
+                elStockEdit.disabled = true;
+                elStockEdit.required = false;
+                elStockEdit.placeholder = 'Gestionar en WMS / POS';
+            }
             document.getElementById('prod-edit-categoria').value = p.categoria || "General";
             document.getElementById('prod-edit-cuerpo').value = p.cuerpo_texto || "";
             document.getElementById('prod-edit-imagen-actual').value = p.imagen || "";
@@ -2509,11 +2534,10 @@
                     arrayGaleria = arrayGaleria.slice(-4);
                 }
 
-                // 3. Payload consolidado con paridad de Oficina y compatibilidad con Firestore
+                // 3. Payload comercial separado del inventario (en edición jamás toca existencias, piso ni bodega)
                 var payload = {
                     nombre: nombre,
                     precio: precioNormalizado,
-                    stock_actual: stock,
                     categoria: categoria,
                     cuerpo_texto: cuerpo,
                     layout: layout,
@@ -2531,17 +2555,18 @@
                         codigo: retailCod,
                         detalle: retailDet
                     },
-                                        unidad_medida: valorMedida > 0 ? (valorMedida + ' ' + unidadMedida) : unidadMedida,
-                    en_piso_venta: true,
-                    stock_piso_venta: (productoEnEdicionInSitu && productoEnEdicionInSitu.ubicacion_mueble) ? (productoEnEdicionInSitu.stock_piso_venta ?? stock) : stock,
-                    stock_bodega: (productoEnEdicionInSitu && productoEnEdicionInSitu.ubicacion_mueble) ? (productoEnEdicionInSitu.stock_bodega ?? 0) : 0,
-                    ubicacion_wms: (productoEnEdicionInSitu && productoEnEdicionInSitu.ubicacion_mueble) ? productoEnEdicionInSitu.ubicacion_wms : 'PISO_VENTA_GENERAL',
+                    unidad_medida: valorMedida > 0 ? (valorMedida + ' ' + unidadMedida) : unidadMedida,
                     eliminado: false,
                     fecha_actualizacion: new Date().toISOString()
                 };
 
-                                if (urlImg) payload.imagen = urlImg;
+                if (urlImg) payload.imagen = urlImg;
                 if (!idProd) {
+                    payload.stock_actual = stock;
+                    payload.en_piso_venta = true;
+                    payload.stock_piso_venta = stock;
+                    payload.stock_bodega = 0;
+                    payload.ubicacion_wms = 'PISO_VENTA_GENERAL';
                     payload.codigo_barras = 'IN_' + Date.now().toString().slice(-6);
                     payload.fecha_creacion = new Date().toISOString();
                     payload.agotado = (stock <= 0);

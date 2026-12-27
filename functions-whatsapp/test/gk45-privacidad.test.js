@@ -36,6 +36,14 @@ function mockDb() {
     stats: () => ({ writes, deletes }),
     doc: makeDoc,
     collection: makeCol,
+    runTransaction: async (fn) => {
+      const tx = {
+        get: (ref) => ref.get(),
+        set: (ref, data) => ref.set(data),
+        delete: (ref) => ref.delete(),
+      };
+      return fn(tx);
+    },
   };
 }
 
@@ -72,28 +80,34 @@ test('Proyección pública aplica lista blanca y excluye datos privados del inve
   }
 });
 
-test('Trigger proyecta disponibilidad, omite escrituras sin cambio público y borra en baja lógica', async () => {
+test('Trigger transaccional proyecta disponibilidad desde DB vigente, omite cambios privados y borra en baja lógica', async () => {
   const db = mockDb();
   const base = { nombre: 'Pan de queso', precio: 3500, costo: 1200, stock_actual: 10, stock_piso: 10 };
+  await db.doc('Directorio/t1/productos/pan').set(base);
+  const w0 = db.stats().writes;
 
   const r1 = await sincronizarProductoPublico(db, 't1', 'pan', null, base, 1000);
   assert.equal(r1.accion, 'actualizado');
-  assert.equal(db.stats().writes, 1);
+  assert.equal(db.stats().writes, w0 + 1);
 
-  // Cambia stock de 10 a 9 y cambia costo privado -> vista pública idéntica -> 0 escrituras
+  // Cambia stock de 10 a 9 y cambia costo privado -> vista pública idéntica -> 0 escrituras extra
   const cambioPrivado = { ...base, stock_actual: 9, stock_piso: 9, costo: 1400 };
+  await db.doc('Directorio/t1/productos/pan').set(cambioPrivado);
+  const w1 = db.stats().writes;
   const r2 = await sincronizarProductoPublico(db, 't1', 'pan', base, cambioPrivado, 2000);
   assert.equal(r2.accion, 'sin_cambios');
-  assert.equal(db.stats().writes, 1);
+  assert.equal(db.stats().writes, w1);
 
-  // Stock llega a 0 (o todo reservado) -> cambia disponibilidad -> sí actualiza
+  // Stock llega a 0 (todo reservado) -> cambia disponibilidad -> sí actualiza
   const agotado = { ...cambioPrivado, stock_actual: 2, stock_piso: 2, stock_reservado: 2 };
+  await db.doc('Directorio/t1/productos/pan').set(agotado);
   const r3 = await sincronizarProductoPublico(db, 't1', 'pan', cambioPrivado, agotado, 3000);
   assert.equal(r3.accion, 'actualizado');
   assert.equal(db.store.get('Directorio/t1/catalogo_publico/pan').disponible, false);
   assert.equal(db.store.get('Directorio/t1/catalogo_publico/pan').agotado, true);
 
   // Baja lógica -> elimina proyección pública
+  await db.doc('Directorio/t1/productos/pan').set({ ...agotado, eliminado: true });
   const r4 = await sincronizarProductoPublico(db, 't1', 'pan', agotado, { ...agotado, eliminado: true }, 4000);
   assert.equal(r4.accion, 'eliminado');
   assert.equal(db.store.has('Directorio/t1/catalogo_publico/pan'), false);

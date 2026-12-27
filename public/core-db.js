@@ -1887,8 +1887,12 @@ obtenerContactoComercio: async (idNegocio) => {
                 es_pesable: p.es_pesable === true,
                 orden: Number.isFinite(Number(p.orden)) ? Number(p.orden) : 0
             };
-            for (const k of ['imagen','cuerpo_texto','cuerpo_articulo','unidad_medida','layout','etiqueta_retail','badge_retail','geohash','tipo_modelo','moneda']) {
+            for (const k of ['imagen','cuerpo_texto','cuerpo_articulo','unidad_medida','layout','hero_tamano_fuente','hero_alineacion','posicion_imagen','etiqueta_retail','badge_retail','geohash','tipo_modelo','moneda']) {
                 if (typeof p[k] === 'string' && p[k].trim()) out[k] = p[k].trim();
+            }
+            if (Array.isArray(p.galeria) && p.galeria.length > 0) {
+                const gal = p.galeria.filter(u => typeof u === 'string' && u.trim()).slice(0, 4);
+                if (gal.length > 0) out.galeria = gal;
             }
             if (p.codigo_barras !== undefined && p.codigo_barras !== null && String(p.codigo_barras).trim()) {
                 out.codigo_barras = String(p.codigo_barras).trim();
@@ -1987,11 +1991,13 @@ obtenerContactoComercio: async (idNegocio) => {
                 }
                 const payloadFinal = { 
                     ...dataObj, 
-                    almacen_id_inicial: almacenInicial,
-                    trazabilidad_activa: true,
                     eliminado: false,
                     fecha_actualizacion: ahoraISO
                 };
+                if (!idProducto) {
+                    payloadFinal.almacen_id_inicial = almacenInicial;
+                    payloadFinal.trazabilidad_activa = true;
+                }
                 if (imagenNormalizada) {
                     payloadFinal.imagen = imagenNormalizada;
                 } else {
@@ -2025,22 +2031,27 @@ obtenerContactoComercio: async (idNegocio) => {
                 try {
                     const claveCache = 'geokatu_catalogo_' + idNegocio;
                     const listaLocal = JSON.parse(localStorage.getItem(claveCache) || '[]');
+                    const idxExistente = listaLocal.findIndex(p => p.id_prod === docRef.id);
+                    const prevItem = idxExistente !== -1 ? listaLocal[idxExistente] : null;
                     const itemNormalizado = {
                         ...payloadFinal,
                         id_prod: docRef.id,
-                        codigo_barras: payloadFinal.codigo_barras ? String(payloadFinal.codigo_barras).trim() : "",
-                        plu: payloadFinal.plu ? String(payloadFinal.plu).trim() : "",
-                        nombre: payloadFinal.nombre || "Sin nombre",
-                        precio: Number(payloadFinal.precio) || 0,
-                        stock_actual: payloadFinal.stock_actual !== undefined ? Number(payloadFinal.stock_actual) : 0,
-                        impuesto: payloadFinal.impuesto || "19",
-                        icono: payloadFinal.icono || "inventory_2",
-                        es_pesable: Boolean(payloadFinal.es_pesable),
-                        unidad_medida: payloadFinal.unidad_medida || (payloadFinal.es_pesable ? "kg" : "und")
+                        codigo_barras: payloadFinal.codigo_barras !== undefined ? String(payloadFinal.codigo_barras).trim() : (prevItem?.codigo_barras || ""),
+                        plu: payloadFinal.plu !== undefined ? String(payloadFinal.plu).trim() : (prevItem?.plu || ""),
+                        nombre: payloadFinal.nombre || prevItem?.nombre || "Sin nombre",
+                        precio: payloadFinal.precio !== undefined ? (Number(payloadFinal.precio) || 0) : (Number(prevItem?.precio) || 0),
+                        impuesto: payloadFinal.impuesto || prevItem?.impuesto || "19",
+                        icono: payloadFinal.icono || prevItem?.icono || "inventory_2",
+                        es_pesable: payloadFinal.es_pesable !== undefined ? Boolean(payloadFinal.es_pesable) : Boolean(prevItem?.es_pesable),
+                        unidad_medida: payloadFinal.unidad_medida || prevItem?.unidad_medida || (payloadFinal.es_pesable ? "kg" : "und")
                     };
-                    const idxExistente = listaLocal.findIndex(p => p.id_prod === docRef.id);
+                    if (payloadFinal.stock_actual !== undefined) {
+                        itemNormalizado.stock_actual = Number(payloadFinal.stock_actual);
+                    } else if (!idProducto && !prevItem) {
+                        itemNormalizado.stock_actual = 0;
+                    }
                     if (idxExistente !== -1) {
-                        listaLocal[idxExistente] = Object.assign({}, listaLocal[idxExistente], itemNormalizado);
+                        listaLocal[idxExistente] = Object.assign({}, prevItem, itemNormalizado);
                     } else {
                         listaLocal.push(itemNormalizado);
                     }

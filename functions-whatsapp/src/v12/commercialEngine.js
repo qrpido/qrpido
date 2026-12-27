@@ -747,7 +747,7 @@ async function evaluarFlujoComercialDeterminista({
     if (cat.productos.length) {
       const lineas = cat.productos
         .slice(0, 4)
-        .map((p) => `- ${p.nombre}: ${formatearCop(p.precio)} (disponibles: ${p.stock})`);
+        .map((p) => `- ${p.nombre}: ${formatearCop(p.precio)} (Disponible)`);
       const cross = seleccionarVentaCruzada(cat.productos[0], reglas);
       const crossLine = cross ? `\nComplemento sugerido: ${cross}` : '';
 

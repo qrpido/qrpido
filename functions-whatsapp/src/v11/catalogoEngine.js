@@ -120,7 +120,7 @@ function buscarEnCatalogo(productos, tokens) {
 function lineaProducto(p, idx = null) {
   const pref = idx !== null ? `${idx + 1}. ` : '- ';
   const precioTxt = p.precio !== null ? formatoCop(p.precio, p.moneda) : 'Precio por confirmar';
-  const stockTxt = p.disponible ? `Disponible (${p.stock})` : 'Agotado';
+  const stockTxt = p.disponible ? 'Disponible' : 'Agotado';
   return `${pref}${p.nombre}: ${precioTxt} | ${stockTxt}`;
 }
 
@@ -130,7 +130,7 @@ function construirInteractivoProductos(texto, productos) {
   const opts = disponibles.map((p) => ({
     id: `cat:order:${p.productoId}:1`,
     title: disponibles.length <= 3 ? `Pedir ${p.nombre}`.slice(0, 20) : p.nombre.slice(0, 24),
-    description: `${formatoCop(p.precio, p.moneda)} · Stock ${p.stock}`,
+    description: `${formatoCop(p.precio, p.moneda)} · Disponible`,
   }));
   return buildOptions(texto, opts, {
     listButton: 'Elegir producto',
@@ -152,13 +152,13 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
   if (item.stock < cantidad) {
     const msgStock = item.stock === 0
       ? `Disculpa, "${item.nombre}" esta agotado en este momento en ${nombreNegocio}.`
-      : `Disculpa, de "${item.nombre}" solo quedan ${item.stock} unidad(es) disponibles a ${formatoCop(item.precio, item.moneda)}.`;
+      : `No tenemos suficiente cantidad de "${item.nombre}" para completar ese pedido en este momento.`;
     return {
       text: msgStock,
       interactive: item.stock > 0
         ? buildButtons(msgStock, [
-            { id: `cat:order:${item.productoId}:${item.stock}`, title: `Pedir ${item.stock} disp.` },
             { id: 'cat:list', title: 'Ver catalogo' },
+            { id: 'sys:humano', title: 'Hablar con asesor' },
           ])
         : buildButtons(msgStock, [{ id: 'cat:list', title: 'Ver catalogo' }]),
       draft: null,
