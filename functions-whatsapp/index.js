@@ -19,7 +19,7 @@ const {
   procesarCambioEstadoTicket,
   sincronizarPagoConfirmadoPos,
 } = require('./src/v12/edtConciliationBridge');
-const { ejecutarBarridoRetomas } = require('./src/v12/retomaScheduler');
+const { ejecutarBarridoRetomas, consolidarTelemetriaProgramadaEnBatch } = require('./src/v12/retomaScheduler');
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -183,11 +183,30 @@ const wa12RetomaScheduler = onSchedule(
     secrets: [WA_VAULT_KEY],
   },
   async () => {
-    await require('./src/comercio/pedidos').vencer(db).catch(e=>console.error('GK43_VENCIMIENTOS',e.code));
-    await ejecutarBarridoRetomas({
+    const ahoraMs = Date.now();
+    const resVenc = await require('./src/comercio/pedidos')
+      .vencerConResumen(db, ahoraMs)
+      .catch((e) => {
+        console.error('GK43_VENCIMIENTOS', e.code);
+        return { lecturasGlobalesInfra: 0, lecturasPorComercio: {}, reintentosPorComercio: {} };
+      });
+    const resRet = await ejecutarBarridoRetomas({
       db,
+      ahoraMs,
+      consolidarTelemetria: false,
       sendWithin24h: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
     });
+    const lecturasPorComercio = { ...(resRet.lecturasPorComercio || {}) };
+    for (const [cid, n] of Object.entries(resVenc.lecturasPorComercio || {})) {
+      lecturasPorComercio[cid] = (lecturasPorComercio[cid] || 0) + Number(n || 0);
+    }
+    await consolidarTelemetriaProgramadaEnBatch({
+      db,
+      ahoraMs,
+      lecturasGlobalesInfra: Number(resVenc.lecturasGlobalesInfra || 0) + Number(resRet.lecturasGlobalesInfra || 0),
+      lecturasPorComercio,
+      reintentosPorComercio: resVenc.reintentosPorComercio || {},
+    }).catch((e) => console.error('GK45_TELEMETRIA_SCHEDULER', e.message));
   },
 );
 

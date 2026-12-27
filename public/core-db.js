@@ -1945,12 +1945,29 @@ obtenerContactoComercio: async (idNegocio) => {
                 // 2. Si cambio la estructura del catalogo (alta, edicion de foto/nombre/layout o baja), subir catalogo_base.json al CDN de Storage
                 if (!soloActualizarPrecios && navigator.onLine) {
                     try {
+                        let estructuraRevActual = null;
+                        try {
+                            const snapRaizActual = await getDoc(doc(db, _SCHEMA.ColeccionDirectorio, idNegocio));
+                            if (snapRaizActual && snapRaizActual.exists()) {
+                                const dRaiz = snapRaizActual.data() || {};
+                                if (dRaiz.catalogo_estructura_rev !== undefined && dRaiz.catalogo_estructura_rev !== null) {
+                                    estructuraRevActual = dRaiz.catalogo_estructura_rev;
+                                }
+                            }
+                        } catch {}
+                        const versionIndiceCompuesta = JSON.stringify([
+                            String(selloAhora),
+                            estructuraRevActual !== null ? String(estructuraRevActual) : null,
+                        ]);
                         const listaPublica = listaLocal
                             .map(p => GeokatuDB.AdminService.sanitizarProductoPublico(p, { origenPrivadoDueno: true }))
                             .filter(Boolean);
                         const jsonString = JSON.stringify({
                             v: selloAhora,
                             id: idNegocio,
+                            catalogo_version: selloAhora,
+                            catalogo_estructura_rev: estructuraRevActual,
+                            version_indice: versionIndiceCompuesta,
                             p: listaPublica
                         });
                         const blobJson = new Blob([jsonString], { type: 'application/json' });

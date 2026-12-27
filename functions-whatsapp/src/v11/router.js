@@ -194,7 +194,7 @@ function router({ db, key, call = classify }) {
     const s = String(message || '').trim(),
       q = n(s);
     if(s.startsWith('Pedido GEOKATU ') && s.length<=2200 && db && t?.comercioId)
-      return require('../comercio/pedidos').pedidoWeb({db,tenant:t,chat:ctx.chat,message:s,sim,nowMs:ctx.nowMs||Date.now()});
+      return require('../comercio/pedidos').pedidoWeb({db,tenant:t,chat:ctx.chat,message:s,sim,nowMs:ctx.nowMs||Date.now(),metricas:ctx.metricas||null});
     if (/\b(asesor|humano|operador|persona real|hablar con alguien|agente)\b/.test(q))
       return handoff('humano');
     if (/\b(pague|comprobante|consigne|transferi|ya pagado)\b/.test(q)) {

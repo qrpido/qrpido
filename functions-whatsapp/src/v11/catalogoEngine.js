@@ -130,7 +130,7 @@ function construirInteractivoProductos(texto, productos) {
   });
 }
 
-async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, cantidad, chat, sim, nowMs }) {
+async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, cantidad, chat, sim, nowMs, metricas = null }) {
   if (item.precio === null) {
     return {
       text: `El producto "${item.nombre}" no tiene precio oficial configurado aun. Paso tu solicitud a un asesor de ${nombreNegocio}.`,
@@ -168,7 +168,7 @@ async function crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item, 
   if (!sim && tenant.reservasGK && tenant.capacidades?.preordenes !== false) {
     try {
       const o=await require('../comercio/pedidos').reservar({db,uid:comercioId,chat,
-        nonce:tenant.mensajeGK||preordenId,lineas:[[item.productoId,cantidad,item.precio]],nowMs});
+        nonce:tenant.mensajeGK||preordenId,lineas:[[item.productoId,cantidad,item.precio]],nowMs,metricas});
       if(o.estado!=='pendiente_confirmacion')return {text:'El pedido ya se procesó. Estado '+o.estado,human:false,layer:'CATALOGO_TX'};
       preordenId=o.preordenId;
     } catch(e) {
@@ -377,7 +377,8 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
         tags: ['@Consulta'],
       };
     }
-    return crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item: found, cantidad: targetQty, chat, sim, nowMs });
+    if (metricas) metricas.lecturas_validacion_pedido = (metricas.lecturas_validacion_pedido || 0) + 1;
+    return crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item: found, cantidad: targetQty, chat, sim, nowMs, metricas });
   }
 
   const scored = buscarEnCatalogo(productos, tokens);
@@ -492,7 +493,8 @@ async function manejarCatalogoV11({ db, tenant, message = '', norm, chat = '', s
     };
   }
 
-  return crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item: scored[0].p, cantidad, chat, sim, nowMs });
+  if (metricas) metricas.lecturas_validacion_pedido = (metricas.lecturas_validacion_pedido || 0) + 1;
+  return crearPreordenItem({ db, tenant, comercioId, nombreNegocio, item: scored[0].p, cantidad, chat, sim, nowMs, metricas });
 }
 
 module.exports = {

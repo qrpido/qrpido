@@ -30,21 +30,87 @@ function limpiarCacheIndice(db = null, comercioId = null) {
   }
 }
 
+function normalizarTokenVersion(val) {
+  if (val === undefined || val === null) return null;
+  const s = String(val).trim();
+  return s !== '' ? s : null;
+}
+
 /**
- * H5: Versión compuesta obligatoria [catalogo_version, catalogo_estructura_rev].
- * Impide que una estructura sin cambios oculte un cambio editorial (ej. cambio de nombre).
+ * H5 + I1: Versión compuesta obligatoria [catalogo_version, catalogo_estructura_rev].
  */
 function construirVersionIndice(obj = {}) {
   if (!obj || typeof obj !== 'object') return JSON.stringify([null, null]);
-  const cvRaw = obj.catalogo_version;
-  const erRaw = obj.catalogo_estructura_rev;
-  const cv = cvRaw !== undefined && cvRaw !== null && String(cvRaw).trim() !== '' ? String(cvRaw).trim() : null;
-  const er = erRaw !== undefined && erRaw !== null && String(erRaw).trim() !== '' ? String(erRaw).trim() : null;
+  const cv = normalizarTokenVersion(obj.catalogo_version);
+  const er = normalizarTokenVersion(obj.catalogo_estructura_rev);
   return JSON.stringify([cv, er]);
 }
 
 function tieneVersionDefinida(versionComp) {
   return Boolean(versionComp && versionComp !== '[null,null]');
+}
+
+function parsearTuplaVersion(str) {
+  if (typeof str !== 'string' || !str.trim().startsWith('[')) return null;
+  try {
+    const arr = JSON.parse(str);
+    if (Array.isArray(arr) && arr.length === 2) {
+      return [normalizarTokenVersion(arr[0]), normalizarTokenVersion(arr[1])];
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * I1.2: Validación estricta de comercio, versión editorial y revisión estructural.
+ * - Rechaza paquetes de otro comercio.
+ * - Si Firestore tiene catalogo_estructura_rev, un paquete sin revisión estructural
+ *   (formato legado { v, id, p }) JAMÁS se acredita como vigente.
+ */
+function validarVersionPaquete(paquete, versionEsperada, metaEsperada = {}, comercioIdEsperado = '') {
+  if (!paquete || typeof paquete !== 'object') return false;
+
+  const expectedCom = String(comercioIdEsperado || '').trim();
+  const paqCom = String(paquete.comercioId ?? paquete.id ?? '').trim();
+  if (expectedCom && paqCom && paqCom !== expectedCom) {
+    return false;
+  }
+
+  const cvEsp = normalizarTokenVersion(metaEsperada.catalogo_version);
+  const erEsp = normalizarTokenVersion(metaEsperada.catalogo_estructura_rev);
+
+  if (Array.isArray(paquete)) {
+    return !tieneVersionDefinida(versionEsperada);
+  }
+
+  const tuplaIdx = parsearTuplaVersion(paquete.version_indice);
+  const paqCv = normalizarTokenVersion(paquete.catalogo_version ?? (tuplaIdx ? tuplaIdx[0] : null) ?? paquete.v);
+  const paqEr = normalizarTokenVersion(paquete.catalogo_estructura_rev ?? (tuplaIdx ? tuplaIdx[1] : null));
+
+  // Regla I1.2: si existe revisión estructural en Firestore, el paquete DEBE declararla y coincidir exactamente
+  if (erEsp !== null) {
+    if (paqEr === null || paqEr !== erEsp) {
+      return false;
+    }
+  } else if (paqEr !== null) {
+    return false;
+  }
+
+  // Coincidencia de versión editorial cuando existe en Firestore
+  if (cvEsp !== null) {
+    if (paqCv === null || paqCv !== cvEsp) {
+      return false;
+    }
+  }
+
+  // Si declara version_indice explícita y existe versión esperada, debe coincidir exactamente
+  if (typeof paquete.version_indice === 'string' && paquete.version_indice.trim() && tieneVersionDefinida(versionEsperada)) {
+    if (paquete.version_indice.trim() !== versionEsperada) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function construirEntradaIndice(raw, fallbackId = '') {
@@ -134,7 +200,6 @@ async function leerProductosPorIds(dirDoc, ids = [], metricas = null) {
 
   const snaps = await Promise.all(unicos.map((id) => base.doc(id).get()));
   if (metricas) {
-    // Contabiliza todas las lecturas facturables (incluyendo documentos inexistentes)
     metricas.lecturas_inventario = (metricas.lecturas_inventario || 0) + unicos.length;
     metricas.documentos_recuperados = (metricas.documentos_recuperados || 0) + snaps.filter((s) => s && s.exists).length;
   }
@@ -149,30 +214,6 @@ async function leerProductosPorIds(dirDoc, ids = [], metricas = null) {
   return out;
 }
 
-function validarVersionPaquete(paquete, versionEsperada, metaEsperada) {
-  if (!tieneVersionDefinida(versionEsperada)) return true;
-  if (!paquete || typeof paquete !== 'object' || Array.isArray(paquete)) return true;
-
-  if (typeof paquete.version_indice === 'string' && paquete.version_indice.trim()) {
-    return paquete.version_indice.trim() === versionEsperada;
-  }
-  const tieneCvPaq = paquete.catalogo_version !== undefined && paquete.catalogo_version !== null;
-  const tieneErPaq = paquete.catalogo_estructura_rev !== undefined && paquete.catalogo_estructura_rev !== null;
-  if (tieneCvPaq || tieneErPaq) {
-    if (tieneCvPaq && metaEsperada.catalogo_version != null && String(paquete.catalogo_version) !== String(metaEsperada.catalogo_version)) {
-      return false;
-    }
-    if (tieneErPaq && metaEsperada.catalogo_estructura_rev != null && String(paquete.catalogo_estructura_rev) !== String(metaEsperada.catalogo_estructura_rev)) {
-      return false;
-    }
-    return true;
-  }
-  if (paquete.v !== undefined && paquete.v !== null && metaEsperada.catalogo_version != null) {
-    return String(paquete.v) === String(metaEsperada.catalogo_version);
-  }
-  return true;
-}
-
 async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, ahoraMs, cached, metricas }) {
   const idStr = String(comercioId || '');
   const mapaDb = obtenerMapaWeak(CACHE_POR_DB, db);
@@ -184,7 +225,6 @@ async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, aho
   };
   let urlJson = tenant?.catalogo_json_url || null;
 
-  // H5: Al vencer TTL o faltar metadatos, consultar el documento raíz para obtener la versión compuesta vigente
   if (typeof dirDoc.get === 'function') {
     try {
       const dirSnap = await dirDoc.get();
@@ -220,13 +260,14 @@ async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, aho
     ? fetchJson
     : (typeof fetch === 'function' ? async (u) => { const r = await fetch(u); return r.ok ? r.json() : null; } : null);
 
+  let jsonRechazado = false;
   if (urlJson && fetcher) {
     try {
       const sep = urlJson.includes('?') ? '&' : '?';
       const vQuery = tieneVersionDefinida(versionEsperada) ? versionEsperada : String(ahoraMs);
       const paquete = await fetcher(`${urlJson}${sep}v=${encodeURIComponent(vQuery)}`);
       const lista = Array.isArray(paquete) ? paquete : (Array.isArray(paquete?.p) ? paquete.p : null);
-      if (lista && validarVersionPaquete(paquete, versionEsperada, metaRoot)) {
+      if (lista && validarVersionPaquete(paquete, versionEsperada, metaRoot, idStr)) {
         const entries = lista.map((item) => construirEntradaIndice(item)).filter(Boolean);
         const rec = {
           version: tieneVersionDefinida(versionEsperada) ? versionEsperada : construirVersionIndice(paquete || {}),
@@ -239,10 +280,13 @@ async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, aho
         if (metricas) metricas.cache_misses = (metricas.cache_misses || 0) + 1;
         return rec;
       }
-    } catch {}
+      jsonRechazado = true;
+    } catch {
+      jsonRechazado = true;
+    }
   }
 
-  // Fuente 2 (1 lectura Firestore): Directorio/{uid}/catalogo_indices/compacto
+  // Fuente 2 (I1.3 · 1 lectura Firestore): Directorio/{uid}/catalogo_indices/compacto vigente
   try {
     const idxCol = typeof dirDoc.collection === 'function' ? dirDoc.collection('catalogo_indices') : null;
     if (idxCol && typeof idxCol.doc === 'function') {
@@ -251,7 +295,7 @@ async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, aho
       if (idxSnap && idxSnap.exists) {
         if (metricas) metricas.documentos_recuperados = (metricas.documentos_recuperados || 0) + 1;
         const dIdx = idxSnap.data() || {};
-        if (validarVersionPaquete(dIdx, versionEsperada, metaRoot)) {
+        if (validarVersionPaquete(dIdx, versionEsperada, metaRoot, idStr)) {
           const lista = Array.isArray(dIdx.items) ? dIdx.items : (Array.isArray(dIdx.p) ? dIdx.p : []);
           const entries = lista.map((item) => construirEntradaIndice(item)).filter(Boolean);
           const rec = {
@@ -270,6 +314,7 @@ async function cargarIndiceDesdeFuentes({ db, comercioId, tenant, fetchJson, aho
   } catch {}
 
   if (metricas) metricas.cache_misses = (metricas.cache_misses || 0) + 1;
+  if (jsonRechazado && mapaDb) mapaDb.delete(idStr);
   return null;
 }
 
@@ -290,7 +335,6 @@ async function obtenerIndiceComercio({
   const hintValido = tieneVersionDefinida(versionHint);
   const urlHint = tenant?.catalogo_json_url || null;
 
-  // Caché caliente: TTL vigente + versión compuesta y URL coincidentes
   if (
     cached &&
     ahoraMs - cached.fetchedAtMs < ttlMs &&
@@ -301,7 +345,6 @@ async function obtenerIndiceComercio({
     return cached;
   }
 
-  // H4: Deduplicación de cargas simultáneas con caché fría o vencida
   const mapaPromesas = obtenerMapaWeak(PROMESAS_INDICE_EN_CURSO, db);
   if (mapaPromesas && mapaPromesas.has(idStr)) {
     const resCompartido = await mapaPromesas.get(idStr);
@@ -321,18 +364,35 @@ async function obtenerIndiceComercio({
 }
 
 /**
- * H4: Operación controlada independiente para construir/reconstruir el índice compacto
- * (se ejecuta fuera del procesamiento interactivo de mensajes).
+ * H4 + I1: Operación controlada independiente (fuera de mensajes interactivos)
+ * para construir/reconstruir el índice compacto alineado a la versión compuesta vigente.
  */
-async function reconstruirIndiceCompacto({ db, comercioId, ahoraMs = Date.now(), limite = 2000 }) {
+async function reconstruirIndiceCompacto({ db, comercioId, ahoraMs = Date.now(), limite = 2500 }) {
   const idStr = String(comercioId || '');
   const dirDoc = db.collection('Directorio').doc(idStr);
   const dirSnap = typeof dirDoc.get === 'function' ? await dirDoc.get() : null;
   const dirData = dirSnap && dirSnap.exists ? dirSnap.data() || {} : {};
   const versionIndice = construirVersionIndice(dirData);
+  const tope = Math.max(1, Math.min(Number(limite) || 2500, 2500));
 
-  const snap = await paginaProductos(dirDoc, null, false);
-  const docs = (snap?.docs || []).slice(0, Math.max(1, Math.min(Number(limite) || 2000, 2000)));
+  const base = typeof dirDoc.collection === 'function' ? dirDoc.collection('productos') : null;
+  let docs = [];
+  if (base && typeof base.limit === 'function') {
+    const paso = Math.min(500, tope);
+    let q = base.limit(paso);
+    while (docs.length < tope) {
+      const s = await q.get();
+      const lote = s?.docs || [];
+      if (!lote.length) break;
+      docs.push(...lote);
+      if (lote.length < paso || typeof base.startAfter !== 'function') break;
+      q = base.startAfter(lote[lote.length - 1]).limit(Math.min(paso, tope - docs.length));
+    }
+    docs = docs.slice(0, tope);
+  } else {
+    const snap = await paginaProductos(dirDoc, null, false);
+    docs = (snap?.docs || []).slice(0, tope);
+  }
   const items = [];
   for (const d of docs) {
     const raw = d.data() || {};
@@ -350,6 +410,7 @@ async function reconstruirIndiceCompacto({ db, comercioId, ahoraMs = Date.now(),
   }
 
   const payload = {
+    comercioId: idStr,
     version_indice: versionIndice,
     catalogo_version: dirData.catalogo_version ?? null,
     catalogo_estructura_rev: dirData.catalogo_estructura_rev ?? null,
@@ -373,11 +434,11 @@ async function reconstruirIndiceCompacto({ db, comercioId, ahoraMs = Date.now(),
 }
 
 /**
- * R1 + H4 + H5: Resuelve productos para WhatsApp con presupuesto estricto de lecturas:
- * - Por ID exacto: 1 lectura.
- * - Con índice disponible: 0 barridos + <= 5 lecturas puntuales de validación.
- * - Contingencia sin índice: MÁXIMO 20 lecturas (jamás recorre 2.000 docs) y reporta
- *   `indiceIncompleto: true` si la muestra alcanzó el tope sin hallar coincidencia.
+ * R1 + H4 + H5 + I1: Resuelve productos con presupuesto estricto de lecturas.
+ * - ID exacto: 1 lectura.
+ * - Índice vigente (JSON validado o compacto): 0 barridos + <= 5 lecturas puntuales.
+ * - Contingencia sin índice vigente: <= 20 documentos, sin reconstruir en línea,
+ *   marcando indiceIncompleto + requiereReconstruccion cuando no hay cobertura completa.
  */
 async function consultarProductosAcotados({
   db,
@@ -396,7 +457,7 @@ async function consultarProductosAcotados({
   const dirDoc = db.collection('Directorio').doc(String(comercioId));
   const capCand = Math.max(1, Math.min(Number(maxCandidatos) || MAX_CANDIDATOS_DEFAULT, 12));
 
-  // 1. Lectura puntual por ID exacto (1 lectura)
+  // 1. Lectura puntual por ID exacto
   if (objetivo && /^[a-zA-Z0-9_-]{1,96}$/.test(String(objetivo))) {
     const puntuales = await leerProductosPorIds(dirDoc, [String(objetivo)], metricas);
     if (puntuales !== null) {
@@ -404,11 +465,17 @@ async function consultarProductosAcotados({
         metricas.documentos_utilizados = (metricas.documentos_utilizados || 0) + puntuales.length;
         metricas.latencia_consulta_ms = (metricas.latencia_consulta_ms || 0) + (Date.now() - t0);
       }
-      return { items: puntuales, origen: 'id_puntual', desdeIndice: false, indiceIncompleto: false };
+      return {
+        items: puntuales,
+        origen: 'id_puntual',
+        desdeIndice: false,
+        indiceIncompleto: false,
+        requiereReconstruccion: false,
+      };
     }
   }
 
-  // 2. Búsqueda indexada (0 barridos + <= 5 validaciones puntuales)
+  // 2. Búsqueda indexada (JSON vigente o índice compacto vigente)
   const indice = await obtenerIndiceComercio({ db, comercioId, tenant, fetchJson, ahoraMs, metricas });
   if (indice && indice.entries.length > 0) {
     const baseProd = typeof dirDoc.collection === 'function' ? dirDoc.collection('productos') : null;
@@ -428,13 +495,14 @@ async function consultarProductosAcotados({
           origen: indice.origen + '+puntual',
           desdeIndice: true,
           indiceIncompleto: false,
+          requiereReconstruccion: false,
           sinCoincidenciaDirecta: Boolean((tokens.length || queryNorm) && !scored.length),
         };
       }
     }
   }
 
-  // 3. H4: Contingencia estrictamente acotada (SIEMPRE resumen=true -> <= 20 documentos; jamás 2.000)
+  // 3. Contingencia estrictamente acotada (<= 20 documentos; jamás 2.000)
   const snap = await paginaProductos(dirDoc, objetivo, true);
   const docs = (snap?.docs || []).slice(0, PRESUPUESTO_MAX_LECTURAS_CONTINGENCIA);
   if (metricas) {
@@ -467,6 +535,7 @@ async function consultarProductosAcotados({
     desdeIndice: false,
     indiceIncompleto,
     catalogoTruncado,
+    requiereReconstruccion: Boolean(!indice),
   };
 }
 
@@ -475,6 +544,7 @@ module.exports = {
   MAX_RESUMEN_DOCS,
   PRESUPUESTO_MAX_LECTURAS_CONTINGENCIA,
   construirVersionIndice,
+  validarVersionPaquete,
   limpiarCacheIndice,
   construirEntradaIndice,
   puntuarEntradasIndice,

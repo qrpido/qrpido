@@ -163,7 +163,16 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
   };
 
   if (typeof db.runTransaction === 'function') {
-    return db.runTransaction((tx) => ejecutar(tx, tx));
+    let intentos = 0;
+    const resTx = await db.runTransaction((tx) => {
+      intentos += 1;
+      return ejecutar(tx, tx);
+    });
+    const reintentos = Math.max(0, intentos - 1);
+    if (opciones && opciones.metricas && reintentos > 0) {
+      opciones.metricas.reintentos_transaccion = (opciones.metricas.reintentos_transaccion || 0) + reintentos;
+    }
+    return resTx && typeof resTx === 'object' ? { ...resTx, reintentos } : resTx;
   }
   const direct = {
     get: (ref) => ref.get(),

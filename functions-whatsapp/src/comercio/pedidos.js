@@ -29,7 +29,7 @@ function verificar(row,propia=false){
   validar(Number(p.precio)===i.precio_unitario_oficial&&(!p.moneda||p.moneda==='COP'),'PRECIO_CAMBIO');
   validar(p.es_pesable===true||Number.isInteger(i.cantidad),'CANTIDAD_INVALIDA');
 }
-async function reservar({db,uid,chat,nonce,lineas,sim=false,nowMs=Date.now(),detalle=''}){
+async function reservar({db,uid,chat,nonce,lineas,sim=false,nowMs=Date.now(),detalle='',metricas=null}){
   validar(idValido(uid)&&chat&&nonce&&lineas.length>0&&lineas.length<=30);
   const id='GK-'+hash(JSON.stringify([uid,chat,nonce])).slice(0,24);
   const ref=db.doc('wa_preordenes/'+id);
@@ -41,26 +41,55 @@ async function reservar({db,uid,chat,nonce,lineas,sim=false,nowMs=Date.now(),det
     validar(Number.isSafeInteger(precio)&&precio>0&&precio<=1e9&&Math.round(precio*cantidad)>0);
     return {productoId,cantidad,precio_unitario_oficial:precio,subtotal_oficial:Math.round(precio*cantidad),moneda:'COP'};
   });
-  return db.runTransaction(async tx=>{
-    if(!sim)validar(require('./portal').activa((await tx.get(db.doc('gk_suscripciones/'+uid))).data()),'PLAN_INACTIVO');
-    const old=(await tx.get(ref)).data();
-    if(old){
-      validar(old.huella===huella,'CAMBIO');
-      return vigente(old)&&old.vence<=nowMs?{...old,estado:'vencida'}:old;
+  let intentos=0,lecturasUltimo=0,docsUltimo=0,utilUltimo=0;
+  try{
+    const res=await db.runTransaction(async tx=>{
+      intentos++;
+      lecturasUltimo=0;docsUltimo=0;utilUltimo=0;
+      if(!sim){
+        lecturasUltimo++;
+        const susSnap=await tx.get(db.doc('gk_suscripciones/'+uid));
+        if(susSnap&&susSnap.data())docsUltimo++;
+        validar(require('./portal').activa(susSnap.data()),'PLAN_INACTIVO');
+      }
+      lecturasUltimo++;
+      const oldSnap=await tx.get(ref);
+      const old=oldSnap.data();
+      if(old){
+        docsUltimo++;utilUltimo++;
+        validar(old.huella===huella,'CAMBIO');
+        return vigente(old)&&old.vence<=nowMs?{...old,estado:'vencida'}:old;
+      }
+      const rows=await productos(tx,db,uid,items);
+      lecturasUltimo+=rows.length;
+      docsUltimo+=rows.length;
+      utilUltimo+=rows.length;
+      for(const row of rows){verificar(row);row.i.nombre=String(row.p.nombre||row.i.productoId).slice(0,120)}
+      const suma=items.reduce((n,i)=>n+i.subtotal_oficial,0);
+      const data={version:43,preordenId:id,comercioId:uid,cliente_chat_hash:hash(chat),huella,origen:'web',estado:'pendiente_confirmacion',
+        items,detalle,desconto_stock:false,total_oficial:suma,subtotal_oficial:suma,moneda:'COP',creado_en_ms:nowMs,actualizado_en_ms:nowMs,vence:nowMs+TTL};
+      if(!sim){
+        for(const {ref:r,res,i} of rows)tx.update(r,{stock_reservado:r3(res+i.cantidad)});
+        tx.create(ref,data);
+      }
+      return data;
+    });
+    if(metricas){
+      metricas.lecturas_validacion_pedido=(metricas.lecturas_validacion_pedido||0)+lecturasUltimo;
+      metricas.documentos_recuperados=(metricas.documentos_recuperados||0)+docsUltimo;
+      metricas.documentos_utilizados=(metricas.documentos_utilizados||0)+utilUltimo;
+      if(intentos>1)metricas.reintentos_transaccion=(metricas.reintentos_transaccion||0)+(intentos-1);
     }
-    const rows=await productos(tx,db,uid,items);
-    for(const row of rows){verificar(row);row.i.nombre=String(row.p.nombre||row.i.productoId).slice(0,120)}
-    const suma=items.reduce((n,i)=>n+i.subtotal_oficial,0);
-    const data={version:43,preordenId:id,comercioId:uid,cliente_chat_hash:hash(chat),huella,origen:'web',estado:'pendiente_confirmacion',
-      items,detalle,desconto_stock:false,total_oficial:suma,subtotal_oficial:suma,moneda:'COP',creado_en_ms:nowMs,actualizado_en_ms:nowMs,vence:nowMs+TTL};
-    if(!sim){
-      for(const {ref:r,res,i} of rows)tx.update(r,{stock_reservado:r3(res+i.cantidad)});
-      tx.create(ref,data);
+    return res;
+  }catch(err){
+    if(metricas){
+      metricas.lecturas_validacion_pedido=(metricas.lecturas_validacion_pedido||0)+lecturasUltimo;
+      if(intentos>1)metricas.reintentos_transaccion=(metricas.reintentos_transaccion||0)+(intentos-1);
     }
-    return data;
-  });
+    throw err;
+  }
 }
-async function pedidoWeb({db,tenant,chat,message,sim,nowMs}){
+async function pedidoWeb({db,tenant,chat,message,sim,nowMs,metricas=null}){
   const reply=text=>({text,ids:['carrito_web'],tags:['@Pedido'],layer:'CATALOGO_TX',human:false,draft:null});
   try{
     validar(tenant.capacidades?.catalogo_stock===true&&tenant.capacidades?.preordenes!==false,'PLAN_INACTIVO');
@@ -70,7 +99,7 @@ async function pedidoWeb({db,tenant,chat,message,sim,nowMs}){
       validar(/^[\w-]+:\d{1,3}(?:\.\d{1,3})?:\d{1,10}$/.test(x));
       const [id,q,p]=x.split(':');return [id,Number(q),Number(p)];
     });
-    const o=await reservar({db,uid:tenant.comercioId,chat,nonce:m[1],lineas,sim,nowMs,detalle:m[3]||''});
+    const o=await reservar({db,uid:tenant.comercioId,chat,nonce:m[1],lineas,sim,nowMs,detalle:m[3]||'',metricas});
     const txt=(sim?'Simulación · ':'')+'Pedido '+o.preordenId.slice(-8).toUpperCase()+' · '+o.estado.replaceAll('_',' ')+'\n'+
       o.items.map(i=>i.cantidad+' × '+i.nombre).join('\n').slice(0,530)+'\nSubtotal $'+o.total_oficial.toLocaleString('es-CO')+' COP, sin envío.';
     if(!vigente(o))return reply(txt);
@@ -102,17 +131,42 @@ async function modificarChat(db,uid,chat,id,entrega){
     return true;
   });
 }
-async function vencer(db,ahora=Date.now()){
+async function vencerConResumen(db,ahora=Date.now()){
   const snap=await db.collection('wa_preordenes').where('vence','<=',ahora).limit(200).get();
   let n=0;
+  let lecturasGlobalesInfra=snap.docs.length===0?1:0;
+  const lecturasPorComercio={};
+  const reintentosPorComercio={};
+  const sumar=(mapa,uid,v)=>{if(!uid||v<=0)return;mapa[uid]=(mapa[uid]||0)+v;};
   for(const d of snap.docs){
+    const raw=d.data()||{};
+    const cid=raw.comercioId||null;
+    if(cid)sumar(lecturasPorComercio,cid,1);else lecturasGlobalesInfra+=1;
+    let intentos=0,lecturasTx=0;
     try{if(await db.runTransaction(async tx=>{
+      intentos++;lecturasTx=1;
       const p=(await tx.get(d.ref)).data();
       if(!vigente(p)||p.vence>ahora||p.estado_pago)return false;
+      lecturasTx+=(Array.isArray(p.items)?p.items.length:0);
       await liberar(tx,db,d.ref,p,'vencida');return true;
-    }))n++}catch(e){console.error('GK43_REVISION',d.id,e.code||e.publicCode)}
+    }))n++;
+    if(cid){
+      sumar(lecturasPorComercio,cid,lecturasTx);
+      if(intentos>1)sumar(reintentosPorComercio,cid,intentos-1);
+    }else{
+      lecturasGlobalesInfra+=lecturasTx;
+    }
+    }catch(e){
+      if(cid&&intentos>1)sumar(reintentosPorComercio,cid,intentos-1);
+      console.error('GK43_REVISION',d.id,e.code||e.publicCode);
+    }
   }
-  return n;
+  const lecturasProgramadas=lecturasGlobalesInfra+Object.values(lecturasPorComercio).reduce((a,b)=>a+b,0);
+  return {vencidas:n,lecturasProgramadas,lecturasGlobalesInfra,lecturasPorComercio,reintentosPorComercio};
+}
+async function vencer(db,ahora=Date.now()){
+  const r=await vencerConResumen(db,ahora);
+  return r.vencidas;
 }
 async function autorizar(db,uid,actor,tx){
   if(uid===actor)return;
@@ -198,4 +252,4 @@ async function cerrar(tx,db,uid,ref,p,v,actor){
   tx.update(ref,{estado:'registrado_pos',ticket_pos:ticket,desconto_stock:true,vence:FieldValue.delete(),detalle:'',actualizado_en_ms:Date.now()});
   return {registrado:true,ticket,saldos:rows.map(r=>[r.i.productoId,r3(total(r.p)-r.i.cantidad)])};
 }
-module.exports={pedidoWeb,caja,validar,idValido,reservar,vencer,modificarChat};
+module.exports={pedidoWeb,caja,validar,idValido,reservar,vencer,vencerConResumen,modificarChat};

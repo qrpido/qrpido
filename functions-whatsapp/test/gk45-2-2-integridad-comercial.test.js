@@ -298,7 +298,7 @@ test('GK45.2.2 P1 (R2 + R3): sin doble lectura raíz en refresco, abrirCheckout 
   assert.ok(core.includes('metaCatalogo'));
 
   const sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes('geokatu-cache-v45-3-1-gk45'));
+  assert.ok(sw.includes('geokatu-cache-v45-3-2-gk45'));
 });
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {

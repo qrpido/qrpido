@@ -17,6 +17,8 @@ const {
 } = require('./edtConciliationBridge');
 const { registrarBuzzEnBatch } = require('./buzzAndPatch');
 const { calcularTiempoColombia } = require('../v11/huellas');
+const { aplicarTelemetriaEnBatch } = require('../telemetry/usageCounters');
+const COMERCIO_GLOBAL_SCHEDULER = '_infra_scheduler';
 
 const VENTANA_RETOMA_1_MS = 15 * 60 * 1000;
 const VENTANA_RETOMA_2_MS = 2 * 60 * 60 * 1000;
@@ -56,11 +58,76 @@ function construirCopyRetoma(nivel, session, reglas = {}) {
   return `Último aviso rápido sobre ${producto}: si todavía lo quieres, respóndeme por aquí y lo retomamos al instante. Si prefieres cerrar, escribe "cancelar conversación".`;
 }
 
+function sumarMapaLecturas(mapa, comercioId, delta = 1) {
+  const cid = String(comercioId || '').trim();
+  if (!cid || delta <= 0) return;
+  mapa[cid] = (mapa[cid] || 0) + delta;
+}
+
+/**
+ * I2: Consolida lecturas_programadas (y reintentos si existen) en UN SOLO batch,
+ * separando el consumo atribuible a cada comercio del consumo global de infraestructura (_infra_scheduler).
+ */
+async function consolidarTelemetriaProgramadaEnBatch({
+  db,
+  lecturasGlobalesInfra = 0,
+  lecturasPorComercio = {},
+  reintentosPorComercio = {},
+  ahoraMs = Date.now(),
+  comercioGlobalId = COMERCIO_GLOBAL_SCHEDULER,
+}) {
+  if (!db || typeof db.batch !== 'function') return { consolidado: false, escrituras: 0 };
+  const comercios = new Set([
+    ...Object.keys(lecturasPorComercio || {}),
+    ...Object.keys(reintentosPorComercio || {}),
+  ]);
+  const hayGlobal = Number(lecturasGlobalesInfra || 0) > 0;
+  if (!comercios.size && !hayGlobal) return { consolidado: false, escrituras: 0 };
+
+  const batch = db.batch();
+  let escrituras = 0;
+
+  for (const cid of comercios) {
+    const lp = Number(lecturasPorComercio?.[cid] || 0);
+    const rt = Number(reintentosPorComercio?.[cid] || 0);
+    if (lp <= 0 && rt <= 0) continue;
+    aplicarTelemetriaEnBatch({
+      db,
+      batch,
+      comercioId: cid,
+      ahoraMs,
+      eficiencia: {
+        lecturas_programadas: lp,
+        documentos_recuperados: lp,
+        reintentos_transaccion: rt,
+      },
+    });
+    escrituras += 1;
+  }
+
+  if (hayGlobal) {
+    aplicarTelemetriaEnBatch({
+      db,
+      batch,
+      comercioId: comercioGlobalId,
+      ahoraMs,
+      eficiencia: {
+        lecturas_programadas: Number(lecturasGlobalesInfra),
+      },
+    });
+    escrituras += 1;
+  }
+
+  if (escrituras > 0) await batch.commit();
+  return { consolidado: escrituras > 0, escrituras };
+}
+
 async function ejecutarBarridoRetomas({
   db,
   sendWithin24h,
   ahoraMs = Date.now(),
   maxPorCorrida = 60,
+  consolidarTelemetria = true,
 }) {
   const resumen = {
     locksExpirados: 0,
@@ -70,6 +137,21 @@ async function ejecutarBarridoRetomas({
     sesionesCerradasInactivo: 0,
     bloqueadosFuera24h: 0,
     lecturasProgramadas: 0,
+    lecturasGlobalesInfra: 0,
+    lecturasPorComercio: {},
+  };
+
+  const registrarLecturasQuery = (docs) => {
+    if (!docs || docs.length === 0) {
+      resumen.lecturasGlobalesInfra += 1;
+      return;
+    }
+    for (const d of docs) {
+      const data = (typeof d.data === 'function' ? d.data() : {}) || {};
+      if (data.comercioId) sumarMapaLecturas(resumen.lecturasPorComercio, data.comercioId, 1);
+      else resumen.lecturasGlobalesInfra += 1;
+      resumen.lecturasProgramadas += 1;
+    }
   };
 
   // 1. Solo locks de cupo ya vencidos
@@ -80,7 +162,7 @@ async function ejecutarBarridoRetomas({
     .orderBy('expires_at_ms', 'asc')
     .limit(Math.max(maxPorCorrida, 100))
     .get();
-  resumen.lecturasProgramadas += locksSnap.docs.length;
+  registrarLecturasQuery(locksSnap.docs);
 
   for (const doc of locksSnap.docs) {
     const l = doc.data() || {};
@@ -103,7 +185,7 @@ async function ejecutarBarridoRetomas({
     .orderBy('expires_at_ms', 'asc')
     .limit(Math.max(maxPorCorrida, 100))
     .get();
-  resumen.lecturasProgramadas += tktSnap.docs.length;
+  registrarLecturasQuery(tktSnap.docs);
 
   for (const doc of tktSnap.docs) {
     const t = doc.data() || {};
@@ -128,7 +210,7 @@ async function ejecutarBarridoRetomas({
     .orderBy('proxima_accion_ms', 'asc')
     .limit(maxPorCorrida)
     .get();
-  resumen.lecturasProgramadas += sessSnap.docs.length;
+  registrarLecturasQuery(sessSnap.docs);
 
   const cacheReglas = new Map();
   for (const doc of sessSnap.docs) {
@@ -246,6 +328,14 @@ async function ejecutarBarridoRetomas({
     }
   }
 
+  if (consolidarTelemetria) {
+    resumen.telemetriaConsolidada = await consolidarTelemetriaProgramadaEnBatch({
+      db,
+      lecturasGlobalesInfra: resumen.lecturasGlobalesInfra,
+      lecturasPorComercio: resumen.lecturasPorComercio,
+      ahoraMs,
+    });
+  }
   return resumen;
 }
 
@@ -256,5 +346,7 @@ module.exports = {
   ESTADOS_ACTIVOS_RETOMA,
   calcularProximaAccionMs,
   construirCopyRetoma,
+  COMERCIO_GLOBAL_SCHEDULER,
+  consolidarTelemetriaProgramadaEnBatch,
   ejecutarBarridoRetomas,
 };
