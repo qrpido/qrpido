@@ -196,6 +196,93 @@ function formatearCsvResumen(filas = [], { incluirEficiencia = true } = {}) {
   return [head, ...body].join('\n');
 }
 
+/**
+ * GK45.3.3-B (I2-A): Distingue expresamente lecturas estimadas por la aplicación,
+ * lecturas observadas en emulador, lecturas facturadas (cuando exista evidencia),
+ * coste de compilación editorial y coste de consulta del comprador.
+ */
+function construirResumenCostesEficiencia({
+  escenario = 'general',
+  comercioId = '',
+  catalogoSkus = 0,
+  metricasApp = {},
+  lecturasObservadasEmulador = null,
+  lecturasFacturadas = null,
+  evidenciaFacturacion = 'no_disponible',
+  costeCompilacionEditorial = 0,
+  costeConsultaComprador = null,
+  reintentosTransaccion = null,
+} = {}) {
+  const m = metricasApp && typeof metricasApp === 'object' ? metricasApp : {};
+  const compradorCalculado =
+    Number(m.lecturas_catalogo || 0) +
+    Number(m.lecturas_inventario || 0) +
+    Number(m.lecturas_sesion || 0) +
+    Number(m.lecturas_validacion_pedido || 0);
+  const costeComprador =
+    costeConsultaComprador !== null && costeConsultaComprador !== undefined
+      ? Number(costeConsultaComprador)
+      : compradorCalculado;
+  const costeEditorial = Number(costeCompilacionEditorial || 0);
+  const programadas = Number(m.lecturas_programadas || 0);
+  const estimadasApp = costeComprador + costeEditorial + programadas;
+
+  return {
+    escenario: String(escenario || 'general'),
+    comercioId: String(comercioId || ''),
+    catalogo_skus: Number(catalogoSkus || 0),
+    lecturas_estimadas_app: estimadasApp,
+    lecturas_observadas_emulador:
+      lecturasObservadasEmulador === null || lecturasObservadasEmulador === undefined
+        ? null
+        : Number(lecturasObservadasEmulador),
+    lecturas_facturadas:
+      lecturasFacturadas === null || lecturasFacturadas === undefined
+        ? null
+        : Number(lecturasFacturadas),
+    evidencia_facturacion: String(evidenciaFacturacion || 'no_disponible'),
+    coste_compilacion_editorial: costeEditorial,
+    coste_consulta_comprador: costeComprador,
+    lecturas_programadas: programadas,
+    reintentos_transaccion:
+      reintentosTransaccion !== null && reintentosTransaccion !== undefined
+        ? Number(reintentosTransaccion)
+        : Number(m.reintentos_transaccion || 0),
+  };
+}
+
+function formatearCsvCostesEficiencia(filas = []) {
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const numONa = (v) => (v === null || v === undefined ? 'N/A' : Number(v));
+  const cols = [
+    'escenario',
+    'comercioId',
+    'catalogo_skus',
+    'lecturas_estimadas_app',
+    'lecturas_observadas_emulador',
+    'lecturas_facturadas',
+    'evidencia_facturacion',
+    'coste_compilacion_editorial',
+    'coste_consulta_comprador',
+    'lecturas_programadas',
+    'reintentos_transaccion',
+  ];
+  const body = (filas || []).map((f) => [
+    esc(f.escenario),
+    esc(f.comercioId),
+    Number(f.catalogo_skus || 0),
+    Number(f.lecturas_estimadas_app || 0),
+    numONa(f.lecturas_observadas_emulador),
+    numONa(f.lecturas_facturadas),
+    esc(f.evidencia_facturacion || 'no_disponible'),
+    Number(f.coste_compilacion_editorial || 0),
+    Number(f.coste_consulta_comprador || 0),
+    Number(f.lecturas_programadas || 0),
+    Number(f.reintentos_transaccion || 0),
+  ].join(','));
+  return [cols.join(','), ...body].join('\n');
+}
+
 module.exports = {
   TOKENS_ESTIMADOS_POR_TURNO_IA,
   CAMPOS_EFICIENCIA,
@@ -209,4 +296,6 @@ module.exports = {
   leerUsoPeriodo,
   leerUsoMensual: leerUsoPeriodo,
   formatearCsvResumen,
+  construirResumenCostesEficiencia,
+  formatearCsvCostesEficiencia,
 };

@@ -124,7 +124,8 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
   const prodRef = db.doc('Directorio/' + uid + '/productos/' + productoId);
   const pubRef = db.doc('Directorio/' + uid + '/catalogo_publico/' + productoId);
 
-  const ejecutar = async (reader, writer) => {
+  const ejecutar = async (reader, writer, onRead = null) => {
+    if (onRead) onRead(3);
     const [prodSnap, pubSnap, dirSnap] = await Promise.all([
       reader.get(prodRef),
       reader.get(pubRef),
@@ -185,22 +186,44 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
 
   if (typeof db.runTransaction === 'function') {
     let intentos = 0;
-    const resTx = await db.runTransaction((tx) => {
-      intentos += 1;
-      return ejecutar(tx, tx);
-    });
-    const reintentos = Math.max(0, intentos - 1);
-    if (opciones && opciones.metricas && reintentos > 0) {
-      opciones.metricas.reintentos_transaccion = (opciones.metricas.reintentos_transaccion || 0) + reintentos;
+    let lecturasAcumuladas = 0;
+    try {
+      const resTx = await db.runTransaction((tx) => {
+        intentos += 1;
+        return ejecutar(tx, tx, (n) => { lecturasAcumuladas += n; });
+      });
+      const reintentos = Math.max(0, intentos - 1);
+      if (opciones && opciones.metricas) {
+        opciones.metricas.lecturas_inventario = (opciones.metricas.lecturas_inventario || 0) + lecturasAcumuladas;
+        if (reintentos > 0) {
+          opciones.metricas.reintentos_transaccion = (opciones.metricas.reintentos_transaccion || 0) + reintentos;
+        }
+      }
+      return resTx && typeof resTx === 'object'
+        ? { ...resTx, lecturas: lecturasAcumuladas, intentos, reintentos }
+        : resTx;
+    } catch (err) {
+      const reintentos = Math.max(0, intentos - 1);
+      if (opciones && opciones.metricas) {
+        opciones.metricas.lecturas_inventario = (opciones.metricas.lecturas_inventario || 0) + lecturasAcumuladas;
+        if (reintentos > 0) {
+          opciones.metricas.reintentos_transaccion = (opciones.metricas.reintentos_transaccion || 0) + reintentos;
+        }
+      }
+      throw err;
     }
-    return resTx && typeof resTx === 'object' ? { ...resTx, reintentos } : resTx;
   }
   const direct = {
     get: (ref) => ref.get(),
     set: (ref, data, opts) => ref.set(data, opts),
     delete: (ref) => ref.delete(),
   };
-  return ejecutar(direct, direct);
+  let lecturasDirectas = 0;
+  const resDir = await ejecutar(direct, direct, (n) => { lecturasDirectas += n; });
+  if (opciones && opciones.metricas) {
+    opciones.metricas.lecturas_inventario = (opciones.metricas.lecturas_inventario || 0) + lecturasDirectas;
+  }
+  return resDir && typeof resDir === 'object' ? { ...resDir, lecturas: lecturasDirectas, intentos: 1, reintentos: 0 } : resDir;
 }
 
 async function sincronizarComercio(db, uid, { confirmar = false, ahoraMs = Date.now() } = {}) {
