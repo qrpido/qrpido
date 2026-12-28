@@ -1,5 +1,5 @@
 // GEOKATU · Service Worker Raiz Unificado Offline-First (SA-07 · cleanUrls + 0 redirecciones en cache)
-const CACHE_NAME = 'geokatu-cache-v45-3-2-gk45';
+const CACHE_NAME = 'geokatu-cache-v45-3-3-gk45';
 const urlsToCache = [
   '/manifest-geokatu.json','/katu/comercio.mjs','/katu/planes.mjs','/katu/catalogo-publico-policy.mjs',
   '/katu/catalogo-agente.mjs','/katu/caja-wa.mjs','/katu/agent-bus.js?v=2',
@@ -45,7 +45,6 @@ const urlsToCache = [
   '/edt/v-edt-vivo-1/manifest-edt.json',
   '/edt/v-edt-vivo-1/maps.mjs?v=rd3',
   '/edt/v-edt-vivo-1/marca-geokatu.svg',
-  '/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6',
   '/edt/v-edt-vivo-1/offline-deltas.mjs?v=gk60b',
   '/edt/v-edt-vivo-1/offline-ui.mjs?v=gk60b',
   '/edt/v-edt-vivo-1/p2p-sync.mjs?v=gk80r4',
@@ -61,7 +60,6 @@ const urlsToCache = [
   '/estudio-imagen-universal.js',
   '/firebase-config.js',
   '/geo',
-  '/geo-katu.firebasestorage.app/directorio_matriz.json',
   '/geokatu-whatsapp-cmv',
   '/html5-qrcode.min.js',
   '/katu/katu-bus.mjs?v=sa12',
@@ -73,7 +71,6 @@ const urlsToCache = [
   '/katu/katu-wa-zeroscroll.js?v=sa12',
   '/katu/katu-config.mjs?v=sa12',
   '/katu/katu-embed.js?v=sa12',
-  '/katu/agent-bus.js?v=1',
   '/katu/katu-zip.mjs?v=v7',
   '/katu/katu-json-guard.mjs?v=v7',
   '/katu/geokatu-theme.css?v=v5d',

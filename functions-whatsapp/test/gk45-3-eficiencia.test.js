@@ -457,5 +457,5 @@ test('GK45.3 R6 + Telemetría: 11 contadores consolidados en batch, listeners ac
   }
 
   const sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes('geokatu-cache-v45-3-2-gk45'));
+  assert.ok(sw.includes('geokatu-cache-v45-3-3-gk45'));
 });

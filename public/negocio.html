@@ -677,6 +677,78 @@
             return d.innerHTML;
         };
 
+        // GK45.3.3-C (INI-01): Notificaciones y confirmaciones propias (cero alert/confirm/prompt nativos)
+        window.mostrarAvisoNegocio = function(mensaje, tipo) {
+            var texto = String(mensaje || '').trim();
+            if (!texto) return;
+            var modo = tipo || 'info';
+            var toast = document.getElementById('gk-toast-negocio');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'gk-toast-negocio';
+                toast.setAttribute('role', 'status');
+                toast.setAttribute('aria-live', 'polite');
+                toast.style.cssText = 'position:fixed; left:50%; bottom:max(20px, env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(16px); z-index:200900; max-width:min(92vw, 400px); padding:11px 16px; border-radius:12px; font-size:12.5px; font-weight:700; line-height:1.4; color:#f8fafc; background:#12151f; border:1px solid rgba(0,245,212,0.55); box-shadow:0 14px 36px rgba(0,0,0,0.65); opacity:0; pointer-events:none; transition:opacity 180ms ease, transform 180ms ease; text-align:center;';
+                document.body.appendChild(toast);
+            }
+            var borde = modo === 'error'
+                ? 'rgba(248,113,113,0.75)'
+                : (modo === 'exito' ? 'rgba(0,245,212,0.75)' : 'rgba(255,170,0,0.7)');
+            toast.style.borderColor = borde;
+            toast.textContent = texto;
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateX(-50%) translateY(0)';
+            clearTimeout(window._gkToastNegocioTimer);
+            window._gkToastNegocioTimer = setTimeout(function() {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(-50%) translateY(16px)';
+            }, 3400);
+        };
+
+        window.confirmarAccionNegocio = function(opts) {
+            var cfg = typeof opts === 'string' ? { mensaje: opts } : (opts || {});
+            var titulo = window.sanitizarTexto(cfg.titulo || 'Confirmar acción');
+            var mensaje = window.sanitizarTexto(cfg.mensaje || '');
+            var txtOk = window.sanitizarTexto(cfg.textoConfirmar || 'Confirmar');
+            var txtCancel = window.sanitizarTexto(cfg.textoCancelar || 'Cancelar');
+            var esPeligro = cfg.peligro === true;
+            return new Promise(function(resolve) {
+                var modal = document.getElementById('gk-modal-confirm-negocio');
+                if (!modal) {
+                    modal = document.createElement('div');
+                    modal.id = 'gk-modal-confirm-negocio';
+                    modal.setAttribute('role', 'dialog');
+                    modal.setAttribute('aria-modal', 'true');
+                    modal.style.cssText = 'position:fixed; inset:0; z-index:200800; background:rgba(5,8,15,0.88); backdrop-filter:blur(10px); display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+                    document.body.appendChild(modal);
+                }
+                var colorOkBg = esPeligro ? '#ef4444' : '#00f5d4';
+                var colorOkTxt = esPeligro ? '#ffffff' : '#05080f';
+                modal.innerHTML =
+                    '<div style="width:100%; max-width:360px; background:#12151f; border:1px solid rgba(255,255,255,0.16); border-radius:16px; padding:18px; color:#f8fafc; box-shadow:0 20px 50px rgba(0,0,0,0.85);">' +
+                        '<div style="font-size:13.5px; font-weight:900; color:' + (esPeligro ? '#f87171' : '#00f5d4') + '; text-transform:uppercase; margin-bottom:6px;">' + titulo + '</div>' +
+                        '<div style="font-size:12.5px; color:#cbd5e1; line-height:1.45; margin-bottom:16px;">' + mensaje + '</div>' +
+                        '<div style="display:flex; gap:10px;">' +
+                            '<button type="button" id="gk-btn-confirm-cancel" style="flex:1; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.06); color:#e2e8f0; font-size:12px; font-weight:700; cursor:pointer;">' + txtCancel + '</button>' +
+                            '<button type="button" id="gk-btn-confirm-ok" style="flex:1; padding:10px; border-radius:10px; border:none; background:' + colorOkBg + '; color:' + colorOkTxt + '; font-size:12px; font-weight:900; cursor:pointer;">' + txtOk + '</button>' +
+                        '</div>' +
+                    '</div>';
+                modal.style.display = 'flex';
+                var cerrar = function(val) {
+                    document.removeEventListener('keydown', onKey);
+                    modal.style.display = 'none';
+                    resolve(val);
+                };
+                var onKey = function(ev) {
+                    if (ev.key === 'Escape') cerrar(false);
+                };
+                document.addEventListener('keydown', onKey);
+                modal.onclick = function(ev) { if (ev.target === modal) cerrar(false); };
+                document.getElementById('gk-btn-confirm-cancel').onclick = function() { cerrar(false); };
+                document.getElementById('gk-btn-confirm-ok').onclick = function() { cerrar(true); };
+            });
+        };
+
         // 1. Formateador Bimonetario (Pesos COP enteros / Dólar USD 2 decimales según país de Oficina)
         window.formatearMoneda = function(valor) {
             if (valor === undefined || valor === null || isNaN(valor)) return '$0';
@@ -1025,7 +1097,7 @@
                 };
                 document.getElementById('btn-neg-aplicar-marcadas').onclick = function() {
                     var marcados = Array.from(modal.querySelectorAll('.chk-neg-alcance-sede:checked')).map(function(c) { return String(c.value); });
-                    if (marcados.length === 0) return alert('Selecciona al menos una sede.');
+                    if (marcados.length === 0) return window.mostrarAvisoNegocio('Selecciona al menos una sede.', 'info');
                     finalizar({ modo: 'seleccion', ids: marcados });
                 };
                 document.getElementById('btn-neg-cancelar-alcance').onclick = function() {
@@ -1241,7 +1313,7 @@
                             }
                             window.location.href = 'tel:' + pbxFallback;
                         } else {
-                            alert("Canal de WhatsApp no configurado.");
+                            window.mostrarAvisoNegocio("Canal de WhatsApp no configurado.", "info");
                         }
                     }
                 };
@@ -1267,7 +1339,7 @@
                     if (pbxLimpio.length >= 5) {
                         window.location.href = 'tel:' + pbxLimpio;
                     } else {
-                        alert("Linea PBX no disponible.");
+                        window.mostrarAvisoNegocio("Línea PBX no disponible.", "info");
                     }
                 };
             }
@@ -2329,7 +2401,7 @@
                         document.head.append(script);
                     });
                     await window.promesaMapaCatalogo;
-                } catch (e) { alert(e.message); return; }
+                } catch (e) { window.mostrarAvisoNegocio(e.message || "Error al cargar el mapa.", "error"); return; }
             }
             const cont = document.getElementById('contenedor-mapa-ubicacion');
             cont.style.display = 'block';
@@ -2364,16 +2436,16 @@
         };
 
         window.obtenerGPS = function() {
-            if (!navigator.geolocation) return alert("Geolocalización no disponible.");
+            if (!navigator.geolocation) return window.mostrarAvisoNegocio("Geolocalización no disponible.", "error");
             navigator.geolocation.getCurrentPosition(pos => {
                 userLat = pos.coords.latitude;
                 userLng = pos.coords.longitude;
-                alert(" Ubicación capturada exitosamente.");
+                window.mostrarAvisoNegocio("Ubicación capturada exitosamente.", "exito");
                 if (miniMapa && markerCliente) {
                     miniMapa.setCenter([userLng, userLat]);
                     markerCliente.setLngLat([userLng, userLat]);
                 }
-            }, () => alert("No pudimos obtener tu ubicación GPS."));
+            }, () => window.mostrarAvisoNegocio("No pudimos obtener tu ubicación GPS.", "error"));
         };
 
         // 7. UTILIDADES
@@ -2383,7 +2455,7 @@
 
         window.copiarEnlace = () => {
             navigator.clipboard.writeText(window.location.href);
-            alert("¡Enlace copiado al portapapeles! ");
+            window.mostrarAvisoNegocio("Enlace copiado al portapapeles.", "exito");
         };
 
         window.compartirNativo = () => {
@@ -2603,7 +2675,7 @@
                 document.getElementById('estado-edicion-perfil').textContent = 'Cambios sin guardar';
             } catch (err) {
                 console.error("Error al subir portada:", err);
-                alert("No se pudo procesar la imagen.");
+                window.mostrarAvisoNegocio("No se pudo procesar la imagen.", "error");
             }
         };
 
@@ -2731,7 +2803,7 @@
                 }
             } catch (e) {
                 console.error('Error actualizando ' + tipo + ':', e);
-                alert('No se pudo actualizar la imagen de ' + tipo + '.');
+                window.mostrarAvisoNegocio('No se pudo actualizar la imagen de ' + tipo + '.', 'error');
             }
         };
 
@@ -3012,7 +3084,7 @@
                 await cargarCatalogoProductos(true);
                 if (typeof window.actualizarContadorPaso4 === 'function') window.actualizarContadorPaso4(productosMemoria.length);
             } catch (err) {
-                alert("Error al guardar producto: " + err.message);
+                window.mostrarAvisoNegocio("Error al guardar producto: " + err.message, "error");
             } finally {
                 btn.disabled = false;
                 btn.innerText = "Guardar";
@@ -3040,7 +3112,7 @@
             if (!productoEnEdicionInSitu) return;
             const alcanceElim = await window.solicitarAlcanceEdicionNegocio('Eliminar artículo: ' + (productoEnEdicionInSitu.nombre || ''));
             if (!alcanceElim || !alcanceElim.ids || alcanceElim.ids.length === 0) return;
-            if (!confirm('¿Eliminar definitivamente "' + (productoEnEdicionInSitu.nombre || '') + '" en ' + alcanceElim.ids.length + ' sede(s)?')) return;
+            if (!(await window.confirmarAccionNegocio({ titulo: 'Eliminar artículo', mensaje: '¿Eliminar definitivamente "' + (productoEnEdicionInSitu.nombre || '') + '" en ' + alcanceElim.ids.length + ' sede(s)?', textoConfirmar: 'Eliminar', textoCancelar: 'Cancelar', peligro: true }))) return;
             for (let eIdx = 0; eIdx < alcanceElim.ids.length; eIdx++) {
                 const idSedeE = String(alcanceElim.ids[eIdx]);
                 await GeokatuDB.AdminService.eliminarProducto(idSedeE, productoEnEdicionInSitu.id_prod);
