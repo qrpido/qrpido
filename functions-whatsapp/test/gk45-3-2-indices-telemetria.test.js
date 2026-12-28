@@ -158,8 +158,10 @@ function crearMemoriaCatalogo(totalInicial, uid = 'COM_I1') {
 test('GK45.3.2 I1 (10 escenarios): catálogos 100 y 2.000, alta Aguacate con JSON antiguo, baja, instancia nueva, sin metadatos, otro comercio y 3 concurrentes', async () => {
   // Verificar publicación de metadatos completos en public/core-db.js
   const coreSrc = fs.readFileSync(path.join(process.cwd(), 'public/core-db.js'), 'utf8');
-  assert.ok(coreSrc.includes('catalogo_estructura_rev: estructuraRevActual'));
-  assert.ok(coreSrc.includes('version_indice: versionIndiceCompuesta'));
+  const policySrc = fs.readFileSync(path.join(__dirname, '../../public/katu/catalogo-publico-policy.mjs'), 'utf8');
+  assert.ok(coreSrc.includes('compilarYPublicarCatalogoAutoritativo'));
+  assert.ok(policySrc.includes('catalogo_estructura_rev:'));
+  assert.ok(policySrc.includes('version_indice: versionIndice'));
 
   for (const tam of [100, 2000]) {
     const uid = `TIENDA_${tam}`;

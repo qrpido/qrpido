@@ -1334,3 +1334,289 @@ export function construirMensajeConsultaAsesor({ nombreNegocio = 'Comercio', ite
   msg += '\n¿Me confirmas por favor si tienen existencias y precio vigente?';
   return msg;
 }
+
+
+// ============================================================================
+// GK45.3.3-A (J1): Compilación autoritativa desde servidor con control de concurrencia
+// ============================================================================
+export function claveCatalogoPendiente(idNegocio) {
+  return 'geokatu_catalogo_pendiente_' + String(idNegocio);
+}
+
+function normalizarRevEstructural(valor) {
+  if (valor === undefined || valor === null || valor === '') return null;
+  return String(valor);
+}
+
+function marcarPendienteCompilacion(storage, idStr, detalle) {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      claveCatalogoPendiente(idStr),
+      JSON.stringify({
+        pendiente: true,
+        comercioId: idStr,
+        motivo: detalle?.motivo || 'pendiente',
+        actualizado_en_ms: Number(detalle?.ahoraMs) || Date.now(),
+      }),
+    );
+  } catch {}
+}
+
+function limpiarPendienteCompilacion(storage, idStr) {
+  if (!storage) return;
+  try {
+    storage.removeItem(claveCatalogoPendiente(idStr));
+  } catch {}
+}
+
+/**
+ * Compila y publica catalogo_base.json usando exclusivamente el servidor como fuente de autoridad.
+ * Prohibido acreditar una lista de localStorage con una catalogo_estructura_rev remota.
+ * Si hay desconexión, lectura incompleta, conflicto concurrente o reintentos agotados,
+ * conserva el último catálogo válido y marca actualización pendiente.
+ */
+export async function compilarYPublicarCatalogoAutoritativo({
+  idNegocio,
+  estaEnLinea = () => true,
+  leerRaizServidor,
+  leerProductosServidor,
+  subirJson,
+  eliminarJsonHuerfano = async () => {},
+  publicarEnTransaccion,
+  storageLocal = null,
+  esProductoValido = () => true,
+  maxIntentos = 3,
+  tamanoPagina = 500,
+  ahoraMs = () => Date.now(),
+  generarNonce = () => Math.random().toString(36).slice(2, 10),
+} = {}) {
+  const idStr = String(idNegocio || '').trim();
+  const lecturasEditorial = {
+    estimadas: 0,
+    raiz: 0,
+    productos: 0,
+    transaccion: 0,
+    paginas: 0,
+  };
+  const totalLecturas = () => lecturasEditorial.raiz + lecturasEditorial.productos + lecturasEditorial.transaccion;
+
+  const abortarConservando = (motivo, extra = {}) => {
+    const ts = Number(ahoraMs()) || Date.now();
+    if (extra.marcarPendiente !== false) {
+      marcarPendienteCompilacion(storageLocal, idStr, { motivo, ahoraMs: ts });
+    }
+    lecturasEditorial.estimadas = totalLecturas();
+    return {
+      success: false,
+      publicado: false,
+      pendiente: extra.marcarPendiente !== false,
+      conservoUltimoValido: true,
+      motivo,
+      intentos: extra.intentos || 0,
+      reintentos: Math.max(0, (extra.intentos || 1) - 1),
+      lecturasEditorial: { ...lecturasEditorial },
+      ...(extra.error ? { error: extra.error } : {}),
+    };
+  };
+
+  if (!idStr) return abortarConservando('comercio_invalido', { marcarPendiente: false });
+  if (!estaEnLinea()) return abortarConservando('sin_conexion', { intentos: 0 });
+
+  const topeIntentos = Math.max(1, Math.min(Number(maxIntentos) || 3, 5));
+
+  for (let intento = 1; intento <= topeIntentos; intento++) {
+    if (!estaEnLinea()) {
+      return abortarConservando('sin_conexion', { intentos: intento });
+    }
+
+    // 1. Revisión estructural inicial desde servidor
+    let raizInicial;
+    try {
+      lecturasEditorial.raiz += 1;
+      raizInicial = await leerRaizServidor();
+    } catch (err) {
+      return abortarConservando('error_lectura_raiz_inicial', { intentos: intento, error: err?.message });
+    }
+    if (!raizInicial || raizInicial.exists === false) {
+      return abortarConservando('comercio_inexistente', { intentos: intento, marcarPendiente: false });
+    }
+    const dataInicial = raizInicial.data || {};
+    const revInicial = normalizarRevEstructural(dataInicial.catalogo_estructura_rev);
+    const versionPrevia = Number(dataInicial.catalogo_version || 0) || 0;
+
+    // 2. Lectura completa del catálogo desde servidor (jamás localStorage)
+    let resProds;
+    try {
+      resProds = await leerProductosServidor({ tamanoPagina });
+    } catch (err) {
+      return abortarConservando('error_lectura_servidor', { intentos: intento, error: err?.message });
+    }
+    const docsSrv = Array.isArray(resProds?.docs) ? resProds.docs : null;
+    const lecturasEsta = Number.isFinite(Number(resProds?.lecturas))
+      ? Number(resProds.lecturas)
+      : (docsSrv ? Math.max(1, docsSrv.length) : 0);
+    lecturasEditorial.productos += lecturasEsta;
+    lecturasEditorial.paginas += Number(resProds?.paginas || 1);
+
+    // 3. Comprobar que la lectura se completó correctamente
+    if (!resProds || resProds.completo !== true || !docsSrv) {
+      return abortarConservando('lectura_incompleta', { intentos: intento });
+    }
+
+    // 4. Revisión estructural final desde servidor
+    let raizFinal;
+    try {
+      lecturasEditorial.raiz += 1;
+      raizFinal = await leerRaizServidor();
+    } catch (err) {
+      return abortarConservando('error_lectura_raiz_final', { intentos: intento, error: err?.message });
+    }
+    if (!raizFinal || raizFinal.exists === false) {
+      return abortarConservando('comercio_inexistente', { intentos: intento, marcarPendiente: false });
+    }
+    const revFinal = normalizarRevEstructural((raizFinal.data || {}).catalogo_estructura_rev);
+
+    // 5. Si difieren, descartar resultado y reintentar de forma limitada
+    if (revFinal !== revInicial) {
+      if (intento < topeIntentos) continue;
+      return abortarConservando('reintentos_agotados_cambio_concurrente', { intentos: intento });
+    }
+
+    // 6. Construir catálogo sanitizado y mapa_precios (sin campos privados)
+    const activos = [];
+    for (const item of docsSrv) {
+      const raw = item && typeof item.data === 'function' ? item.data() : (item?.data || item);
+      if (!raw || typeof raw !== 'object') continue;
+      if (raw.eliminado === true || raw.activo === false) continue;
+      const conId = { ...raw, id_prod: String(item?.id || raw.id_prod || '') };
+      if (!conId.id_prod) continue;
+      if (!esProductoValido(conId)) continue;
+      const limpio = sanitizarProductoPublico(conId, { origenPrivadoDueno: true });
+      if (limpio) activos.push(limpio);
+    }
+
+    const mapaPrecios = {};
+    const limiteMapa = Math.min(activos.length, 1000);
+    for (let i = 0; i < limiteMapa; i++) {
+      const p = activos[i];
+      mapaPrecios[p.id_prod] = [Number(p.precio) || 0, p.agotado ? 1 : 0];
+    }
+
+    const sello = Math.max(Number(ahoraMs()) || Date.now(), versionPrevia + 1);
+    const versionIndice = JSON.stringify([String(sello), revInicial]);
+    const nonce = String(generarNonce() || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'n0';
+    const rutaVersionada = 'productos/' + idStr + '/catalogo_base_' + sello + '_' + nonce + '.json';
+
+    const paqueteJson = {
+      v: sello,
+      id: idStr,
+      catalogo_version: sello,
+      catalogo_estructura_rev: revInicial !== null && /^\d+$/.test(revInicial) ? Number(revInicial) : revInicial,
+      version_indice: versionIndice,
+      fuente: 'servidor_autoritativo',
+      total: activos.length,
+      p: activos,
+    };
+    const jsonString = JSON.stringify(paqueteJson);
+
+    // 7. Subir JSON versionado (jamás sobrescribe el objeto de una publicación más reciente)
+    let subido;
+    try {
+      subido = await subirJson({
+        ruta: rutaVersionada,
+        contenido: jsonString,
+        sello,
+        nonce,
+      });
+    } catch (err) {
+      return abortarConservando('error_subida_storage', { intentos: intento, error: err?.message });
+    }
+    const urlJson = subido?.url;
+    const rutaSubida = subido?.ruta || rutaVersionada;
+    if (!urlJson) {
+      return abortarConservando('error_url_storage', { intentos: intento });
+    }
+
+    // 8. Publicar con control de concurrencia transaccional (impide sobrescribir revisión posterior)
+    let resTx;
+    try {
+      resTx = await publicarEnTransaccion(async (tx) => {
+        lecturasEditorial.transaccion += 1;
+        const snapTx = await tx.leerRaiz();
+        if (!snapTx || snapTx.exists === false) {
+          return { ok: false, conflicto: 'comercio_inexistente' };
+        }
+        const dTx = snapTx.data || {};
+        const revTx = normalizarRevEstructural(dTx.catalogo_estructura_rev);
+        const verTx = Number(dTx.catalogo_version || 0) || 0;
+
+        if (revTx !== revInicial) {
+          return { ok: false, conflicto: 'revision_estructural_cambio', revTx };
+        }
+        if (verTx >= sello) {
+          return { ok: false, conflicto: 'publicacion_mas_reciente_existente', verTx };
+        }
+
+        await tx.escribirRaiz({
+          catalogo_json_url: urlJson,
+          catalogo_version: sello,
+          precios_version: sello,
+          mapa_precios: mapaPrecios,
+          fecha_actualizacion: new Date(sello).toISOString(),
+        });
+        return { ok: true };
+      });
+    } catch (err) {
+      try { await eliminarJsonHuerfano(rutaSubida); } catch {}
+      return abortarConservando('error_transaccion_publicacion', { intentos: intento, error: err?.message });
+    }
+
+    if (!resTx || !resTx.ok) {
+      try { await eliminarJsonHuerfano(rutaSubida); } catch {}
+      if (resTx?.conflicto === 'revision_estructural_cambio') {
+        if (intento < topeIntentos) continue;
+        return abortarConservando('reintentos_agotados_conflicto_publicacion', { intentos: intento });
+      }
+      if (resTx?.conflicto === 'publicacion_mas_reciente_existente') {
+        return abortarConservando('publicacion_obsoleta_descartada', {
+          intentos: intento,
+          marcarPendiente: false,
+        });
+      }
+      return abortarConservando(resTx?.conflicto || 'conflicto_publicacion', { intentos: intento });
+    }
+
+    // 9. Publicación coherente confirmada
+    limpiarPendienteCompilacion(storageLocal, idStr);
+    const estNum = revInicial !== null && Number.isFinite(Number(revInicial)) ? Number(revInicial) : 0;
+    if (storageLocal) {
+      try { storageLocal.setItem(claveCacheVer(idStr), String(sello)); } catch {}
+      escribirCachePublica(storageLocal, idStr, activos, {
+        catalogoVersion: sello,
+        disponibilidadRev: sello,
+        estructuraRev: estNum,
+        preciosRev: sello,
+        ahoraMs: sello,
+      });
+    }
+    lecturasEditorial.estimadas = totalLecturas();
+    return {
+      success: true,
+      publicado: true,
+      pendiente: false,
+      conservoUltimoValido: false,
+      version: sello,
+      catalogo_estructura_rev: paqueteJson.catalogo_estructura_rev,
+      version_indice: versionIndice,
+      url: urlJson,
+      ruta: rutaSubida,
+      total: activos.length,
+      intentos: intento,
+      reintentos: intento - 1,
+      lecturasEditorial: { ...lecturasEditorial },
+    };
+  }
+
+  return abortarConservando('reintentos_agotados', { intentos: topeIntentos });
+}

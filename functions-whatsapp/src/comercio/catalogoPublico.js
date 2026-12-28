@@ -80,6 +80,26 @@ function firmaPublica(doc) {
 }
 
 /**
+ * GK45.3.3-A (J1): Firma de los campos compilados en catalogo_base.json / índice.
+ * Excluye los campos cubiertos por delta ligero (precio y banderas de disponibilidad),
+ * de modo que cualquier alta, baja o cambio editorial (nombre, categoría, imagen, código,
+ * orden, layout, texto, pesable, etc.) incremente catalogo_estructura_rev sin multiplicar
+ * descargas ante ventas o ajustes de stock/precio.
+ */
+function firmaEstructuralCompilada(doc) {
+  if (!doc) return '';
+  const copia = { ...doc };
+  delete copia.actualizado_en_ms;
+  delete copia.disponibilidad_rev;
+  delete copia.precio;
+  delete copia.disponible;
+  delete copia.agotado;
+  delete copia.estado_disponibilidad;
+  delete copia.en_piso_venta;
+  return JSON.stringify(Object.keys(copia).sort().map((k) => [k, copia[k]]));
+}
+
+/**
  * R4: Filtro previo seguro sin lecturas de Firestore.
  * Cuando before y after existen y producen una proyección pública idéntica (ej. solo cambia costo,
  * margen, proveedor o stock pasa de 10 a 9), omitir la transacción ahorra 3 lecturas y preserva
@@ -141,6 +161,7 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
     }
 
     const esCreacion = !pubSnap.exists;
+    const cambioEstructural = esCreacion || firmaEstructuralCompilada(pubSnap.data()) !== firmaEstructuralCompilada(next);
     const precioCambio = !pubSnap.exists || Number(pubSnap.data()?.precio) !== next.precio;
     const docPublico = { ...next, disponibilidad_rev: nuevaRev, actualizado_en_ms: ahoraMs };
     await writer.set(pubRef, docPublico, { merge: false });
@@ -149,7 +170,7 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
         disponibilidad_version: nuevaRev,
         mapa_precios: { [productoId]: [next.precio, next.disponible ? 0 : 1] },
       };
-      if (esCreacion) patchDir.catalogo_estructura_rev = nuevaRev;
+      if (cambioEstructural) patchDir.catalogo_estructura_rev = nuevaRev;
       if (precioCambio) patchDir.precios_version = nuevaRev;
       await writer.set(dirRef, patchDir, { merge: true });
     }
@@ -157,7 +178,7 @@ async function sincronizarProductoPublico(db, uid, productoId, beforeData, after
       accion: 'actualizado',
       doc: docPublico,
       disponibilidad_rev: nuevaRev,
-      ...(esCreacion ? { catalogo_estructura_rev: nuevaRev } : {}),
+      ...(cambioEstructural ? { catalogo_estructura_rev: nuevaRev } : {}),
       lecturas: 3,
     };
   };
@@ -220,6 +241,7 @@ async function sincronizarComercio(db, uid, { confirmar = false, ahoraMs = Date.
 module.exports = {
   proyectarProducto,
   firmaPublica,
+  firmaEstructuralCompilada,
   esCambioPuramentePrivado,
   sincronizarProductoPublico,
   sincronizarComercio,

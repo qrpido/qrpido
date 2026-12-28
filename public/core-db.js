@@ -6,6 +6,8 @@ import {
     escribirCachePublica,
     resolverCatalogoPublico,
     validarItemsCarritoVigente,
+    compilarYPublicarCatalogoAutoritativo,
+    claveCatalogoPendiente,
     ESTADOS_DISPONIBILIDAD,
 } from './katu/catalogo-publico-policy.mjs';
 import { doc, getDoc, getDocFromServer, setDoc, collection, writeBatch, getDocs, getDocsFromServer, query, where, limit, startAfter, orderBy, startAt, endAt, collectionGroup, deleteDoc, getCountFromServer, onSnapshot, increment, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
@@ -1913,84 +1915,97 @@ obtenerContactoComercio: async (idNegocio) => {
             } catch (e) { return { success: false, error: e.message }; }
         },
         sanitizarProductoPublico: (p, opciones = {}) => sanitizarProductoPublicoPolicy(p, opciones),
-        // Compilador Zero-Reads: Construye el JSON base del catalogo en Storage CDN y el diccionario mapa_precios en el documento raiz
-        compilarCatalogoJSON: async (idNegocio, soloActualizarPrecios = false) => {
+        // GK45.3.3-A (J1): Compilador autoritativo desde servidor (prohibido acreditar localStorage como completo)
+        compilarCatalogoJSON: async (idNegocio, soloActualizarPrecios = false, opciones = {}) => {
             try {
-                const claveCache = 'geokatu_catalogo_' + idNegocio;
-                const listaLocal = JSON.parse(localStorage.getItem(claveCache) || '[]')
-                    .filter(p => GeokatuDB.AdminService.esProductoTiendaValido(p) && !p.eliminado);
-                if (listaLocal.length === 0) return { success: false };
-
-
-               // 1. Construir diccionario ultraligero mapa_precios: SOLO [precio, agotadoBit] para jamas pisar el stock_actual operativo
-                const mapaPrecios = {};
-                const limiteSkus = Math.min(listaLocal.length, 1000);
-                for (let i = 0; i < limiteSkus; i++) {
-                    const item = listaLocal[i];
-                    if (item && item.id_prod) {
-                        mapaPrecios[item.id_prod] = [
-                            Number(item.precio) || 0,
-                            item.agotado ? 1 : 0
-                        ];
+                const refDir = doc(db, _SCHEMA.ColeccionDirectorio, idNegocio);
+                // Ruta rápida solo para cambio puntual de precio/estado sin tocar catalogo_base.json ni catalogo_version
+                if (soloActualizarPrecios) {
+                    const idProdPuntual = opciones && opciones.idProducto ? String(opciones.idProducto) : '';
+                    const dataPuntual = opciones && opciones.dataObj && typeof opciones.dataObj === 'object' ? opciones.dataObj : null;
+                    if (!idProdPuntual || !dataPuntual || !navigator.onLine) {
+                        return { success: true, soloPrecioOmitido: true };
                     }
+                    const selloPrecio = Date.now();
+                    const snapProd = await getDocFromServer(doc(db, _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos, idProdPuntual));
+                    if (!snapProd || !snapProd.exists()) return { success: false, motivo: 'producto_inexistente' };
+                    const pSrv = GeokatuDB.AdminService.sanitizarProductoPublico({ ...snapProd.data(), id_prod: idProdPuntual }, { origenPrivadoDueno: true });
+                    if (!pSrv) return { success: false, motivo: 'producto_no_publico' };
+                    await setDoc(refDir, {
+                        mapa_precios: { [idProdPuntual]: [Number(pSrv.precio) || 0, pSrv.agotado ? 1 : 0] },
+                        precios_version: selloPrecio,
+                        fecha_actualizacion: new Date(selloPrecio).toISOString()
+                    }, { merge: true });
+                    delete _cacheLocales[idNegocio];
+                    return { success: true, version: selloPrecio, soloPrecio: true };
                 }
 
-
-                const selloAhora = Date.now();
-                const payloadRaiz = {
-                    mapa_precios: mapaPrecios,
-                    precios_version: selloAhora
-                };
-
-                // 2. Si cambio la estructura del catalogo (alta, edicion de foto/nombre/layout o baja), subir catalogo_base.json al CDN de Storage
-                if (!soloActualizarPrecios && navigator.onLine) {
-                    try {
-                        let estructuraRevActual = null;
-                        try {
-                            const snapRaizActual = await getDoc(doc(db, _SCHEMA.ColeccionDirectorio, idNegocio));
-                            if (snapRaizActual && snapRaizActual.exists()) {
-                                const dRaiz = snapRaizActual.data() || {};
-                                if (dRaiz.catalogo_estructura_rev !== undefined && dRaiz.catalogo_estructura_rev !== null) {
-                                    estructuraRevActual = dRaiz.catalogo_estructura_rev;
-                                }
+                const colProds = collection(db, _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos);
+                const resultado = await compilarYPublicarCatalogoAutoritativo({
+                    idNegocio,
+                    estaEnLinea: () => Boolean(navigator.onLine),
+                    leerRaizServidor: async () => {
+                        const snap = await getDocFromServer(refDir);
+                        return { exists: Boolean(snap && snap.exists()), data: snap && snap.exists() ? (snap.data() || {}) : null };
+                    },
+                    leerProductosServidor: async ({ tamanoPagina = 500 } = {}) => {
+                        const docs = [];
+                        let ultimo = null;
+                        let paginas = 0;
+                        let lecturas = 0;
+                        const paso = Math.max(50, Math.min(Number(tamanoPagina) || 500, 500));
+                        while (true) {
+                            const q = ultimo
+                                ? query(colProds, orderBy('__name__'), startAfter(ultimo), limit(paso))
+                                : query(colProds, orderBy('__name__'), limit(paso));
+                            const snap = await getDocsFromServer(q);
+                            paginas += 1;
+                            const lote = snap && Array.isArray(snap.docs) ? snap.docs : [];
+                            lecturas += Math.max(1, lote.length);
+                            for (let i = 0; i < lote.length; i++) {
+                                docs.push({ id: lote[i].id, data: lote[i].data() || {} });
                             }
-                        } catch {}
-                        const versionIndiceCompuesta = JSON.stringify([
-                            String(selloAhora),
-                            estructuraRevActual !== null ? String(estructuraRevActual) : null,
-                        ]);
-                        const listaPublica = listaLocal
-                            .map(p => GeokatuDB.AdminService.sanitizarProductoPublico(p, { origenPrivadoDueno: true }))
-                            .filter(Boolean);
-                        const jsonString = JSON.stringify({
-                            v: selloAhora,
-                            id: idNegocio,
-                            catalogo_version: selloAhora,
-                            catalogo_estructura_rev: estructuraRevActual,
-                            version_indice: versionIndiceCompuesta,
-                            p: listaPublica
-                        });
-                        const blobJson = new Blob([jsonString], { type: 'application/json' });
-                        const rutaJson = 'productos/' + idNegocio + '/catalogo_base.json';
-                        const refJson = ref(storage, rutaJson);
+                            if (lote.length < paso) break;
+                            ultimo = lote[lote.length - 1];
+                        }
+                        return { completo: true, docs, lecturas, paginas };
+                    },
+                    subirJson: async ({ ruta, contenido }) => {
+                        const blobJson = new Blob([contenido], { type: 'application/json' });
+                        const refJson = ref(storage, ruta);
                         await uploadBytes(refJson, blobJson, { contentType: 'application/json' });
-                        const urlJson = await getDownloadURL(refJson);
-                        payloadRaiz.catalogo_json_url = urlJson;
-                        payloadRaiz.catalogo_version = selloAhora;
-                        localStorage.setItem('geokatu_cache_ver_' + idNegocio, String(selloAhora));
-                    } catch (eSt) {
-                        payloadRaiz.catalogo_version = selloAhora;
-                    }
-                }
+                        const url = await getDownloadURL(refJson);
+                        return { url, ruta };
+                    },
+                    eliminarJsonHuerfano: async (ruta) => {
+                        if (!ruta) return;
+                        try { await deleteObject(ref(storage, ruta)); } catch {}
+                    },
+                    publicarEnTransaccion: async (fn) => runTransaction(db, async (tx) => fn({
+                        leerRaiz: async () => {
+                            const snap = await tx.get(refDir);
+                            return { exists: Boolean(snap && snap.exists()), data: snap && snap.exists() ? (snap.data() || {}) : null };
+                        },
+                        escribirRaiz: async (patch) => {
+                            tx.set(refDir, patch, { merge: true });
+                        },
+                    })),
+                    storageLocal: typeof localStorage !== 'undefined' ? localStorage : null,
+                    esProductoValido: (p) => GeokatuDB.AdminService.esProductoTiendaValido(p),
+                });
 
-                await setDoc(doc(db, _SCHEMA.ColeccionDirectorio, idNegocio), payloadRaiz, { merge: true });
-                const cachePubSanitizada = listaLocal.map(p => GeokatuDB.AdminService.sanitizarProductoPublico(p, { origenPrivadoDueno: true })).filter(Boolean);
-                escribirCachePublica(localStorage, idNegocio, cachePubSanitizada, { catalogoVersion: selloAhora, disponibilidadRev: selloAhora });
-                delete _cacheLocales[idNegocio];
-                return { success: true, version: selloAhora };
+                if (resultado && resultado.publicado) {
+                    delete _cacheLocales[idNegocio];
+                }
+                return resultado;
             } catch (errComp) {
+                try {
+                    if (typeof localStorage !== 'undefined') {
+                        localStorage.setItem(claveCatalogoPendiente(idNegocio), JSON.stringify({ pendiente: true, motivo: errComp.message, actualizado_en_ms: Date.now() }));
+                    }
+                } catch {}
                 console.warn("[Compilador JSON] Aviso:", errComp.message);
-                return { success: false, error: errComp.message };
+                return { success: false, publicado: false, pendiente: true, conservoUltimoValido: true, error: errComp.message };
             }
         },
         guardarProducto: async (idNegocio, idProducto, dataObj) => {
@@ -2140,7 +2155,7 @@ obtenerContactoComercio: async (idNegocio) => {
                 // Si solo cambio precio, stock o estado agotado, solo hidrata mapa_precios sin resubir el JSON entero
                 const llaves = Object.keys(dataObj || {});
                 const soloPrecioOEstado = llaves.every(k => ['precio', 'agotado', 'stock_actual', 'fecha_actualizacion'].includes(k));
-                GeokatuDB.AdminService.compilarCatalogoJSON(idNegocio, soloPrecioOEstado).catch(() => {});
+                GeokatuDB.AdminService.compilarCatalogoJSON(idNegocio, soloPrecioOEstado, { idProducto, dataObj }).catch(() => {});
                 return { success: true };
             } catch (e) { return { success: false, error: e.message }; }
         },
