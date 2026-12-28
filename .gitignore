@@ -78,3 +78,6 @@ android-edt/build/
 android-edt/app/build/
 *.jks
 *.keystore
+
+# Reportes locales
+reports/
