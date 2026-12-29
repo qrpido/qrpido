@@ -94,16 +94,21 @@
     return out;
   }
 
-  function crearEstadoInicial(comercioId, incluirDemo) {
-    const esDemo = Boolean(incluirDemo);
-    const proyectoEdtUrl = leerParametroUrl('proyectoEdtId') || leerParametroUrl('spaceId') || '';
-    return {
-      comercioId,
-      proyecto_edt_id: proyectoEdtUrl || null,
-      telefono_solicitado: '',
-      estado_activacion: 'no_iniciado',
-      activacion_solicitada_en_ms: null,
-      activo: !!esDemo,
+  function normalizarTextoLanding(txt) {
+    return String(txt || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function mapearPerfilLanding(categoria, negocio) {
+    const cat = normalizarTextoLanding(categoria);
+    const biz = normalizarTextoLanding(negocio);
+    if (!cat && !biz) return null;
+
+    const PERFIL_VENTAS_FULL = {
       modo_operativo: 'comercio_ventas',
       capacidades: {
         catalogo_stock: true,
@@ -112,10 +117,128 @@
         agenda_bloques: false,
         tipificacion_casos: false,
       },
+    };
+    const PERFIL_PEDIDOS_DOMICILIO = {
+      modo_operativo: 'comercio_ventas',
+      capacidades: {
+        catalogo_stock: false,
+        preordenes: true,
+        domicilios: true,
+        agenda_bloques: false,
+        tipificacion_casos: false,
+      },
+    };
+    const PERFIL_CITAS_PURA = {
+      modo_operativo: 'servicios_citas',
+      capacidades: {
+        catalogo_stock: false,
+        preordenes: false,
+        domicilios: false,
+        agenda_bloques: true,
+        tipificacion_casos: false,
+      },
+    };
+    const PERFIL_CITAS_CASOS = {
+      modo_operativo: 'servicios_citas',
+      capacidades: {
+        catalogo_stock: false,
+        preordenes: false,
+        domicilios: false,
+        agenda_bloques: true,
+        tipificacion_casos: true,
+      },
+    };
+
+    if (biz.includes('encomiendas') || biz.includes('domicilios') || biz.includes('lavanderia')) {
+      return PERFIL_PEDIDOS_DOMICILIO;
+    }
+    if (biz.includes('taxis') || biz.includes('traslados') || biz.includes('taller mecanico')) {
+      return PERFIL_CITAS_CASOS;
+    }
+    if (cat === 'salud y citas' || cat === 'hospedaje') {
+      return PERFIL_CITAS_PURA;
+    }
+    if (cat === 'comida' || cat === 'tiendas') {
+      return PERFIL_VENTAS_FULL;
+    }
+    if (cat === 'transporte y servicios') {
+      return PERFIL_CITAS_CASOS;
+    }
+    if (
+      biz.includes('veterinaria') ||
+      biz.includes('odontologica') ||
+      biz.includes('peluqueria') ||
+      biz.includes('consultorio') ||
+      biz.includes('hotel') ||
+      biz.includes('motel') ||
+      biz.includes('glamping') ||
+      biz.includes('hostal')
+    ) {
+      return PERFIL_CITAS_PURA;
+    }
+    return PERFIL_VENTAS_FULL;
+  }
+
+  function resolverPreferenciaLanding() {
+    let categoria = leerParametroUrl('categoria') || '';
+    let negocio = leerParametroUrl('negocio') || '';
+    const desdeUrl = Boolean(categoria || negocio);
+
+    if (!desdeUrl) {
+      try {
+        const raw = window.localStorage.getItem('geokatu_pref_landing');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const reciente = parsed && (!parsed.ts || Date.now() - Number(parsed.ts) < 30 * 60 * 1000);
+          if (reciente) {
+            categoria = String(parsed.categoria || '').trim();
+            negocio = String(parsed.negocio || '').trim();
+          }
+        }
+      } catch (_) {
+        // Sin acceso a localStorage
+      }
+    }
+
+    const perfil = mapearPerfilLanding(categoria, negocio);
+    if (!perfil) return null;
+    return {
+      categoria,
+      negocio,
+      desdeUrl,
+      modo_operativo: perfil.modo_operativo,
+      capacidades: Object.assign({}, perfil.capacidades),
+    };
+  }
+
+  function crearEstadoInicial(comercioId, incluirDemo) {
+    const esDemo = Boolean(incluirDemo);
+    const proyectoEdtUrl = leerParametroUrl('proyectoEdtId') || leerParametroUrl('spaceId') || '';
+    const prefLanding = resolverPreferenciaLanding();
+    const modoInicial = prefLanding ? prefLanding.modo_operativo : 'comercio_ventas';
+    const capsIniciales = prefLanding
+      ? Object.assign({}, prefLanding.capacidades)
+      : {
+          catalogo_stock: true,
+          preordenes: true,
+          domicilios: true,
+          agenda_bloques: false,
+          tipificacion_casos: false,
+        };
+    return {
+      comercioId,
+      proyecto_edt_id: proyectoEdtUrl || null,
+      telefono_solicitado: '',
+      estado_activacion: 'no_iniciado',
+      activacion_solicitada_en_ms: null,
+      activo: !!esDemo,
+      modo_operativo: modoInicial,
+      capacidades: capsIniciales,
       variables_negocio: {
         nombre_negocio: esDemo ? 'Mi Negocio' : '',
         nombre_agente: 'Asistente',
         horarios: esDemo ? 'Lun-Sab 8:00 a 19:00' : '',
+        rubro_landing: prefLanding ? (prefLanding.negocio || prefLanding.categoria) : '',
       },
       areas_transferencia: ['Asesor humano', 'Soporte'],
       etiquetas_cierre: ['@Pedido', '@Consulta', '@Transferencia'],
@@ -182,6 +305,14 @@
           const edtUrl = leerParametroUrl('proyectoEdtId') || leerParametroUrl('spaceId');
           if (edtUrl && !merged.proyecto_edt_id) {
             merged.proyecto_edt_id = edtUrl;
+          }
+          const prefDemo = esDemo ? resolverPreferenciaLanding() : null;
+          if (prefDemo && prefDemo.desdeUrl) {
+            merged.modo_operativo = prefDemo.modo_operativo;
+            merged.capacidades = Object.assign({}, prefDemo.capacidades);
+            merged.variables_negocio = Object.assign({}, merged.variables_negocio, {
+              rubro_landing: prefDemo.negocio || prefDemo.categoria,
+            });
           }
           return merged;
         }
@@ -1954,6 +2085,13 @@
   function inicializar() {
     const estado = cargarEstado(resolverComercioAutenticado());
     renderizar(estado);
+    const prefInicio = resolverPreferenciaLanding();
+    if (prefInicio && prefInicio.desdeUrl) {
+      const etiquetaRubro = prefInicio.negocio || prefInicio.categoria;
+      if (etiquetaRubro) {
+        mostrarToast('Perfil precargado: ' + etiquetaRubro + '.');
+      }
+    }
     cargarConfigGlobalSoporte();
 
     const aud = obtenerAuditor();
