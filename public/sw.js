@@ -4,6 +4,7 @@ const urlsToCache = [
   '/manifest-geokatu.json','/katu/comercio.mjs','/katu/planes.mjs','/katu/catalogo-publico-policy.mjs',
   '/katu/catalogo-agente.mjs','/katu/caja-wa.mjs','/katu/agent-bus.js?v=2',
   '/',
+  '/landing-geokatu.css',
   '/agenda',
   '/arranque-geokatu.js',
   '/assets/icon-192.png',
