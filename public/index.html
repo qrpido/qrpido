@@ -1,77 +1,1625 @@
-<!doctype html>
-<html lang="es" data-theme="dark">
+<!DOCTYPE html>
+<html lang="es-CO">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#07090e">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://apis.google.com https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://www.gstatic.com https://lh3.googleusercontent.com; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' https://nominatim.openstreetmap.org https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseappcheck.googleapis.com https://content-firebaseappcheck.googleapis.com https://www.googleapis.com https://www.gstatic.com https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://accounts.google.com/gsi/; frame-src 'self' https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://geo-katu.firebaseapp.com https://apis.google.com https://accounts.google.com; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
-<title>GEOKATU · Super App</title>
-<link rel="icon" type="image/svg+xml" href="/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6">
-<link rel="manifest" href="/manifest-geokatu.json">
-<link rel="stylesheet" href="/edt/v-edt-vivo-1/edt-vivo.css?v=gk80r4">
-<link rel="stylesheet" href="/edt/v-edt-vivo-1/superapp-shell.css?v=sa12">
-  <link rel="stylesheet" href="/katu/katu-onboarding.css?v=v8">
-  <meta name="agent-manual" content="/edt/MANUAL_AGENTE.md (OBLIGATORIO antes de operar)">
-  <link rel="describedby" href="/edt/MANUAL_AGENTE.md">
-  <link rel="stylesheet" href="/katu/geokatu-theme.css?v=v5d">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=v6">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GEOKATU — Haz que tu WhatsApp responda solo</title>
+  <style>
+    /* ==========================================================================
+       TOKENS Y RESET BASE (CERO CDN, CERO EMOJIS, 100dvh SIN SCROLL GLOBAL)
+       ========================================================================== */
+    :root {
+      --bg-base: #07090E;
+      --brand-gray: #A8B3C5;
+      --bubble-client: #1E2430;
+      --bubble-bot: #1F9D55;
+      --wa-green: #25D366;
+      --cta-orange: #FF6B00;
+      --cta-orange-deep: #E85900;
+      --text-white: #FFFFFF;
+      --text-muted: #8B95A5;
+      --text-hint: rgba(139, 149, 165, 0.72);
+      --ambient-1: rgba(245, 158, 11, 0.13);
+      --ambient-2: rgba(234, 88, 12, 0.07);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      color: var(--text-white);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ==========================================================================
+       LIENZO PRINCIPAL EDGE-TO-EDGE (100dvh, SIN CAJAS NI BORDES VISIBLES)
+       ========================================================================== */
+    .viewport {
+      position: relative;
+      width: 100%;
+      max-width: 430px;
+      height: 100dvh;
+      margin: 0 auto;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      background-color: var(--bg-base);
+    }
+
+    /* Resplandor ambiental sutil detrás del chat que cambia según la categoría */
+    .ambient-glow {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 82% 42% at 50% 58%, var(--ambient-1) 0%, transparent 72%),
+        radial-gradient(circle 44% at 72% 64%, var(--ambient-2) 0%, transparent 74%);
+      transition: background 0.55s ease;
+    }
+
+    /* Velo oscuro con blur para el modo enfoque de los tambores */
+    .focus-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 5, 9, 0.80);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.24s ease;
+    }
+
+    .focus-backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* ==========================================================================
+       1. MARCA SUPERIOR + TITULAR PROTAGONISTA
+       ========================================================================== */
+    .brand-header {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      text-align: center;
+      flex-shrink: 0;
+      padding-top: 2px;
+      margin-bottom: 16px;
+    }
+
+    .wordmark {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.34em;
+      color: var(--brand-gray);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      user-select: none;
+    }
+
+    .hero-title {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-transform: uppercase;
+      user-select: none;
+      line-height: 1.0;
+    }
+
+    .hero-line {
+      display: block;
+      font-weight: 900;
+      letter-spacing: -0.025em;
+    }
+
+    /* Línea compacta blanca */
+    .hero-white {
+      font-size: clamp(1.38rem, 6.2vw, 1.82rem);
+      color: var(--text-white);
+      letter-spacing: 0.01em;
+      margin-bottom: 1px;
+    }
+
+    /* WHATSAPP en blanco puro con brillo sutil (según diseño original aprobado) */
+    .hero-wa {
+      font-size: clamp(2.25rem, 10.2vw, 3.05rem);
+      color: var(--text-white);
+      text-shadow:
+        0 0 18px rgba(255, 255, 255, 0.28),
+        0 0 38px rgba(255, 255, 255, 0.14);
+      margin-bottom: 1px;
+    }
+
+    /* Contenedor edge-to-edge para auto-ajustar RESPONDA SOLO de lado a lado */
+    .hero-green-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: visible;
+    }
+
+    .hero-green {
+      display: inline-block;
+      white-space: nowrap;
+      font-size: clamp(2.45rem, 11.4vw, 3.35rem);
+      line-height: 0.96;
+      letter-spacing: -0.03em;
+      color: var(--wa-green);
+      text-shadow:
+        0 0 22px rgba(37, 211, 102, 0.48),
+        0 0 48px rgba(37, 211, 102, 0.24);
+      transform-origin: center center;
+    }
+
+    /* ==========================================================================
+       2. SELECTOR ULTRA-COMPACTO DE 2 TAMBORES (SIN CAJAS, SIN FLECHAS, SIN LÍNEA)
+       ========================================================================== */
+    .selector-anchor {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 62px;
+      flex-shrink: 0;
+      margin-bottom: 4px;
+      padding: 0 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .selector-anchor.focused {
+      z-index: 40;
+    }
+
+    .selector-stage {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .selector-anchor.focused .selector-stage {
+      transform: translateY(34px);
+    }
+
+    .drums-row {
+      position: relative;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .drum-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(168, 179, 197, 0.2);
+      flex-shrink: 0;
+      transition: height 0.24s ease, background 0.24s ease;
+    }
+
+    .selector-anchor.focused .drum-divider {
+      height: 112px;
+      background: rgba(168, 179, 197, 0.16);
+    }
+
+    .drum {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      overflow: hidden;
+      cursor: ns-resize;
+      touch-action: none;
+      user-select: none;
+      outline: none;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.36) 16%,
+        #000 38%,
+        #000 62%,
+        rgba(0, 0, 0, 0.36) 84%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.36) 16%,
+        #000 38%,
+        #000 62%,
+        rgba(0, 0, 0, 0.36) 84%,
+        transparent 100%
+      );
+      transition: height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .selector-anchor.focused .drum {
+      height: 172px;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.58) 14%,
+        #000 36%,
+        #000 64%,
+        rgba(0, 0, 0, 0.58) 86%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.58) 14%,
+        #000 36%,
+        #000 64%,
+        rgba(0, 0, 0, 0.58) 86%,
+        transparent 100%
+      );
+    }
+
+    .drum-track {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drum-slot {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+      cursor: pointer;
+      transition:
+        height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.22s ease,
+        font-size 0.22s ease,
+        color 0.22s ease;
+    }
+
+    .drum-slot-text {
+      display: inline-block;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+      transform-origin: center center;
+    }
+
+    /* En reposo: 3 opciones visibles en ~44px */
+    .drum-slot.far {
+      height: 0;
+      opacity: 0;
+      font-size: 10.5px;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .drum-slot.near {
+      height: 11px;
+      opacity: 0.32;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .drum-slot.active {
+      height: 22px;
+      opacity: 1;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-white);
+      letter-spacing: -0.01em;
+    }
+
+    /* En modo enfoque: 5 opciones visibles sin cajas rígidas */
+    .selector-anchor.focused .drum-slot.far {
+      height: 27px;
+      opacity: 0.28;
+      font-size: 12px;
+      font-weight: 500;
+      pointer-events: auto;
+    }
+
+    .selector-anchor.focused .drum-slot.near {
+      height: 35px;
+      opacity: 0.56;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .selector-anchor.focused .drum-slot.active {
+      height: 44px;
+      opacity: 1;
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--text-white);
+      text-shadow: 0 0 18px rgba(255, 255, 255, 0.22);
+    }
+
+    /* Animación de giro vertical del tambor */
+    .drum-track.snap-up {
+      animation: drumSnapUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .drum-track.snap-down {
+      animation: drumSnapDown 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes drumSnapUp {
+      from { transform: translateY(7px); opacity: 0.55; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes drumSnapDown {
+      from { transform: translateY(-7px); opacity: 0.55; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* Resaltado luminoso automático (~900ms) en la palabra que cambió */
+    .drum-slot-text.flash-changed {
+      animation: wordFlash 0.92s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes wordFlash {
+      0% {
+        color: #FFFFFF;
+        transform: scale(1);
+        text-shadow: 0 0 0 rgba(37, 211, 102, 0);
+      }
+      22% {
+        color: #25D366;
+        transform: scale(1.12);
+        text-shadow:
+          0 0 14px rgba(37, 211, 102, 0.92),
+          0 0 28px rgba(37, 211, 102, 0.55),
+          0 0 6px rgba(255, 255, 255, 0.5);
+      }
+      55% {
+        color: #E8FFF0;
+        transform: scale(1.06);
+        text-shadow:
+          0 0 16px rgba(37, 211, 102, 0.68),
+          0 0 26px rgba(37, 211, 102, 0.34);
+      }
+      100% {
+        color: #FFFFFF;
+        transform: scale(1);
+        text-shadow: 0 0 0 rgba(37, 211, 102, 0);
+      }
+    }
+
+    .selector-hint {
+      margin-top: 3px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-hint);
+      text-align: center;
+      line-height: 1.2;
+      user-select: none;
+      transition: color 0.2s ease, margin-top 0.24s ease;
+    }
+
+    .selector-anchor.focused .selector-hint {
+      margin-top: 8px;
+      color: rgba(168, 179, 197, 0.88);
+    }
+
+    /* ==========================================================================
+       INDICADOR MINIMALISTA DE CÍRCULOS CONCÉNTRICOS SOBRE TAMBOR DERECHO
+       ========================================================================== */
+    .onboarding-cue {
+      position: absolute;
+      left: 75%;
+      top: 22px;
+      width: 42px;
+      height: 42px;
+      margin-left: -21px;
+      margin-top: -21px;
+      pointer-events: none;
+      z-index: 45;
+      opacity: 0;
+      transform: scale(0.85);
+      transition: opacity 0.32s ease, transform 0.32s ease;
+    }
+
+    .onboarding-cue.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .onboarding-cue.dismissed {
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .cue-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: rgba(255, 107, 0, 0.92);
+      box-shadow: 0 0 8px rgba(255, 107, 0, 0.72);
+      animation: cueDotPulse 2s ease-in-out infinite;
+    }
+
+    .cue-ripple {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 107, 0, 0.85);
+      box-shadow: 0 0 10px rgba(255, 107, 0, 0.35);
+      opacity: 0;
+      animation: cueRipple 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .cue-ripple.ring-2 {
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      box-shadow: none;
+      animation-delay: 0.34s;
+    }
+
+    .cue-ripple.ring-3 {
+      border: 1px solid rgba(37, 211, 102, 0.68);
+      box-shadow: 0 0 8px rgba(37, 211, 102, 0.3);
+      animation-delay: 0.68s;
+    }
+
+    @keyframes cueDotPulse {
+      0%, 100% { transform: scale(0.85); opacity: 0.55; }
+      35% { transform: scale(1.18); opacity: 1; }
+    }
+
+    @keyframes cueRipple {
+      0% { transform: scale(0.28); opacity: 0; }
+      18% { opacity: 0.92; }
+      82% { transform: scale(1.42); opacity: 0; }
+      100% { transform: scale(1.42); opacity: 0; }
+    }
+
+    /* ==========================================================================
+       3. ÁREA DE CHAT FLOTANTE (SIN CAJA NI BORDE VISIBLE)
+       ========================================================================== */
+    .chat-stage {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px 6px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      cursor: grab;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      touch-action: pan-y;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 5%,
+        #000 94%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        #000 5%,
+        #000 94%,
+        transparent 100%
+      );
+    }
+
+    .chat-stage:active {
+      cursor: grabbing;
+    }
+
+    .chat-stage::-webkit-scrollbar {
+      display: none;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 87%;
+      animation: msgIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .msg-row.client {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .msg-row.bot {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(7px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .bubble {
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 1.35;
+      font-weight: 500;
+      color: var(--text-white);
+      word-wrap: break-word;
+    }
+
+    .msg-row.client .bubble {
+      background: var(--bubble-client);
+      border-radius: 17px 17px 17px 4px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+    }
+
+    .msg-row.bot .bubble {
+      background: var(--bubble-bot);
+      border-radius: 17px 17px 4px 17px;
+      box-shadow: 0 7px 20px rgba(31, 157, 85, 0.22);
+      transition: background 0.45s ease;
+    }
+
+    .auto-label {
+      margin-top: 3px;
+      padding-right: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(37, 211, 102, 0.88);
+      letter-spacing: 0.01em;
+    }
+
+    .typing-bubble {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 10px 14px;
+      background: var(--bubble-bot);
+      border-radius: 17px 17px 4px 17px;
+      opacity: 0.92;
+    }
+
+    .typing-dot {
+      width: 5.5px;
+      height: 5.5px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      animation: typingBounce 1.05s infinite ease-in-out;
+    }
+
+    .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.30s; }
+
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+      30% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* ==========================================================================
+       4. CIERRE INFERIOR: RESPALDO SUTIL + CTA NARANJA MÁS GRANDE Y LLAMATIVO
+       ========================================================================== */
+    .bottom-dock {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      flex-shrink: 0;
+      padding: 10px 6px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .support-copy {
+      max-width: 300px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 300;
+      line-height: 1.38;
+      color: rgba(148, 163, 184, 0.68);
+      letter-spacing: 0.015em;
+    }
+
+    .cta-btn {
+      width: 100%;
+      min-height: 60px;
+      padding: 15px 18px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #FF8124 0%, var(--cta-orange) 50%, var(--cta-orange-deep) 100%);
+      color: var(--text-white);
+      font-family: var(--font-sans);
+      font-size: clamp(1.08rem, 4.6vw, 1.26rem);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow:
+        0 12px 32px rgba(255, 107, 0, 0.52),
+        0 0 24px rgba(255, 107, 0, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      transition: transform 0.14s ease, box-shadow 0.2s ease;
+    }
+
+    .cta-btn:active {
+      transform: scale(0.985);
+      box-shadow:
+        0 6px 18px rgba(255, 107, 0, 0.4),
+        0 0 14px rgba(255, 107, 0, 0.3);
+    }
+
+    /* ==========================================================================
+       5. MODAL OSCURO MINIMALISTA DE REGISTRO PRECONFIGURADO
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(3, 5, 9, 0.84);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 372px;
+      padding: 24px 22px 20px;
+      border-radius: 22px;
+      background: #0F141F;
+      border: 1px solid rgba(168, 179, 197, 0.16);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateY(12px) scale(0.98);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-tag {
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(37, 211, 102, 0.14);
+      color: var(--wa-green);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .modal-title {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.24;
+      color: var(--text-white);
+    }
+
+    .modal-desc {
+      font-size: 13.5px;
+      line-height: 1.44;
+      color: var(--text-muted);
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .modal-continue-btn {
+      width: 100%;
+      height: 48px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #FF7B1A 0%, var(--cta-orange) 100%);
+      color: var(--text-white);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(255, 107, 0, 0.36);
+    }
+
+    .modal-close-btn {
+      width: 100%;
+      height: 40px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-<div id="auth-view" class="shell-auth">
-  <header class="brand">
-    <img src="/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6" width="36" height="36" alt="">
-    <div><strong><b class="geo">GEO</b><b>KATU</b></strong><span>Super App</span></div>
-    <span class="tag-pill">24/7</span>
-  </header>
-  <main class="auth-main">
-    <section class="card auth-card">
-      <p class="eyebrow">Automatiza y centraliza tu negocio</p>
-      <h1>Tu WhatsApp atiende 24/7.</h1>
-      <p class="muted">Conecta tu agente WhatsApp, ventas POS, inventario y catálogo virtual con carrito de compras.</p>
-      <div id="auth-actions" hidden>
-        <button class="btn primary full" type="button" id="btn-google">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.5c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.7 3.1-4.3 3.1-7.4zM12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.9v2.6C4.6 19.8 8 22 12 22zM6.2 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H2.9C2.3 8.9 2 10.4 2 12s.3 3.1.9 4.4l3.3-2.6zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8 2 4.6 4.2 2.9 7.6l3.3 2.6C7 7.7 9.3 5.9 12 5.9z"/></svg>
-          <span data-msg="auth.google">Continuar con Google</span>
-        </button>
-        <details class="alt-login"><summary data-msg="auth.emailLogin">Usar correo y contraseña</summary>
-          <form id="form-email" class="stack">
-            <input id="in-email" type="email" data-ph="auth.email" aria-label="Correo electrónico" placeholder="Correo electrónico" required autocomplete="username">
-            <input id="in-pass" type="password" data-ph="auth.password" aria-label="Contraseña" placeholder="Contraseña" required autocomplete="current-password">
-            <button class="btn ghost full" type="submit" id="btn-email-go" data-msg="auth.signin">Iniciar sesión</button>
-            <button class="btn link full" type="button" id="btn-toggle-reg" data-msg="auth.register">Crear cuenta con correo</button>
-              <button class="btn link full" type="button" id="btn-reset-pass" data-msg="auth.forgot">Olvidé mi contraseña</button>
-          </form>
-        </details>
-      </div>
-      <div id="auth-err-box" class="stack" hidden>
-        <button class="btn primary full" type="button" id="btn-retry" data-msg="auth.retry">Reintentar</button>
-        <button class="btn ghost full" type="button" id="btn-auth-out" data-msg="account.logout">Cerrar sesión</button>
-      </div>
-      <button class="btn ghost full" type="button" id="btn-offline-enter" style="margin-top:10px">Entrar 100 % sin internet (Local)</button>
-      <p id="auth-msg" class="status-msg" role="status" aria-live="polite" data-msg="auth.session">Comprobando tu sesión…</p>
-    </section>
-  </main>
-</div>
+  <div class="focus-backdrop" id="focusBackdrop" aria-hidden="true"></div>
 
-<div id="app-shell" class="app-shell" hidden>
-  <header class="topbar">
-    <button id="btn-back" class="icon-btn" type="button" data-label="nav.back" aria-label="Volver" hidden>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
-    </button>
-    <div class="hdr-txt"><strong id="hdr-title">GEOKATU</strong><small id="hdr-sub">Super App</small></div>
-    <div id="hdr-actions" class="row-gap"></div>
-  </header>
-  <main id="viewport" class="viewport" tabindex="-1"></main>
-  <nav id="dock" class="dock" data-label="nav.label" aria-label="Navegación principal">
-    <button type="button" data-nav="inicio"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/></svg><span data-msg="nav.home">Inicio</span></button>
-    <button type="button" data-nav="proyecto"><svg viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5"/></svg><span data-msg="nav.tasks">Tareas</span></button>
-    <button type="button" data-nav="agentes"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 11h.01M15 11h.01M9 15h6M12 2v4"/></svg><span data-msg="nav.team">Equipo</span></button>
-    <button type="button" data-nav="vivo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span data-msg="nav.preview">Vista previa</span></button>
-  </nav>
-</div>
-<div id="modal-root" class="modal-bg" hidden></div>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="/edt/v-edt-vivo-1/app.mjs?v=gk80r4"></script>
-<script type="module" src="/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa12"></script>
+  <main class="viewport" id="viewport">
+    <div class="ambient-glow" id="ambientGlow" aria-hidden="true"></div>
+
+    <!-- 1. MARCA SUPERIOR + TITULAR PROTAGONISTA -->
+    <header class="brand-header">
+      <div class="wordmark">GEOKATU</div>
+      <h1 class="hero-title">
+        <span class="hero-line hero-white">HAZ QUE TU</span>
+        <span class="hero-line hero-wa">WHATSAPP</span>
+        <span class="hero-green-wrap" id="heroGreenWrap">
+          <span class="hero-line hero-green" id="heroGreenText">RESPONDA SOLO</span>
+        </span>
+      </h1>
+    </header>
+
+    <!-- 2. SELECTOR ULTRA-COMPACTO DE 2 TAMBORES -->
+    <section class="selector-anchor" id="selectorAnchor" aria-label="Selector de comercio">
+      <div class="selector-stage">
+        <div class="drums-row">
+          <!-- Tambor izquierdo: Categoría -->
+          <div class="drum" id="catDrum" tabindex="0" role="spinbutton" aria-label="Categoría de negocio">
+            <div class="drum-track" id="catTrack">
+              <button type="button" class="drum-slot far" data-offset="-2" tabindex="-1"><span class="drum-slot-text" id="catM2"></span></button>
+              <button type="button" class="drum-slot near" data-offset="-1" tabindex="-1"><span class="drum-slot-text" id="catM1"></span></button>
+              <button type="button" class="drum-slot active" data-offset="0" tabindex="-1"><span class="drum-slot-text" id="cat0"></span></button>
+              <button type="button" class="drum-slot near" data-offset="1" tabindex="-1"><span class="drum-slot-text" id="catP1"></span></button>
+              <button type="button" class="drum-slot far" data-offset="2" tabindex="-1"><span class="drum-slot-text" id="catP2"></span></button>
+            </div>
+          </div>
+
+          <div class="drum-divider" aria-hidden="true"></div>
+
+          <!-- Tambor derecho: Negocio -->
+          <div class="drum" id="bizDrum" tabindex="0" role="spinbutton" aria-label="Tipo de negocio">
+            <div class="drum-track" id="bizTrack">
+              <button type="button" class="drum-slot far" data-offset="-2" tabindex="-1"><span class="drum-slot-text" id="bizM2"></span></button>
+              <button type="button" class="drum-slot near" data-offset="-1" tabindex="-1"><span class="drum-slot-text" id="bizM1"></span></button>
+              <button type="button" class="drum-slot active" data-offset="0" tabindex="-1"><span class="drum-slot-text" id="biz0"></span></button>
+              <button type="button" class="drum-slot near" data-offset="1" tabindex="-1"><span class="drum-slot-text" id="bizP1"></span></button>
+              <button type="button" class="drum-slot far" data-offset="2" tabindex="-1"><span class="drum-slot-text" id="bizP2"></span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Círculos concéntricos minimalistas de pulso (desaparecen tras primera interacción) -->
+        <div class="onboarding-cue" id="onboardingCue" aria-hidden="true">
+          <span class="cue-dot"></span>
+          <span class="cue-ripple"></span>
+          <span class="cue-ripple ring-2"></span>
+          <span class="cue-ripple ring-3"></span>
+        </div>
+
+        <p class="selector-hint">Desliza las opciones para probar diferentes chats</p>
+      </div>
+    </section>
+
+    <!-- 3. ÁREA DE CHAT FLOTANTE -->
+    <section class="chat-stage" id="chatStage" aria-live="polite" aria-label="Simulación de chat en vivo"></section>
+
+    <!-- 4. CIERRE INFERIOR COMPACTO -->
+    <footer class="bottom-dock">
+      <p class="support-copy">Usa tu mismo número. Precios reales, pedidos y cuentas del día.</p>
+      <button type="button" class="cta-btn" id="ctaBtn">ACTIVAR EN MI WHATSAPP</button>
+    </footer>
+  </main>
+
+  <!-- 5. MODAL OSCURO MINIMALISTA DE REGISTRO PRECONFIGURADO -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-tag" id="modalCategory">COMIDA</div>
+      <h2 class="modal-title" id="modalTitle">Tu cuenta arrancará lista para Almuerzos/Corrientazos</h2>
+      <p class="modal-desc" id="modalDesc">
+        Precargamos las respuestas reales y el flujo de atención de este negocio para que solo ajustes tus precios y conectes tu WhatsApp.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="modal-continue-btn" id="modalContinueBtn">Continuar al registro</button>
+        <button type="button" class="modal-close-btn" id="modalCloseBtn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    /* ==========================================================================
+       CATÁLOGO: 20 NEGOCIOS COLOMBIANOS EN 5 CATEGORÍAS (6 MENSAJES CADA UNO)
+       ========================================================================== */
+    const CATALOG = [
+      {
+        category: 'Comida',
+        glow1: 'rgba(245, 158, 11, 0.14)',
+        glow2: 'rgba(234, 88, 12, 0.08)',
+        botBg: '#1F9D55',
+        businesses: [
+          {
+            name: 'Almuerzos/Corrientazos',
+            glow1: 'rgba(234, 88, 12, 0.15)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿qué hay hoy de almuerzo y cuánto vale?' },
+              { from: 'bot', text: '¡Hola! Hoy tenemos sopa de verduras, frijoles, carne asada o pollo y jugo. Vale $14.000. ¿Te aparto uno?' },
+              { from: 'client', text: 'Mándame 2 con carne asada a la Cra 7 #18-24.' },
+              { from: 'bot', text: '¡Listo! Son $28.000 más $3.000 de domicilio. ¿Pagas en efectivo o por Nequi?' },
+              { from: 'client', text: 'Por Nequi, ¿a qué número paso?' },
+              { from: 'bot', text: 'Al Nequi 310 000 0000. Apenas envíes el comprobante sale tu pedido de cocina.' }
+            ]
+          },
+          {
+            name: 'Panadería',
+            glow1: 'rgba(245, 158, 11, 0.14)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿acabaron de sacar pandebono caliente?' },
+              { from: 'bot', text: '¡Sí! Acaba de salir tanda fresca a $2.200 c/u o caja de 10 por $20.000. ¿Cuántos te separo?' },
+              { from: 'client', text: 'Sepárame 10 pandebonos y 2 capuchinos.' },
+              { from: 'bot', text: 'Apartados: 10 pandebonos + 2 capuchinos por $34.000. ¿Pasas por el local o te lo enviamos?' },
+              { from: 'client', text: 'Paso en 15 minutos, ¿hasta qué hora atienden?' },
+              { from: 'bot', text: 'Atendemos de corrido hasta las 8:30 p. m. Ya te dejamos el pedido listo en mostrador.' }
+            ]
+          },
+          {
+            name: 'Asadero y Parrilla',
+            glow1: 'rgba(239, 68, 68, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Cuánto vale el churrasco y con qué viene?' },
+              { from: 'bot', text: '¡Hola! Vale $32.000 con papa salada, arepa con queso y ensalada. ¿Qué término prefieres?' },
+              { from: 'client', text: 'Uno término medio y una costilla BBQ para recoger.' },
+              { from: 'bot', text: 'Anotado: churrasco + costilla BBQ por $62.000. Queda listo en 18 minutos. ¿A nombre de quién?' },
+              { from: 'client', text: 'A nombre de Carlos. ¿Tienen mesa para 6 esta noche?' },
+              { from: 'bot', text: 'Sí, tenemos mesa disponible a las 7:00 p. m. Si quieres te la dejo apartada de una vez.' }
+            ]
+          },
+          {
+            name: 'Comida de Mar',
+            glow1: 'rgba(14, 165, 233, 0.14)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿tienen cazuela de mariscos hoy y cuánto vale?' },
+              { from: 'bot', text: '¡Hola! Sí, cazuela de mariscos con arroz con coco y patacón a $42.000. ¿Para mesa o domicilio?' },
+              { from: 'client', text: 'Mándame 2 cazuelas y una limonada de coco.' },
+              { from: 'bot', text: 'Anotado: 2 cazuelas + limonada de coco ($94.000) + domicilio $5.000. Llega en 30 minutos.' },
+              { from: 'client', text: '¿Puedo pagar con transferencia Bancolombia?' },
+              { from: 'bot', text: 'Claro que sí. Apenas recibamos el comprobante sale tu pedido caliente directo a despacho.' }
+            ]
+          }
+        ]
+      },
+      {
+        category: 'Tiendas',
+        glow1: 'rgba(16, 185, 129, 0.14)',
+        glow2: 'rgba(5, 150, 105, 0.08)',
+        botBg: '#1C9B58',
+        businesses: [
+          {
+            name: 'Ropa y Boutique',
+            glow1: 'rgba(236, 72, 153, 0.13)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿los tenis blancos están en talla 38?' },
+              { from: 'bot', text: '¡Hola! Sí nos quedan en talla 38 a $115.000. ¿Te los separo o te envío foto real?' },
+              { from: 'client', text: 'Sepárame los 38, ¿hacen envíos a otras ciudades?' },
+              { from: 'bot', text: 'Sí, enviamos a todo el país por $14.000 y llega en 1 a 2 días hábiles.' },
+              { from: 'client', text: 'Mejor paso hoy a las 5 p. m. por el local.' },
+              { from: 'bot', text: 'Perfecto, quedan separados a tu nombre hasta las 6:00 p. m. Aquí te esperamos.' }
+            ]
+          },
+          {
+            name: 'Minimercado',
+            glow1: 'rgba(16, 185, 129, 0.14)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿tienen huevos AA, leche y arroz por libra?' },
+              { from: 'bot', text: '¡Hola! Sí: cubeta AA $16.500, bolsa leche $4.200 y libra de arroz $2.500. ¿Qué te alisto?' },
+              { from: 'client', text: 'Mándame media cubeta, 2 leches y 3 libras de arroz.' },
+              { from: 'bot', text: 'Total $24.150 + domicilio $2.000. ¿Pagas en efectivo o por transferencia?' },
+              { from: 'client', text: 'Efectivo con un billete de $50.000.' },
+              { from: 'bot', text: 'Listo, el domiciliario lleva las devueltas exactas y llega en 15 minutos.' }
+            ]
+          },
+          {
+            name: 'Floristería',
+            glow1: 'rgba(244, 63, 94, 0.14)',
+            messages: [
+              { from: 'client', text: 'Necesito un ramo bonito para hoy, ¿desde qué precio?' },
+              { from: 'bot', text: '¡Hola! Tenemos ramos de 12 rosas desde $65.000 y cajas con girasoles y chocolates desde $85.000.' },
+              { from: 'client', text: 'Quiero el de 12 rosas rojas con tarjeta.' },
+              { from: 'bot', text: 'Anotado: ramo 12 rosas rojas + tarjeta por $65.000. ¿Qué mensaje ponemos y a qué dirección?' },
+              { from: 'client', text: '¿Me envían foto antes de despacharlo?' },
+              { from: 'bot', text: 'Claro que sí, apenas el florista lo arme te mandamos foto por este mismo chat.' }
+            ]
+          },
+          {
+            name: 'Ferretería',
+            glow1: 'rgba(234, 179, 8, 0.13)',
+            messages: [
+              { from: 'client', text: '¿Tienen galón de pintura blanca lavable y cuánto vale?' },
+              { from: 'bot', text: '¡Hola! Sí hay disponible: galón tipo 1 a $78.000 y cuñete a $345.000. ¿Cuántos necesitas?' },
+              { from: 'client', text: 'Alístame 2 galones y un rodillo de 9 pulgadas.' },
+              { from: 'bot', text: 'Total $168.000. Ya quedó alistándose en bodega para recoger o enviar a tu obra.' },
+              { from: 'client', text: '¿Entregan factura electrónica?' },
+              { from: 'bot', text: 'Sí, envíanos tu NIT o cédula y correo, y la emitimos al instante.' }
+            ]
+          }
+        ]
+      },
+      {
+        category: 'Salud y Citas',
+        glow1: 'rgba(20, 184, 166, 0.14)',
+        glow2: 'rgba(6, 182, 212, 0.08)',
+        botBg: '#1B9B60',
+        businesses: [
+          {
+            name: 'Veterinaria',
+            glow1: 'rgba(20, 184, 166, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Tienen cita hoy para vacuna de mi perro?' },
+              { from: 'bot', text: '¡Hola! Sí, nos queda espacio hoy a las 3:30 p. m. y 5:00 p. m. La vacuna vale $48.000. ¿Cuál prefieres?' },
+              { from: 'client', text: 'A las 3:30 p. m. para mi perro Max.' },
+              { from: 'bot', text: '¡Listo! Cita apartada hoy 3:30 p. m. para Max. Te enviamos recordatorio 1 hora antes.' },
+              { from: 'client', text: '¿Cuánto vale el baño medicado para perro grande?' },
+              { from: 'bot', text: 'El baño medicado con corte de uñas vale $55.000. Si quieres lo agendamos para mañana.' }
+            ]
+          },
+          {
+            name: 'Clínica Odontológica',
+            glow1: 'rgba(6, 182, 212, 0.14)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿qué precio tiene la limpieza dental?' },
+              { from: 'bot', text: '¡Hola! La limpieza profunda con ultrasonido vale $85.000 e incluye valoración general.' },
+              { from: 'client', text: '¿Tienen espacio mañana en la mañana?' },
+              { from: 'bot', text: 'Mañana tenemos libre a las 9:00 a. m. y 10:30 a. m. ¿Cuál horario te sirve?' },
+              { from: 'client', text: 'A las 10:30 a. m., soy Laura Gómez.' },
+              { from: 'bot', text: 'Perfecto Laura, tu cita quedó confirmada para mañana a las 10:30 a. m.' }
+            ]
+          },
+          {
+            name: 'Peluquería y Spa',
+            glow1: 'rgba(217, 119, 6, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Hay turno hoy en la tarde para cepillado y manicure?' },
+              { from: 'bot', text: '¡Hola! Nos queda libre a las 4:30 p. m. y 5:30 p. m. Combo cepillado + manicure vale $52.000.' },
+              { from: 'client', text: 'Apártame a las 5:30 p. m. con Diana.' },
+              { from: 'bot', text: '¡Listo! Turno apartado hoy 5:30 p. m. con Diana. Te esperamos.' },
+              { from: 'client', text: '¿Puedo moverla si salgo media hora tarde?' },
+              { from: 'bot', text: 'Sí, solo nos escribes por aquí y te reacomodamos sin problema.' }
+            ]
+          },
+          {
+            name: 'Consultorio Médico',
+            glow1: 'rgba(59, 130, 246, 0.14)',
+            messages: [
+              { from: 'client', text: 'Buenas, ¿cuánto vale la consulta médica general?' },
+              { from: 'bot', text: '¡Hola! La consulta particular vale $90.000 e incluye lectura de exámenes.' },
+              { from: 'client', text: '¿Tienen espacio este jueves a las 4 p. m.?' },
+              { from: 'bot', text: 'Sí, tenemos disponible este jueves a las 4:00 p. m. ¿Te reservo con tu nombre?' },
+              { from: 'client', text: 'Sí, a nombre de Andrés Torres.' },
+              { from: 'bot', text: 'Confirmada tu cita el jueves a las 4:00 p. m., Andrés. Te esperamos.' }
+            ]
+          }
+        ]
+      },
+      {
+        category: 'Hospedaje',
+        glow1: 'rgba(139, 92, 246, 0.15)',
+        glow2: 'rgba(99, 102, 241, 0.09)',
+        botBg: '#1E985A',
+        businesses: [
+          {
+            name: 'Hotel Boutique',
+            glow1: 'rgba(99, 102, 241, 0.15)',
+            messages: [
+              { from: 'client', text: '¿Tienen habitación doble para viernes y sábado?' },
+              { from: 'bot', text: '¡Hola! Sí hay disponible a $165.000 la noche con desayuno artesanal y parqueadero incluido.' },
+              { from: 'client', text: 'Quiero reservar 2 noches para 2 personas.' },
+              { from: 'bot', text: 'Total 2 noches: $330.000. Puedes asegurarla con abono de $80.000 por Nequi o transferencia.' },
+              { from: 'client', text: '¿A qué hora es el ingreso y la salida?' },
+              { from: 'bot', text: 'Ingreso desde las 3:00 p. m. y salida hasta la 1:00 p. m. Guardamos equipaje sin costo.' }
+            ]
+          },
+          {
+            name: 'Motel / Por Horas',
+            glow1: 'rgba(192, 38, 211, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Tienen habitación disponible ahora y qué precio?' },
+              { from: 'bot', text: '¡Hola! Sí, estándar a $55.000 y suite con jacuzzi a $95.000 por 4 horas. ¿Te reservo?' },
+              { from: 'client', text: 'Sepárame una con jacuzzi, llego en 20 minutos.' },
+              { from: 'bot', text: 'Reservada por 30 minutos con total discreción. Al llegar solo menciona tu chat.' },
+              { from: 'client', text: '¿Cuánto vale la amanecida hoy?' },
+              { from: 'bot', text: 'La amanecida desde las 10:00 p. m. vale $110.000 sencilla y $150.000 con jacuzzi.' }
+            ]
+          },
+          {
+            name: 'Glamping y Cabañas',
+            glow1: 'rgba(139, 92, 246, 0.15)',
+            messages: [
+              { from: 'client', text: '¿Cuánto vale la noche en domo para 2 personas?' },
+              { from: 'bot', text: '¡Hola! Vale $320.000 la noche con malla catamarán, jacuzzi privado y desayuno.' },
+              { from: 'client', text: '¿Tienen disponibilidad para este sábado?' },
+              { from: 'bot', text: 'Sí, nos queda un domo libre este sábado. ¿Te paso los datos para apartarlo?' },
+              { from: 'client', text: '¿Incluye decoración de cumpleaños?' },
+              { from: 'bot', text: 'Podemos agregar decoración con globos y torta por $65.000 adicionales.' }
+            ]
+          },
+          {
+            name: 'Hostal',
+            glow1: 'rgba(34, 197, 94, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Tienen cama en dormitorio compartido o habitación privada?' },
+              { from: 'bot', text: '¡Hola! Cama compartida a $45.000 la noche y privada a $110.000 con desayuno y Wi-Fi.' },
+              { from: 'client', text: 'Necesito una privada para mañana viernes.' },
+              { from: 'bot', text: 'Disponible. ¿Te reservo a tu nombre? Puedes pagar al llegar o por transferencia.' },
+              { from: 'client', text: '¿A qué hora es el check-in?' },
+              { from: 'bot', text: 'Desde las 2:00 p. m., pero puedes dejar tu maleta en recepción desde temprano.' }
+            ]
+          }
+        ]
+      },
+      {
+        category: 'Transporte y Servicios',
+        glow1: 'rgba(59, 130, 246, 0.14)',
+        glow2: 'rgba(234, 179, 8, 0.08)',
+        botBg: '#1F9D55',
+        businesses: [
+          {
+            name: 'Taxis y Traslados',
+            glow1: 'rgba(234, 179, 8, 0.14)',
+            messages: [
+              { from: 'client', text: 'Necesito un carro en el centro para el aeropuerto.' },
+              { from: 'bot', text: '¡Listo! El traslado sale en $24.000 y el conductor llega en 5 minutos. ¿Confirmas?' },
+              { from: 'client', text: 'Sí, confírmalo en la esquina de la Plaza.' },
+              { from: 'bot', text: 'Confirmado: móvil placa WMX-412 en camino. Llega en 4 minutos aprox.' },
+              { from: 'client', text: '¿Aceptan pago por Nequi al llegar?' },
+              { from: 'bot', text: 'Sí, puedes pagar en efectivo o Nequi directamente al terminar tu recorrido.' }
+            ]
+          },
+          {
+            name: 'Encomiendas y Domicilios',
+            glow1: 'rgba(59, 130, 246, 0.14)',
+            messages: [
+              { from: 'client', text: 'Necesito recoger unas llaves en Álamos y llevarlas al centro.' },
+              { from: 'bot', text: '¡Hola! Ese envío urbano vale $8.000 y el mensajero llega en 10 minutos. ¿Confirmas?' },
+              { from: 'client', text: 'Sí porfa, en la Cra 14 #22-10, preguntar por Ana.' },
+              { from: 'bot', text: 'Mensajero asignado. Te avisamos por aquí apenas recoja y apenas entregue.' },
+              { from: 'client', text: '¿También hacen vueltas bancarias o compras?' },
+              { from: 'bot', text: 'Sí, diligencias y compras locales desde $10.000 con foto de recibo en tiempo real.' }
+            ]
+          },
+          {
+            name: 'Taller Mecánico',
+            glow1: 'rgba(249, 115, 22, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Cuánto vale el cambio de aceite para un Spark GT?' },
+              { from: 'bot', text: '¡Hola! Aceite sintético + filtro + revisión vale $145.000. Toma unos 40 minutos.' },
+              { from: 'client', text: '¿Puedo llevarlo mañana a las 8:30 a. m.?' },
+              { from: 'bot', text: 'Sí, te agendo mañana a las 8:30 a. m. para recibirlo de una vez sin hacer fila.' },
+              { from: 'client', text: '¿También revisan frenos el mismo día?' },
+              { from: 'bot', text: 'Claro, lo dejamos anotado para revisar pastillas y pasarte presupuesto antes.' }
+            ]
+          },
+          {
+            name: 'Lavandería',
+            glow1: 'rgba(56, 189, 248, 0.14)',
+            messages: [
+              { from: 'client', text: '¿Cuánto vale lavar un edredón tamaño Queen?' },
+              { from: 'bot', text: '¡Hola! Vale $28.000 y te lo entregamos seco y empacado en 24 horas.' },
+              { from: 'client', text: '¿Recogen a domicilio hoy en la tarde?' },
+              { from: 'bot', text: 'Sí, tenemos ruta hoy de 2:00 a 5:00 p. m. gratis en pedidos desde $35.000.' },
+              { from: 'client', text: 'Recojan 2 edredones en la Cra 12 #5-40.' },
+              { from: 'bot', text: 'Programado: recogida hoy entre 2:00 p. m. y 3:30 p. m. en Cra 12 #5-40.' }
+            ]
+          }
+        ]
+      }
+    ];
+
+    /* ==========================================================================
+       ESTADO Y REFERENCIAS DOM
+       ========================================================================== */
+    const state = {
+      catIdx: 0,
+      bizIdx: 0,
+      focused: false,
+      focusTimer: null,
+      chatRunId: 0,
+      chatTimers: [],
+      userScrolled: false,
+      onboardingDismissed: false
+    };
+
+    const rootStyle = document.documentElement.style;
+    const heroGreenWrap = document.getElementById('heroGreenWrap');
+    const heroGreenText = document.getElementById('heroGreenText');
+    const focusBackdrop = document.getElementById('focusBackdrop');
+    const selectorAnchor = document.getElementById('selectorAnchor');
+    const catDrum = document.getElementById('catDrum');
+    const bizDrum = document.getElementById('bizDrum');
+    const catTrack = document.getElementById('catTrack');
+    const bizTrack = document.getElementById('bizTrack');
+    const onboardingCue = document.getElementById('onboardingCue');
+    const chatStage = document.getElementById('chatStage');
+    const ctaBtn = document.getElementById('ctaBtn');
+
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalCategory = document.getElementById('modalCategory');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+    const modalContinueBtn = document.getElementById('modalContinueBtn');
+    const modalCloseBtn = document.getElementById('modalCloseBtn');
+
+    const catNodes = {
+      m2: document.getElementById('catM2'),
+      m1: document.getElementById('catM1'),
+      c0: document.getElementById('cat0'),
+      p1: document.getElementById('catP1'),
+      p2: document.getElementById('catP2')
+    };
+
+    const bizNodes = {
+      m2: document.getElementById('bizM2'),
+      m1: document.getElementById('bizM1'),
+      c0: document.getElementById('biz0'),
+      p1: document.getElementById('bizP1'),
+      p2: document.getElementById('bizP2')
+    };
+
+    const wrap = (idx, len) => ((idx % len) + len) % len;
+    const currentCat = () => CATALOG[state.catIdx];
+    const currentBiz = () => currentCat().businesses[state.bizIdx];
+
+    /* ==========================================================================
+       AJUSTE EDGE-TO-EDGE DE "RESPONDA SOLO" (LLENA DE LADO A LADO SIN CORTARSE)
+       ========================================================================== */
+    function fitRespondaSolo() {
+      const availableWidth = heroGreenWrap.clientWidth;
+      if (!availableWidth) return;
+      heroGreenText.style.fontSize = '40px';
+      const measured = heroGreenText.scrollWidth;
+      if (measured > 0) {
+        const targetSize = Math.floor((availableWidth / measured) * 40 * 10) / 10;
+        heroGreenText.style.fontSize = `${Math.max(28, Math.min(targetSize, 62))}px`;
+      }
+    }
+
+    window.addEventListener('resize', fitRespondaSolo);
+
+    function dismissOnboarding() {
+      if (state.onboardingDismissed) return;
+      state.onboardingDismissed = true;
+      onboardingCue.classList.remove('visible');
+      onboardingCue.classList.add('dismissed');
+    }
+
+    /* ==========================================================================
+       MODO ENFOQUE DE TAMBORES (EXPANDE A 5 OPCIONES Y VUELVE A LOS 2s)
+       ========================================================================== */
+    function focusDrums() {
+      dismissOnboarding();
+      if (!state.focused) {
+        state.focused = true;
+        selectorAnchor.classList.add('focused');
+        focusBackdrop.classList.add('active');
+      }
+      scheduleCollapse();
+    }
+
+    function scheduleCollapse() {
+      clearTimeout(state.focusTimer);
+      state.focusTimer = setTimeout(collapseDrums, 2000);
+    }
+
+    function collapseDrums() {
+      clearTimeout(state.focusTimer);
+      if (!state.focused) return;
+      state.focused = false;
+      selectorAnchor.classList.remove('focused');
+      focusBackdrop.classList.remove('active');
+    }
+
+    focusBackdrop.addEventListener('click', collapseDrums);
+
+    /* ==========================================================================
+       RESALTADO AUTOMÁTICO DE PALABRAS CAMBIADAS + RENDER DE TAMBORES
+       ========================================================================== */
+    function flashWord(el) {
+      if (!el) return;
+      el.classList.remove('flash-changed');
+      void el.offsetWidth;
+      el.classList.add('flash-changed');
+    }
+
+    function triggerSnap(trackEl, dir) {
+      trackEl.classList.remove('snap-up', 'snap-down');
+      void trackEl.offsetWidth;
+      trackEl.classList.add(dir > 0 ? 'snap-up' : 'snap-down');
+    }
+
+    function renderDrums() {
+      const catLen = CATALOG.length;
+      catNodes.m2.textContent = CATALOG[wrap(state.catIdx - 2, catLen)].category;
+      catNodes.m1.textContent = CATALOG[wrap(state.catIdx - 1, catLen)].category;
+      catNodes.c0.textContent = CATALOG[state.catIdx].category;
+      catNodes.p1.textContent = CATALOG[wrap(state.catIdx + 1, catLen)].category;
+      catNodes.p2.textContent = CATALOG[wrap(state.catIdx + 2, catLen)].category;
+
+      const list = currentCat().businesses;
+      const bizLen = list.length;
+      bizNodes.m2.textContent = list[wrap(state.bizIdx - 2, bizLen)].name;
+      bizNodes.m1.textContent = list[wrap(state.bizIdx - 1, bizLen)].name;
+      bizNodes.c0.textContent = list[state.bizIdx].name;
+      bizNodes.p1.textContent = list[wrap(state.bizIdx + 1, bizLen)].name;
+      bizNodes.p2.textContent = list[wrap(state.bizIdx + 2, bizLen)].name;
+
+      // Actualizar ambiente sutil según comercio y categoría
+      const cat = currentCat();
+      const biz = currentBiz();
+      rootStyle.setProperty('--ambient-1', biz.glow1 || cat.glow1);
+      rootStyle.setProperty('--ambient-2', cat.glow2);
+      rootStyle.setProperty('--bubble-bot', cat.botBg);
+    }
+
+    function stepCategory(delta) {
+      if (!delta) return;
+      state.catIdx = wrap(state.catIdx + delta, CATALOG.length);
+      state.bizIdx = 0;
+      renderDrums();
+      triggerSnap(catTrack, delta);
+      triggerSnap(bizTrack, delta);
+      flashWord(catNodes.c0);
+      flashWord(bizNodes.c0);
+      startChatSimulation();
+    }
+
+    function stepBusiness(delta) {
+      if (!delta) return;
+      const list = currentCat().businesses;
+      state.bizIdx = wrap(state.bizIdx + delta, list.length);
+      renderDrums();
+      triggerSnap(bizTrack, delta);
+      flashWord(bizNodes.c0);
+      startChatSimulation();
+    }
+
+    function stepGlobalBusiness(delta) {
+      dismissOnboarding();
+      const flat = [];
+      CATALOG.forEach((c, ci) => {
+        c.businesses.forEach((_, bi) => flat.push({ ci, bi }));
+      });
+      const curPos = flat.findIndex((x) => x.ci === state.catIdx && x.bi === state.bizIdx);
+      const next = flat[wrap(curPos + delta, flat.length)];
+      const catChanged = next.ci !== state.catIdx;
+
+      state.catIdx = next.ci;
+      state.bizIdx = next.bi;
+      renderDrums();
+
+      if (catChanged) {
+        triggerSnap(catTrack, delta);
+        flashWord(catNodes.c0);
+      }
+      triggerSnap(bizTrack, delta);
+      flashWord(bizNodes.c0);
+      startChatSimulation();
+    }
+
+    /* ==========================================================================
+       INTERACCIÓN DE TAMBORES (TOUCH, MOUSE DRAG, WHEEL, CLICK, TECLADO)
+       ========================================================================== */
+    function bindDrum(drumEl, stepFn) {
+      let dragging = false;
+      let moved = false;
+      let lastY = 0;
+      let accumY = 0;
+      const STEP_PX = 26;
+
+      drumEl.addEventListener('pointerdown', (e) => {
+        focusDrums();
+        dragging = true;
+        moved = false;
+        lastY = e.clientY;
+        accumY = 0;
+        if (drumEl.setPointerCapture) {
+          try { drumEl.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+
+      drumEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dy = e.clientY - lastY;
+        lastY = e.clientY;
+        accumY += dy;
+        if (Math.abs(accumY) >= 6) moved = true;
+        if (Math.abs(accumY) >= STEP_PX) {
+          const steps = Math.trunc(accumY / STEP_PX);
+          accumY -= steps * STEP_PX;
+          stepFn(-steps);
+          scheduleCollapse();
+        }
+      });
+
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        scheduleCollapse();
+      };
+
+      drumEl.addEventListener('pointerup', endDrag);
+      drumEl.addEventListener('pointercancel', endDrag);
+
+      drumEl.addEventListener('click', (e) => {
+        if (moved) return;
+        const slot = e.target.closest('.drum-slot');
+        focusDrums();
+        if (slot) {
+          const offset = Number(slot.dataset.offset || 0);
+          if (offset !== 0) stepFn(offset);
+        }
+      });
+
+      drumEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        focusDrums();
+        stepFn(e.deltaY > 0 ? 1 : -1);
+      }, { passive: false });
+
+      drumEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          focusDrums();
+          stepFn(1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          focusDrums();
+          stepFn(-1);
+        } else if (e.key === 'Escape') {
+          collapseDrums();
+        }
+      });
+    }
+
+    bindDrum(catDrum, stepCategory);
+    bindDrum(bizDrum, stepBusiness);
+
+    /* ==========================================================================
+       SIMULACIÓN DE CHAT EN VIVO (6 MENSAJES, PUNTOS ESCRIBIENDO, SCROLL SUAVE)
+       ========================================================================== */
+    function clearChatTimers() {
+      state.chatTimers.forEach((t) => clearTimeout(t));
+      state.chatTimers = [];
+    }
+
+    function isNearBottom() {
+      return chatStage.scrollHeight - chatStage.scrollTop - chatStage.clientHeight < 48;
+    }
+
+    function autoScrollIfAllowed() {
+      if (!state.userScrolled || isNearBottom()) {
+        chatStage.scrollTo({ top: chatStage.scrollHeight, behavior: 'smooth' });
+      }
+    }
+
+    chatStage.addEventListener('scroll', () => {
+      state.userScrolled = !isNearBottom();
+    }, { passive: true });
+
+    function updateAutoLabel() {
+      const prevLabels = chatStage.querySelectorAll('.auto-label');
+      prevLabels.forEach((el) => el.remove());
+
+      const botRows = chatStage.querySelectorAll('.msg-row.bot:not(#typingRow)');
+      const lastBotRow = botRows[botRows.length - 1];
+      if (lastBotRow) {
+        const meta = document.createElement('span');
+        meta.className = 'auto-label';
+        meta.textContent = 'Respondido en automático';
+        lastBotRow.appendChild(meta);
+      }
+    }
+
+    function appendMessage(msg) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${msg.from}`;
+
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = msg.text;
+      row.appendChild(bubble);
+
+      chatStage.appendChild(row);
+      if (msg.from === 'bot') updateAutoLabel();
+      autoScrollIfAllowed();
+    }
+
+    function appendTypingIndicator() {
+      const row = document.createElement('div');
+      row.className = 'msg-row bot';
+      row.id = 'typingRow';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'typing-bubble';
+      bubble.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+      row.appendChild(bubble);
+
+      chatStage.appendChild(row);
+      autoScrollIfAllowed();
+      return row;
+    }
+
+    function startChatSimulation() {
+      clearChatTimers();
+      state.chatRunId += 1;
+      const runId = state.chatRunId;
+      state.userScrolled = false;
+      chatStage.innerHTML = '';
+      chatStage.scrollTop = 0;
+
+      const msgs = currentBiz().messages;
+      let delay = 140;
+
+      msgs.forEach((msg, index) => {
+        if (msg.from === 'client') {
+          const t = setTimeout(() => {
+            if (runId !== state.chatRunId) return;
+            appendMessage(msg);
+          }, delay);
+          state.chatTimers.push(t);
+          delay += index === 0 ? 480 : 720;
+        } else {
+          const tTyping = setTimeout(() => {
+            if (runId !== state.chatRunId) return;
+            appendTypingIndicator();
+          }, delay);
+          state.chatTimers.push(tTyping);
+
+          delay += 680;
+
+          const tMsg = setTimeout(() => {
+            if (runId !== state.chatRunId) return;
+            const existing = document.getElementById('typingRow');
+            if (existing) existing.remove();
+            appendMessage(msg);
+          }, delay);
+          state.chatTimers.push(tMsg);
+
+          delay += 1200;
+        }
+      });
+    }
+
+    /* ==========================================================================
+       SWIPE HORIZONTAL EN EL CHAT (DEDO Y MOUSE DRAG SIN BLOQUEAR SCROLL VERTICAL)
+       ========================================================================== */
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swiping = false;
+
+    function beginSwipe(x, y) {
+      dismissOnboarding();
+      swipeStartX = x;
+      swipeStartY = y;
+      swiping = true;
+    }
+
+    function finishSwipe(x, y) {
+      if (!swiping) return;
+      swiping = false;
+      const dx = x - swipeStartX;
+      const dy = y - swipeStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        stepGlobalBusiness(dx < 0 ? 1 : -1);
+      }
+    }
+
+    chatStage.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      beginSwipe(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    chatStage.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      finishSwipe(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    }, { passive: true });
+
+    chatStage.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      beginSwipe(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!swiping) return;
+      finishSwipe(e.clientX, e.clientY);
+    });
+
+    /* ==========================================================================
+       MODAL OSCURO MINIMALISTA DE REGISTRO
+       ========================================================================== */
+    function openModal() {
+      collapseDrums();
+      modalCategory.textContent = currentCat().category;
+      modalTitle.textContent = `Tu cuenta arrancará lista para ${currentBiz().name}`;
+      modalDesc.textContent = 'Precargamos las respuestas reales y el flujo de atención de este negocio para que solo ajustes tus precios y conectes tu WhatsApp.';
+      modalContinueBtn.textContent = 'Continuar al registro';
+      modalBackdrop.classList.add('open');
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.remove('open');
+    }
+
+    ctaBtn.addEventListener('click', openModal);
+    modalCloseBtn.addEventListener('click', closeModal);
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+
+    modalContinueBtn.addEventListener('click', () => {
+      modalDesc.textContent = `Perfil "${currentBiz().name}" (${currentCat().category}) listo para conectar tu número de WhatsApp.`;
+      modalContinueBtn.textContent = 'Listo para conectar';
+    });
+
+    /* ==========================================================================
+       ARRANQUE INICIAL
+       ========================================================================== */
+    renderDrums();
+    fitRespondaSolo();
+    startChatSimulation();
+
+    setTimeout(() => {
+      if (!state.onboardingDismissed) {
+        onboardingCue.classList.add('visible');
+      }
+    }, 500);
+  </script>
 </body>
 </html>
