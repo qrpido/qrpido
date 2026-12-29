@@ -14,7 +14,7 @@ const {
   aplicarParcheJsonComercio,
 } = require('../v12/buzzAndPatch');
 
-function handler({ db, key, box, verify, verifyAppCheck, connect = signup({ db, key }) }) {
+function handler({ db, key, box, verify, verifyAppCheck, getBucket = null, subirJsonOverride = null, eliminarObjetoOverride = null, connect = signup({ db, key }) }) {
   return async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (req.method !== 'POST' || !req.is('application/json'))
@@ -32,7 +32,7 @@ function handler({ db, key, box, verify, verifyAppCheck, connect = signup({ db, 
         b = req.body || {};
       let result;
       if(action==='comercio'){
-        result=await require('../comercio/portal').comercio(db,uid,b);
+        result=await require('../comercio/portal').comercio(db,uid,b,{session,getBucket,subirJsonOverride,eliminarObjetoOverride});
       } else if (['inicio', 'finalizar'].includes(action)) {
         check(session.email_verified === true, 'VERIFICA_CORREO');
         result = await connect(uid, action, b);

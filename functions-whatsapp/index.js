@@ -109,7 +109,8 @@ function conMonitoreoAppCheck(endpoint, fn) {
     return fn(req, res);
   };
 }
-const waPortalApi = onRequest(options, handler({ db, key, box, verify, verifyAppCheck }));
+const getBucket = () => admin.storage().bucket();
+const waPortalApi = onRequest(options, handler({ db, key, box, verify, verifyAppCheck, getBucket }));
 const WA_RETRY_MAX_AGE_MS = 90 * 1000;
 
 const waAtender = onDocumentCreated(

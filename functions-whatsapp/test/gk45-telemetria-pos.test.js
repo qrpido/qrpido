@@ -59,6 +59,6 @@ test('Todas las APIs HTTP autenticadas en index.js usan monitoreo App Check y wa
   assert.ok(idx.includes("conMonitoreoAppCheck('waCredencialesApi'"));
   assert.ok(idx.includes("conMonitoreoAppCheck('waPlaybookGenerarApi'"));
   assert.ok(idx.includes("conMonitoreoAppCheck('waSimuladorApi'"));
-  assert.ok(idx.includes('handler({ db, key, box, verify, verifyAppCheck })'));
+  assert.ok(idx.includes('handler({ db, key, box, verify, verifyAppCheck'));
   assert.ok(!idx.includes("conMonitoreoAppCheck('waWebhook'"));
 });

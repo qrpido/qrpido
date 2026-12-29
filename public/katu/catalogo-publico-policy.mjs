@@ -1376,6 +1376,63 @@ function limpiarPendienteCompilacion(storage, idStr) {
  * Si hay desconexión, lectura incompleta, conflicto concurrente o reintentos agotados,
  * conserva el último catálogo válido y marca actualización pendiente.
  */
+function normalizarRevNumerica(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function extraerRevisionesCatalogo(data = {}) {
+  const d = data && typeof data === 'object' ? data : {};
+  return {
+    catalogo_version: normalizarRevNumerica(d.catalogo_version),
+    catalogo_estructura_rev: normalizarRevEstructural(d.catalogo_estructura_rev),
+    disponibilidad_version: normalizarRevNumerica(d.disponibilidad_version),
+    precios_version: normalizarRevNumerica(d.precios_version),
+  };
+}
+
+function detectarCambioRevisiones(inicial, actual) {
+  if (actual.catalogo_version !== inicial.catalogo_version) return 'catalogo_version_cambio';
+  if (actual.catalogo_estructura_rev !== inicial.catalogo_estructura_rev) return 'revision_estructural_cambio';
+  if (actual.disponibilidad_version !== inicial.disponibilidad_version) return 'disponibilidad_version_cambio';
+  if (actual.precios_version !== inicial.precios_version) return 'precios_version_cambio';
+  return null;
+}
+
+function maxRevisionNumerica(revs) {
+  const estNum = revs.catalogo_estructura_rev !== null && Number.isFinite(Number(revs.catalogo_estructura_rev))
+    ? Number(revs.catalogo_estructura_rev)
+    : 0;
+  return Math.max(
+    revs.catalogo_version || 0,
+    revs.disponibilidad_version || 0,
+    revs.precios_version || 0,
+    estNum,
+  );
+}
+
+export function calcularRetencionVersionesJson(historialPrevio, rutaPrevia, rutaNueva, conservarVersiones = 3) {
+  const tope = Math.max(1, Math.min(Number(conservarVersiones) || 3, 10));
+  const ordenadas = [];
+  const vistas = new Set();
+  const agregar = (r) => {
+    const s = typeof r === 'string' ? r.trim() : '';
+    if (!s || vistas.has(s)) return;
+    vistas.add(s);
+    ordenadas.push(s);
+  };
+  agregar(rutaNueva);
+  agregar(rutaPrevia);
+  if (Array.isArray(historialPrevio)) {
+    for (const item of historialPrevio) agregar(item);
+  }
+  return {
+    conservadas: ordenadas.slice(0, tope),
+    obsoletas: ordenadas.slice(tope),
+  };
+}
+
 export async function compilarYPublicarCatalogoAutoritativo({
   idNegocio,
   estaEnLinea = () => true,
@@ -1383,11 +1440,13 @@ export async function compilarYPublicarCatalogoAutoritativo({
   leerProductosServidor,
   subirJson,
   eliminarJsonHuerfano = async () => {},
+  eliminarVersionesAntiguas = null,
   publicarEnTransaccion,
   storageLocal = null,
   esProductoValido = () => true,
   maxIntentos = 3,
   tamanoPagina = 500,
+  conservarVersiones = 3,
   ahoraMs = () => Date.now(),
   generarNonce = () => Math.random().toString(36).slice(2, 10),
 } = {}) {
@@ -1430,7 +1489,7 @@ export async function compilarYPublicarCatalogoAutoritativo({
       return abortarConservando('sin_conexion', { intentos: intento });
     }
 
-    // 1. Revisión estructural inicial desde servidor
+    // 1. Captura inicial de las 4 revisiones desde servidor (antes de paginar)
     let raizInicial;
     try {
       lecturasEditorial.raiz += 1;
@@ -1442,8 +1501,8 @@ export async function compilarYPublicarCatalogoAutoritativo({
       return abortarConservando('comercio_inexistente', { intentos: intento, marcarPendiente: false });
     }
     const dataInicial = raizInicial.data || {};
-    const revInicial = normalizarRevEstructural(dataInicial.catalogo_estructura_rev);
-    const versionPrevia = Number(dataInicial.catalogo_version || 0) || 0;
+    const revsInicial = extraerRevisionesCatalogo(dataInicial);
+    const revInicial = revsInicial.catalogo_estructura_rev;
 
     // 2. Lectura completa del catálogo desde servidor (jamás localStorage)
     let resProds;
@@ -1464,7 +1523,7 @@ export async function compilarYPublicarCatalogoAutoritativo({
       return abortarConservando('lectura_incompleta', { intentos: intento });
     }
 
-    // 4. Revisión estructural final desde servidor
+    // 4. Verificación post-paginación de las 4 revisiones desde servidor
     let raizFinal;
     try {
       lecturasEditorial.raiz += 1;
@@ -1475,12 +1534,16 @@ export async function compilarYPublicarCatalogoAutoritativo({
     if (!raizFinal || raizFinal.exists === false) {
       return abortarConservando('comercio_inexistente', { intentos: intento, marcarPendiente: false });
     }
-    const revFinal = normalizarRevEstructural((raizFinal.data || {}).catalogo_estructura_rev);
+    const revsFinal = extraerRevisionesCatalogo(raizFinal.data || {});
 
-    // 5. Si difieren, descartar resultado y reintentar de forma limitada
-    if (revFinal !== revInicial) {
+    // 5. Si cualquiera de las 4 revisiones avanzó durante la paginación, descartar y reintentar
+    const cambioPostPaginacion = detectarCambioRevisiones(revsInicial, revsFinal);
+    if (cambioPostPaginacion) {
       if (intento < topeIntentos) continue;
-      return abortarConservando('reintentos_agotados_cambio_concurrente', { intentos: intento });
+      return abortarConservando('reintentos_agotados_cambio_concurrente', {
+        intentos: intento,
+        error: cambioPostPaginacion,
+      });
     }
 
     // 6. Construir catálogo sanitizado y mapa_precios (sin campos privados)
@@ -1503,7 +1566,8 @@ export async function compilarYPublicarCatalogoAutoritativo({
       mapaPrecios[p.id_prod] = [Number(p.precio) || 0, p.agotado ? 1 : 0];
     }
 
-    const sello = Math.max(Number(ahoraMs()) || Date.now(), versionPrevia + 1);
+    const maxRevPrev = maxRevisionNumerica(revsInicial);
+    const sello = Math.max(Number(ahoraMs()) || Date.now(), maxRevPrev + 1);
     const versionIndice = JSON.stringify([String(sello), revInicial]);
     const nonce = String(generarNonce() || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'n0';
     const rutaVersionada = 'productos/' + idStr + '/catalogo_base_' + sello + '_' + nonce + '.json';
@@ -1513,6 +1577,8 @@ export async function compilarYPublicarCatalogoAutoritativo({
       id: idStr,
       catalogo_version: sello,
       catalogo_estructura_rev: revInicial !== null && /^\d+$/.test(revInicial) ? Number(revInicial) : revInicial,
+      disponibilidad_version: sello,
+      precios_version: sello,
       version_indice: versionIndice,
       fuente: 'servidor_autoritativo',
       total: activos.length,
@@ -1530,7 +1596,12 @@ export async function compilarYPublicarCatalogoAutoritativo({
         nonce,
       });
     } catch (err) {
-      return abortarConservando('error_subida_storage', { intentos: intento, error: err?.message });
+      const msgErr = String(err?.code || err?.message || '');
+      const esPermiso = /unauthorized|permission|forbidden|403/i.test(msgErr);
+      return abortarConservando(esPermiso ? 'error_permisos_storage' : 'error_subida_storage', {
+        intentos: intento,
+        error: err?.message || msgErr,
+      });
     }
     const urlJson = subido?.url;
     const rutaSubida = subido?.ruta || rutaVersionada;
@@ -1538,7 +1609,7 @@ export async function compilarYPublicarCatalogoAutoritativo({
       return abortarConservando('error_url_storage', { intentos: intento });
     }
 
-    // 8. Publicar con control de concurrencia transaccional (impide sobrescribir revisión posterior)
+    // 8. Publicar con control de concurrencia transaccional sobre las 4 revisiones (sin retrocesos)
     let resTx;
     try {
       resTx = await publicarEnTransaccion(async (tx) => {
@@ -1548,24 +1619,39 @@ export async function compilarYPublicarCatalogoAutoritativo({
           return { ok: false, conflicto: 'comercio_inexistente' };
         }
         const dTx = snapTx.data || {};
-        const revTx = normalizarRevEstructural(dTx.catalogo_estructura_rev);
-        const verTx = Number(dTx.catalogo_version || 0) || 0;
+        const revsTx = extraerRevisionesCatalogo(dTx);
+        const verTx = revsTx.catalogo_version || 0;
 
-        if (revTx !== revInicial) {
-          return { ok: false, conflicto: 'revision_estructural_cambio', revTx };
-        }
-        if (verTx >= sello) {
+        if (verTx >= sello || (revsInicial.catalogo_version !== null && revsTx.catalogo_version !== null && revsTx.catalogo_version > revsInicial.catalogo_version)) {
           return { ok: false, conflicto: 'publicacion_mas_reciente_existente', verTx };
         }
+        const cambioTx = detectarCambioRevisiones(revsInicial, revsTx);
+        if (cambioTx) {
+          return { ok: false, conflicto: cambioTx, revsTx };
+        }
+        const maxRevTx = maxRevisionNumerica(revsTx);
+        if (sello <= maxRevTx) {
+          return { ok: false, conflicto: 'retroceso_version_bloqueado', maxRevTx };
+        }
+
+        const retencion = calcularRetencionVersionesJson(
+          dTx.catalogo_json_historial,
+          dTx.catalogo_json_ruta,
+          rutaSubida,
+          conservarVersiones,
+        );
 
         await tx.escribirRaiz({
           catalogo_json_url: urlJson,
+          catalogo_json_ruta: rutaSubida,
+          catalogo_json_historial: retencion.conservadas,
           catalogo_version: sello,
-          precios_version: sello,
+          precios_version: Math.max(sello, revsTx.precios_version || 0),
+          disponibilidad_version: Math.max(sello, revsTx.disponibilidad_version || 0),
           mapa_precios: mapaPrecios,
           fecha_actualizacion: new Date(sello).toISOString(),
         });
-        return { ok: true };
+        return { ok: true, retencion };
       });
     } catch (err) {
       try { await eliminarJsonHuerfano(rutaSubida); } catch {}
@@ -1574,11 +1660,20 @@ export async function compilarYPublicarCatalogoAutoritativo({
 
     if (!resTx || !resTx.ok) {
       try { await eliminarJsonHuerfano(rutaSubida); } catch {}
-      if (resTx?.conflicto === 'revision_estructural_cambio') {
+      const reintentables = [
+        'revision_estructural_cambio',
+        'disponibilidad_version_cambio',
+        'precios_version_cambio',
+        'retroceso_version_bloqueado',
+      ];
+      if (reintentables.includes(resTx?.conflicto)) {
         if (intento < topeIntentos) continue;
-        return abortarConservando('reintentos_agotados_conflicto_publicacion', { intentos: intento });
+        return abortarConservando('reintentos_agotados_conflicto_publicacion', {
+          intentos: intento,
+          error: resTx.conflicto,
+        });
       }
-      if (resTx?.conflicto === 'publicacion_mas_reciente_existente') {
+      if (resTx?.conflicto === 'publicacion_mas_reciente_existente' || resTx?.conflicto === 'catalogo_version_cambio') {
         return abortarConservando('publicacion_obsoleta_descartada', {
           intentos: intento,
           marcarPendiente: false,
@@ -1587,7 +1682,26 @@ export async function compilarYPublicarCatalogoAutoritativo({
       return abortarConservando(resTx?.conflicto || 'conflicto_publicacion', { intentos: intento });
     }
 
-    // 9. Publicación coherente confirmada
+    // 9. Limpieza selectiva de versiones históricas obsoletas (solo tras commit exitoso)
+    const retencion = resTx.retencion || { conservadas: [rutaSubida], obsoletas: [] };
+    const versionesLimpiadas = [];
+    if (retencion.obsoletas.length > 0) {
+      if (typeof eliminarVersionesAntiguas === 'function') {
+        try {
+          await eliminarVersionesAntiguas(retencion.obsoletas);
+          versionesLimpiadas.push(...retencion.obsoletas);
+        } catch {}
+      } else {
+        for (const rutaVieja of retencion.obsoletas) {
+          try {
+            await eliminarJsonHuerfano(rutaVieja);
+            versionesLimpiadas.push(rutaVieja);
+          } catch {}
+        }
+      }
+    }
+
+    // 10. Publicación coherente confirmada
     limpiarPendienteCompilacion(storageLocal, idStr);
     const estNum = revInicial !== null && Number.isFinite(Number(revInicial)) ? Number(revInicial) : 0;
     if (storageLocal) {
@@ -1607,13 +1721,18 @@ export async function compilarYPublicarCatalogoAutoritativo({
       pendiente: false,
       conservoUltimoValido: false,
       version: sello,
+      catalogo_version: sello,
       catalogo_estructura_rev: paqueteJson.catalogo_estructura_rev,
+      disponibilidad_version: sello,
+      precios_version: sello,
       version_indice: versionIndice,
       url: urlJson,
       ruta: rutaSubida,
       total: activos.length,
       intentos: intento,
       reintentos: intento - 1,
+      versionesConservadas: retencion.conservadas,
+      versionesLimpiadas,
       lecturasEditorial: { ...lecturasEditorial },
     };
   }

@@ -22,7 +22,31 @@ function cambios(c){
     validar(!url.username&&!url.password&&!url.port&&['www.geokatu.com','geokatu.com','geo-katu.web.app','firebasestorage.googleapis.com','storage.googleapis.com'].includes(url.hostname),'IMAGEN_NO_ADMITIDA');
   }
 }
-async function comercio(db,uid,b){
+async function comercio(db,uid,b,ctx={}){
+  if(b.accion==='compilar_catalogo'){
+    const sede=b.sede||uid;
+    validar(idValido(sede));
+    const esDueno=uid===sede;
+    const esOperador=ctx?.session?.id_negocio_padre===sede;
+    let esAdmin=ctx?.session?.rol==='superadmin';
+    if(!esDueno&&!esOperador&&!esAdmin){
+      const admSnap=await db.doc('Usuarios_Admin/'+uid).get();
+      esAdmin=Boolean(admSnap.exists&&admSnap.data()?.rol==='superadmin');
+    }
+    validar(esDueno||esOperador||esAdmin,'PERMISO_DENEGADO');
+    const {compilarYPublicarCatalogoServidor}=require('./compiladorServidor');
+    const bucket=typeof ctx?.getBucket==='function'?ctx.getBucket():(ctx?.bucket||null);
+    return compilarYPublicarCatalogoServidor({
+      db,
+      bucket,
+      uid:sede,
+      conservarVersiones:b.conservarVersiones,
+      maxIntentos:b.maxIntentos,
+      tamanoPagina:b.tamanoPagina,
+      subirJsonOverride:ctx?.subirJsonOverride||null,
+      eliminarObjetoOverride:ctx?.eliminarObjetoOverride||null,
+    });
+  }
   if(['listar','estadoCaja','tomar','cerrar','liberar'].includes(b.accion)){
     const sede=b.sede||uid;
     validar(idValido(sede));
@@ -60,7 +84,9 @@ async function comercio(db,uid,b){
     const ref=col.doc(b.id),firma=hash(JSON.stringify([x,b.ubicacion||null]));
     await db.runTransaction(async tx=>{
       const plan=(await tx.get(sus)).data();
-      validar(activa(plan)&& (await tx.get(raiz)).exists,'PLAN_INACTIVO');
+      const raizSnap=await tx.get(raiz);
+      validar(activa(plan)&&raizSnap.exists,'PLAN_INACTIVO');
+      const prevCatVer=Number(raizSnap.data()?.catalogo_version||0)||0;
       const anterior=await tx.get(ref);
       if(anterior.exists){validar(anterior.data().gkAlta===firma,'CONFLICTO_RECARGA');return}
       const max=planes[plan.plan].productos;
@@ -72,7 +98,7 @@ async function comercio(db,uid,b){
         tx.create(ref.collection('stock_ubicaciones').doc(u.id_compartimiento),u);
       }
       tx.create(ref,{...x,gkAlta:firma});
-      tx.update(raiz,{catalogo_version:Date.now(),catalogo_json_url:''});
+      tx.update(raiz,{catalogo_version:Math.max(Date.now(),prevCatVer+1),catalogo_json_url:''});
     });
     const d=await ref.get();
     validar(d.data()?.gkAlta===firma&&d.createTime.isEqual(d.updateTime),'CONFLICTO_RECARGA');
@@ -146,8 +172,11 @@ async function comercio(db,uid,b){
       const extra=c.rev==='nuevo'?{stock_actual:0,agotado:true,activo:true,id_prod:c.id,codigo_barras:c.id,categoria:'General'}:{};
       tx.set(col.doc(c.id),{...extra,...c.set,fecha_actualizacion:new Date(ahora).toISOString()},{merge:true});
     }
-    // Invalida la matriz antigua sin reconstruirla desde una página incompleta.
-    tx.update(raiz,{catalogo_json_url:'',catalogo_version:ahora,precios_version:ahora,mapa_precios:{}});
+    // Invalida la matriz antigua sin reconstruirla desde una página incompleta ni retroceder versiones.
+    const dirData=dir.data()||{};
+    const nextCatVer=Math.max(ahora,(Number(dirData.catalogo_version||0)||0)+1);
+    const nextPreVer=Math.max(ahora,(Number(dirData.precios_version||0)||0)+1);
+    tx.update(raiz,{catalogo_json_url:'',catalogo_version:nextCatVer,precios_version:nextPreVer,mapa_precios:{}});
     if(permiso)tx.update(permiso,{estado:'usada',recibo:audit.id});
     tx.create(audit,{uid,antes,huella:huellaLote,autorizacion:permiso?.id||null,cambios:lista.map(c=>({id:c.id,set:c.set})),fecha:ahora});
     return {actualizados:lista.length,recibo:audit.id};

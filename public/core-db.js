@@ -7,6 +7,7 @@ import {
     resolverCatalogoPublico,
     validarItemsCarritoVigente,
     compilarYPublicarCatalogoAutoritativo,
+    claveCacheVer,
     claveCatalogoPendiente,
     ESTADOS_DISPONIBILIDAD,
 } from './katu/catalogo-publico-policy.mjs';
@@ -1915,100 +1916,206 @@ obtenerContactoComercio: async (idNegocio) => {
             } catch (e) { return { success: false, error: e.message }; }
         },
         sanitizarProductoPublico: (p, opciones = {}) => sanitizarProductoPublicoPolicy(p, opciones),
-        // GK45.3.3-A (J1): Compilador autoritativo desde servidor (prohibido acreditar localStorage como completo)
+        _compilacionesEnVuelo: new Map(),
+        // GK45.3.4 (K1 + K2 + K3): Publicación JSON saneada por servidor con coalescencia single-flight y ruta ligera para precio/disponibilidad
         compilarCatalogoJSON: async (idNegocio, soloActualizarPrecios = false, opciones = {}) => {
             try {
                 const refDir = doc(db, _SCHEMA.ColeccionDirectorio, idNegocio);
-                // Ruta rápida solo para cambio puntual de precio/estado sin tocar catalogo_base.json ni catalogo_version
+                // K3: Ruta rápida para cambio puntual de precio/estado sin recompilar catalogo_base.json ni retroceder precios_version
                 if (soloActualizarPrecios) {
                     const idProdPuntual = opciones && opciones.idProducto ? String(opciones.idProducto) : '';
                     const dataPuntual = opciones && opciones.dataObj && typeof opciones.dataObj === 'object' ? opciones.dataObj : null;
                     if (!idProdPuntual || !dataPuntual || !navigator.onLine) {
                         return { success: true, soloPrecioOmitido: true };
                     }
-                    const selloPrecio = Date.now();
                     const snapProd = await getDocFromServer(doc(db, _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos, idProdPuntual));
                     if (!snapProd || !snapProd.exists()) return { success: false, motivo: 'producto_inexistente' };
                     const pSrv = GeokatuDB.AdminService.sanitizarProductoPublico({ ...snapProd.data(), id_prod: idProdPuntual }, { origenPrivadoDueno: true });
                     if (!pSrv) return { success: false, motivo: 'producto_no_publico' };
-                    await setDoc(refDir, {
-                        mapa_precios: { [idProdPuntual]: [Number(pSrv.precio) || 0, pSrv.agotado ? 1 : 0] },
-                        precios_version: selloPrecio,
-                        fecha_actualizacion: new Date(selloPrecio).toISOString()
-                    }, { merge: true });
+                    const selloPrecio = await runTransaction(db, async (tx) => {
+                        const snapDir = await tx.get(refDir);
+                        const dDir = snapDir && snapDir.exists() ? (snapDir.data() || {}) : {};
+                        const prevPre = Number(dDir.precios_version || 0) || 0;
+                        const prevDisp = Number(dDir.disponibilidad_version || 0) || 0;
+                        const nextVer = Math.max(Date.now(), prevPre + 1, prevDisp + 1);
+                        tx.set(refDir, {
+                            mapa_precios: { [idProdPuntual]: [Number(pSrv.precio) || 0, pSrv.agotado ? 1 : 0] },
+                            precios_version: nextVer,
+                            disponibilidad_version: nextVer,
+                            fecha_actualizacion: new Date(nextVer).toISOString()
+                        }, { merge: true });
+                        return nextVer;
+                    });
                     delete _cacheLocales[idNegocio];
                     return { success: true, version: selloPrecio, soloPrecio: true };
                 }
 
-                const colProds = collection(db, _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos);
-                const resultado = await compilarYPublicarCatalogoAutoritativo({
-                    idNegocio,
-                    estaEnLinea: () => Boolean(navigator.onLine),
-                    leerRaizServidor: async () => {
-                        const snap = await getDocFromServer(refDir);
-                        return { exists: Boolean(snap && snap.exists()), data: snap && snap.exists() ? (snap.data() || {}) : null };
-                    },
-                    leerProductosServidor: async ({ tamanoPagina = 500 } = {}) => {
-                        const docs = [];
-                        let ultimo = null;
-                        let paginas = 0;
-                        let lecturas = 0;
-                        const paso = Math.max(50, Math.min(Number(tamanoPagina) || 500, 500));
-                        while (true) {
-                            const q = ultimo
-                                ? query(colProds, orderBy('__name__'), startAfter(ultimo), limit(paso))
-                                : query(colProds, orderBy('__name__'), limit(paso));
-                            const snap = await getDocsFromServer(q);
-                            paginas += 1;
-                            const lote = snap && Array.isArray(snap.docs) ? snap.docs : [];
-                            lecturas += Math.max(1, lote.length);
-                            for (let i = 0; i < lote.length; i++) {
-                                docs.push({ id: lote[i].id, data: lote[i].data() || {} });
+                // K3: Coalescencia single-flight por comercio para evitar compilaciones completas repetidas en paralelo
+                const idKey = String(idNegocio || '').trim();
+                if (!idKey) return { success: false, publicado: false, motivo: 'comercio_invalido' };
+                const registro = GeokatuDB.AdminService._compilacionesEnVuelo.get(idKey);
+                if (registro && !opciones.sinCoalescencia) {
+                    registro.pendienteOtra = true;
+                    return registro.promesa;
+                }
+
+                const ejecutarUnaCompilacion = async () => {
+                    if (!navigator.onLine) {
+                        try {
+                            if (typeof localStorage !== 'undefined') {
+                                localStorage.setItem(claveCatalogoPendiente(idKey), JSON.stringify({ pendiente: true, motivo: 'sin_conexion', actualizado_en_ms: Date.now() }));
                             }
-                            if (lote.length < paso) break;
-                            ultimo = lote[lote.length - 1];
+                        } catch {}
+                        return { success: false, publicado: false, pendiente: true, conservoUltimoValido: true, motivo: 'sin_conexion' };
+                    }
+
+                    // K2: Prioridad estricta al compilador autoritativo en servidor (Admin SDK -> Storage sin abrir storage.rules)
+                    if (opciones.forzarClienteDirecto !== true) {
+                        const { api } = await import('./katu/comercio.mjs');
+                        const resSrv = await api({
+                            accion: 'compilar_catalogo',
+                            conservarVersiones: opciones.conservarVersiones,
+                        }, idKey);
+                        if (resSrv && resSrv.publicado) {
+                            delete _cacheLocales[idKey];
+                            try {
+                                if (typeof localStorage !== 'undefined') {
+                                    localStorage.removeItem(claveCatalogoPendiente(idKey));
+                                    if (resSrv.version) localStorage.setItem(claveCacheVer(idKey), String(resSrv.version));
+                                }
+                            } catch {}
+                        } else if (resSrv && resSrv.pendiente !== false) {
+                            try {
+                                if (typeof localStorage !== 'undefined') {
+                                    localStorage.setItem(claveCatalogoPendiente(idKey), JSON.stringify({ pendiente: true, motivo: resSrv.motivo || 'pendiente_servidor', actualizado_en_ms: Date.now() }));
+                                }
+                            } catch {}
                         }
-                        return { completo: true, docs, lecturas, paginas };
-                    },
-                    subirJson: async ({ ruta, contenido }) => {
-                        const blobJson = new Blob([contenido], { type: 'application/json' });
-                        const refJson = ref(storage, ruta);
-                        await uploadBytes(refJson, blobJson, { contentType: 'application/json' });
-                        const url = await getDownloadURL(refJson);
-                        return { url, ruta };
-                    },
-                    eliminarJsonHuerfano: async (ruta) => {
-                        if (!ruta) return;
-                        try { await deleteObject(ref(storage, ruta)); } catch {}
-                    },
-                    publicarEnTransaccion: async (fn) => runTransaction(db, async (tx) => fn({
-                        leerRaiz: async () => {
-                            const snap = await tx.get(refDir);
+                        return resSrv;
+                    }
+
+                    // Ruta autoritativa explícita para diagnósticos/pruebas controladas (siempre vigilando 4 revisiones)
+                    const colProds = collection(db, _SCHEMA.ColeccionDirectorio + '/' + idKey + '/' + _SCHEMA.SubColeccionProductos);
+                    const resultado = await compilarYPublicarCatalogoAutoritativo({
+                        idNegocio: idKey,
+                        estaEnLinea: () => Boolean(navigator.onLine),
+                        leerRaizServidor: async () => {
+                            const snap = await getDocFromServer(refDir);
                             return { exists: Boolean(snap && snap.exists()), data: snap && snap.exists() ? (snap.data() || {}) : null };
                         },
-                        escribirRaiz: async (patch) => {
-                            tx.set(refDir, patch, { merge: true });
+                        leerProductosServidor: async ({ tamanoPagina = 500 } = {}) => {
+                            const docs = [];
+                            let ultimo = null;
+                            let paginas = 0;
+                            let lecturas = 0;
+                            const paso = Math.max(50, Math.min(Number(tamanoPagina) || 500, 500));
+                            while (true) {
+                                const q = ultimo
+                                    ? query(colProds, orderBy('__name__'), startAfter(ultimo), limit(paso))
+                                    : query(colProds, orderBy('__name__'), limit(paso));
+                                const snap = await getDocsFromServer(q);
+                                paginas += 1;
+                                const lote = snap && Array.isArray(snap.docs) ? snap.docs : [];
+                                lecturas += Math.max(1, lote.length);
+                                for (let i = 0; i < lote.length; i++) {
+                                    docs.push({ id: lote[i].id, data: lote[i].data() || {} });
+                                }
+                                if (lote.length < paso) break;
+                                ultimo = lote[lote.length - 1];
+                            }
+                            return { completo: true, docs, lecturas, paginas };
                         },
-                    })),
-                    storageLocal: typeof localStorage !== 'undefined' ? localStorage : null,
-                    esProductoValido: (p) => GeokatuDB.AdminService.esProductoTiendaValido(p),
-                });
+                        subirJson: async ({ ruta, contenido }) => {
+                            const blobJson = new Blob([contenido], { type: 'application/json' });
+                            const refJson = ref(storage, ruta);
+                            await uploadBytes(refJson, blobJson, { contentType: 'application/json' });
+                            const url = await getDownloadURL(refJson);
+                            return { url, ruta };
+                        },
+                        eliminarJsonHuerfano: async (ruta) => {
+                            if (!ruta) return;
+                            try { await deleteObject(ref(storage, ruta)); } catch {}
+                        },
+                        publicarEnTransaccion: async (fn) => runTransaction(db, async (tx) => fn({
+                            leerRaiz: async () => {
+                                const snap = await tx.get(refDir);
+                                return { exists: Boolean(snap && snap.exists()), data: snap && snap.exists() ? (snap.data() || {}) : null };
+                            },
+                            escribirRaiz: async (patch) => {
+                                tx.set(refDir, patch, { merge: true });
+                            },
+                        })),
+                        storageLocal: typeof localStorage !== 'undefined' ? localStorage : null,
+                        esProductoValido: (p) => GeokatuDB.AdminService.esProductoTiendaValido(p),
+                    });
 
-                if (resultado && resultado.publicado) {
-                    delete _cacheLocales[idNegocio];
-                }
-                return resultado;
+                    if (resultado && resultado.publicado) {
+                        delete _cacheLocales[idKey];
+                    }
+                    return resultado;
+                };
+
+                const estadoVuelo = { pendienteOtra: false, promesa: null };
+                estadoVuelo.promesa = (async () => {
+                    let ultimoRes = null;
+                    try {
+                        do {
+                            estadoVuelo.pendienteOtra = false;
+                            ultimoRes = await ejecutarUnaCompilacion();
+                        } while (estadoVuelo.pendienteOtra && ultimoRes && ultimoRes.publicado);
+                        return ultimoRes;
+                    } finally {
+                        GeokatuDB.AdminService._compilacionesEnVuelo.delete(idKey);
+                    }
+                })();
+                GeokatuDB.AdminService._compilacionesEnVuelo.set(idKey, estadoVuelo);
+                return await estadoVuelo.promesa;
             } catch (errComp) {
                 try {
                     if (typeof localStorage !== 'undefined') {
                         localStorage.setItem(claveCatalogoPendiente(idNegocio), JSON.stringify({ pendiente: true, motivo: errComp.message, actualizado_en_ms: Date.now() }));
                     }
                 } catch {}
-                console.warn("[Compilador JSON] Aviso:", errComp.message);
                 return { success: false, publicado: false, pendiente: true, conservoUltimoValido: true, error: errComp.message };
             }
         },
-        guardarProducto: async (idNegocio, idProducto, dataObj) => {
+        // K3: Importación masiva por lote aprobado con UNA sola compilación completa al final
+        importarProductosLote: async (idNegocio, listaProductos, opciones = {}) => {
+            try {
+                if (!idNegocio || !Array.isArray(listaProductos) || listaProductos.length === 0) {
+                    return { success: false, error: 'Lote vacío o comercio inválido' };
+                }
+                const rutaProds = _SCHEMA.ColeccionDirectorio + '/' + idNegocio + '/' + _SCHEMA.SubColeccionProductos;
+                const ahoraISO = new Date().toISOString();
+                const TAM_BATCH = 400;
+                const idsEscritos = [];
+                for (let i = 0; i < listaProductos.length; i += TAM_BATCH) {
+                    const tanda = listaProductos.slice(i, i + TAM_BATCH);
+                    const batch = writeBatch(db);
+                    for (let j = 0; j < tanda.length; j++) {
+                        const raw = tanda[j] || {};
+                        const idProd = raw.id_prod ? String(raw.id_prod).trim() : '';
+                        const docRef = idProd ? doc(db, rutaProds, idProd) : doc(collection(db, rutaProds));
+                        const payload = {
+                            ...raw,
+                            id_prod: docRef.id,
+                            eliminado: false,
+                            fecha_actualizacion: ahoraISO,
+                        };
+                        batch.set(docRef, payload, { merge: true });
+                        idsEscritos.push(docRef.id);
+                    }
+                    await batch.commit();
+                }
+                const compilacion = opciones.compilarAlFinal === false
+                    ? { skipped: true }
+                    : await GeokatuDB.AdminService.compilarCatalogoJSON(idNegocio, false, { sinCoalescencia: true });
+                return { success: true, importados: idsEscritos.length, ids: idsEscritos, compilacion };
+            } catch (e) {
+                return { success: false, error: e.message };
+            }
+        },
+        guardarProducto: async (idNegocio, idProducto, dataObj, opciones = {}) => {
             try {
                 if(!idProducto){
                     const info=await GeokatuDB.LocalService.getDetails(idNegocio);
@@ -2108,7 +2215,11 @@ obtenerContactoComercio: async (idNegocio) => {
                     }
                 } catch (eCache) {}
 
-                GeokatuDB.AdminService.compilarCatalogoJSON(idNegocio, false).catch(() => {});
+                if (!(opciones && opciones.omitirCompilacion === true)) {
+                    const llavesGuardado = Object.keys(dataObj || {});
+                    const soloPrecioOEstadoEdit = Boolean(idProducto) && llavesGuardado.length > 0 && llavesGuardado.every(k => ['precio', 'agotado', 'stock_actual', 'fecha_actualizacion'].includes(k));
+                    GeokatuDB.AdminService.compilarCatalogoJSON(idNegocio, soloPrecioOEstadoEdit, soloPrecioOEstadoEdit ? { idProducto, dataObj } : {}).catch(() => {});
+                }
                 if (!idProducto) {
                     try {
                         await setDoc(doc(db, "sistema", "metricas_red"), {
