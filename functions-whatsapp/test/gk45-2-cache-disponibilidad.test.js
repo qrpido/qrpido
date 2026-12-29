@@ -352,7 +352,7 @@ test('GK45.2 · Integración estática en core-db.js, negocio.html y sw.js v45-2
   assert.ok(!neg.includes("Solo hay ") && !neg.includes("stockDisponible"));
 
   const sw = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes('geokatu-cache-v45-3-3-gk45'));
+  assert.ok(sw.includes('geokatu-cache-v45-3-4-gk45'));
   assert.ok(sw.includes('/katu/catalogo-publico-policy.mjs'));
 });
 

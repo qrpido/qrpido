@@ -18,7 +18,7 @@ test('GK45.3.3-C INI-01 · public/negocio.html elimina todos los alert/confirm/p
 
 test('GK45.3.3-C INI-02 · public/sw.js sin 404, sin duplicados de query, versión v45-3-3 y exclusiones intactas', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_NAME = 'geokatu-cache-v45-3-3-gk45';"));
+  assert.ok(sw.includes("const CACHE_NAME = 'geokatu-cache-v45-3-4-gk45';"));
   assert.equal(sw.includes('directorio_matriz.json'), false, 'No debe precachear directorio_matriz.json inexistente');
 
   const mArr = /const urlsToCache = \[([\s\S]*?)\];/.exec(sw);
