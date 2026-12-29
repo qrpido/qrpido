@@ -681,6 +681,13 @@ request.resource.data.keys().hasAll(['actorUid','ticket','kind','at'])
       allow read: if true;
       allow write: if false;
     }
+    // Directorio único de @nombreusuario (lectura puntual pública para /usuario; escritura exclusiva servidor por transacción)
+    match /wa_handles/{handle} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
     match /wa_tenants/{tenantId} {
       allow get: if isAuthenticated() && (
         isSuperAdmin() ||

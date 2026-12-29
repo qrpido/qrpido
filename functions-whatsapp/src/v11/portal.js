@@ -1,5 +1,6 @@
 'use strict';
 const { signup } = require('./signup');
+const { verificarDisponibilidadHandle, reservarHandle } = require('./handles');
 const { providers } = require('./router');
 const { check } = require('./graph');
 const { evaluarAppCheck } = require('../security/appCheckMonitor');
@@ -33,6 +34,12 @@ function handler({ db, key, box, verify, verifyAppCheck, getBucket = null, subir
       let result;
       if(action==='comercio'){
         result=await require('../comercio/portal').comercio(db,uid,b,{session,getBucket,subirJsonOverride,eliminarObjetoOverride});
+      } else if (action === 'handle-disponible') {
+        result = await verificarDisponibilidadHandle(db, uid, b.handle);
+      } else if (action === 'handle-reservar') {
+        const out = await reservarHandle(db, uid, b.handle);
+        if (!out.ok) return res.status(out.status || 400).json(out);
+        result = out;
       } else if (['inicio', 'finalizar'].includes(action)) {
         check(session.email_verified === true, 'VERIFICA_CORREO');
         result = await connect(uid, action, b);
