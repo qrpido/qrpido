@@ -2709,6 +2709,39 @@ obtenerContactoComercio: async (idNegocio) => {
      * @namespace RadarService
      */
     RadarService: {
+        resolverHandle: async (rawHandle) => {
+            const handle = String(rawHandle || '').trim().replace(/^@+/, '').toLowerCase();
+            if (!/^[a-z0-9][a-z0-9_-]{1,28}[a-z0-9]$/.test(handle)) {
+                return { success: false, error: 'HANDLE_INVALIDO', handle };
+            }
+            const cacheKey = 'geokatu_handle_map_' + handle;
+            let cachedId = '';
+            try {
+                cachedId = localStorage.getItem(cacheKey) || '';
+            } catch (_) {}
+            if (typeof navigator !== 'undefined' && navigator.onLine === false && cachedId) {
+                return { success: true, handle, comercioId: cachedId, fromCache: true };
+            }
+            try {
+                const snap = await getDoc(doc(db, 'wa_handles', handle));
+                if (!snap.exists()) {
+                    try { localStorage.removeItem(cacheKey); } catch (_) {}
+                    return { success: false, error: 'HANDLE_NO_ENCONTRADO', handle };
+                }
+                const data = snap.data() || {};
+                const comercioId = String(data.comercioId || '').trim();
+                if (!comercioId) {
+                    return { success: false, error: 'HANDLE_SIN_COMERCIO', handle };
+                }
+                try { localStorage.setItem(cacheKey, comercioId); } catch (_) {}
+                return { success: true, handle, comercioId };
+            } catch (err) {
+                if (cachedId) {
+                    return { success: true, handle, comercioId: cachedId, fromCache: true };
+                }
+                return { success: false, error: (err && err.message) || 'ERROR_RED', handle };
+            }
+        },
         obtenerNegocio: async (idNegocio, opciones = {}) => {
             return await GeokatuDB.LocalService.getDetails(idNegocio, opciones);
         },

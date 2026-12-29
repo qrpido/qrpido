@@ -403,6 +403,14 @@
           "functionId": "pyrorigPuenteAgente",
           "region": "us-central1"
         }
+      },
+      {
+        "regex": "^/@?([A-Za-z0-9][A-Za-z0-9_-]{1,28}[A-Za-z0-9])/panel/?$",
+        "destination": "/activar.html"
+      },
+      {
+        "regex": "^/@?([A-Za-z0-9][A-Za-z0-9_-]{1,28}[A-Za-z0-9])/?$",
+        "destination": "/negocio.html"
       }
     ],
     "redirects": [

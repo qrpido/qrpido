@@ -139,3 +139,31 @@ test('Handles: endpoints en portal.js y blindaje en firestore.rules', async () =
   const rules = fs.readFileSync(path.resolve(__dirname, '../../firestore.rules'), 'utf8');
   assert.match(rules, /match \/wa_handles\/\{handle\}[\s\S]*allow get:\s*if true;[\s\S]*allow list:\s*if false;[\s\S]*allow create, update, delete:\s*if false;/);
 });
+
+
+test('Handles: rewrites en firebase.json y rutas absolutas en activar.html / negocio.html', () => {
+  const root = path.resolve(__dirname, '../..');
+  const fb = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
+  const rewrites = fb.hosting?.rewrites || [];
+  const idxApi = rewrites.findIndex((r) => r.source === '/api/wa/v11/**');
+  const idxPanel = rewrites.findIndex((r) => r.destination === '/activar.html' && r.regex);
+  const idxVitrina = rewrites.findIndex((r) => r.destination === '/negocio.html' && r.regex);
+  assert.ok(idxApi >= 0 && idxPanel > idxApi && idxVitrina > idxPanel, 'Orden de rewrites inválido');
+
+  const rePanel = new RegExp(rewrites[idxPanel].regex);
+  const reVitrina = new RegExp(rewrites[idxVitrina].regex);
+  assert.equal(reVitrina.test('/elrayo'), true);
+  assert.equal(reVitrina.test('/@elrayo/'), true);
+  assert.equal(reVitrina.test('/wa-cmv/app.js'), false);
+  assert.equal(reVitrina.test('/manifest.json'), false);
+  assert.equal(rePanel.test('/elrayo/panel'), true);
+  assert.equal(rePanel.test('/@elrayo/panel/'), true);
+
+  const actHtml = fs.readFileSync(path.join(root, 'public/activar.html'), 'utf8');
+  assert.equal(actHtml.includes('./wa-cmv/'), false, 'activar.html no debe usar rutas relativas ./wa-cmv/');
+
+  const negHtml = fs.readFileSync(path.join(root, 'public/negocio.html'), 'utf8');
+  assert.match(negHtml, /import\('\/core-db\.js'\)/);
+  assert.match(negHtml, /resolverHandle/);
+  assert.match(negHtml, /gk-handle-404-box/);
+});

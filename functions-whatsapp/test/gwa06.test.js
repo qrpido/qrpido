@@ -36,8 +36,8 @@ test('GWA-06 + GWA-09b + GWA-10 r6: Auditoría estricta de UI Zero-Scroll 100dvh
     assert.match(html, /src="\/wa-cmv\/sdk\/firebase-app-compat\.js"/);
     assert.match(html, /src="\/wa-cmv\/sdk\/firebase-auth-compat\.js"/);
     assert.match(html, /src="\/__\/firebase\/init\.js"/);
-    assert.match(html, /src="\.\/wa-cmv\/wizard\.js"/);
-    assert.match(html, /src="\.\/wa-cmv\/auditor-tinder\.js"/);
+    assert.match(html, /src="\.?\/wa-cmv\/wizard\.js"/);
+    assert.match(html, /src="\.?\/wa-cmv\/auditor-tinder\.js"/);
     assert.match(html, /id="auth-gate-banner"/);
     assert.match(html, /Inicia sesión en GEOKATU/);
     assert.match(html, /id="webhook-url-display"/);

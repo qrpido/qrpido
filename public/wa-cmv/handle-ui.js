@@ -74,6 +74,17 @@
       var linkCat = document.getElementById('eco-link-catalogo');
       if (linkCat) linkCat.setAttribute('href', '/' + h);
       btnCopiar.hidden = false;
+      try {
+        if (window.top === window.self && window.history && window.history.replaceState) {
+          var p = (window.location.pathname || '').replace(/\/+$/, '');
+          if (p === '/activar' || p === '/activar.html' || /^\/@?[a-z0-9][a-z0-9_-]{1,28}[a-z0-9]\/panel$/i.test(p)) {
+            var destino = '/' + h + '/panel' + (window.location.search || '');
+            if (window.location.pathname + (window.location.search || '') !== destino) {
+              window.history.replaceState(null, '', destino);
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     async function postHandle(action, body) {

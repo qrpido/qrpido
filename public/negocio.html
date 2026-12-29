@@ -4,17 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cargando Comercio... | Geokatu</title>
-    <link rel="manifest" href="manifest.json">
+    <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#ff6b00">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=v6">
 
     
     <!-- Hojas de Estilos Base -->
-    <link rel="stylesheet" href="negocio.css">
-    <link rel="stylesheet" href="catalogo-experiencia.css?v=carrito-compacto-655b3a4">
-    <script src="./catalogo-experiencia.js?v=carrito-compacto-655b3a4"></script>
-    <script src="./branding-cuarzos.js"></script>
-    <link rel="stylesheet" href="./maplibre-gl.css" />
+    <link rel="stylesheet" href="/negocio.css">
+    <link rel="stylesheet" href="/catalogo-experiencia.css?v=carrito-compacto-655b3a4">
+    <script src="/catalogo-experiencia.js?v=carrito-compacto-655b3a4"></script>
+    <script src="/branding-cuarzos.js"></script>
+    <link rel="stylesheet" href="/maplibre-gl.css" />
     <!-- MapLibre se descarga solo cuando se abre el selector de ubicación. -->
 
     <!-- Estilos Contextuales para el Modo Edición en Vivo del Dueño -->
@@ -665,9 +665,9 @@
             crearPresupuestoInmutable as crearPresupuestoInmutableGK,
             verificarPresupuestoVigenteParaEnvio as verificarPresupuestoEnvioGK,
             construirMensajesDesdePresupuesto as construirMensajesPresupuestoGK,
-        } from './katu/catalogo-publico-policy.mjs';
-        const serviciosListos = import('./core-db.js').then(module => { GeokatuDB = module.default; });
-       import './estudio-imagen-universal.js';
+        } from '/katu/catalogo-publico-policy.mjs';
+        const serviciosListos = import('/core-db.js').then(module => { GeokatuDB = module.default; });
+       import '/estudio-imagen-universal.js';
 
 
         window.sanitizarTexto = function(texto) {
@@ -843,7 +843,52 @@
         let productoEnEdicionInSitu = null;
 
          const urlParams = new URLSearchParams(window.location.search);
- let idNegocio = urlParams.get('id') || 'acefama-pereira';
+ const _pathLimpioGK = (window.location.pathname || '/').replace(/\/+$/, '');
+ const _mHandleGK = /^\/@?([A-Za-z0-9][A-Za-z0-9_-]{1,28}[A-Za-z0-9])$/.exec(_pathLimpioGK);
+ const _rutasSistemaGK = /^(negocio|activar|admin|index|geo|pos|wms|edt|agenda|kyc|metricas|pasarelas|oficinaempleado|pyrorig|terminos|tramites|topografia|offline|onboarding-geokatu)$/i;
+ const _handleRutaGK = (!urlParams.get('id') && _mHandleGK && !_rutasSistemaGK.test(_mHandleGK[1]))
+   ? _mHandleGK[1].toLowerCase()
+   : '';
+ if (_handleRutaGK && window.history && window.history.replaceState) {
+   const _canonico = '/' + _handleRutaGK + (window.location.search || '');
+   if (window.location.pathname + (window.location.search || '') !== _canonico) {
+     window.history.replaceState(null, '', _canonico);
+   }
+ }
+ let _cacheHandleId = '';
+ if (_handleRutaGK) {
+   try { _cacheHandleId = localStorage.getItem('geokatu_handle_map_' + _handleRutaGK) || ''; } catch (_) {}
+ }
+ let idNegocio = urlParams.get('id') || _cacheHandleId || (_handleRutaGK ? '' : 'acefama-pereira');
+
+ const handleResueltoGK = (async function () {
+   if (!_handleRutaGK) return { ok: true, id: idNegocio };
+   await serviciosListos;
+   const rH = await GeokatuDB.RadarService.resolverHandle(_handleRutaGK);
+   if (rH && rH.success && rH.comercioId) {
+     idNegocio = rH.comercioId;
+     return { ok: true, id: idNegocio, handle: _handleRutaGK };
+   }
+   const cont = document.getElementById('catalogo-contenedor');
+   if (cont) {
+     cont.replaceChildren();
+     const box = document.createElement('div');
+     box.className = 'gk-handle-404-box';
+     const h3 = document.createElement('h3');
+     h3.className = 'gk-handle-404-title';
+     h3.textContent = '@' + _handleRutaGK + ' no encontrado';
+     const p = document.createElement('p');
+     p.className = 'gk-handle-404-text';
+     p.textContent = 'Este enlace aún no tiene un negocio certificado en Geokatu.';
+     const a = document.createElement('a');
+     a.href = '/activar';
+     a.className = 'gk-handle-404-btn';
+     a.textContent = 'Registrar este @nombreusuario';
+     box.append(h3, p, a);
+     cont.appendChild(box);
+   }
+   return { ok: false, handle: _handleRutaGK };
+ })();
  const esEmbedOficina = urlParams.get('embed') === 'oficina';
  if (esEmbedOficina) {
  const btnRadarVolver = document.querySelector('.btn-radar-volver');
@@ -1108,6 +1153,8 @@
 
         let revisionSesionCatalogo = 0;
         serviciosListos.then(() => GeokatuDB.SecurityService.observarEstadoSesion(async (user) => {
+            const _resH = await handleResueltoGK;
+            if (!_resH.ok) return;
             const revision = ++revisionSesionCatalogo;
             let autorizado = Boolean(user && user.uid === idNegocio);
             if (user && !autorizado) {
@@ -1499,6 +1546,8 @@
 
         async function construirTienda() {
             try {
+                const _resH = await handleResueltoGK;
+                if (!_resH.ok) return;
                 syncCatalogoGK.cambiarComercio(idNegocio);
                 var bannerOff = document.getElementById('offline-banner');
                 if (bannerOff) bannerOff.classList.toggle('activo', !navigator.onLine);
