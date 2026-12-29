@@ -134,7 +134,7 @@ test('SA-12 Contratos HTML raiz (index.html + geo.html + edt.html), CSP y Servic
     '/edt/v-edt-vivo-1/superapp-shell.mjs?v=sa12',
     '/edt/v-edt-vivo-1/superapp-sync.mjs?v=sa12',
     '/edt/v-edt-vivo-1/superapp-billetera.mjs?v=sa12',
-    '/geokatu-whatsapp-cmv',
+    '/activar',
     '/wa-cmv/embed-bridge.js',
   ]) {
     assert.ok(swRoot.includes(asset), `Falta en SW raiz v24: ${asset}`);
@@ -782,7 +782,7 @@ test('SA-12 Disena tu Agente WhatsApp (validacion estricta, archivos sin video, 
   const onbTxt = fs.readFileSync('public/katu/katu-onboarding.mjs', 'utf8');
   const shellTxt = fs.readFileSync('public/edt/v-edt-vivo-1/superapp-shell.mjs', 'utf8');
   const shellCss = fs.readFileSync('public/edt/v-edt-vivo-1/superapp-shell.css', 'utf8');
-  const waHtml = fs.readFileSync('public/geokatu-whatsapp-cmv.html', 'utf8');
+  const waHtml = fs.readFileSync('public/activar.html', 'utf8');
   const waZs = fs.readFileSync('public/katu/katu-wa-zeroscroll.js', 'utf8');
   const swRoot = fs.readFileSync('public/sw.js', 'utf8');
   const indexes = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8'));

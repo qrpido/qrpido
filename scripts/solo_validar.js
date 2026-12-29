@@ -40,7 +40,7 @@ const ARCHIVOS_PAQUETE = [
   'functions-whatsapp/src/limits/limitEvaluator.js',
   'functions-whatsapp/src/limits/rateLimiter.js',
   'functions-whatsapp/src/cmv/cmvPipeline.js',
-  'public/geokatu-whatsapp-cmv.html',
+  'public/activar.html',
   'public/wa-cmv/styles.css',
   'public/wa-cmv/app.js',
   'config/wa_tenants.limites.calibracion.template.json',
