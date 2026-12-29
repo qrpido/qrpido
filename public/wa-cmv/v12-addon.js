@@ -215,7 +215,18 @@
     grid.appendChild(cardZip);
 
     section.appendChild(grid);
-    host.appendChild(section);
+    if (host.classList && host.classList.contains('view-inner')) {
+      const details = el('details', 'gk-accordion');
+      details.setAttribute('data-accordion-for', 'gk12-panel-root');
+      const summary = el('summary');
+      summary.appendChild(el('span', '', 'Herramientas avanzadas · Conciliacion y auditoria'));
+      summary.appendChild(el('span', 'gk-accordion-hint', 'Ver detalle'));
+      details.appendChild(summary);
+      details.appendChild(section);
+      host.appendChild(details);
+    } else {
+      host.appendChild(section);
+    }
 
     function renderTickets(tickets) {
       listaTickets.textContent = '';

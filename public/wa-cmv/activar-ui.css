@@ -306,3 +306,22 @@
   background: transparent;
   box-shadow: none;
 }
+
+
+/* Respaldo anti-inyeccion legada y estilo del acordeon GWA-12 */
+#wa-zs-launchpad,
+#wa-zs-modal-bg {
+  display: none !important;
+}
+
+#view-estado:has(#auth-home-banner:not([hidden])) #gk12-panel-root {
+  display: none;
+}
+
+.gk-accordion > #gk12-panel-root {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

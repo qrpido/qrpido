@@ -126,6 +126,7 @@
   }
 
   function montarLaunchpadZeroScroll() {
+    if (document.getElementById('card-handle-negocio') || document.querySelector('.gk-auth-hero')) return;
     var view = document.getElementById('view-estado');
     if (!view || document.getElementById('wa-zs-launchpad')) return;
     inyectarEstilosZeroScroll();
