@@ -1,0 +1,308 @@
+/* ==========================================================================
+   GEOKATU /activar · Linea visual 1A (Puerta de acceso) y 1B (Inicio)
+   Alineada a public/landing-geokatu.css (CSP estricto, 100dvh, 0 CDN, 0 emojis)
+   ========================================================================== */
+:root {
+  --gk-bg: #07090e;
+  --gk-surface: rgba(15, 20, 31, 0.88);
+  --gk-surface-elevated: rgba(20, 26, 40, 0.94);
+  --gk-border: rgba(255, 255, 255, 0.09);
+  --gk-border-strong: rgba(255, 255, 255, 0.16);
+  --gk-wa: #25d366;
+  --gk-wa-soft: rgba(37, 211, 102, 0.14);
+  --gk-orange: #ff6b00;
+  --gk-orange-deep: #e85900;
+  --gk-text: #ffffff;
+  --gk-muted: #98a6bd;
+  --gk-brand-gray: #a8b3c5;
+}
+
+#app-root {
+  background:
+    radial-gradient(circle at 18% 6%, rgba(255, 107, 0, 0.14), transparent 38%),
+    radial-gradient(circle at 86% 24%, rgba(37, 211, 102, 0.09), transparent 36%),
+    var(--gk-bg);
+}
+
+/* Barra superior más limpia y aireada */
+.topbar {
+  background: rgba(7, 9, 14, 0.9);
+  border-bottom: 1px solid var(--gk-border);
+}
+
+#view-estado .view-inner {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 14px 14px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* === 1A · PUERTA DE ACCESO HERO (MISMO ADN DE LA PORTADA) === */
+#view-estado .auth-banner.gk-auth-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 107, 0, 0.28);
+  background:
+    radial-gradient(circle at 85% 12%, rgba(37, 211, 102, 0.16), transparent 48%),
+    radial-gradient(circle at 12% 95%, rgba(255, 107, 0, 0.16), transparent 52%),
+    var(--gk-surface-elevated);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+#view-estado .auth-banner.gk-auth-hero[hidden] {
+  display: none;
+}
+
+.gk-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gk-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gk-brand-gray);
+}
+
+.gk-rubro-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--gk-wa-soft);
+  border: 1px solid rgba(37, 211, 102, 0.36);
+  color: var(--gk-wa);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.gk-rubro-pill[hidden] {
+  display: none;
+}
+
+.gk-hero-title {
+  margin: 0;
+  font-size: 1.65rem;
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--gk-text);
+  text-transform: uppercase;
+}
+
+.gk-hero-title-accent {
+  display: block;
+  color: var(--gk-wa);
+}
+
+.gk-hero-copy {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--gk-muted);
+}
+
+.gk-steps-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gk-steps-strip li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--gk-border);
+  font-size: 0.74rem;
+  line-height: 1.25;
+  color: #dbe4f3;
+}
+
+.gk-step-num {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--gk-wa);
+  letter-spacing: 0.06em;
+}
+
+.gk-btn-google-hero {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  border: 0;
+  background: linear-gradient(135deg, var(--gk-orange), var(--gk-orange-deep));
+  color: #ffffff;
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(255, 107, 0, 0.34);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.gk-btn-google-hero:active {
+  transform: scale(0.98);
+  filter: brightness(0.95);
+}
+
+/* Modo enfoque 1A: mientras no inicia sesión, oculta métricas y tarjetas secundarias */
+#view-estado:has(#auth-home-banner:not([hidden])) #card-tarea-auditoria,
+#view-estado:has(#auth-home-banner:not([hidden])) #card-actividad-mes,
+#view-estado:has(#auth-home-banner:not([hidden])) #card-estado-negocio,
+#view-estado:has(#auth-home-banner:not([hidden])) .gk-accordion {
+  display: none;
+}
+
+/* === 1B · INICIO LIMPIO DEL COMERCIANTE === */
+#view-estado .card {
+  border-radius: 18px;
+  padding: 16px;
+  border: 1px solid var(--gk-border);
+  background: var(--gk-surface);
+}
+
+#view-estado .card-handle-cta {
+  border-color: rgba(37, 211, 102, 0.24);
+  background:
+    radial-gradient(circle at 95% 0%, rgba(37, 211, 102, 0.1), transparent 45%),
+    var(--gk-surface-elevated);
+}
+
+.gk-url-preview {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(7, 9, 14, 0.72);
+  border: 1px solid var(--gk-border);
+  font-size: 0.88rem;
+  color: var(--gk-muted);
+  word-break: break-all;
+}
+
+.gk-url-preview strong {
+  color: var(--gk-wa);
+  font-weight: 800;
+}
+
+#view-estado .progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#view-estado .progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gk-wa), #00ff64);
+  transition: width 0.28s ease;
+}
+
+#view-estado .btn-primary,
+#view-estado .btn-secondary {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+#view-estado .btn-primary {
+  background: linear-gradient(135deg, var(--gk-orange), var(--gk-orange-deep));
+  color: #ffffff;
+  border: 0;
+}
+
+#view-estado .btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--gk-border-strong);
+  color: var(--gk-text);
+}
+
+#view-estado .kpi-grid {
+  gap: 10px;
+}
+
+#view-estado .kpi-tile {
+  border-radius: 13px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--gk-border);
+}
+
+#view-estado .kpi-tile.kpi-accent {
+  border-color: rgba(37, 211, 102, 0.28);
+  background: rgba(37, 211, 102, 0.08);
+}
+
+#view-estado .kpi-tile.kpi-accent .kpi-value {
+  color: var(--gk-wa);
+}
+
+/* Acordeones limpios para herramientas avanzadas sin saturar 1B */
+.gk-accordion {
+  border-radius: 18px;
+  border: 1px solid var(--gk-border);
+  background: rgba(16, 21, 33, 0.62);
+  overflow: hidden;
+}
+
+.gk-accordion > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #dce5f2;
+  user-select: none;
+}
+
+.gk-accordion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gk-accordion-hint {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--gk-muted);
+}
+
+.gk-accordion[open] > summary {
+  border-bottom: 1px solid var(--gk-border);
+  color: var(--gk-text);
+}
+
+.gk-accordion .card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

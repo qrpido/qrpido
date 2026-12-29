@@ -40,7 +40,33 @@
     return { ok: true, handle: h };
   }
 
+  function pintarRubroLanding() {
+    var pill = document.getElementById('auth-rubro-pill');
+    if (!pill) return;
+    var etiqueta = '';
+    try {
+      var qs = new URLSearchParams(window.location.search || '');
+      etiqueta = (qs.get('negocio') || qs.get('categoria') || '').trim();
+      if (!etiqueta) {
+        var raw = window.localStorage.getItem('geokatu_pref_landing');
+        if (raw) {
+          var p = JSON.parse(raw);
+          if (p && (!p.ts || Date.now() - Number(p.ts) < 30 * 60 * 1000)) {
+            etiqueta = String(p.negocio || p.categoria || '').trim();
+          }
+        }
+      }
+    } catch (_) {}
+    if (etiqueta) {
+      pill.textContent = 'Perfil listo: ' + etiqueta;
+      pill.hidden = false;
+    } else {
+      pill.hidden = true;
+    }
+  }
+
   function montar() {
+    pintarRubroLanding();
     var input = document.getElementById('input-handle-usuario');
     var badge = document.getElementById('handle-status-badge');
     var slugEl = document.getElementById('handle-preview-slug');

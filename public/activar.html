@@ -13,6 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=v6">
   <link rel="stylesheet" href="/wa-cmv/v12-addon.css?v=v12c">
+  <link rel="stylesheet" href="/wa-cmv/activar-ui.css">
 </head>
 <body>
   <div id="app-root">
@@ -47,14 +48,26 @@
       <section class="tab-view scroll-container-y is-active" data-view="estado" id="view-estado" aria-label="Resumen de tu asistente">
         <div class="view-inner">
           <!-- Acceso directo con Google cuando no hay sesión -->
-          <div class="auth-banner" id="auth-home-banner" hidden role="status" aria-live="polite">
-            <div>
-              <p class="auth-banner-title">Inicia sesión para guardar tu asistente</p>
-              <p class="auth-banner-text">Usa tu cuenta de Google para configurar tu negocio y activar tu número de WhatsApp.</p>
+          <div class="auth-banner gk-auth-hero" id="auth-home-banner" hidden role="status" aria-live="polite">
+            <div class="gk-hero-top">
+              <span class="gk-eyebrow">GEOKATU · PASO 1</span>
+              <span class="gk-rubro-pill" id="auth-rubro-pill" hidden></span>
             </div>
-            <button type="button" class="btn-google" data-google-login="1">
-              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-              <span>Entrar con Google</span>
+            <h1 class="gk-hero-title">
+              ACTIVA TU WHATSAPP
+              <span class="gk-hero-title-accent">EN 2 MINUTOS</span>
+            </h1>
+            <p class="gk-hero-copy">
+              Entra con Google para reservar tu enlace único, revisar cómo responde tu asistente y conectar tu número.
+            </p>
+            <ol class="gk-steps-strip">
+              <li><span class="gk-step-num">01</span><span>Tu @nombre</span></li>
+              <li><span class="gk-step-num">02</span><span>Tus respuestas</span></li>
+              <li><span class="gk-step-num">03</span><span>Tu WhatsApp</span></li>
+            </ol>
+            <button type="button" class="btn-google gk-btn-google-hero" data-google-login="1">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+              <span>Continuar con Google</span>
             </button>
           </div>
 
@@ -70,7 +83,7 @@
               </div>
               <span class="badge" id="handle-status-badge">Sin asignar</span>
             </div>
-            <p class="row-meta" id="handle-preview-url">www.geokatu.com/<strong id="handle-preview-slug">tunegocio</strong></p>
+            <p class="gk-url-preview" id="handle-preview-url"><span>www.geokatu.com/</span><strong id="handle-preview-slug">tunegocio</strong></p>
             <div class="handle-input-row">
               <span class="handle-at" aria-hidden="true">@</span>
               <input
@@ -102,13 +115,13 @@
                   <path d="M9 11l3 3L22 4"/>
                   <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
                 </svg>
-                <h2>Revisión de respuestas</h2>
+                <h2>Revisa cómo responde</h2>
               </div>
               <span class="badge" id="auditoria-estado-badge">0%</span>
             </div>
             <p class="row-meta" id="auditoria-estado-texto">Aprueba o ajusta cómo responde tu asistente deslizando las tarjetas antes de encenderlo.</p>
             <div class="progress-track">
-              <div class="progress-fill" id="auditoria-estado-fill" style="width: 0%"></div>
+              <div class="progress-fill" id="auditoria-estado-fill"></div>
             </div>
             <div class="action-row">
               <button type="button" class="btn-primary" id="btn-continuar-auditoria">Continuar revisión</button>
@@ -117,20 +130,20 @@
           </article>
 
           <!-- Resumen de Actividad -->
-          <article class="card glass">
+          <article class="card glass" id="card-actividad-mes">
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
-                <h2>Actividad del mes</h2>
+                <h2>Tu mes en WhatsApp</h2>
               </div>
               <span class="badge" id="periodo-badge">2026-12</span>
             </div>
 
             <div class="kpi-grid">
               <div class="kpi-tile">
-                <span class="kpi-label">Mensajes (Recib. / Env.)</span>
+                <span class="kpi-label">Mensajes</span>
                 <strong class="kpi-value" id="kpi-mensajes">0 / 0</strong>
               </div>
               <div class="kpi-tile">
@@ -142,7 +155,7 @@
                 <strong class="kpi-value" id="kpi-preordenes">0</strong>
               </div>
               <div class="kpi-tile kpi-accent">
-                <span class="kpi-label">Respuestas al instante</span>
+                <span class="kpi-label">Respondidos solos</span>
                 <strong class="kpi-value" id="kpi-capa0-pct">0%</strong>
               </div>
               <div class="kpi-tile kpi-ok">
@@ -157,7 +170,7 @@
           </article>
 
           <!-- Estado de tu negocio -->
-          <article class="card glass">
+          <article class="card glass" id="card-estado-negocio">
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -174,7 +187,12 @@
             </div>
           </article>
           <!-- ETAPA 1: ANALYTICS POR LOGROS + CALIBRADOR DE HUECOS (1 lectura wa11_stats) -->
-          <article class="card glass" id="card-analytics-huellas" aria-labelledby="heading-analytics-huellas">
+          <details class="gk-accordion" data-accordion-for="card-analytics-huellas">
+            <summary>
+              <span>Estadísticas y oportunidades</span>
+              <span class="gk-accordion-hint">Ver detalle</span>
+            </summary>
+            <article class="card glass" id="card-analytics-huellas" aria-labelledby="heading-analytics-huellas">
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -184,7 +202,7 @@
                 </svg>
                 <h2 id="heading-analytics-huellas">Analytics por logros</h2>
               </div>
-              <span class="badge badge-ok" id="stats-nicho-badge">0 PII · $0 tokens</span>
+              <span class="badge badge-ok" id="stats-nicho-badge">Privado · $0 extra</span>
             </div>
             <p class="row-meta" id="stats-resumen-texto">Huella de botones y cierres del mes actual sin almacenar conversaciones privadas.</p>
 
@@ -215,15 +233,21 @@
 
             <div class="stats-section">
               <div class="card-header">
-                <strong class="stats-subtitle">Calibrador de huecos (pasos a humano)</strong>
+                <strong class="stats-subtitle">Consultas pasadas a ti</strong>
                 <button type="button" class="btn-ghost btn-xs" id="btn-stats-calibrar">Ajustar respuestas</button>
               </div>
               <div class="list-stack" id="stats-huecos-list"></div>
             </div>
           </article>
+          </details>
 
           <!-- ETAPA 1: DEMOSTRADOR EN VIVO + ECOSISTEMA GEOKATU -->
-          <article class="card glass demo-eco-card" id="card-demo-ecosistema" aria-labelledby="heading-demo-eco">
+          <details class="gk-accordion" data-accordion-for="card-demo-ecosistema">
+            <summary>
+              <span>Demostración y módulos GEOKATU</span>
+              <span class="gk-accordion-hint">Explorar</span>
+            </summary>
+            <article class="card glass demo-eco-card" id="card-demo-ecosistema" aria-labelledby="heading-demo-eco">
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -267,6 +291,7 @@
               </a>
             </div>
           </article>
+          </details>
         </div>
       </section>
 
