@@ -14,6 +14,11 @@ const { transcribirNotaVoz } = require('./voiceTranscriber');
 const { registrarHuellaEnBatch, normalizarEtiquetaCierre, calcularTiempoColombia } = require('./huellas');
 const { COLECCIONES_V12 } = require('../v12/commercialEngine');
 const {
+  ESTADOS_ACTIVOS_RETOMA,
+  esDespedidaOCierreUsuario,
+  calcularProximaAccionMs,
+} = require('../v12/retomaScheduler');
+const {
   extraerDatosCandidatosTexto,
   calcularHashComprobante,
   crearTicketConciliacionEdt,
@@ -24,6 +29,7 @@ const day = 86400000,
 const phase = { accepted: 1, sent: 2, failed: 3, delivered: 4, read: 5 };
 function inbox({ db, key, route, api = graph, now = Date.now, transcribe = transcribirNotaVoz }) {
   const head = (uid, c) => db.doc('wa11_inbox/' + uid + '/wa11_chats/' + c);
+  const sessDoc = (uid, c) => db.collection(COLECCIONES_V12.sessions).doc(uid + '__' + c);
   const msg = (h, id) => h.collection('wa11_text').doc(id);
   const counter = (uid, p) => db.doc('wa_telemetria_uso/' + uid + '_' + p);
   async function accept(messages, payload, scope) {
@@ -56,6 +62,15 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
                   expiresAt: new Date(at + day),
                 });
                 tx.update(h, { human: true, epoch: inc(1), reason: 'manual', revision: inc(1) });
+                tx.set(sessDoc(uid, hash(uid + ':' + e.to)), {
+                  comercioId: uid,
+                  chat: hash(uid + ':' + e.to),
+                  handoff_activo: true,
+                  handoff_motivo: 'echo_whatsapp',
+                  ultimo_emisor: 'owner',
+                  proxima_accion_ms: null,
+                  actualizado_en_ms: now(),
+                }, { merge: true });
               });
             }
           }
@@ -162,20 +177,25 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
           });
         });
 
-        if (t.v12_comercial === true) {
-          await db.collection(COLECCIONES_V12.sessions).doc(`${uid}__${chat}`).set(
-            {
-              comercioId: uid,
-              chat,
-              last_user_msg_ms: ts,
-              ventana_24h_expira_en_ms: ts + day,
-              retoma_count: 0,
-              proxima_accion_ms: ts + 15 * 60 * 1000,
-              actualizado_en_ms: time,
-              expiresAt: new Date(time + 2 * day),
-            },
-            { merge: true }
-          ).catch(() => {});
+        {
+          const textoEntrante = String(m.text || '').trim();
+          const esDespedida = esDespedidaOCierreUsuario(textoEntrante);
+          const patchSess = {
+            comercioId: uid,
+            chat,
+            last_user_msg_ms: ts,
+            ventana_24h_expira_en_ms: ts + day,
+            ultimo_emisor: 'cliente',
+            retoma_count: 0,
+            proxima_accion_ms: null,
+            actualizado_en_ms: time,
+            expiresAt: new Date(time + 2 * day),
+          };
+          if (esDespedida) {
+            patchSess.estado_comercial = 'CERRADO_USUARIO';
+            patchSess.motivo_cierre = 'despedida_usuario';
+          }
+          await sessDoc(uid, chat).set(patchSess, { merge: true }).catch(() => {});
         }
       } catch (err) {
         const cid = item.slice(0, 16);
@@ -197,7 +217,10 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
   async function dispatch(uid, chat, item, text, mode, expected, decision = {}) {
     const h = head(uid, chat),
       r = msg(h, item),
-      a = (await h.get()).data();
+      sRef = sessDoc(uid, chat),
+      [aSnap, sSnap] = await Promise.all([h.get(), sRef.get().catch(() => null)]),
+      a = aSnap.data(),
+      sessActual = sSnap && sSnap.exists ? (sSnap.data() || {}) : {};
     check(a, 'CHAT_NO_DISPONIBLE');
     const resolved = await resolverTenantActivo(db, a.pid);
     check(resolved.ok && resolved.tenant.comercioId === uid, 'LINEA_NO_DISPONIBLE');
@@ -317,6 +340,69 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
       motivoHumano: decision.human ? (decision.why || 'revision') : (!id ? status : ''),
       etiquetasCierre: Array.isArray(decision.tags) ? decision.tags : [],
     });
+    if (auto) {
+      const pasaAHumano = decision.human === true || !id;
+      const cerradoPorUsuario = decision.cierreUsuario === true || sessActual.estado_comercial === 'CERRADO_USUARIO' || sessActual.estado_comercial === 'CANCELADO_USUARIO';
+      if (pasaAHumano) {
+        batch.set(sRef, {
+          comercioId: uid,
+          chat,
+          handoff_activo: true,
+          handoff_motivo: decision.human ? (decision.why || 'handoff') : status,
+          proxima_accion_ms: null,
+          actualizado_en_ms: time,
+        }, { merge: true });
+      } else if (cerradoPorUsuario) {
+        batch.set(sRef, {
+          comercioId: uid,
+          chat,
+          handoff_activo: false,
+          ultimo_emisor: 'bot',
+          ultimo_bot_msg_ms: time,
+          proxima_accion_ms: null,
+          actualizado_en_ms: time,
+        }, { merge: true });
+      } else {
+        const estadoObjetivo = ESTADOS_ACTIVOS_RETOMA.includes(sessActual.estado_comercial)
+          ? sessActual.estado_comercial
+          : 'esperando_cliente';
+        const lastUserMs = Number(sessActual.last_user_msg_ms || a.last || time);
+        const ventanaHastaMs = Number(sessActual.ventana_24h_expira_en_ms || a.until || (lastUserMs + day));
+        const nextRetomaMs = calcularProximaAccionMs({
+          ...sessActual,
+          estado_comercial: estadoObjetivo,
+          handoff_activo: false,
+          ultimo_emisor: 'bot',
+          ultimo_bot_msg_ms: time,
+          last_user_msg_ms: lastUserMs,
+          ventana_24h_expira_en_ms: ventanaHastaMs,
+          retoma_count: 0,
+        }, time);
+        batch.set(sRef, {
+          comercioId: uid,
+          chat,
+          estado_comercial: estadoObjetivo,
+          handoff_activo: false,
+          ultimo_emisor: 'bot',
+          ultimo_bot_msg_ms: time,
+          last_user_msg_ms: lastUserMs,
+          ventana_24h_expira_en_ms: ventanaHastaMs,
+          retoma_count: 0,
+          proxima_accion_ms: nextRetomaMs,
+          actualizado_en_ms: time,
+          expiresAt: new Date(time + 2 * day),
+        }, { merge: true });
+      }
+    } else if (mode === 'owner' && id) {
+      batch.set(sRef, {
+        comercioId: uid,
+        chat,
+        handoff_activo: true,
+        ultimo_emisor: 'owner',
+        proxima_accion_ms: null,
+        actualizado_en_ms: time,
+      }, { merge: true });
+    }
     if (decision.buzzFlags || decision.sinStockSku || decision.pagoFriccion) {
       registrarBuzzEnBatch({
         db,
@@ -561,6 +647,14 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
           epoch: inc(1),
           revision: inc(1),
         });
+        tx.set(sessDoc(uid, b.chat), {
+          comercioId: uid,
+          chat: b.chat,
+          handoff_activo: b.human,
+          handoff_motivo: b.human ? 'manual' : '',
+          ...(b.human ? { proxima_accion_ms: null, ultimo_emisor: 'owner' } : {}),
+          actualizado_en_ms: now(),
+        }, { merge: true });
       });
       return { changed: true };
     }
@@ -584,6 +678,15 @@ function inbox({ db, key, route, api = graph, now = Date.now, transcribe = trans
           epoch: inc(1),
           revision: inc(1),
         });
+        tx.set(sessDoc(uid, b.chat), {
+          comercioId: uid,
+          chat: b.chat,
+          handoff_activo: nextHuman,
+          estado_comercial: 'CERRADO_MANUAL',
+          motivo_cierre: 'cierre_manual_' + etiqueta,
+          proxima_accion_ms: null,
+          actualizado_en_ms: time,
+        }, { merge: true });
       });
       const batch = db.batch();
       registrarHuellaEnBatch({

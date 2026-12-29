@@ -1,9 +1,11 @@
 'use strict';
 
 /**
- * GEOKATU GWA-12 / GK45.3 · Motor de Retomas 24h y Liberación TTL de Cupos.
+ * GEOKATU GWA-12 / GK45.3.4 (K4) · Motor de Retomas 24h Universales y Liberación TTL de Cupos.
  * R5: Filtra vencimientos (expires_at_ms <= ahoraMs) y sesiones vencidas (proxima_accion_ms <= ahoraMs)
  * directamente en Firestore para evitar leer documentos activos que aún no requieren acción.
+ * K4: Retoma cualquier chat abierto donde el bot fue el último en escribir esperando respuesta
+ * del cliente (incluido saludo inicial), con N ciclos al día y freno ante despedida/cierre o handoff.
  */
 
 const {
@@ -23,37 +25,74 @@ const COMERCIO_GLOBAL_SCHEDULER = '_infra_scheduler';
 const VENTANA_RETOMA_1_MS = 15 * 60 * 1000;
 const VENTANA_RETOMA_2_MS = 2 * 60 * 60 * 1000;
 const CIERRE_INACTIVO_MS = 4 * 60 * 60 * 1000;
-const ESTADOS_ACTIVOS_RETOMA = ['carrito_activo', 'cupo_bloqueado', 'esperando_pago'];
+const ESTADOS_ACTIVOS_RETOMA = ['esperando_cliente', 'carrito_activo', 'cupo_bloqueado', 'esperando_pago'];
+const ESTADOS_COMERCIALES_CARRITO = new Set(['carrito_activo', 'cupo_bloqueado', 'esperando_pago']);
+
+function normalizarTextoSimple(texto) {
+  return String(texto || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function esDespedidaOCierreUsuario(texto) {
+  const s = normalizarTextoSimple(texto);
+  if (!s) return false;
+  // Cancelación o cierre explícito siempre frena retomas
+  if (/\b(cancelar(\s+(conversacion|chat|pedido|todo))?|no\s+gracias|no\s+me\s+interesa|ya\s+no(\s+(quiero|necesito|me\s+interesa))?|dejalo\s+asi|olvidalo|cerrar\s+conversacion)\b/.test(s)) {
+    return true;
+  }
+  // Si incluye pregunta o intención de consulta/compra nueva, no es despedida
+  if (s.includes('?') || /\b(precio|cuanto|vale|tienen|tienes|quiero|necesito|disponible|catalogo|envio|domicilio|horario|donde|ubicacion|cita|agendar|comprar|pedir|pagar|transferencia|nequi|daviplata)\b/.test(s)) {
+    return false;
+  }
+  // Despedidas o agradecimientos de cierre breves
+  if (s.length <= 90 && /\b(gracias|muchas\s+gracias|mil\s+gracias|hasta\s+luego|hasta\s+pronto|chao|chau|adios|bye|nos\s+vemos|feliz\s+(dia|tarde|noche)|bendiciones|todo\s+claro|era\s+solo\s+eso|eso\s+era\s+todo|listo\s+gracias|perfecto\s+gracias|ok\s+gracias)\b/.test(s)) {
+    return true;
+  }
+  return false;
+}
 
 function calcularProximaAccionMs(session = {}, ahoraMs = Date.now()) {
   if (!session || session.handoff_activo === true) return null;
+  if (session.ultimo_emisor && session.ultimo_emisor !== 'bot') return null;
   if (session.estado_comercial && !ESTADOS_ACTIVOS_RETOMA.includes(session.estado_comercial)) return null;
   const ultimoUsuarioMs = Number(session.last_user_msg_ms || session.actualizado_en_ms || ahoraMs);
+  const referenciaInactividadMs = Number(session.ultimo_bot_msg_ms || ultimoUsuarioMs);
   const retomaCount = Number(session.retoma_count || 0);
   const ventanaHastaMs = Number(session.ventana_24h_expira_en_ms || (ultimoUsuarioMs + 86400000));
   const cierreVentana = Math.max(0, ventanaHastaMs - 60000);
 
   let objetivo;
-  if (retomaCount === 0) objetivo = ultimoUsuarioMs + VENTANA_RETOMA_1_MS;
-  else if (retomaCount === 1) objetivo = ultimoUsuarioMs + VENTANA_RETOMA_2_MS;
-  else objetivo = ultimoUsuarioMs + CIERRE_INACTIVO_MS;
+  if (retomaCount === 0) objetivo = referenciaInactividadMs + VENTANA_RETOMA_1_MS;
+  else if (retomaCount === 1) objetivo = referenciaInactividadMs + VENTANA_RETOMA_2_MS;
+  else objetivo = referenciaInactividadMs + CIERRE_INACTIVO_MS;
 
   return Math.min(objetivo, cierreVentana);
 }
 
-function construirCopyRetoma(nivel, session, reglas = {}) {
+function construirCopyRetoma(nivel, session = {}, reglas = {}) {
   const custom = reglas?.retoma_copy && typeof reglas.retoma_copy === 'object' ? reglas.retoma_copy : {};
+  const tieneContextoCompra = Boolean(session.ultimo_producto_interes) || ESTADOS_COMERCIALES_CARRITO.has(session.estado_comercial);
   const producto = session.ultimo_producto_interes || 'tu pedido';
 
   if (nivel === 1) {
     if (typeof custom.retoma_1 === 'string' && custom.retoma_1.trim()) {
       return custom.retoma_1.trim().slice(0, 500);
     }
+    if (!tieneContextoCompra) {
+      return 'Hola, sigo atento por aquí por si necesitas información o quieres ver alguna opción. ¿En qué te puedo ayudar?';
+    }
     return `Hola, seguimos guardando ${producto} por unos minutos más. ¿Confirmamos ahora para despacharte o apartar tu espacio?`;
   }
 
   if (typeof custom.retoma_2 === 'string' && custom.retoma_2.trim()) {
     return custom.retoma_2.trim().slice(0, 500);
+  }
+  if (!tieneContextoCompra) {
+    return 'Paso por última vez a confirmar si aún necesitas ayuda por aquí. Si prefieres cerrar esta conversación, escribe "cancelar conversación".';
   }
   return `Último aviso rápido sobre ${producto}: si todavía lo quieres, respóndeme por aquí y lo retomamos al instante. Si prefieres cerrar, escribe "cancelar conversación".`;
 }
@@ -216,14 +255,15 @@ async function ejecutarBarridoRetomas({
   for (const doc of sessSnap.docs) {
     const s = doc.data() || {};
     if (!s.comercioId || !s.chat) continue;
-    if (s.handoff_activo === true) {
+    if (s.handoff_activo === true || (s.ultimo_emisor && s.ultimo_emisor !== 'bot')) {
       await doc.ref.set({ proxima_accion_ms: null, actualizado_en_ms: ahoraMs }, { merge: true });
       continue;
     }
 
     const ultimoUsuarioMs = Number(s.last_user_msg_ms || s.actualizado_en_ms || 0);
     if (!ultimoUsuarioMs) continue;
-    const inactivoMs = ahoraMs - ultimoUsuarioMs;
+    const refInactividadMs = Number(s.ultimo_bot_msg_ms || ultimoUsuarioMs);
+    const inactivoMs = ahoraMs - refInactividadMs;
     const retomaCount = Number(s.retoma_count || 0);
     const ventanaHastaMs = Number(s.ventana_24h_expira_en_ms || (ultimoUsuarioMs + 86400000));
     const dentroVentana24h = ventanaHastaMs > ahoraMs + 60000;
@@ -280,7 +320,6 @@ async function ejecutarBarridoRetomas({
       nivelEnviar = 2;
     }
     if (!nivelEnviar) {
-      // Reprogramar proxima_accion_ms para evitar lecturas repetidas antes de tiempo
       const nextMs = calcularProximaAccionMs(s, ahoraMs);
       if (nextMs && nextMs > ahoraMs) {
         await doc.ref.set({ proxima_accion_ms: nextMs, actualizado_en_ms: ahoraMs }, { merge: true });
@@ -295,7 +334,7 @@ async function ejecutarBarridoRetomas({
     const envio =
       typeof sendWithin24h === 'function'
         ? await sendWithin24h(s.comercioId, s.chat, copy, {
-            idempotencyKey: `retoma:${s.comercioId}:${s.chat}:${ultimoUsuarioMs}:r${nivelEnviar}`,
+            idempotencyKey: `retoma:${s.comercioId}:${s.chat}:${refInactividadMs}:r${nivelEnviar}`,
             layer: 'RETOMA',
           })
         : { ok: false, motivo: 'sin_emisor' };
@@ -344,6 +383,7 @@ module.exports = {
   VENTANA_RETOMA_2_MS,
   CIERRE_INACTIVO_MS,
   ESTADOS_ACTIVOS_RETOMA,
+  esDespedidaOCierreUsuario,
   calcularProximaAccionMs,
   construirCopyRetoma,
   COMERCIO_GLOBAL_SCHEDULER,

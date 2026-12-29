@@ -75,10 +75,12 @@ test('GWA-07 (E2E Integral Emulator): Catálogo realista, pre-orden, prompt-inje
 
   const db = getDb();
   const appSecret = 'app_secret_e2e_test_only';
-  const comercioId = 'comercio_e2e_pereira';
-  const phoneNumberId = 'pn_e2e_pereira_01';
+  const runTag = String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6);
+  const comercioId = 'comercio_e2e_pereira_' + runTag;
+  const phoneNumberId = 'pn_e2e_pereira_' + runTag;
   const clienteWaId = '573159990001';
-  const nowMs = Date.now();
+  // Fijar reloj al inicio de un minuto completo para evitar cruce de bucket en rate-limit
+  const nowMs = Math.floor(Date.now() / 60000) * 60000 + 1000;
   const tsSec = Math.floor(nowMs / 1000);
 
   // Sembrar comercio realista en Pereira
@@ -104,7 +106,7 @@ test('GWA-07 (E2E Integral Emulator): Catálogo realista, pre-orden, prompt-inje
     stock: 8,
     activo: true,
   });
-  await db.collection('wa_tenants').doc('tenant_e2e_pereira').set({
+  await db.collection('wa_tenants').doc('tenant_e2e_pereira_' + runTag).set({
     comercioId,
     phone_number_id: phoneNumberId,
     activo: true,
@@ -185,11 +187,11 @@ test('GWA-07 (E2E Integral Emulator): Catálogo realista, pre-orden, prompt-inje
     getAppSecret: () => appSecret,
     getVerifyToken: () => 'verify_e2e',
     getDefaultAccessToken: () => 'demo-meta-e2e',
-    onMensajeValidado: procesador,
+    onMensajeValidado: (ctx) => procesador({ ...ctx, ahoraMs: nowMs }),
   });
 
   async function enviarWebhook(wamid, text) {
-    const bodyObj = payloadMeta({ phoneNumberId, from: clienteWaId, wamid, text, tsSec });
+    const bodyObj = payloadMeta({ phoneNumberId, from: clienteWaId, wamid: wamid + '.' + runTag, text, tsSec });
     const rawBody = Buffer.from(JSON.stringify(bodyObj), 'utf8');
     const sig = calcularFirmaMeta(rawBody, appSecret);
     const req = {
