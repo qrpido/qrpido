@@ -325,3 +325,276 @@
   background: transparent;
   box-shadow: none;
 }
+
+
+/* Garantía CSP para elementos con atributo hidden sin style inline */
+[hidden] {
+  display: none !important;
+}
+
+/* === 1C · ENTRENAR ASISTENTE (#view-cerebro) === */
+#view-cerebro .subtab-bar {
+  max-width: 460px;
+  width: calc(100% - 28px);
+  margin: 10px auto 4px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--gk-border);
+  background: rgba(15, 20, 31, 0.9);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+#view-cerebro .subtab-btn {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--gk-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+#view-cerebro .subtab-btn.is-active {
+  background: linear-gradient(135deg, var(--gk-orange), var(--gk-orange-deep));
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.3);
+}
+
+#view-cerebro .view-inner {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 10px 14px 24px;
+}
+
+#view-cerebro .card,
+#view-cerebro .wizard-shell {
+  border-radius: 20px;
+  padding: 16px;
+  border: 1px solid var(--gk-border);
+  background: var(--gk-surface-elevated);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+}
+
+#view-cerebro .wizard-top-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+#view-cerebro .mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(7, 9, 14, 0.65);
+  border: 1px solid var(--gk-border);
+}
+
+#view-cerebro .mode-switch .chip-btn {
+  min-height: 36px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--gk-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+#view-cerebro .mode-switch .chip-btn.is-active {
+  background: var(--gk-wa-soft);
+  color: var(--gk-wa);
+  border: 1px solid rgba(37, 211, 102, 0.35);
+}
+
+#view-cerebro .json-io-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#view-cerebro .json-io-actions .btn-ghost {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  border: 1px solid var(--gk-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--gk-muted);
+}
+
+#view-cerebro .progress-wrap {
+  margin-bottom: 14px;
+}
+
+#view-cerebro .progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gk-brand-gray);
+  margin-bottom: 6px;
+}
+
+#view-cerebro .progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#wizard-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gk-wa), #00ff64);
+  transition: width 0.25s ease;
+}
+
+#view-cerebro .wizard-card {
+  padding: 16px 14px;
+  border-radius: 16px;
+  background: rgba(7, 9, 14, 0.56);
+  border: 1px solid var(--gk-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#view-cerebro .wizard-question {
+  margin: 2px 0 0;
+  font-size: 1.08rem;
+  line-height: 1.28;
+  font-weight: 800;
+  color: var(--gk-text);
+}
+
+#view-cerebro .wizard-help {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--gk-muted);
+}
+
+#view-cerebro .wizard-nav {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+#view-cerebro .wizard-nav .btn-primary,
+#view-cerebro .btn-accent-full {
+  min-height: 46px;
+  border-radius: 13px;
+  border: 0;
+  background: linear-gradient(135deg, var(--gk-orange), var(--gk-orange-deep));
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 8px 22px rgba(255, 107, 0, 0.28);
+}
+
+#view-cerebro .btn-accent-full {
+  width: 100%;
+  margin-top: 10px;
+}
+
+#view-cerebro .wizard-nav .btn-secondary {
+  min-height: 46px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--gk-border-strong);
+  color: var(--gk-text);
+}
+
+#subpanel-auditar .tinder-top {
+  max-width: 460px;
+  width: 100%;
+  margin: 0 auto;
+  border-bottom: 1px solid var(--gk-border);
+  background: rgba(7, 9, 14, 0.82);
+}
+
+/* === 1D · CONECTAR WHATSAPP (#view-conexiones) === */
+#view-conexiones .view-inner {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 14px 14px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#view-conexiones .card {
+  border-radius: 20px;
+  padding: 18px 16px;
+  border: 1px solid var(--gk-border);
+  background: var(--gk-surface);
+}
+
+#view-conexiones .activation-card {
+  border-color: rgba(37, 211, 102, 0.3);
+  background:
+    radial-gradient(circle at 90% 8%, rgba(37, 211, 102, 0.16), transparent 46%),
+    radial-gradient(circle at 12% 96%, rgba(255, 107, 0, 0.1), transparent 50%),
+    var(--gk-surface-elevated);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gk-wa-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--gk-muted);
+}
+
+.gk-wa-steps {
+  margin: 2px 0;
+}
+
+.gk-btn-wa-connect {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  border: 0;
+  background: linear-gradient(135deg, #25d366, #1b9e4b);
+  color: #05130a;
+  font-size: 0.98rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(37, 211, 102, 0.28);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.gk-btn-wa-connect:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--gk-muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.gk-btn-wa-connect:not(:disabled):active {
+  transform: scale(0.98);
+  filter: brightness(0.95);
+}
+
+.gk-wa-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+/* Modo enfoque en 1D: si no hay sesión, oculta tarjetas secundarias debajo */
+#view-conexiones:has(#auth-gate-banner:not([hidden])) #card-puente-edt {
+  display: none;
+}

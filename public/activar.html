@@ -328,7 +328,7 @@
                   <span id="wizard-progress-pct">0%</span>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" id="wizard-progress-fill" style="width: 0%"></div>
+                  <div class="progress-fill" id="wizard-progress-fill"></div>
                 </div>
               </div>
 
@@ -550,7 +550,7 @@
   <form id="v-form" hidden><textarea id="v-text" maxlength="3500" rows="2" placeholder="Escribe tu respuesta" aria-label="Mensaje" required></textarea><button class="btn-primary" id="v-send">Enviar</button></form></div></div>
   <p class="row-meta">Solo texto · Acceso temporal de 24 h. Los adjuntos requieren seguimiento. El historial abierto se limpia al cerrar sesión.</p>
   </article>
-  <article hidden style="display:none">
+  <article hidden>
             <div class="card-header">
               <div class="card-title-group">
                 <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -572,13 +572,15 @@
       <section class="tab-view scroll-container-y" data-view="conexiones" id="view-conexiones" aria-label="Conectar WhatsApp">
         <div class="view-inner">
           <!-- Banner de sesión Google -->
-          <div class="auth-banner" id="auth-gate-banner" hidden role="status" aria-live="polite">
-            <div>
-              <p class="auth-banner-title">Inicia sesión en GEOKATU</p>
-              <p class="auth-banner-text">Entra con Google para guardar tu número de WhatsApp y activar el asistente.</p>
+          <div class="auth-banner gk-auth-hero" id="auth-gate-banner" hidden role="status" aria-live="polite">
+            <div class="gk-hero-top">
+              <span class="gk-eyebrow">GEOKATU · CONEXIÓN WHATSAPP</span>
             </div>
-            <button type="button" class="btn-google" data-google-login="1">
-              <span>Entrar con Google</span>
+            <p class="gk-hero-title">Inicia sesión en GEOKATU</p>
+            <p class="gk-hero-copy">Entra con Google para guardar tu número de WhatsApp y conectar tu línea oficial de forma segura.</p>
+            <button type="button" class="btn-google gk-btn-google-hero" data-google-login="1">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+              <span>Continuar con Google</span>
             </button>
           </div>
 
@@ -594,10 +596,15 @@
               <span class="badge" id="activacion-badge">Sin conectar</span>
             </div>
 
-            <p>Entra con tu cuenta de Meta, selecciona el negocio y verifica tu línea en la ventana oficial. Si te piden un código o QR, úsalo solo allí.</p>
-  <button class="btn-primary" id="v-meta" disabled>Conectar con Meta</button>
-  <p id="v-meta-note" class="row-meta" role="status">Primero inicia sesión con Google.</p>
-  <form hidden style="display:none" id="form-activar-whatsapp" class="form-stack" novalidate>
+            <p class="gk-wa-lead">Vincula tu número real desde la ventana oficial de Meta. Nunca compartas códigos ni claves fuera de esa ventana.</p>
+            <ol class="gk-steps-strip gk-wa-steps">
+              <li><span class="gk-step-num">01</span><span>Entra a Meta</span></li>
+              <li><span class="gk-step-num">02</span><span>Elige tu línea</span></li>
+              <li><span class="gk-step-num">03</span><span>Verifica allí</span></li>
+            </ol>
+            <button type="button" class="btn-primary gk-btn-wa-connect" id="v-meta" disabled>Conectar con Meta</button>
+            <p id="v-meta-note" class="row-meta gk-wa-note" role="status">Primero inicia sesión con Google.</p>
+  <form hidden id="form-activar-whatsapp" class="form-stack" novalidate>
               <label class="field">
                 <span>Número de WhatsApp de tu negocio (con indicativo de país)</span>
                 <div class="vault-inputs">
