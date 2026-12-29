@@ -58,6 +58,42 @@
             </button>
           </div>
 
+          <!-- Tu enlace único (@nombreusuario) -->
+          <article class="card glass card-handle-cta" id="card-handle-negocio" aria-labelledby="heading-handle-negocio">
+            <div class="card-header">
+              <div class="card-title-group">
+                <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"/>
+                  <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/>
+                </svg>
+                <h2 id="heading-handle-negocio">Tu enlace único</h2>
+              </div>
+              <span class="badge" id="handle-status-badge">Sin asignar</span>
+            </div>
+            <p class="row-meta" id="handle-preview-url">www.geokatu.com/<strong id="handle-preview-slug">tunegocio</strong></p>
+            <div class="handle-input-row">
+              <span class="handle-at" aria-hidden="true">@</span>
+              <input
+                type="text"
+                id="input-handle-usuario"
+                class="handle-input"
+                maxlength="30"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="ej: asadero_rayo"
+                aria-label="Nombre de usuario único de tu negocio"
+              />
+            </div>
+            <p class="row-meta handle-feedback" id="handle-feedback" role="status" aria-live="polite">
+              Elige tu @nombreusuario para tener un enlace corto y certificado.
+            </p>
+            <div class="action-row">
+              <button type="button" class="btn-primary" id="btn-handle-reservar" disabled>Certificar enlace</button>
+              <button type="button" class="btn-secondary" id="btn-handle-copiar" hidden>Copiar enlace</button>
+            </div>
+          </article>
+
           <!-- Tarjeta de Revisión de Respuestas (Tinder) -->
           <article class="card glass card-audit-cta" id="card-tarea-auditoria">
             <div class="card-header">
@@ -758,5 +794,6 @@
 
   <script src="/katu/katu-embed.js?v=sa12" defer></script>
   <script src="/wa-cmv/v12-addon.js?v=v12d" defer></script>
+  <script src="./wa-cmv/handle-ui.js" defer></script>
 </body>
 </html>

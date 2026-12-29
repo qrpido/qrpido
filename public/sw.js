@@ -109,6 +109,7 @@ const urlsToCache = [
   '/wa-cmv/app.js',
   '/wa-cmv/auditor-tinder.js',
   '/wa-cmv/embed-bridge.js',
+  '/wa-cmv/handle-ui.js',
   '/wa-cmv/manifest.json',
   '/wa-cmv/portal.js',
   '/wa-cmv/sdk/firebase-app-compat.js',

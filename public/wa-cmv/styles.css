@@ -1405,3 +1405,49 @@ html[data-sa-embed="1"] .topbar .icon-brand {
 html[data-sa-embed="1"] .topbar .brand-title {
   font-size: 0.84rem;
 }
+
+
+/* === Módulo @nombreusuario certificado === */
+.handle-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+.handle-input-row:focus-within {
+  border-color: #ff6b00;
+  background: rgba(255, 107, 0, 0.06);
+}
+.handle-at {
+  color: #ff6b00;
+  font-weight: 700;
+  font-size: 1rem;
+  user-select: none;
+}
+.handle-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.handle-input::placeholder {
+  color: rgba(248, 250, 252, 0.42);
+  font-weight: 400;
+}
+.handle-feedback {
+  margin-top: 6px;
+  min-height: 1.2em;
+}
+.handle-feedback.is-ok { color: #22c55e; }
+.handle-feedback.is-err { color: #f87171; }
+.handle-feedback.is-warn { color: #fbbf24; }
