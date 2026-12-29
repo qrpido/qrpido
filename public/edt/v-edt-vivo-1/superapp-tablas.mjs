@@ -38,7 +38,7 @@ export const CATALOGO_MODULOS = Object.freeze([
     subtitulo: 'Respuestas, bandeja y logros',
     tipo: 'iframe',
     fijo: false,
-    ruta: '/geokatu-whatsapp-cmv',
+    ruta: '/activar',
     grupo: 'comercio',
   }),
   Object.freeze({

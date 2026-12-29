@@ -81,7 +81,7 @@ test('GEOKATU Agent Bus v1: drena __GEOKATU_AGENT_QUEUE__ y verifica integracion
   const root = path.resolve(__dirname, '../..');
 
   // 1. Verificar carga en los 3 HTML principales
-  for (const rel of ['public/edt.html', 'public/pyrorig.html', 'public/geokatu-whatsapp-cmv.html']) {
+  for (const rel of ['public/edt.html', 'public/pyrorig.html', 'public/activar.html']) {
     const html = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.ok(html.includes('/katu/agent-bus.js'), `${rel} debe cargar /katu/agent-bus.js`);
   }

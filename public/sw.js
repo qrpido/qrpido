@@ -61,7 +61,7 @@ const urlsToCache = [
   '/estudio-imagen-universal.js',
   '/firebase-config.js',
   '/geo',
-  '/geokatu-whatsapp-cmv',
+  '/activar',
   '/html5-qrcode.min.js',
   '/katu/katu-bus.mjs?v=sa12',
   '/katu/katu-onboarding.css?v=v8',

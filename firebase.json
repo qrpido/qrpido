@@ -430,6 +430,26 @@
         "source": "/terminal.html",
         "destination": "/pos",
         "type": 301
+      },
+      {
+        "source": "/geokatu-whatsapp-cmv",
+        "destination": "/activar",
+        "type": 301
+      },
+      {
+        "source": "/geokatu-whatsapp-cmv.html",
+        "destination": "/activar",
+        "type": 301
+      },
+      {
+        "source": "/geokatu-whatsapp-admin",
+        "destination": "/admin",
+        "type": 301
+      },
+      {
+        "source": "/geokatu-whatsapp-admin.html",
+        "destination": "/admin",
+        "type": 301
       }
     ]
   },

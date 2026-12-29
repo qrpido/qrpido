@@ -2008,7 +2008,7 @@ export function crearControladorOnboardingKatu({
         }catch{lista.textContent='No se pudo verificar el estado. Revisa tu conexión.'}
       }
       card.append(lista,boton('Actualizar estado',revisar));void revisar();
-      const wa=nodo('a','Configurar WhatsApp','btn primary full');wa.href='/geokatu-whatsapp-cmv';card.append(wa);
+      const wa=nodo('a','Configurar WhatsApp','btn primary full');wa.href='/activar';card.append(wa);
       const btnGoHub = document.createElement('button');
       btnGoHub.type = 'button';
       btnGoHub.className = 'btn primary full kf-big-btn';

@@ -150,6 +150,8 @@
   var RUTA_A_MODULO = {
     '/geokatu-whatsapp-cmv.html': 'whatsapp',
     '/geokatu-whatsapp-cmv': 'whatsapp',
+    '/activar.html': 'whatsapp',
+    '/activar': 'whatsapp',
     '/negocio.html': 'catalogo',
     '/negocio': 'catalogo',
     '/pos.html': 'pos',

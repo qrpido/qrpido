@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
-const HTML_PATH = path.join(PUBLIC_DIR, 'geokatu-whatsapp-cmv.html');
+const HTML_PATH = path.join(PUBLIC_DIR, 'activar.html');
 const CSS_PATH = path.join(PUBLIC_DIR, 'wa-cmv/styles.css');
 const JS_PATH = path.join(PUBLIC_DIR, 'wa-cmv/app.js');
 const WIZ_PATH = path.join(PUBLIC_DIR, 'wa-cmv/wizard.js');

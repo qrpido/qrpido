@@ -565,7 +565,7 @@
     const whUrl = WEBHOOK_DIRECTO_GEN2 + '?comercioId=' + encodeURIComponent(cli.comercioId);
     setTxt('cli-webhook-url', whUrl);
     const linkPanel = document.getElementById('link-sheet-abrir-panel');
-    if (linkPanel) linkPanel.setAttribute('href', './geokatu-whatsapp-cmv.html?comercioId=' + encodeURIComponent(cli.comercioId));
+    if (linkPanel) linkPanel.setAttribute('href', '/activar?comercioId=' + encodeURIComponent(cli.comercioId));
 
     VAULT_ITEMS.forEach(function (k) {
       const inp = document.querySelector('[data-adm-input="' + k + '"]');
