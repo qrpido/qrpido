@@ -1,3 +1,9 @@
+import { createBaseDictionary } from './diccionario-base.mjs?v=m1';
+import { recordOriginEntry, markOriginEntriesSynced } from './fuente-verdad.mjs?v=m1';
+import { openCentroOfflineModal } from './centro-offline.mjs?v=m1';
+import { readProjectProfile, saveProjectProfile, getProfileConfig } from './perfiles-proyecto.mjs?v=m1';
+import { upsertProjectIndex, evaluateCrossTicketLinks, replaceCrossLinks } from './proyectos-grafo.mjs?v=m2';
+import { openProfileModal, openCrossLinksModal, renderGlobalInboxCard } from './proyectos-conectados-ui.mjs?v=m2';
 import {panelDrive61} from './drive61.mjs?v=gk62c3';
 import {renderCentroVisual} from './centro-visual.mjs?v=gk59c2';
 import { bootFirebase, loginGoogle, loginEmail, registerEmail, resetPassword, resendVerification, logout, syncApi, agentLink, agentRun, bridgeKeys } from './api.mjs';
@@ -5,7 +11,7 @@ import { normState, parseModulePath, computeDependencyStatus, buildModuleTree, d
 import { createKatuController } from './katu.mjs?v=katu09';
 import { captureFrameTargets, createVisualAnnotator, describeFrameTarget, findLinkedTickets, normalizeVisualLink } from './annotator.mjs?v=gk39';
 import { auditEvidenceResources, createEvidenceForm } from './evidencia.mjs?v=gk37';
-import { sanitizeInternalRoute, resolveTargetWithIdentity } from './reabrir-punto.mjs?v=gk38';
+import { sanitizeInternalRoute, resolveTargetWithIdentity, appendCorrectedReference } from './reabrir-punto.mjs?v=c3';
 import { renderProjectMap, renderPlatformMap } from './maps.mjs?v=rd3';
 import { computeLineDiff, formatStateTransition } from './cambios-diff.mjs?v=rd5';
 import { createLienzoStore, renderTicketReferences, LIENZO_ENABLED } from './lienzo-ui.mjs?v=lz2';
@@ -16,1217 +22,11 @@ import { isNetworkOfflineError, flushOfflineQueue, openOfflineDeltaModal } from 
 import { createLocalStore } from './boveda-local.mjs?v=gk80r2';
 import { createPatternPad, createPinPad } from './lock-ui.mjs?v=gk80r2';
 import { openP2pSyncModal, bindNativeNearbyListener, mergeP2pPacket } from './p2p-sync.mjs?v=gk80r4';
+import { deriveBoardRevision, extractRemoteUpdatedAt, compareBoardSnapshots, compareExpectedBatch, saveBatchReceipt, readLastBatchReceipt, mergeRemotePreservingDrafts, buildSyncSnapshot, createOpLifecycle } from './sync-estado.mjs?v=c1';
+import { analyzeBatchImport, applyBatchLocally, buildBatchReceipt } from './lote-import.mjs?v=c2';
+import { buildTicketPackage, parseTicketDeepLink, stageTicketProposal, resolveStagedProposal, archiveTicketSafe, restoreTicketSafe, findDependentTickets } from './agente-contrato.mjs?v=c4';
 
-let dictionary = {
-  "es": {
-    "state.pending": "Pendiente",
-    "state.active": "En curso",
-    "state.review": "Por revisar",
-    "state.blocked": "Bloqueada",
-    "state.approved": "Aprobada",
-    "category.business": "Negocio",
-    "category.website": "Sitio web",
-    "category.content": "Contenido",
-    "category.organization": "Organización",
-    "category.other": "Otro",
-    "common.close": "Cerrar",
-    "project.goal": "¿Qué quieres lograr? Por ejemplo, lanzar mi tienda en línea.",
-    "project.success": "Meta verificable (opcional)",
-    "project.required": "Escribe el objetivo del proyecto.",
-    "project.created": "Proyecto creado",
-    "error.generic": "No pudimos completar la acción. Inténtalo de nuevo.",
-    "project.create": "Crear proyecto",
-    "project.new": "Nuevo proyecto",
-    "project.type": "Tipo de proyecto",
-    "import.paste": "Pega el plan en formato JSON EDT/1 (type: \"plan\").",
-    "import.done": "Plan importado · {count} tareas",
-    "error.import": "No pudimos importar el plan. Revisa el formato EDT/1.",
-    "import.confirm": "Importar plan",
-    "import.title": "Importar un plan en JSON",
-    "import.help": "Elige un archivo .json o pega el contenido del plan.",
-    "task.code": "Código (opcional, ej. GK-01)",
-    "task.title": "Título de la tarea",
-    "task.goal": "¿Qué hay que hacer? Incluye los detalles necesarios.",
-    "task.criteria": "¿Cómo se comprobará el resultado? Un requisito por línea.",
-    "task.required": "Dale un título a la tarea.",
-    "task.created": "Tarea creada · {id}",
-    "task.save": "Guardar tarea",
-    "task.new": "Nueva tarea",
-    "git.file": "ID del archivo .json en Google Drive",
-    "git.hash": "SHA-256 esperado (64 caracteres hexadecimales)",
-    "git.base": "Rama de origen",
-    "git.target": "Rama de destino (feat/...)",
-    "git.delivery": "Entrega",
-    "git.message": "Mensaje del commit",
-    "git.paths": "Rutas permitidas, una por línea",
-    "git.required": "Indica el ID de Drive, el SHA-256, la rama y las rutas.",
-    "git.done": "Rama publicada · {branch} ({sha})",
-    "error.git": "No pudimos publicar la rama. Revisa la conexión con GitHub.",
-    "git.publish": "Publicar rama en GitHub",
-    "git.title": "Publicar rama · {id}",
-    "git.rules": "Solo el propietario puede publicar. Las ramas rescate-mapas y main y las rutas protegidas están bloqueadas.",
-    "deploy.ref": "Rama para GitHub Actions",
-    "deploy.check": "Solo comprobar",
-    "deploy.live": "Publicar en /edt",
-    "deploy.checkStarted": "Comprobación iniciada en {ref}",
-    "deploy.started": "Publicación iniciada en {ref}",
-    "error.deploy": "No pudimos iniciar el proceso en GitHub Actions.",
-    "deploy.confirm": "Confirmar",
-    "deploy.title": "Verificar o publicar · {id}",
-    "deploy.scope": "Este proceso solo afecta a /edt. POS, PIRO y WhatsApp quedan sin cambios.",
-    "common.updated": "Cambios guardados",
-    "error.save": "No se guardaron los cambios. Inténtalo de nuevo.",
-    "common.open": "Abrir",
-    "home.empty": "Crea tu primer proyecto o importa un plan EDT/1.",
-    "home.welcome": "Te damos la bienvenida a GEOKATU",
-    "home.ask": "¿Qué quieres crear hoy?",
-    "home.new": "+ Nuevo proyecto",
-    "home.import": "Importar plan",
-    "home.projects": "Mis proyectos ({count})",
-    "task.noProject": "Elige un proyecto",
-    "task.openFirst": "Abre un proyecto en Inicio para ver sus tareas.",
-    "task.home": "Ir a Inicio",
-    "task.assigned": "Asignada",
-    "task.empty": "Todavía no hay tareas. Pulsa «+ Tarea» para crear la primera.",
-    "task.overview": "Detalles",
-    "task.assets": "Recursos",
-    "task.log": "Bitácora",
-    "task.statusChanged": "Estado actualizado · {state}",
-    "task.checked": "Requisito actualizado",
-    "review.ready": "Entrega lista para revisar{suffix}",
-    "review.approved": "Entrega aprobada",
-    "review.approve": "Aprobar entrega",
-    "review.what": "¿Qué hay que cambiar?",
-    "review.required": "Describe los cambios que necesitas.",
-    "review.requested": "Cambios solicitados",
-    "review.submit": "Enviar solicitud",
-    "review.title": "Pedir cambios · {id}",
-    "review.edit": "Pedir cambios",
-    "task.state": "Estado",
-    "task.target": "Objetivo",
-    "task.noGoal": "Aún no hay un objetivo definido.",
-    "task.requirements": "Requisitos para completar la tarea",
-    "task.none": "Aún no hay requisitos.",
-    "asset.placeholder": "Pega un enlace, una ruta o un commit.",
-    "asset.empty": "Aún no hay recursos.",
-    "asset.added": "Recurso añadido",
-    "asset.add": "Añadir",
-    "log.placeholder": "Escribe un comentario, un avance o un enlace al resultado.",
-    "log.proof": "Última evidencia",
-    "log.notes": "Notas",
-    "log.saved": "Comentario guardado",
-    "log.comment": "Comentar",
-    "log.proofSaved": "Evidencia guardada",
-    "log.saveProof": "Guardar evidencia",
-    "common.system": "Sistema",
-    "task.progress": "{done} de {count} tareas aprobadas ({pct} %)",
-    "drive.name": "Nombre de la conexión",
-    "drive.default": "Mi conexión a Drive",
-    "drive.created": "Clave de conexión creada",
-    "clipboard.error": "No pudimos copiar el texto. Inténtalo de nuevo.",
-    "drive.title": "Conectar Google Drive",
-    "drive.help": "Usa carpetas de Google Drive para trabajar con agentes externos. Cada cuenta tiene su propio espacio.",
-    "drive.generate": "Crear clave",
-    "common.refresh": "Actualizar",
-    "drive.warning": "Guarda la clave secreta ahora. Solo podrás verla esta vez.",
-    "drive.credentials": "ID de conexión · {id}\nClave secreta · {secret}",
-    "drive.copied": "ID de conexión copiado",
-    "drive.copy": "Copiar ID",
-    "drive.secretCopied": "Clave secreta copiada",
-    "drive.secret": "Copiar clave secreta",
-    "drive.scriptCopied": "Código de Apps Script copiado",
-    "drive.script": "Copiar código de Apps Script",
-    "drive.connection": "Conexión",
-    "drive.active": "Activa",
-    "drive.revoked": "Revocada",
-    "drive.revokedToast": "Clave revocada",
-    "drive.revoke": "Revocar clave",
-    "team.owner": "Invitar y asignar",
-    "team.member": "Mis tareas",
-    "team.open": "Abre un proyecto para invitar a personas o agentes.",
-    "invite.email": "Correo de invitación (opcional)",
-    "invite.bound": "Código para {email} sin fecha de vencimiento.",
-    "invite.temp": "Código creado. Vence en 7 días.",
-    "invite.title": "Invitaciones · {name}",
-    "invite.create": "Crear código",
-    "invite.requests": "Ver solicitudes",
-    "invite.copied": "Código copiado",
-    "invite.copy": "Copiar código",
-    "team.person": "Colaborador",
-    "invite.granted": "Acceso aprobado",
-    "invite.approve": "Aprobar acceso",
-    "invite.revoked": "Acceso revocado",
-    "invite.revoke": "Revocar acceso",
-    "assign.title": "Asignar tarea",
-    "assign.who": "1. Elige a quién asignar la tarea",
-    "assign.empty": "No hay colaboradores en la lista. Pulsa «Ver solicitudes» para revisar los accesos.",
-    "assign.what": "2. Elige una tarea pendiente",
-    "assign.none": "No quedan tareas pendientes sin asignar.",
-    "assign.done": "Tarea asignada",
-    "access.code": "Pega el código de invitación",
-    "access.join": "Unirme a un proyecto",
-    "access.sent": "Enviamos tu solicitud al propietario del proyecto.",
-    "access.request": "Solicitar acceso",
-    "access.mine": "Ver mis accesos",
-    "access.open": "Abrir proyecto {number}",
-    "submit.notes": "¿Qué hiciste y qué resultado obtuviste?",
-    "submit.proof": "Pega un enlace o explica cómo comprobar el resultado.",
-    "submit.version": "Número de versión, por ejemplo 1",
-    "submit.html": "HTML de la aplicación (opcional). Permite ver una vista previa.",
-    "submit.project": "Proyecto asignado",
-    "submit.started": "Ya puedes trabajar en esta tarea.",
-    "submit.start": "Empezar tarea",
-    "submit.received": "Entrega recibida",
-    "submit.waiting": "Aún no se ha confirmado la entrega.",
-    "submit.check": "Comprobar entrega",
-    "submit.first": "Pulsa «Empezar tarea» antes de enviar el resultado.",
-    "submit.preview": "Entrega con vista previa guardada · {id}",
-    "submit.done": "Entrega enviada",
-    "submit.send": "Enviar a revisión",
-    "account.title": "Mi cuenta",
-    "account.active": "Sesión iniciada",
-    "account.default": "Cuenta de GEOKATU",
-    "account.theme": "Apariencia",
-    "account.dark": "Oscuro",
-    "account.light": "Claro",
-    "account.resent": "Correo de verificación reenviado",
-    "account.resend": "Reenviar correo de verificación",
-    "account.logout": "Cerrar sesión",
-    "history.open": "Abre un proyecto para ver su historial.",
-    "history.activity": "Actividad ({count})",
-    "history.done": "Aprobadas ({count})",
-    "common.project": "Proyecto",
-    "history.empty": "Todavía no hay actividad.",
-    "history.title": "Historial · {name}",
-    "inspect.links": "Tareas vinculadas · {ids}",
-    "inspect.empty": "Aún no hay tareas vinculadas.",
-    "inspect.component": "Componente {id} · {path}",
-    "inspect.element": "Elemento en {path}",
-    "inspect.open": "Primero abre un proyecto.",
-    "inspect.refs": "Tareas vinculadas",
-    "inspect.draft": "Ajustar {target} ({label})",
-    "inspect.id": "Componente (data-edt-id)",
-    "inspect.path": "Ruta",
-    "inspect.selector": "Selector",
-    "inspect.text": "Texto",
-    "inspect.change": "Cambio solicitado",
-    "inspect.new": "Crear tarea para este elemento",
-    "inspect.history": "Historial de {id}",
-    "inspect.agent": "Agente",
-    "inspect.recorded": "Cambio registrado",
-    "inspect.related": "Vincular tareas relacionadas",
-    "inspect.all": "Vincular tareas del proyecto",
-    "inspect.remove": "Quitar vínculo",
-    "inspect.link": "Vincular",
-    "inspect.title": "Inspeccionar elemento",
-    "error.version": "No pudimos abrir esta versión.",
-    "preview.review": "En revisión",
-    "preview.approved": "Aprobada",
-    "preview.published": "Publicada",
-    "preview.sandbox": "Vista previa aislada",
-    "preview.title": "Vista previa",
-    "preview.picking": "Toca un elemento para ver sus detalles.",
-    "preview.browsing": "Ya puedes navegar por la página.",
-    "preview.local": "Páginas locales",
-    "preview.exit": "Dejar de inspeccionar",
-    "preview.inspect": "Inspeccionar",
-    "preview.publishedToast": "Versión publicada · {id}",
-    "preview.publish": "Publicar esta versión",
-    "preview.restored": "Versión restaurada · {id}",
-    "preview.restore": "Restaurar versión anterior",
-    "preview.path": "Ruta local, por ejemplo /pos",
-    "preview.go": "Abrir",
-    "nav.count": "{count} tareas",
-    "nav.add": "+ Tarea",
-    "nav.sync": "Actualizar",
-    "nav.team": "Equipo",
-    "nav.workspace": "GEOKATU · Proyectos",
-    "nav.history": "Historial y notificaciones",
-    "project.opening": "Abriendo proyecto…",
-    "error.project": "No pudimos abrir el proyecto. Inténtalo de nuevo.",
-    "auth.loading": "Cargando tus proyectos…",
-    "error.workspace": "No pudimos cargar tus proyectos. Vuelve a intentarlo.",
-    "auth.googleWait": "Abriendo Google…",
-    "error.google": "No pudimos iniciar sesión con Google. Inténtalo de nuevo.",
-    "auth.create": "Crear cuenta",
-    "auth.signin": "Iniciar sesión",
-    "auth.existing": "Ya tengo una cuenta",
-    "auth.register": "Crear cuenta con correo",
-    "auth.wait": "Un momento…",
-    "auth.created": "Cuenta creada. Confirma tu correo y pulsa «Reintentar».",
-    "auth.verify": "Confirma tu correo para continuar.",
-    "error.boot": "No pudimos iniciar EDT Studio. Vuelve a cargar la página.",
-    "auth.enterEmail": "Escribe primero tu correo electrónico.",
-    "auth.sent": "Revisa tu correo para restablecer la contraseña.",
-    "brand.by": "por ",
-    "brand.workspace": "Mis proyectos",
-    "auth.eyebrow": "Organiza tus proyectos",
-    "auth.headline": "De la idea al resultado.",
-    "auth.intro": "Organiza tareas, trabaja con tu equipo y revisa las entregas desde el teléfono.",
-    "auth.google": "Continuar con Google",
-    "auth.emailLogin": "Usar correo y contraseña",
-    "auth.email": "Correo electrónico",
-    "auth.password": "Contraseña",
-    "auth.forgot": "Olvidé mi contraseña",
-    "auth.retry": "Reintentar",
-    "auth.session": "Comprobando tu sesión…",
-    "nav.back": "Volver",
-    "nav.label": "Navegación principal",
-    "nav.home": "Inicio",
-    "nav.tasks": "Tareas",
-    "nav.preview": "Vista previa",
-    "language.switch": "Cambiar a inglés",
-    "nav.one": "{count} tarea",
-    "task.one": "Tareas aprobadas · {done}/{count} ({pct} %)",
-    "import.one": "Plan importado · {count} tarea",
-    "invite.help": "Si indicas un correo, el código queda vinculado a esa cuenta y no vence. Si lo dejas en blanco, vence en 7 días.",
-    "invite.pendiente": "Invitación pendiente",
-    "invite.solicitada": "Acceso solicitado",
-    "invite.aprobada": "Acceso aprobado",
-    "invite.revocada": "Acceso revocado",
-    "invite.vencida": "Invitación vencida",
-    "invite.rechazada": "Solicitud rechazada",
-    "invite.unknown": "Estado sin confirmar",
-    "invite.cancel": "Cancelar invitación",
-    "invite.cancelled": "Invitación cancelada",
-    "review.warning": "Al aprobar, se marcarán todos los requisitos como cumplidos.",
-    "error.offline": "No hay conexión. Revisa tu red e inténtalo de nuevo.",
-    "error.session": "Vuelve a iniciar sesión para continuar.",
-    "error.denied": "Tu cuenta no tiene permiso para realizar esta acción.",
-    "error.missing": "Este recurso no está disponible. Actualiza el proyecto.",
-    "error.conflict": "Hay cambios recientes. Copia tu borrador antes de actualizar el proyecto.",
-    "error.busy": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
-    "error.email": "Revisa el formato del correo electrónico.",
-    "error.password": "Elige una contraseña más segura.",
-    "error.credentials": "Revisa tu correo y contraseña e inténtalo de nuevo.",
-    "error.used": "Este correo ya tiene una cuenta. Prueba a iniciar sesión.",
-    "error.cancel": "Se cerró la ventana de acceso. Inténtalo de nuevo cuando quieras.",
-    "error.json": "El JSON no es válido. Revisa las comillas, comas y llaves.",
-    "error.auth": "No pudimos completar el acceso. Revisa tus datos e inténtalo de nuevo.",
-    "action.created": "Creado",
-    "action.modified": "Modificado",
-    "action.deleted": "Eliminado",
-    "file.choose": "Elegir archivo JSON",
-    "file.empty": "Ningún archivo seleccionado",
-    "auto.activity": "Tipo de proyecto",
-    "auto.goal": "Objetivo",
-    "auto.result": "Resultado esperado",
-    "auto.pending": "Por definir con el propietario del proyecto.",
-    "auto.title": "Definir el alcance y el primer paso",
-    "auto.criteria": "Acordar con el propietario cómo comprobar el resultado.",
-    "auth.required": "Completa este campo.",
-    "error.copyCode": "No pudimos copiar el código. Selecciónalo y cópialo manualmente.",
-    "batch.open": "Importar lote",
-    "batch.export": "Exportar JSON",
-    "batch.title": "Importar tareas por lote",
-    "batch.help": "Elige un archivo .json o pega una lista de tareas para añadirlas o actualizarlas en este proyecto.",
-    "batch.paste": "Pega un JSON con {\"tickets\": [...]} o una lista [...].",
-    "batch.skip": "Omitir duplicadas",
-    "batch.update": "Actualizar duplicadas",
-    "batch.previewEmpty": "Pega o elige un JSON válido para ver la vista previa.",
-    "batch.summary": "Vista previa · {total} tareas ({fresh} nuevas, {dups} existentes)",
-    "batch.dupInFile": "Códigos repetidos dentro del JSON: {ids}",
-    "batch.missingDeps": "Aviso: {count} dependencias no encontradas en el proyecto ni en el lote.",
-    "batch.tagNew": "Nueva",
-    "batch.tagExisting": "Existente",
-    "batch.more": "+ {count} tareas más",
-    "batch.confirm": "Aplicar lote ({count})",
-    "batch.done": "Lote aplicado · {created} nuevas, {updated} actualizadas, {skipped} omitidas",
-    "batch.exported": "Proyecto exportado ({count} tareas)",
-    "batch.invalid": "Formato inválido. Incluye una lista de tareas con id y título.",
-    "mod.viewTree": "Módulos",
-    "mod.viewRail": "Riel",
-    "mod.filterAll": "Todas ({count})",
-    "mod.filterAvail": "Disponibles ({count})",
-    "mod.filterBlocked": "Bloqueadas ({count})",
-    "mod.filterDone": "Aprobadas ({count})",
-    "mod.emptyFilter": "No hay tareas en este filtro.",
-    "mod.label": "Módulo o ruta (ej. Ingeniería / Locomoción)",
-    "mod.current": "Módulo",
-    "mod.section": "Módulo y dependencias",
-    "mod.edit": "Editar módulo y dependencias",
-    "mod.editTitle": "Organización · {id}",
-    "mod.save": "Guardar organización",
-    "mod.saved": "Módulo y dependencias guardados",
-    "mod.existing": "Módulos existentes",
-    "dep.available": "Disponible",
-    "dep.blocked": "Bloqueada",
-    "dep.blockedCount": "Bloqueada ({count})",
-    "dep.readyMsg": "Disponible para ejecutar. No tiene requisitos pendientes.",
-    "dep.blockedMsg": "Bloqueada hasta aprobar: {ids}",
-    "dep.label": "Depende de (códigos separados por coma, opcional)",
-    "dep.none": "Sin dependencias.",
-    "dep.pick": "Seleccionar requisitos previos",
-    "dep.unblocks": "Desbloquea",
-    "dep.cycleError": "Dependencia circular detectada. Quita el ciclo antes de guardar.",
-    "dep.missingTag": "no encontrada",
-    "mod.collapseAll": "Plegar todo",
-    "mod.expandAll": "Expandir todo",
-    "team.tabInvite": "Invitar",
-    "team.tabAssign": "Asignar",
-    "team.tabTasks": "Tareas",
-    "team.tabDrive": "Drive",
-    "team.historyInv": "Historial ({count})",
-    "drive.revokedList": "Claves revocadas ({count})",
-    "preview.mobile": "Móvil",
-    "preview.desktop": "PC",
-    "preview.fullscreen": "Pantalla completa",
-    "preview.exitFull": "Salir",
-    "account.katu": "Asistente KATU",
-    "account.on": "Activado",
-    "account.off": "Desactivado",
-    "account.katuOn": "Asistente KATU activado",
-    "account.katuOff": "Asistente KATU desactivado",
-    "account.faq": "Preguntas frecuentes",
-    "faq.title": "Preguntas frecuentes",
-    "faq.q1": "¿Cómo organizo proyectos grandes por módulos?",
-    "faq.a1": "Usa rutas con \"/\" en el campo Módulo (ej. Ingeniería / Locomoción). EDT Studio crea el árbol plegable y calcula el porcentaje de avance de cada bloque.",
-    "faq.q2": "¿Cómo funcionan las tareas Disponibles y Bloqueadas?",
-    "faq.a2": "Si una tarea depende de otra, queda bloqueada automáticamente hasta que el requisito se marque como Aprobada.",
-    "faq.q3": "¿Cómo conecto agentes externos por Google Drive?",
-    "faq.a3": "Entra a Equipo → Drive, crea una clave personal y copia el código de Apps Script prearmado para sincronizar carpetas con firma segura.",
-    "faq.q4": "¿Qué hace el asistente KATU?",
-    "faq.a4": "KATU analiza el estado de tu proyecto en local para avisarte cuando hay entregas por revisar, tareas bloqueadas o pasos pendientes.",
-    "voice.start": "Dictar por voz",
-    "voice.stop": "Detener dictado",
-    "voice.listening": "Escuchando… habla ahora",
-    "voice.unsupported": "Tu navegador no soporta dictado por voz en vivo.",
-    "map.viewMap": "Mapa",
-    "map.modeGame": "Gamificado",
-    "map.modeSimple": "Simple",
-    "map.modeTech": "Técnico",
-    "map.platformBtn": "Mapa general",
-    "map.platformTitle": "Mapa de plataforma",
-    "map.platformSub": "Arquitectura y estado de tu estudio",
-    "map.platformCardSub": "Explora herramientas y conexiones",
-    "map.stAccountShort": "Cuenta e idioma",
-    "map.stProjectsShort": "Proyectos",
-    "map.stTeamShort": "Equipo",
-    "map.stBridgeShort": "Google Drive",
-    "map.stPreviewShort": "Vista previa",
-    "map.stKatuShort": "KATU y voz",
-    "map.stOfflineShort": "Modo sin conexión",
-    "map.openConnections": "Abrir conexiones",
-    "map.stationsAria": "Estaciones de la plataforma",
-    "map.level": "Nivel {lvl}",
-    "map.almostThere": "¡Faltan solo {left} tareas para el hito del {target}%!",
-    "map.almostOne": "¡Falta solo 1 tarea para el hito del {target}%!",
-    "map.completedAll": "¡Misión cumplida! 100% del proyecto aprobado.",
-    "map.alertBlocked": "Atención: {count} tarea(s) detenida(s)",
-    "map.alertReview": "Tu agente espera revisión en {count} entrega(s)",
-    "map.alertReady": "{count} tarea(s) lista(s) para avanzar ahora",
-    "map.empty": "Crea o importa tareas para generar el mapa interactivo.",
-    "map.tapHint": "Toca cualquier nodo para abrir la tarea",
-    "map.techLayers": "Capas",
-    "map.techEdges": "Vínculos",
-    "map.techReady": "Listas",
-    "map.techBlocked": "Bloqueadas",
-    "map.noDeps": "Sin dependencias registradas; tareas en paralelo.",
-    "map.stationReady": "Activa",
-    "map.stationPending": "Pendiente",
-    "map.readiness": "{done} de {total} estaciones activas ({pct}%)",
-    "map.stAccount": "Cuenta e idioma",
-    "map.stProjects": "Espacio de proyectos",
-    "map.stTeam": "Equipo y colaboradores",
-    "map.stBridge": "Puente Google Drive",
-    "map.stPreview": "Vista previa en vivo",
-    "map.stKatu": "Asistente KATU y voz",
-    "map.stOffline": "Motor offline-first",
-    "map.openStation": "Abrir",
-    "map.archTitle": "Topología del sistema GEOKATU · EDT Studio",
-    "map.archOffline": "Red: {net} · Almacenamiento local activo",
-    "map.netOnline": "En línea",
-    "map.netOffline": "Sin conexión",
-    "katu.name": "KATU",
-    "katu.askPh": "Pregúntale a KATU (ej. ¿qué sigue?, bloqueadas, mapa)…",
-    "katu.send": "Ir",
-    "katu.hide": "Minimizar",
-    "katu.open": "Abrir asistente KATU",
-    "katu.quickNext": "¿Qué sigue?",
-    "katu.quickBlocked": "Bloqueadas",
-    "katu.quickMap": "Ver mapa",
-    "katu.quickHelp": "Ayuda",
-    "katu.signStop": "DETENIDO",
-    "katu.signReview": "REVISAR",
-    "katu.signGo": "¡FALTA POCO!",
-    "katu.signWin": "100%",
-    "katu.msgReview": "Tu agente dejó {count} entrega(s) esperando tu aprobación.",
-    "katu.ctaReview": "Revisar ahora",
-    "katu.msgBlocked": "¡Ojo! Hay {count} tarea(s) detenida(s). Revisemos qué las frena.",
-    "katu.ctaBlocked": "Ver bloqueadas",
-    "katu.msgAlmost": "¡Estás a solo {left} tarea(s) de llegar al {target}%! Empieza por {id}.",
-    "katu.ctaNext": "Ir a {id}",
-    "katu.msgReady": "Tienes {count} tarea(s) lista(s) para avanzar. Sugerencia: {id}.",
-    "katu.msgWin": "¡Increíble! Completaste el 100% de este proyecto.",
-    "katu.ctaMap": "Ver mapa",
-    "katu.msgNoProj": "¡Hola! Crea tu primer proyecto o importa un plan JSON para empezar.",
-    "katu.ctaNewProj": "Crear proyecto",
-    "katu.msgPickProj": "Tienes {count} proyecto(s). Elige uno o abre el mapa general.",
-    "katu.ctaPlatMap": "Mapa general",
-    "katu.msgNoTasks": "Este proyecto aún no tiene tareas. Crea una o importa un lote.",
-    "katu.ctaNewTask": "Crear tarea",
-    "katu.msgTeam": "Aquí gestionas invitaciones, asignaciones y tu puente de Google Drive.",
-    "katu.ctaDrive": "Conectar Drive",
-    "katu.msgPreview": "Prueba tu app en marcos de Móvil o PC, o activa Inspeccionar para crear tareas al toque.",
-    "katu.ctaInspect": "Cambiar marco",
-    "katu.msgOffline": "Estás sin conexión. Tus mapas y vistas locales siguen funcionando.",
-    "katu.ansNext": "La siguiente tarea libre es {id}. Te llevo directo a ella.",
-    "katu.ansNoneAvail": "No hay tareas pendientes libres ahora mismo. Revisa las bloqueadas o en revisión.",
-    "katu.ansBlocked": "Encontré {count} tarea(s) bloqueada(s). Aplicando filtro.",
-    "katu.ansNoBlocked": "¡Todo despejado! No tienes tareas bloqueadas.",
-    "katu.ansFallback": "Puedo llevarte a: \"¿qué sigue?\", \"bloqueadas\", \"mapa\", \"nueva tarea\", \"drive\", \"vista previa\" o \"ayuda\".",
-    "katu.signStalled": "PAUSADO",
-    "katu.msgStalled": "Tu agente lleva horas detenido en {id} ({count} sin avance). ¿Revisamos?",
-    "map.offlineCache": "Sin conexión · mostrando copia local guardada",
-    "ann.helpBtn": "Señalar y comentar pantalla (?)",
-    "ann.title": "Notas en pantalla ({count})",
-    "ann.pickHint": "Toca cualquier parte de la pantalla para resaltarla y comentar.",
-    "ann.tapNext": "Ahora toca otro elemento de la pantalla.",
-    "ann.notePh": "Escribe qué quieres cambiar o preguntar sobre este elemento…",
-    "ann.addMore": "Otro punto",
-    "ann.savePoint": "Guardar punto",
-    "ann.needNote": "Escribe una nota antes de añadir el punto.",
-    "ann.empty": "Añade al menos una nota en pantalla.",
-    "ann.shareAi": "Compartir a la IA",
-    "ann.copiedAi": "Prompt copiado listo para pegar en tu IA",
-    "ann.createTicket": "Crear tarea",
-    "ann.ticketTitle": "Ajustes visuales ({count} puntos)",
-    "task.lblCode": "Código (opcional)",
-    "task.lblTitle": "Título de la tarea",
-    "task.lblMod": "Módulo o ruta (usa \"/\" para subniveles)",
-    "task.lblDeps": "Depende de (códigos separados por coma, opcional)",
-    "task.lblGoal": "Objetivo y detalles",
-    "task.lblCriteria": "Requisitos de verificación (uno por línea)",
-    "task.phCode": "Ej. GK-01",
-    "task.phMod": "Ej. Ingeniería / Locomoción",
-    "task.phDeps": "Ej. R15, F01",
-    "voice.errPerm": "Permiso de micrófono denegado. Actívalo en el navegador.",
-    "voice.errNet": "El dictado requiere conexión a internet en Chrome.",
-    "voice.errNoSpeech": "No se escuchó voz. Intenta hablar más cerca del micrófono.",
-    "voice.errGeneric": "No se pudo iniciar el dictado por voz.",
-    "mb.title": "Buzón compartido del proyecto",
-    "mb.folder": "Carpeta / almacén: {folder} · Última sync: {sync}",
-    "mb.never": "Aún no sincronizado",
-    "mb.syncNow": "Actualizar buzón",
-    "mb.checking61": "Comprobando la entrega…",
-    "mb.recovered61": "Drive confirmó el envío anterior. Para enviar los cambios actuales, pulsa de nuevo el botón de sincronización.",
-    "mb.timeout61": "Se perdió la respuesta. Espera dos minutos y vuelve a pulsar para consultar el recibo.",
-    "mb.changed61": "El tablero cambió durante el envío. Vuelve a sincronizar para enviar la versión actual.",
-    "mb.busy61": "Hay un envío en curso. Espera dos minutos antes de volver a comprobarlo.",
-    "mb.unverified61": "No se pudo verificar el recibo. El envío sigue pendiente. Revisa la conexión y la versión de Apps Script.",
-    "mb.writer61": "Este tablero tiene desactivado el envío por Apps Script.",
-    "mb.synced": "Drive confirmó {count} tareas",
-    "mb.pending": "Sincronización pendiente. Revisa tu conexión de Drive.",
-    "mb.conflict": "Hay cambios en Drive. Revisa el conflicto.",
-    "mb.setup": "Configura tu conexión individual de Drive.",
-    "mb.guideKatu": "Guía con KATU (?)",
-    "mb.copyAgent": "Instrucciones para agente",
-    "mb.copiedAgent": "Instrucciones para agente copiadas",
-    "mb.cadenceTitle": "Cadencia adaptativa por actividad",
-    "mb.activeSec": "Actividad (seg)",
-    "mb.idleMin": "Reposo (min)",
-    "mb.sleepHours": "Pausa larga (h)",
-    "mb.saveCadence": "Guardar cadencia",
-    "mb.savedCadence": "Cadencia del buzón guardada",
-    "mb.guideMsg": "1) Crea tu clave en Equipo → Drive. 2) Pega el Apps Script en tu proyecto de Google y activa un disparador cada 1–5 min. 3) Pulsa Actualizar buzón o copia las instrucciones para que tu agente lo configure.",
-    "vault.open": "Cabina segura",
-    "vault.title": "Cabina segura · GitHub / Firebase / Macros",
-    "vault.help": "Tus credenciales se cifran en servidor con AES-256-GCM y nunca vuelven al navegador.",
-    "vault.statusOn": "Configurado (···{hint})",
-    "vault.statusOff": "Sin configurar",
-    "vault.scriptUrl": "URL WebApp de Apps Script (https://...)",
-    "vault.scriptSecret": "Secreto compartido de Apps Script (mín. 16)",
-    "vault.githubPat": "Token GitHub PAT (workflow dispatch)",
-    "vault.githubRepo": "Repositorio GitHub (ej. qrpido/qrpido)",
-    "vault.githubWf": "Workflow de deploy (ej. deploy-hosting.yml)",
-    "vault.save": "Guardar en bóveda cifrada",
-    "vault.saved": "Bóveda cifrada actualizada",
-    "vault.revoke": "Revocar secretos",
-    "vault.revoked": "Secretos revocados de la bóveda",
-    "vault.actions": "Despliegue protegido (solo propietario)",
-    "vault.branchBtn": "Publicar rama GitHub",
-    "vault.preflightBtn": "1. Solo validar (Preflight)",
-    "vault.deployBtn": "2. Desplegar /edt en vivo",
-    "vault.preflightOk": "Preflight disparado en {ref}. Ya puedes confirmar el deploy.",
-    "vault.needPreflight": "Ejecuta primero \"1. Solo validar (Preflight)\" antes de publicar en vivo.",
-    "ch12.banner": "Editado por {author} ({fields}) · copia anterior expira en {left}",
-    "ch12.viewBtn": "Ver cambios (anterior / nueva)",
-    "ch12.title": "Cambios recientes · {id}",
-    "ch12.meta": "Modificado por {author} el {date} · se borra automáticamente en {left}.",
-    "ch12.restore": "Restaurar esta versión",
-    "ch12.restored": "Versión anterior restaurada",
-    "ch12.expired": "La copia anterior ya expiró (pasaron más de 12 horas) y fue eliminada.",
-    "ch12.before": "Versión anterior",
-    "ch12.after": "Versión nueva (actual)",
-    "drive.newConn": "Nueva conexión",
-    "drive.loading": "Cargando conexiones…",
-    "drive.empty": "Aún no tienes conexiones activas a Google Drive.",
-    "drive.errorLoad": "No se pudieron cargar las conexiones.",
-    "drive.menuAria": "Opciones de {name}",
-    "drive.confirmRevoke": "¿Revocar la conexión «{name}»? Dejará de aceptar órdenes de inmediato.",
-    "drive.confirmRevokeBtn": "Sí, revocar clave",
-    "drive.cancel": "Cancelar",
-    "ch12.stateChange": "Cambio de estado",
-    "ch12.confirmRestore": "¿Restaurar la versión anterior de {id}? Se revertirán los campos modificados.",
-    "ch12.confirmRestoreBtn": "Confirmar restauración",
-    "ch12.fieldGoal": "Objetivo",
-    "ch12.fieldState": "Estado",
-    "ch12.fieldProof": "Evidencia",
-    "ch12.fieldNotes": "Notas",
-    "ch12.fieldTitle": "Título",
-    "lienzo.tabList": "Lista",
-    "lienzo.tabVisual": "Visual",
-    "lienzo.tabCanvas": "Lienzo",
-    "lienzo.refsAria": "Vistas de referencias del ticket",
-    "lienzo.loading": "Cargando lienzo…",
-    "lienzo.errorLoad": "No se pudo cargar el lienzo.",
-    "lienzo.notEligible": "Este ticket no tiene origen acreditado desde el visor.",
-    "lienzo.pendingCapture": "Captura pendiente",
-    "lienzo.missingCapture": "Captura no disponible o retirada",
-    "lienzo.invalidHash": "No se pudo verificar la huella SHA-256 de esta captura",
-    "lienzo.noLiveFallback": "EDT conserva la referencia histórica sin sustituirla por una página en vivo.",
-    "lienzo.shotAlt": "Captura guardada de {page}",
-    "lienzo.exploreElem": "Explorar {name}",
-    "lienzo.ticketsCount": "{count} tickets",
-    "lienzo.freeTopPage": "Página con más tickets",
-    "lienzo.freeEyebrow": "PLAN GRATUITO",
-    "lienzo.freeTitle": "Una página de tu proyecto",
-    "lienzo.freeDesc": "Con el plan mensual puedes explorar cada elemento, comparar capturas por fecha y seguir sus conexiones documentadas.",
-    "lienzo.selectPage": "Página vinculada",
-    "lienzo.selectDate": "Capturas por fecha",
-    "lienzo.savedShot": "Captura guardada",
-    "lienzo.before": "Antes",
-    "lienzo.after": "Después",
-    "lienzo.hashHint": "Huella verificada de los bytes de esta captura.",
-    "lienzo.layerUi": "Interfaz",
-    "lienzo.layerLogic": "Lógica",
-    "lienzo.layerData": "Datos",
-    "lienzo.layerInteg": "Integración",
-    "lienzo.kindObserved": "Observado",
-    "lienzo.kindChange": "Cambio",
-    "lienzo.kindHypothesis": "Hipótesis",
-    "lienzo.kindRisk": "Riesgo",
-    "lienzo.kindDefect": "Defecto",
-    "lienzo.statusActive": "Vigente",
-    "lienzo.statusReplaced": "Reemplazado",
-    "lienzo.statusPending": "Pendiente",
-    "lienzo.verified": "Verificado",
-    "lienzo.hypothesis": "Hipótesis",
-    "lienzo.noDescription": "Sin descripción verificada",
-    "lienzo.refsLabel": "Evidencia",
-    "lienzo.dataNode": "Nodo sin vista",
-    "lienzo.noSelection": "Selecciona un elemento para ver su ficha.",
-    "lienzo.archTitle": "Mapa de arquitectura",
-    "lienzo.noRelations": "Sin relaciones documentadas para esta captura.",
-    "lienzo.jumpPage": "Ver página {page} →",
-    "lienzo.lblLayer": "Capa",
-    "lienzo.lblKind": "Tipo de hallazgo"
-  },
-  "en": {
-    "state.pending": "To do",
-    "state.active": "In progress",
-    "state.review": "Ready for review",
-    "state.blocked": "Blocked",
-    "state.approved": "Approved",
-    "category.business": "Business",
-    "category.website": "Website",
-    "category.content": "Content",
-    "category.organization": "Planning",
-    "category.other": "Other",
-    "common.close": "Close",
-    "project.goal": "What’s your goal? For example, launch my online store.",
-    "project.success": "Success measure (optional)",
-    "project.required": "Enter a project goal.",
-    "project.created": "Project created",
-    "error.generic": "Something went wrong. Please try again.",
-    "project.create": "Create project",
-    "project.new": "New project",
-    "project.type": "Project type",
-    "import.paste": "Paste your EDT/1 JSON plan (type: \"plan\").",
-    "import.done": "Plan imported · {count} tasks",
-    "error.import": "We couldn’t import the plan. Check that it uses the EDT/1 format.",
-    "import.confirm": "Import plan",
-    "import.title": "Import a JSON plan",
-    "import.help": "Choose a .json file or paste your plan below.",
-    "task.code": "Task ID (optional, e.g. GK-01)",
-    "task.title": "Task title",
-    "task.goal": "What needs to be done? Include any relevant details.",
-    "task.criteria": "How will you check the work? Enter one requirement per line.",
-    "task.required": "Enter a task title.",
-    "task.created": "Task created · {id}",
-    "task.save": "Save task",
-    "task.new": "New task",
-    "git.file": "Google Drive file ID for the .json file",
-    "git.hash": "Expected SHA-256 hash (64 hexadecimal characters)",
-    "git.base": "Base branch",
-    "git.target": "Target branch (feat/...)",
-    "git.delivery": "Submission",
-    "git.message": "Commit message",
-    "git.paths": "Allowed paths, one per line",
-    "git.required": "Enter the Drive file ID, SHA-256 hash, branch, and paths.",
-    "git.done": "Branch published · {branch} ({sha})",
-    "error.git": "We couldn’t publish the branch. Check your GitHub connection.",
-    "git.publish": "Publish branch to GitHub",
-    "git.title": "Publish branch · {id}",
-    "git.rules": "Only the owner can publish. The rescate-mapas and main branches and protected paths are blocked.",
-    "deploy.ref": "GitHub Actions branch",
-    "deploy.check": "Run checks only",
-    "deploy.live": "Deploy to /edt",
-    "deploy.checkStarted": "Checks started on {ref}",
-    "deploy.started": "Deployment started on {ref}",
-    "error.deploy": "We couldn’t start the GitHub Actions workflow.",
-    "deploy.confirm": "Confirm",
-    "deploy.title": "Check or deploy · {id}",
-    "deploy.scope": "This workflow only affects /edt. POS, PIRO, and WhatsApp stay unchanged.",
-    "common.updated": "Changes saved",
-    "error.save": "Changes weren’t saved. Please try again.",
-    "common.open": "Open",
-    "home.empty": "Create your first project or import an EDT/1 plan.",
-    "home.welcome": "Welcome to GEOKATU",
-    "home.ask": "What would you like to create today?",
-    "home.new": "+ New project",
-    "home.import": "Import plan",
-    "home.projects": "My projects ({count})",
-    "task.noProject": "Choose a project",
-    "task.openFirst": "Open a project from Home to see its tasks.",
-    "task.home": "Go to Home",
-    "task.assigned": "Assigned",
-    "task.empty": "No tasks yet. Select “+ Task” to create one.",
-    "task.overview": "Details",
-    "task.assets": "Resources",
-    "task.log": "Activity log",
-    "task.statusChanged": "Status updated · {state}",
-    "task.checked": "Requirement updated",
-    "review.ready": "Submission ready for review{suffix}",
-    "review.approved": "Submission approved",
-    "review.approve": "Approve submission",
-    "review.what": "What needs to change?",
-    "review.required": "Describe the changes you need.",
-    "review.requested": "Changes requested",
-    "review.submit": "Send request",
-    "review.title": "Request changes · {id}",
-    "review.edit": "Request changes",
-    "task.state": "Status",
-    "task.target": "Goal",
-    "task.noGoal": "No goal yet.",
-    "task.requirements": "Completion checklist",
-    "task.none": "No requirements yet.",
-    "asset.placeholder": "Paste a link, file path, or commit.",
-    "asset.empty": "No resources yet.",
-    "asset.added": "Resource added",
-    "asset.add": "Add",
-    "log.placeholder": "Add a comment, progress update, or link to the result.",
-    "log.proof": "Latest proof of work",
-    "log.notes": "Notes",
-    "log.saved": "Comment saved",
-    "log.comment": "Post comment",
-    "log.proofSaved": "Proof saved",
-    "log.saveProof": "Save proof",
-    "common.system": "System",
-    "task.progress": "{done} of {count} tasks approved ({pct}%)",
-    "drive.name": "Connection name",
-    "drive.default": "My Drive connection",
-    "drive.created": "Connection key created",
-    "clipboard.error": "Couldn’t copy the text. Please try again.",
-    "drive.title": "Connect Google Drive",
-    "drive.help": "Use Google Drive folders to work with external agents. Each account has its own workspace.",
-    "drive.generate": "Create key",
-    "common.refresh": "Refresh",
-    "drive.warning": "Save your secret key now. You won’t be able to see it again.",
-    "drive.credentials": "Connection ID · {id}\nSecret key · {secret}",
-    "drive.copied": "Connection ID copied",
-    "drive.copy": "Copy ID",
-    "drive.secretCopied": "Secret key copied",
-    "drive.secret": "Copy secret key",
-    "drive.scriptCopied": "Apps Script code copied",
-    "drive.script": "Copy Apps Script code",
-    "drive.connection": "Connection",
-    "drive.active": "Active",
-    "drive.revoked": "Revoked",
-    "drive.revokedToast": "Key revoked",
-    "drive.revoke": "Revoke key",
-    "team.owner": "Invite & assign",
-    "team.member": "My tasks",
-    "team.open": "Open a project to invite people or agents.",
-    "invite.email": "Invitee’s email (optional)",
-    "invite.bound": "This code is tied to {email} and won’t expire.",
-    "invite.temp": "Code created. It expires in 7 days.",
-    "invite.title": "Invitations · {name}",
-    "invite.create": "Create invite code",
-    "invite.requests": "View requests",
-    "invite.copied": "Code copied",
-    "invite.copy": "Copy code",
-    "team.person": "Contributor",
-    "invite.granted": "Access granted",
-    "invite.approve": "Grant access",
-    "invite.revoked": "Access revoked",
-    "invite.revoke": "Revoke access",
-    "assign.title": "Assign task",
-    "assign.who": "1. Choose a contributor",
-    "assign.empty": "No contributors are listed. Select “View requests” to review access.",
-    "assign.what": "2. Choose a task",
-    "assign.none": "There are no unassigned tasks left to do.",
-    "assign.done": "Task assigned",
-    "access.code": "Paste your invite code",
-    "access.join": "Join a project",
-    "access.sent": "Your request was sent to the project owner.",
-    "access.request": "Request access",
-    "access.mine": "View my access",
-    "access.open": "Open project {number}",
-    "submit.notes": "What did you do, and what was the result?",
-    "submit.proof": "Add a link or explain how to verify the work.",
-    "submit.version": "Version number, e.g. 1",
-    "submit.html": "App HTML (optional). Include it to enable a preview.",
-    "submit.project": "Assigned project",
-    "submit.started": "You can now work on this task.",
-    "submit.start": "Start task",
-    "submit.received": "Submission received",
-    "submit.waiting": "Your submission hasn’t been confirmed yet.",
-    "submit.check": "Check submission status",
-    "submit.first": "Select “Start task” before submitting your work.",
-    "submit.preview": "Submission saved with preview · {id}",
-    "submit.done": "Work submitted",
-    "submit.send": "Submit for review",
-    "account.title": "My account",
-    "account.active": "Signed in",
-    "account.default": "GEOKATU account",
-    "account.theme": "Appearance",
-    "account.dark": "Dark",
-    "account.light": "Light",
-    "account.resent": "Verification email sent again",
-    "account.resend": "Resend verification email",
-    "account.logout": "Sign out",
-    "history.open": "Open a project to see its history.",
-    "history.activity": "Activity ({count})",
-    "history.done": "Approved ({count})",
-    "common.project": "Project",
-    "history.empty": "No activity yet.",
-    "history.title": "History · {name}",
-    "inspect.links": "Linked tasks · {ids}",
-    "inspect.empty": "No linked tasks yet.",
-    "inspect.component": "Component {id} · {path}",
-    "inspect.element": "Element on {path}",
-    "inspect.open": "Open a project first.",
-    "inspect.refs": "Linked tasks",
-    "inspect.draft": "Update {target} ({label})",
-    "inspect.id": "Component (data-edt-id)",
-    "inspect.path": "Path",
-    "inspect.selector": "Selector",
-    "inspect.text": "Text",
-    "inspect.change": "Requested change",
-    "inspect.new": "Create task for this element",
-    "inspect.history": "History for {id}",
-    "inspect.agent": "Agent",
-    "inspect.recorded": "Change recorded",
-    "inspect.related": "Link related tasks",
-    "inspect.all": "Link project tasks",
-    "inspect.remove": "Unlink",
-    "inspect.link": "Link",
-    "inspect.title": "Inspect element",
-    "error.version": "We couldn’t open this version.",
-    "preview.review": "In review",
-    "preview.approved": "Approved",
-    "preview.published": "Published",
-    "preview.sandbox": "Sandboxed preview",
-    "preview.title": "Preview",
-    "preview.picking": "Select an element to see its details.",
-    "preview.browsing": "You can now browse the page.",
-    "preview.local": "Local pages",
-    "preview.exit": "Stop inspecting",
-    "preview.inspect": "Inspect",
-    "preview.publishedToast": "Version published · {id}",
-    "preview.publish": "Publish this version",
-    "preview.restored": "Version restored · {id}",
-    "preview.restore": "Restore previous version",
-    "preview.path": "Local path, e.g. /pos",
-    "preview.go": "Open",
-    "nav.count": "{count} tasks",
-    "nav.add": "+ Task",
-    "nav.sync": "Refresh",
-    "nav.team": "Team",
-    "nav.workspace": "GEOKATU · Projects",
-    "nav.history": "History and notifications",
-    "project.opening": "Opening project…",
-    "error.project": "We couldn’t open this project. Please try again.",
-    "auth.loading": "Loading your projects…",
-    "error.workspace": "We couldn’t load your projects. Please try again.",
-    "auth.googleWait": "Opening Google…",
-    "error.google": "We couldn’t sign you in with Google. Please try again.",
-    "auth.create": "Create account",
-    "auth.signin": "Sign in",
-    "auth.existing": "I already have an account",
-    "auth.register": "Sign up with email",
-    "auth.wait": "Just a moment…",
-    "auth.created": "Account created. Verify your email, then select “Try again.”",
-    "auth.verify": "Verify your email to continue.",
-    "error.boot": "EDT Studio couldn’t start. Reload the page.",
-    "auth.enterEmail": "Enter your email address first.",
-    "auth.sent": "Check your email to reset your password.",
-    "brand.by": "by ",
-    "brand.workspace": "My projects",
-    "auth.eyebrow": "Project workspace",
-    "auth.headline": "Bring your ideas to life.",
-    "auth.intro": "Plan tasks, work with your team, and review submissions from your phone.",
-    "auth.google": "Continue with Google",
-    "auth.emailLogin": "Use email and password",
-    "auth.email": "Email address",
-    "auth.password": "Password",
-    "auth.forgot": "Forgot password?",
-    "auth.retry": "Try again",
-    "auth.session": "Checking your session…",
-    "nav.back": "Back",
-    "nav.label": "Main navigation",
-    "nav.home": "Home",
-    "nav.tasks": "Tasks",
-    "nav.preview": "Preview",
-    "language.switch": "Switch to Spanish",
-    "nav.one": "{count} task",
-    "task.one": "Tasks approved · {done}/{count} ({pct}%)",
-    "import.one": "Plan imported · {count} task",
-    "invite.help": "Enter an email to limit the code to that account with no expiration. Otherwise, the code expires in 7 days.",
-    "invite.pendiente": "Invite pending",
-    "invite.solicitada": "Access requested",
-    "invite.aprobada": "Access granted",
-    "invite.revocada": "Access revoked",
-    "invite.vencida": "Invite expired",
-    "invite.rechazada": "Request declined",
-    "invite.unknown": "Status unavailable",
-    "invite.cancel": "Cancel invite",
-    "invite.cancelled": "Invite canceled",
-    "review.warning": "Approving this submission marks every requirement as met.",
-    "error.offline": "You’re offline. Check your connection and try again.",
-    "error.session": "Sign in again to continue.",
-    "error.denied": "Your account doesn’t have permission to do that.",
-    "error.missing": "This item isn’t available. Refresh the project.",
-    "error.conflict": "This project has changed. Copy your draft before refreshing.",
-    "error.busy": "Too many attempts. Wait a moment and try again.",
-    "error.email": "Enter a valid email address.",
-    "error.password": "Choose a stronger password.",
-    "error.credentials": "Check your email and password and try again.",
-    "error.used": "This email is already registered. Try signing in.",
-    "error.cancel": "The sign-in window closed. Try again when you’re ready.",
-    "error.json": "Invalid JSON. Check the quotes, commas, and braces.",
-    "error.auth": "We couldn’t sign you in. Check your details and try again.",
-    "action.created": "Created",
-    "action.modified": "Modified",
-    "action.deleted": "Deleted",
-    "file.choose": "Choose JSON file",
-    "file.empty": "No file selected",
-    "auto.activity": "Project type",
-    "auto.goal": "Goal",
-    "auto.result": "Expected outcome",
-    "auto.pending": "To be agreed with the project owner.",
-    "auto.title": "Define the scope and first step",
-    "auto.criteria": "Agree with the project owner on how to verify the outcome.",
-    "auth.required": "Fill in this field.",
-    "error.copyCode": "Couldn’t copy the code. Select it and copy it manually.",
-    "batch.open": "Batch import",
-    "batch.export": "Export JSON",
-    "batch.title": "Batch import tasks",
-    "batch.help": "Choose a .json file or paste a list of tasks to add or update them in this project.",
-    "batch.paste": "Paste JSON with {\"tickets\": [...]} or a task array [...].",
-    "batch.skip": "Skip duplicates",
-    "batch.update": "Update duplicates",
-    "batch.previewEmpty": "Paste or choose valid JSON to see a preview.",
-    "batch.summary": "Preview · {total} tasks ({fresh} new, {dups} existing)",
-    "batch.dupInFile": "Duplicate IDs inside JSON: {ids}",
-    "batch.missingDeps": "Warning: {count} dependencies not found in project or batch.",
-    "batch.tagNew": "New",
-    "batch.tagExisting": "Existing",
-    "batch.more": "+ {count} more tasks",
-    "batch.confirm": "Apply batch ({count})",
-    "batch.done": "Batch applied · {created} created, {updated} updated, {skipped} skipped",
-    "batch.exported": "Project exported ({count} tasks)",
-    "batch.invalid": "Invalid format. Include a list of tasks with id and title.",
-    "mod.viewTree": "Modules",
-    "mod.viewRail": "Rail",
-    "mod.filterAll": "All ({count})",
-    "mod.filterAvail": "Available ({count})",
-    "mod.filterBlocked": "Blocked ({count})",
-    "mod.filterDone": "Approved ({count})",
-    "mod.emptyFilter": "No tasks match this filter.",
-    "mod.label": "Module or path (e.g. Engineering / Locomotion)",
-    "mod.current": "Module",
-    "mod.section": "Module & dependencies",
-    "mod.edit": "Edit module & dependencies",
-    "mod.editTitle": "Organization · {id}",
-    "mod.save": "Save organization",
-    "mod.saved": "Module and dependencies saved",
-    "mod.existing": "Existing modules",
-    "dep.available": "Available",
-    "dep.blocked": "Blocked",
-    "dep.blockedCount": "Blocked ({count})",
-    "dep.readyMsg": "Available to start. No pending prerequisites.",
-    "dep.blockedMsg": "Blocked until approved: {ids}",
-    "dep.label": "Depends on (comma-separated IDs, optional)",
-    "dep.none": "No dependencies.",
-    "dep.pick": "Select prerequisites",
-    "dep.unblocks": "Unblocks",
-    "dep.cycleError": "Circular dependency detected. Remove the cycle before saving.",
-    "dep.missingTag": "missing",
-    "mod.collapseAll": "Collapse all",
-    "mod.expandAll": "Expand all",
-    "team.tabInvite": "Invite",
-    "team.tabAssign": "Assign",
-    "team.tabTasks": "Tasks",
-    "team.tabDrive": "Drive",
-    "team.historyInv": "History ({count})",
-    "drive.revokedList": "Revoked keys ({count})",
-    "preview.mobile": "Mobile",
-    "preview.desktop": "PC",
-    "preview.fullscreen": "Fullscreen",
-    "preview.exitFull": "Exit",
-    "account.katu": "KATU assistant",
-    "account.on": "On",
-    "account.off": "Off",
-    "account.katuOn": "KATU assistant enabled",
-    "account.katuOff": "KATU assistant disabled",
-    "account.faq": "FAQ",
-    "faq.title": "Frequently asked questions",
-    "faq.q1": "How do I organize large projects by modules?",
-    "faq.a1": "Use \"/\" paths in the Module field (e.g. Engineering / Locomotion). EDT Studio builds a collapsible tree and calculates progress per block.",
-    "faq.q2": "How do Available and Blocked tasks work?",
-    "faq.a2": "If a task depends on another, it stays blocked automatically until its prerequisite is marked Approved.",
-    "faq.q3": "How do I connect external agents via Google Drive?",
-    "faq.a3": "Go to Team → Drive, create a personal key, and copy the ready-to-use Apps Script code to sync folders with signed requests.",
-    "faq.q4": "What does the KATU assistant do?",
-    "faq.a4": "KATU checks your project state locally to nudge you about pending reviews, blocked tasks, or next steps.",
-    "voice.start": "Voice dictation",
-    "voice.stop": "Stop dictation",
-    "voice.listening": "Listening… speak now",
-    "voice.unsupported": "Your browser does not support live voice dictation.",
-    "map.viewMap": "Map",
-    "map.modeGame": "Gamified",
-    "map.modeSimple": "Simple",
-    "map.modeTech": "Technical",
-    "map.platformBtn": "Platform map",
-    "map.platformTitle": "Platform map",
-    "map.platformSub": "Workspace architecture & status",
-    "map.platformCardSub": "Explore tools and connections",
-    "map.stAccountShort": "Account & language",
-    "map.stProjectsShort": "Projects",
-    "map.stTeamShort": "Team",
-    "map.stBridgeShort": "Google Drive",
-    "map.stPreviewShort": "Live preview",
-    "map.stKatuShort": "KATU & voice",
-    "map.stOfflineShort": "Offline mode",
-    "map.openConnections": "Open connections",
-    "map.stationsAria": "Platform stations",
-    "map.level": "Level {lvl}",
-    "map.almostThere": "Only {left} tasks left to reach the {target}% milestone!",
-    "map.almostOne": "Only 1 task left to reach the {target}% milestone!",
-    "map.completedAll": "Mission complete! 100% of the project approved.",
-    "map.alertBlocked": "Heads up: {count} blocked task(s)",
-    "map.alertReview": "Your agent is waiting on {count} review(s)",
-    "map.alertReady": "{count} task(s) ready to start right now",
-    "map.empty": "Create or import tasks to generate the interactive map.",
-    "map.tapHint": "Tap any node to open the task",
-    "map.techLayers": "Layers",
-    "map.techEdges": "Links",
-    "map.techReady": "Ready",
-    "map.techBlocked": "Blocked",
-    "map.noDeps": "No dependencies set; tasks run in parallel.",
-    "map.stationReady": "Active",
-    "map.stationPending": "Setup",
-    "map.readiness": "{done} of {total} stations active ({pct}%)",
-    "map.stAccount": "Account & language",
-    "map.stProjects": "Project workspace",
-    "map.stTeam": "Team & contributors",
-    "map.stBridge": "Google Drive bridge",
-    "map.stPreview": "Live preview",
-    "map.stKatu": "KATU assistant & voice",
-    "map.stOffline": "Offline-first engine",
-    "map.openStation": "Open",
-    "map.archTitle": "GEOKATU · EDT Studio system topology",
-    "map.archOffline": "Network: {net} · Local storage active",
-    "map.netOnline": "Online",
-    "map.netOffline": "Offline",
-    "katu.name": "KATU",
-    "katu.askPh": "Ask KATU (e.g. what’s next?, blocked, map)…",
-    "katu.send": "Go",
-    "katu.hide": "Minimize",
-    "katu.open": "Open KATU assistant",
-    "katu.quickNext": "What’s next?",
-    "katu.quickBlocked": "Blocked",
-    "katu.quickMap": "Open map",
-    "katu.quickHelp": "Help",
-    "katu.signStop": "STOPPED",
-    "katu.signReview": "REVIEW",
-    "katu.signGo": "ALMOST!",
-    "katu.signWin": "100%",
-    "katu.msgReview": "Your agent left {count} submission(s) waiting for your approval.",
-    "katu.ctaReview": "Review now",
-    "katu.msgBlocked": "Heads up! {count} task(s) are blocked. Let’s check what’s holding them up.",
-    "katu.ctaBlocked": "View blocked",
-    "katu.msgAlmost": "Only {left} task(s) away from {target}%! Start with {id}.",
-    "katu.ctaNext": "Go to {id}",
-    "katu.msgReady": "You have {count} task(s) ready to go. Suggested: {id}.",
-    "katu.msgWin": "Awesome! You completed 100% of this project.",
-    "katu.ctaMap": "View map",
-    "katu.msgNoProj": "Hi! Create your first project or import a JSON plan to get started.",
-    "katu.ctaNewProj": "Create project",
-    "katu.msgPickProj": "You have {count} project(s). Pick one or open the platform map.",
-    "katu.ctaPlatMap": "Platform map",
-    "katu.msgNoTasks": "This project has no tasks yet. Create one or import a batch.",
-    "katu.ctaNewTask": "Create task",
-    "katu.msgTeam": "Manage invites, task assignments, and your Google Drive bridge here.",
-    "katu.ctaDrive": "Connect Drive",
-    "katu.msgPreview": "Test your app in Mobile or PC frames, or enable Inspect to create tasks on tap.",
-    "katu.ctaInspect": "Switch view",
-    "katu.msgOffline": "You’re offline. Your local maps and views still work.",
-    "katu.ansNext": "The next available task is {id}. Taking you right there.",
-    "katu.ansNoneAvail": "No available tasks right now. Check blocked or in-review items.",
-    "katu.ansBlocked": "Found {count} blocked task(s). Applying filter.",
-    "katu.ansNoBlocked": "All clear! You have no blocked tasks.",
-    "katu.ansFallback": "I can jump to: \"what’s next\", \"blocked\", \"map\", \"new task\", \"drive\", \"preview\", or \"help\".",
-    "katu.signStalled": "STALLED",
-    "katu.msgStalled": "Your agent has been stalled on {id} ({count} inactive). Check in?",
-    "map.offlineCache": "Offline · showing saved local copy",
-    "ann.helpBtn": "Annotate screen (?)",
-    "ann.title": "Screen notes ({count})",
-    "ann.pickHint": "Tap any part of the screen to spotlight and annotate it.",
-    "ann.tapNext": "Now tap another element on the screen.",
-    "ann.notePh": "Describe what to change or ask about this element…",
-    "ann.addMore": "Add point",
-    "ann.savePoint": "Save point",
-    "ann.needNote": "Write a note before adding the point.",
-    "ann.empty": "Add at least one screen note first.",
-    "ann.shareAi": "Share to AI",
-    "ann.copiedAi": "Prompt copied and ready for your AI",
-    "ann.createTicket": "Create task",
-    "ann.ticketTitle": "Visual adjustments ({count} points)",
-    "task.lblCode": "Task ID (optional)",
-    "task.lblTitle": "Task title",
-    "task.lblMod": "Module or path (use \"/\" for sub-levels)",
-    "task.lblDeps": "Depends on (comma-separated IDs, optional)",
-    "task.lblGoal": "Goal & details",
-    "task.lblCriteria": "Verification checklist (one per line)",
-    "task.phCode": "e.g. GK-01",
-    "task.phMod": "e.g. Engineering / Locomotion",
-    "task.phDeps": "e.g. R15, F01",
-    "voice.errPerm": "Microphone permission denied. Enable it in your browser.",
-    "voice.errNet": "Live dictation requires an internet connection in Chrome.",
-    "voice.errNoSpeech": "No speech detected. Try speaking closer to the mic.",
-    "voice.errGeneric": "Could not start voice dictation.",
-    "mb.title": "Project shared mailbox",
-    "mb.folder": "Storage / folder: {folder} · Last sync: {sync}",
-    "mb.never": "Not synced yet",
-    "mb.syncNow": "Update mailbox",
-    "mb.checking61": "Checking delivery…",
-    "mb.recovered61": "Drive confirmed the previous delivery. Tap sync again to send current changes.",
-    "mb.timeout61": "The response was lost. Wait two minutes, then tap again to check the receipt.",
-    "mb.changed61": "The board changed during delivery. Sync again to send the current version.",
-    "mb.busy61": "A delivery is in progress. Wait two minutes before checking again.",
-    "mb.unverified61": "The receipt could not be verified. Delivery is pending. Check your connection and Apps Script version.",
-    "mb.writer61": "Apps Script delivery is disabled for this board.",
-    "mb.synced": "Drive confirmed {count} tasks",
-    "mb.pending": "Sync pending. Check your Drive connection.",
-    "mb.conflict": "Drive contains changes. Review the conflict.",
-    "mb.setup": "Set up your personal Drive connection.",
-    "mb.guideKatu": "KATU guide (?)",
-    "mb.copyAgent": "Agent instructions",
-    "mb.copiedAgent": "Agent instructions copied",
-    "mb.cadenceTitle": "Activity-based adaptive cadence",
-    "mb.activeSec": "Active (sec)",
-    "mb.idleMin": "Idle (min)",
-    "mb.sleepHours": "Deep sleep (hr)",
-    "mb.saveCadence": "Save cadence",
-    "mb.savedCadence": "Mailbox cadence saved",
-    "mb.guideMsg": "1) Create a key in Team → Drive. 2) Paste the Apps Script into your Google project and set a 1–5 min trigger. 3) Tap Update mailbox or copy the agent setup prompt.",
-    "vault.open": "Secure console",
-    "vault.title": "Secure console · GitHub / Firebase / Macros",
-    "vault.help": "Your credentials are encrypted server-side with AES-256-GCM and never sent back to the browser.",
-    "vault.statusOn": "Configured (···{hint})",
-    "vault.statusOff": "Not configured",
-    "vault.scriptUrl": "Apps Script WebApp URL (https://...)",
-    "vault.scriptSecret": "Apps Script shared secret (min 16)",
-    "vault.githubPat": "GitHub PAT token (workflow dispatch)",
-    "vault.githubRepo": "GitHub repository (e.g. qrpido/qrpido)",
-    "vault.githubWf": "Deploy workflow (e.g. deploy-hosting.yml)",
-    "vault.save": "Save to encrypted vault",
-    "vault.saved": "Encrypted vault updated",
-    "vault.revoke": "Revoke secrets",
-    "vault.revoked": "Vault secrets revoked",
-    "vault.actions": "Protected deployment (owner only)",
-    "vault.branchBtn": "Publish GitHub branch",
-    "vault.preflightBtn": "1. Dry-run check (Preflight)",
-    "vault.deployBtn": "2. Deploy /edt live",
-    "vault.preflightOk": "Preflight dispatched on {ref}. You can now confirm live deploy.",
-    "vault.needPreflight": "Run \"1. Dry-run check (Preflight)\" first before deploying live.",
-    "ch12.banner": "Edited by {author} ({fields}) · previous copy expires in {left}",
-    "ch12.viewBtn": "View changes (before / after)",
-    "ch12.title": "Recent changes · {id}",
-    "ch12.meta": "Modified by {author} on {date} · auto-deletes in {left}.",
-    "ch12.restore": "Restore this version",
-    "ch12.restored": "Previous version restored",
-    "ch12.expired": "The previous copy has expired (over 12 hours) and was deleted.",
-    "ch12.before": "Previous version",
-    "ch12.after": "New version (current)",
-    "drive.newConn": "New connection",
-    "drive.loading": "Loading connections…",
-    "drive.empty": "You have no active Google Drive connections yet.",
-    "drive.errorLoad": "Could not load connections.",
-    "drive.menuAria": "Options for {name}",
-    "drive.confirmRevoke": "Revoke connection “{name}”? It will stop accepting orders immediately.",
-    "drive.confirmRevokeBtn": "Yes, revoke key",
-    "drive.cancel": "Cancel",
-    "ch12.stateChange": "Status change",
-    "ch12.confirmRestore": "Restore the previous version of {id}? Modified fields will be reverted.",
-    "ch12.confirmRestoreBtn": "Confirm restore",
-    "ch12.fieldGoal": "Goal",
-    "ch12.fieldState": "Status",
-    "ch12.fieldProof": "Evidence",
-    "ch12.fieldNotes": "Notes",
-    "ch12.fieldTitle": "Title",
-    "lienzo.tabList": "List",
-    "lienzo.tabVisual": "Visual",
-    "lienzo.tabCanvas": "Canvas",
-    "lienzo.refsAria": "Ticket reference views",
-    "lienzo.loading": "Loading canvas…",
-    "lienzo.errorLoad": "Could not load canvas.",
-    "lienzo.notEligible": "This ticket does not have an accredited viewer origin.",
-    "lienzo.pendingCapture": "Capture pending",
-    "lienzo.missingCapture": "Capture unavailable or removed",
-    "lienzo.invalidHash": "Could not verify the SHA-256 fingerprint for this capture",
-    "lienzo.noLiveFallback": "EDT keeps the historical reference without substituting a live page.",
-    "lienzo.shotAlt": "Saved capture of {page}",
-    "lienzo.exploreElem": "Explore {name}",
-    "lienzo.ticketsCount": "{count} tickets",
-    "lienzo.freeTopPage": "Page with most tickets",
-    "lienzo.freeEyebrow": "FREE PLAN",
-    "lienzo.freeTitle": "One page from your project",
-    "lienzo.freeDesc": "With the monthly plan you can explore each element, compare captures by date, and follow documented connections.",
-    "lienzo.selectPage": "Linked page",
-    "lienzo.selectDate": "Captures by date",
-    "lienzo.savedShot": "Saved capture",
-    "lienzo.before": "Before",
-    "lienzo.after": "After",
-    "lienzo.hashHint": "Verified fingerprint of the bytes in this capture.",
-    "lienzo.layerUi": "Interface",
-    "lienzo.layerLogic": "Logic",
-    "lienzo.layerData": "Data",
-    "lienzo.layerInteg": "Integration",
-    "lienzo.kindObserved": "Observed",
-    "lienzo.kindChange": "Change",
-    "lienzo.kindHypothesis": "Hypothesis",
-    "lienzo.kindRisk": "Risk",
-    "lienzo.kindDefect": "Defect",
-    "lienzo.statusActive": "Active",
-    "lienzo.statusReplaced": "Replaced",
-    "lienzo.statusPending": "Pending",
-    "lienzo.verified": "Verified",
-    "lienzo.hypothesis": "Hypothesis",
-    "lienzo.noDescription": "No verified description",
-    "lienzo.refsLabel": "Evidence",
-    "lienzo.dataNode": "Non-visual node",
-    "lienzo.noSelection": "Select an element to inspect its details.",
-    "lienzo.archTitle": "Architecture map",
-    "lienzo.noRelations": "No documented relations for this capture.",
-    "lienzo.jumpPage": "View page {page} →",
-    "lienzo.lblLayer": "Layer",
-    "lienzo.lblKind": "Finding type"
-  }
-};
+let dictionary = createBaseDictionary();
 try {
  const resp=await fetch(new URL('./EDT-Studio.es-en.json?v=gk618m',import.meta.url),{cache:'no-cache',signal:AbortSignal.timeout(2500)});
  if(resp.ok){
@@ -1301,19 +101,81 @@ const normSt = normState;
 const CATS = ['Negocio', 'Crear web', 'Contenido', 'Organización', 'Otro'];
 const localStore = createLocalStore({ fallbackStorage: localStorage });
 const S = {
-  user: null, localMode: false, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false, refTab: 'list',
+  user: null, localMode: false, view: 'inicio', projects: [], proj: null, tid: null, face: 'obj', projView: 'tree', projFilter: 'all', projActionsOpen: false, projDetailOpen: false, projSearch: '', projSearchOpen: false, collapsedMods: {}, mapPage: 1, mapSearch: '', mapMode: (()=>{try{return localStorage.getItem('edt_map_mode')||'gamified'}catch{return 'gamified'}})(), platStation: '', bridgeLoading: false, bridgeError: '', bridgeFormOpen: false, refTab: 'list',
   agentMode: 'invite', liveDevice: 'mobile', livePreset: 'android', liveFull: false, katuOn: (()=>{try{return localStorage.getItem('edt_katu')!=='off'}catch{return true}})(), invites: [], lastCode: '', selExec: '', selTask: '',
   grants: [], execCtx: null, execTask: '', lease: null, regMode: false, invitesLoaded: false, liveUrl: '/pos', editMode: false, refs: [], liveSlot: '', liveHtml: '', liveMeta: null, liveSession: '', liveFrame: null, pendingLocate: null,
+  syncSource: 'remote', localUpdatedAt: '', remoteUpdatedAt: '', syncError: '', pendingRemote: null, reanchorTarget: null, pendingDeepTicketId: '', opState: { status: 'idle', active: null, error: null },
   theme: (()=>{try{return localStorage.getItem('edt_theme')}catch{}})() || 'dark'
 };
 
 document.documentElement.dataset.theme = S.theme;
 const lienzoStore = createLienzoStore();
 let toastTimer;
+function clearToast() {
+  clearTimeout(toastTimer);
+  const t = $('toast');
+  if (t) t.hidden = true;
+}
 function toast(msg) {
   const t = $('toast'); bind(t,'text',msg); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
 }
+function fmtSyncTs(iso) {
+  if (!iso) return '—';
+  return String(iso).slice(0, 19).replace('T', ' ');
+}
+function ensureOpBar() {
+  let bar = document.getElementById('edt-op-bar');
+  if (bar) return bar;
+  bar = document.createElement('div');
+  bar.id = 'edt-op-bar';
+  bar.className = 'edt-op-bar';
+  bar.setAttribute('role', 'status');
+  bar.setAttribute('aria-live', 'polite');
+  bar.hidden = true;
+  const shell = $('app-shell');
+  const hdr = shell?.querySelector('.topbar');
+  if (hdr && hdr.parentNode) hdr.insertAdjacentElement('afterend', bar);
+  else document.body.appendChild(bar);
+  return bar;
+}
+function retryLastOp() {
+  const spec = opLife.getRetrySpec();
+  if (!spec) return;
+  const p = spec.retryPayload || {};
+  if (spec.kind === 'open_project' && p.id) { void abrirProyecto(p.id, Boolean(p.silent)); return; }
+  if (spec.kind === 'update_ticket' && p.tid) { void guardarTicket(p.tid, p.patch, p.msg, spec.idempotencyKey); return; }
+  opLife.dismissError();
+}
+function paintOpBanner() {
+  const bar = ensureOpBar();
+  const st = S.opState || { status: 'idle', active: null, error: null };
+  if (st.status === 'loading' && st.active?.label) {
+    bar.dataset.state = 'loading';
+    bar.hidden = false;
+    bar.replaceChildren(
+      el('span', { cls: 'edt-op-dot', 'aria-hidden': 'true' }),
+      el('span', { cls: 'edt-op-msg' }, st.active.label)
+    );
+    return;
+  }
+  if (st.status === 'error' && st.error) {
+    bar.dataset.state = 'error';
+    bar.hidden = false;
+    bar.replaceChildren(
+      el('span', { cls: 'edt-op-msg' }, st.error.message),
+      el('div', { cls: 'edt-op-acts' },
+        st.error.retryable ? el('button', { cls: 'btn primary sm', type: 'button', on: { click: retryLastOp } }, lang === 'en' ? 'Retry' : 'Reintentar') : false,
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => opLife.dismissError() } }, L('common.close'))
+      )
+    );
+    return;
+  }
+  bar.dataset.state = 'idle';
+  bar.hidden = true;
+  bar.replaceChildren();
+}
+const opLife = createOpLifecycle({ onChange: (st) => { S.opState = st; paintOpBanner(); } });
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -1405,11 +267,15 @@ function openModal(title, bodyNode, opts = {}) {
   const opener = opts.opener || document.activeElement;
   const canDismiss = opts.dismissible !== false;
   let closed = false;
+  let pushedHist = false;
   const onKey = e => { if (canDismiss && e.key === 'Escape') close(); };
-  const close = () => {
+  const edtModalPop = () => { if (!closed && canDismiss) { pushedHist = false; close(true); } };
+  const close = (fromPop = false) => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('popstate', edtModalPop);
+    if (pushedHist && !fromPop) { pushedHist = false; try { history.back(); } catch {} }
     root.hidden = true;
     root.replaceChildren();
     if (opener && typeof opener.focus === 'function' && opener.isConnected !== false) {
@@ -1423,6 +289,7 @@ function openModal(title, bodyNode, opts = {}) {
   );
   root.onclick = e => { if (canDismiss && e.target === root) close(); };
   document.addEventListener('keydown', onKey);
+  if (canDismiss) { try { history.pushState({ edtModal: 1 }, ''); pushedHist = true; window.addEventListener('popstate', edtModalPop); } catch {} }
   root.replaceChildren(sheet);
   root.hidden = false;
   try { if (closeBtn) closeBtn.focus(); } catch {}
@@ -1855,11 +722,37 @@ async function exportarProyectoActual() {
   } catch (e) { toast(issue(e)); }
 }
 
+function showBatchReceiptModal(receipt) {
+  const jsonText = JSON.stringify(receipt, null, 2);
+  let closeRec = () => {};
+  const copyBtn = el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+    try { await navigator.clipboard.writeText(jsonText); toast(lang === 'en' ? 'Receipt copied' : 'Recibo JSON copiado'); }
+    catch { toast(lang === 'en' ? 'Could not copy' : 'No se pudo copiar'); }
+  } } }, lang === 'en' ? 'Copy receipt JSON' : 'Copiar recibo JSON');
+
+  closeRec = openModal(lang === 'en' ? 'Batch import receipt' : 'Recibo de importación de lote', el('div', { cls: 'stack' },
+    el('div', { cls: 'ev-item' },
+      el('strong', {}, receipt.protocol + ' · ' + receipt.operationId.slice(0, 14)),
+      el('small', { cls: 'muted' }, (lang === 'en' ? 'Project: ' : 'Proyecto: ') + receipt.projectId),
+      el('small', { cls: 'muted' }, (lang === 'en' ? 'Revision: ' : 'Revisión: ') + (receipt.boardRevisionBefore || '—') + ' → ' + (receipt.boardRevisionAfter || '—')),
+      el('small', { cls: 'muted' }, (lang === 'en' ? 'Mode: ' : 'Modo: ') + receipt.mode + ' · ' + fmtSyncTs(receipt.at)),
+      el('small', {}, (lang === 'en' ? 'Created: ' : 'Altas: ') + receipt.created + ' · ' + (lang === 'en' ? 'Updated: ' : 'Actualizadas: ') + receipt.updated + ' · ' + (lang === 'en' ? 'Unchanged: ' : 'Sin cambios: ') + (receipt.unchanged || 0) + ' · ' + (lang === 'en' ? 'Skipped: ' : 'Omitidas: ') + receipt.skipped)
+    ),
+    receipt.createdIds?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, (lang === 'en' ? 'Created IDs' : 'IDs creados') + ' (' + receipt.createdIds.length + ')'), el('small', { cls: 'muted batch-id-list' }, receipt.createdIds.join(', '))) : false,
+    receipt.updatedIds?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, (lang === 'en' ? 'Updated IDs' : 'IDs actualizados') + ' (' + receipt.updatedIds.length + ')'), el('small', { cls: 'muted batch-id-list' }, receipt.updatedIds.join(', '))) : false,
+    receipt.unchangedIds?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, (lang === 'en' ? 'Unchanged IDs' : 'IDs sin cambios') + ' (' + receipt.unchangedIds.length + ')'), el('small', { cls: 'muted batch-id-list' }, receipt.unchangedIds.join(', '))) : false,
+    receipt.skippedIds?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, (lang === 'en' ? 'Skipped IDs' : 'IDs omitidos') + ' (' + receipt.skippedIds.length + ')'), el('small', { cls: 'muted batch-id-list' }, receipt.skippedIds.join(', '))) : false,
+    receipt.warnings?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, lang === 'en' ? 'Warnings' : 'Advertencias'), ...receipt.warnings.map(w => el('small', { cls: 'muted' }, w))) : false,
+    receipt.errors?.length ? el('div', { cls: 'ev-item' }, el('strong', {}, lang === 'en' ? 'Errors' : 'Errores'), ...receipt.errors.map(er => el('small', { cls: 'status-msg' }, er))) : false,
+    el('div', { cls: 'row-gap' }, copyBtn, el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => closeRec() } }, L('common.close')))
+  ));
+}
+
 function modalImportarLote() {
   if (!S.proj) return;
   let onDuplicate = 'skip';
-  let parsed = null;
-  const existingIds = new Set((S.proj.tickets || []).map(t => t.id));
+  let analysis = null;
+  let ackWarnings = false;
   const area = el('textarea', { placeholder: L('batch.paste'), style: 'min-height:130px;font-family:monospace;font-size:12px' });
   const fileInfo = el('small', {}, L('file.empty'));
   const fileIn = el('input', { hidden: true, type: 'file', accept: '.json,application/json', on: { change: async () => {
@@ -1870,91 +763,168 @@ function modalImportarLote() {
   } } });
   const modeBox = el('div', { cls: 'seg two' });
   const previewBox = el('div', { cls: 'stack' });
+  const batchOpId = (crypto?.randomUUID ? crypto.randomUUID() : ('imp-' + Date.now().toString(36)));
+
+  const syncConfirmBtn = () => {
+    const actionable = analysis ? (analysis.summary.created + analysis.summary.updated) : 0;
+    const blocked = !analysis || !analysis.canApply || (analysis.requiresAck && !ackWarnings);
+    confirmBtn.disabled = blocked;
+    if (!analysis || !analysis.valid) {
+      bind(confirmBtn, 'text', L('batch.confirm', { count: 0 }));
+      return;
+    }
+    if (actionable === 0) {
+      confirmBtn.textContent = lang === 'en' ? 'Verify & issue receipt (0 changes)' : 'Verificar y emitir recibo (0 cambios)';
+      return;
+    }
+    bind(confirmBtn, 'text', L('batch.confirm', { count: actionable }));
+  };
+
   const confirmBtn = el('button', { cls: 'btn primary full', type: 'button', disabled: true, on: { click: async () => {
-    if (!parsed || !parsed.valid) return;
+    if (!analysis || !analysis.canApply || (analysis.requiresAck && !ackWarnings)) return;
+    const op = opLife.begin('import_batch', lang === 'en' ? 'Importing batch…' : 'Importando lote…', { idempotencyKey: batchOpId, blockDuplicate: true });
+    if (op.duplicate) return;
     confirmBtn.disabled = true;
+    const revBefore = deriveBoardRevision(S.proj).label;
     try {
-      let r;
-      if (S.localMode) {
-        let created = 0, updated = 0, skipped = 0;
-        const map = new Map((S.proj.tickets || []).map(t => [t.id, t]));
-        for (const x of parsed.tickets) {
-          const tid = String(x.id).trim();
-          if (map.has(tid)) {
-            if (onDuplicate === 'update') { map.set(tid, { ...map.get(tid), ...x, id: tid }); updated++; }
-            else skipped++;
-          } else {
-            map.set(tid, { state: 'pendiente', revision: 1, criteria: [], checks: [], deps: [], ...x, id: tid });
-            created++;
-          }
+      let receipt;
+      if (S.localMode || analysis.ticketsToSend.length === 0) {
+        const applied = applyBatchLocally({
+          project: S.proj,
+          analysis,
+          operationId: batchOpId,
+          actor: S.user?.displayName || S.user?.email || 'Local'
+        });
+        if (S.localMode && (applied.receipt.created + applied.receipt.updated) > 0) {
+          S.proj = applied.project;
+          await localStore.saveProject(S.proj);
+          S.localUpdatedAt = new Date().toISOString();
         }
-        S.proj = { ...S.proj, tickets: [...map.values()] };
-        await localStore.saveProject(S.proj);
-        r = { created, updated, skipped };
+        receipt = applied.receipt;
       } else {
-        r = await syncApi({ action: 'importarLoteEdt', projectId: spaceId(), tickets: parsed.tickets, onDuplicate });
+        const r = await syncApi({
+          action: 'importarLoteEdt',
+          projectId: spaceId(),
+          requestId: batchOpId,
+          tickets: analysis.ticketsToSend,
+          onDuplicate
+        });
+        await abrirProyecto(S.proj.project.id, true);
+        receipt = buildBatchReceipt({
+          projectId: S.proj.project.id,
+          operationId: batchOpId,
+          mode: onDuplicate,
+          boardRevisionBefore: revBefore,
+          boardRevisionAfter: deriveBoardRevision(S.proj).label,
+          createdIds: analysis.items.filter(i => i.effectiveAction === 'crear').map(i => i.id),
+          updatedIds: analysis.items.filter(i => i.effectiveAction === 'actualizar' || i.effectiveAction === 'conflicto_actualizar').map(i => i.id),
+          unchangedIds: analysis.items.filter(i => i.effectiveAction === 'sin_cambios').map(i => i.id),
+          skippedIds: analysis.items.filter(i => i.effectiveAction === 'omitir').map(i => i.id),
+          errors: Array.isArray(r?.errors) ? r.errors.map(String) : [],
+          warnings: analysis.warnings.map(w => w.message)
+        });
       }
+      saveBatchReceipt(localStorage, offlineUid(), S.proj.project.id, receipt);
+      opLife.succeed(op.token);
       close();
-      toast(L('batch.done', { created: r.created, updated: r.updated, skipped: r.skipped }));
-      await abrirProyecto(S.proj.project.id, true);
-    } catch (e) { toast(issue(e, 'error.import')); confirmBtn.disabled = false; }
+      render({ resetScroll: false });
+      toast(L('batch.done', { created: receipt.created, updated: receipt.updated, skipped: receipt.skipped + (receipt.unchanged || 0) }));
+      showBatchReceiptModal(receipt);
+    } catch (e) {
+      const errMsg = issue(e, 'error.import');
+      opLife.fail(op.token, errMsg, { retryable: false });
+      toast(errMsg);
+      syncConfirmBtn();
+    }
   } } }, L('batch.confirm', { count: 0 }));
 
   const paintMode = () => modeBox.replaceChildren(
-    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'skip', on: { click: () => { onDuplicate = 'skip'; paintMode(); } } }, L('batch.skip')),
-    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'update', on: { click: () => { onDuplicate = 'update'; paintMode(); } } }, L('batch.update'))
+    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'skip', on: { click: () => { onDuplicate = 'skip'; ackWarnings = false; paintMode(); paintPreview(); } } }, L('batch.skip')),
+    el('button', { type: 'button', 'aria-pressed': onDuplicate === 'update', on: { click: () => { onDuplicate = 'update'; ackWarnings = false; paintMode(); paintPreview(); } } }, L('batch.update'))
   );
 
+  const badgeMeta = (item) => {
+    if (item.effectiveAction === 'crear') return { cls: 'aprobado', txt: lang === 'en' ? 'New' : 'Alta' };
+    if (item.effectiveAction === 'sin_cambios') return { cls: 'pendiente', txt: lang === 'en' ? 'Unchanged' : 'Sin cambios' };
+    if (item.effectiveAction === 'conflicto_actualizar') return { cls: 'bloqueado', txt: lang === 'en' ? 'Conflict' : 'Conflicto' };
+    if (item.effectiveAction === 'actualizar') return { cls: 'revision', txt: lang === 'en' ? 'Update' : 'Actualización' };
+    return { cls: 'pendiente', txt: item.classification === 'conflicto' ? (lang === 'en' ? 'Skip (conflict)' : 'Omitir (conflicto)') : (lang === 'en' ? 'Skip' : 'Omitir') };
+  };
+
   const paintPreview = () => {
+    ackWarnings = false;
     const raw = area.value.trim();
     if (!raw) {
-      parsed = null; confirmBtn.disabled = true;
-      bind(confirmBtn, 'text', L('batch.confirm', { count: 0 }));
+      analysis = null;
+      syncConfirmBtn();
       previewBox.replaceChildren(el('p', { cls: 'muted', style: 'margin:0' }, L('batch.previewEmpty')));
       return;
     }
-    try {
-      const data = JSON.parse(raw);
-      const list = Array.isArray(data) ? data : (Array.isArray(data?.tickets) ? data.tickets : null);
-      if (!list || !list.length || list.length > 100) throw new Error('BAD');
-      const seen = new Set(), dupInFile = [], normalized = [];
-      for (const x of list) {
-        const id = String(x?.id || '').trim();
-        const title = String(x?.title || '').trim();
-        if (!id || !title) throw new Error('BAD');
-        if (seen.has(id)) dupInFile.push(id);
-        seen.add(id);
-        normalized.push(x);
-      }
-      const fresh = normalized.filter(x => !existingIds.has(String(x.id).trim())).length;
-      const dups = normalized.length - fresh;
-      const allKnown = new Set([...existingIds, ...seen]);
-      let missingDeps = 0;
-      for (const x of normalized) {
-        if (Array.isArray(x.deps)) for (const d of x.deps) if (d && !allKnown.has(String(d).trim())) missingDeps++;
-      }
-      parsed = { valid: dupInFile.length === 0, tickets: normalized };
-      confirmBtn.disabled = !parsed.valid;
-      bind(confirmBtn, 'text', L('batch.confirm', { count: normalized.length }));
-      const nodes = [
-        el('div', { cls: 'ev-item' }, el('strong', {}, L('batch.summary', { total: normalized.length, fresh, dups })))
-      ];
-      if (dupInFile.length) nodes.push(el('p', { cls: 'status-msg', style: 'margin:0' }, L('batch.dupInFile', { ids: dupInFile.join(', ') })));
-      if (missingDeps) nodes.push(el('p', { cls: 'edt-hint' }, L('batch.missingDeps', { count: missingDeps })));
-      for (const x of normalized.slice(0, 12)) {
-        const isEx = existingIds.has(String(x.id).trim());
-        nodes.push(el('div', { cls: 'ev-item row-between' },
-          el('span', {}, String(x.id).trim() + ' · ' + String(x.title).trim().slice(0, 40)),
-          el('span', { cls: 'pill', 'data-s': isEx ? 'revision' : 'aprobado' }, isEx ? L('batch.tagExisting') : L('batch.tagNew'))
-        ));
-      }
-      if (normalized.length > 12) nodes.push(el('small', { cls: 'muted' }, L('batch.more', { count: normalized.length - 12 })));
-      previewBox.replaceChildren(...nodes);
-    } catch {
-      parsed = null; confirmBtn.disabled = true;
-      bind(confirmBtn, 'text', L('batch.confirm', { count: 0 }));
-      previewBox.replaceChildren(el('p', { cls: 'status-msg', style: 'margin:0' }, L('batch.invalid')));
+    const queue = readOfflineQueue(localStorage, offlineUid(), S.proj.project.id);
+    analysis = analyzeBatchImport({
+      rawInput: raw,
+      existingTickets: S.proj.tickets || [],
+      offlineQueue: queue,
+      onDuplicate
+    });
+    syncConfirmBtn();
+
+    const nodes = [];
+    if (analysis.summary) {
+      const s = analysis.summary;
+      nodes.push(el('div', { cls: 'ev-item' },
+        el('strong', {}, (lang === 'en' ? 'Preview · ' : 'Vista previa · ') + s.total + (lang === 'en' ? ' tasks' : ' tareas')),
+        el('small', { cls: 'muted' },
+          (lang === 'en' ? 'New: ' : 'Altas: ') + s.created +
+          ' · ' + (lang === 'en' ? 'Updates: ' : 'Modificaciones: ') + s.updated +
+          ' · ' + (lang === 'en' ? 'Unchanged: ' : 'Sin cambios: ') + s.unchanged +
+          ' · ' + (lang === 'en' ? 'Skipped: ' : 'Omitidas: ') + s.skipped +
+          (s.conflicts ? ' · ' + (lang === 'en' ? 'Conflicts: ' : 'Conflictos: ') + s.conflicts : '')
+        )
+      ));
     }
+
+    if (analysis.hardErrors.length) {
+      nodes.push(el('div', { cls: 'ev-item batch-box-err' },
+        el('strong', {}, lang === 'en' ? 'Blocked before applying' : 'Bloqueado antes de aplicar'),
+        ...analysis.hardErrors.map(er => el('small', { cls: 'status-msg' }, er.message))
+      ));
+    }
+
+    if (analysis.warnings.length) {
+      const ackIn = el('input', { type: 'checkbox', checked: ackWarnings, on: { change: () => { ackWarnings = ackIn.checked; syncConfirmBtn(); } } });
+      nodes.push(el('div', { cls: 'ev-item batch-box-warn' },
+        el('strong', {}, lang === 'en' ? 'Review warnings before applying' : 'Revisar advertencias antes de aplicar'),
+        ...analysis.warnings.map(w => el('small', { cls: 'muted' }, w.message)),
+        analysis.canApply ? el('label', { cls: 'batch-ack-row' }, ackIn, el('span', {}, lang === 'en' ? 'I reviewed warnings/conflicts and confirm applying this batch' : 'Revisé las advertencias/conflictos y autorizo aplicar el lote')) : false
+      ));
+    }
+
+    if (analysis.items.length) {
+      const listEl = el('div', { cls: 'batch-preview-list' }, ...analysis.items.map(item => {
+        const bm = badgeMeta(item);
+        return el('div', { cls: 'ev-item batch-row' },
+          el('div', { cls: 'row-between' },
+            el('strong', { cls: 'batch-full-id' }, item.id),
+            el('span', { cls: 'pill', 'data-s': bm.cls }, bm.txt)
+          ),
+          el('small', { cls: 'batch-full-title' }, item.title),
+          el('small', { cls: 'muted' },
+            (lang === 'en' ? 'State: ' : 'Estado: ') + (readLabel(EST[normSt(item.state)]) || item.state) +
+            ' · ' + (lang === 'en' ? 'Deps: ' : 'Deps: ') + (item.deps.length ? item.deps.join(', ') : (lang === 'en' ? 'none' : 'ninguna'))
+          ),
+          item.missingDeps.length ? el('small', { cls: 'status-msg' }, (lang === 'en' ? 'Missing deps: ' : 'Deps ausentes: ') + item.missingDeps.join(', ')) : false,
+          item.hasCycle ? el('small', { cls: 'status-msg' }, (lang === 'en' ? 'Cycle: ' : 'Ciclo: ') + item.cyclePath.join(' → ')) : false,
+          item.conflictReasons.length ? el('small', { cls: 'status-msg' }, (lang === 'en' ? 'Conflict: ' : 'Conflicto: ') + item.conflictReasons.join(' · ')) : false,
+          item.fieldDiffs.length ? el('div', { cls: 'batch-diffs' }, ...item.fieldDiffs.map(df =>
+            el('small', { cls: 'muted' }, df.field + ': ' + df.beforeText + ' → ' + df.afterText)
+          )) : false
+        );
+      }));
+      nodes.push(listEl);
+    }
+
+    previewBox.replaceChildren(...nodes);
   };
 
   area.addEventListener('input', paintPreview);
@@ -2067,6 +1037,8 @@ function modalNuevoTicket(preset = null) {
     : false;
   const btn = el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
     if (!tit.value.trim()) return toast(L('task.required'));
+    const createOp = opLife.begin('create_ticket', lang === 'en' ? 'Creating task…' : 'Guardando tarea…', { idempotencyKey: requestId, blockDuplicate: true });
+    if (createOp.duplicate) return;
     btn.disabled = true;
     try {
       const criteria = crit.value.split('\n').map(x => x.trim()).filter(Boolean);
@@ -2096,6 +1068,8 @@ function modalNuevoTicket(preset = null) {
           events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tkId, event: 'Tarea creada en local: ' + newTk.title }, ...(S.proj.events || [])]
         };
         await localStore.saveProject(S.proj);
+        S.localUpdatedAt = new Date().toISOString();
+        opLife.succeed(createOp.token);
         if (pre.clearManualRefs) S.refs = [];
         close(); S.tid = tkId; toast(L('task.created', { id: tkId })); render();
         return;
@@ -2132,17 +1106,22 @@ function modalNuevoTicket(preset = null) {
           ...(() => { const tv = typeForm.getValue(); return { ...(tv.ticketType !== 'general' ? { ticketType: tv.ticketType } : {}), ...(Object.keys(tv.meta).length ? { meta: tv.meta } : {}) }; })()
         }
       });
+      opLife.succeed(createOp.token);
       if (pre.clearManualRefs) S.refs = [];
-      close(); S.tid = r.ticketId; toast(L('task.created', { id: r.ticketId })); await abrirProyecto(S.proj.project.id);
+      close(); S.tid = r.ticketId; await abrirProyecto(S.proj.project.id, true); toast(L('task.created', { id: r.ticketId }));
     } catch (e) {
       if (isNetworkOfflineError(e) && S.proj) {
         const tv = typeForm.getValue();
         const locTk = { id: idIn.value.trim() || ('LOC-' + Date.now().toString(36).toUpperCase().slice(-5)), title: tit.value.trim(), goal: goal.value.trim(), mission: modIn.value.trim() || 'General', criteria: crit.value.split('\n').map(x => x.trim()).filter(Boolean), deps: depsIn.value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean), ...(tv.ticketType !== 'general' ? { ticketType: tv.ticketType } : {}), ...(Object.keys(tv.meta).length ? { meta: tv.meta } : {}) };
         const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'create_ticket', author: S.user?.displayName || S.user?.email || 'Local', ticket: locTk });
-        applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+        recordOriginEntry(localStorage, offlineUid(), S.proj.project.id, { source: 'offline_usuario', action: 'queue_offline', ticketId: locTk.id, actor: S.user?.displayName || S.user?.email || 'Local', summary: 'Tarea en cola offline: ' + locTk.title, syncedToServer: false });
+    applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+        S.localUpdatedAt = new Date().toISOString(); opLife.succeed(createOp.token);
         S.tid = locTk.id; close(); toast(lang === 'en' ? 'Created locally (offline)' : 'Creada en local (offline)'); return;
       }
-      toast(issue(e, 'error.generic')); btn.disabled = false;
+      const errMsg = issue(e, 'error.generic');
+      opLife.fail(createOp.token, errMsg, { retryable: false });
+      toast(errMsg); btn.disabled = false;
     }
   } } }, L('task.save'));
   const close = openModal(L('task.new'), el('div', { cls: 'stack' },
@@ -2256,9 +1235,22 @@ async function sincronizarPendientesOffline(silent = false) {
   if (S.localMode) { if (!silent) toast(lang === 'en' ? '100% local mode: share via Export JSON or EDT-DELTA/1' : 'Modo 100 % local: comparte vía Exportar JSON o paquetes EDT-DELTA/1'); return; }
   if (!S.proj || navigator.onLine === false) return;
   const res = await flushOfflineQueue({ storage: localStorage, uid: offlineUid(), projectId: S.proj.project.id, spaceId: spaceId(), syncApi });
-  if (res.synced > 0) { if (!silent) toast((lang === 'en' ? 'Synced offline changes: ' : 'Sincronizados offline: ') + res.synced); await abrirProyecto(S.proj.project.id, true); }
+  if (res.synced > 0) { markOriginEntriesSynced(localStorage, offlineUid(), S.proj.project.id, { actor: S.user?.displayName || 'Servidor' }); if (!silent) toast((lang === 'en' ? 'Synced offline changes: ' : 'Sincronizados offline: ') + res.synced); await abrirProyecto(S.proj.project.id, true); }
   else if (!silent && res.errors.length) toast(res.errors[0].error);
   else if (!silent) toast(lang === 'en' ? 'No pending offline changes' : 'Sin cambios offline pendientes');
+}
+function abrirCentroOffline() {
+  if (!S.proj) return;
+  openCentroOfflineModal({
+    el, openModal, toast, lang,
+    project: S.proj.project, fullProj: S.proj, uid: offlineUid(), storage: localStorage,
+    localMode: S.localMode, online: navigator.onLine !== false, hasRemoteDiff: Boolean(S.pendingRemote),
+    revisionLabel: deriveBoardRevision(S.proj).label,
+    onSyncNow: () => sincronizarPendientesOffline(false),
+    onRestoreServer: () => abrirProyecto(S.proj.project.id, true),
+    onOpenDelta: abrirModalDeltaOffline,
+    onExportFull: exportarProyectoActual
+  });
 }
 function abrirModalDeltaOffline() {
   if (!S.proj) return;
@@ -2273,6 +1265,7 @@ function abrirModalP2p() {
       if (!S.localMode && Array.isArray(res.appliedOps) && res.appliedOps.length) {
         for (const op of res.appliedOps) enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, op);
       }
+      recordOriginEntry(localStorage, offlineUid(), S.proj.project.id, { source: 'p2p', action: 'p2p_merge', actor: S.user?.displayName || 'Local', summary: 'Paquete P2P integrado', syncedToServer: false });
       applyLocalProjectUpdate(res.project);
     }
   });
@@ -2292,45 +1285,204 @@ if (!window.__KATU_NEARBY_BOUND__) {
     }
   });
 }
-async function guardarTicket(tid, patch, msg = L('common.updated')) {
+async function guardarTicket(tid, patch, msg = L('common.updated'), existingReqId = '') {
+  const reqId = existingReqId || (crypto?.randomUUID ? crypto.randomUUID() : ('upd-' + Date.now().toString(36)));
+  const op = opLife.begin('update_ticket', lang === 'en' ? 'Saving changes…' : 'Guardando cambios…', { idempotencyKey: reqId, blockDuplicate: true });
+  if (op.duplicate) return false;
   if (S.localMode && S.proj) {
-    const { comment, ...rest } = patch || {};
-    const nextTks = (S.proj.tickets || []).map(t => t.id === tid ? { ...t, ...rest, revision: Number(t.revision || 1) + 1 } : t);
-    const evText = comment || (patch?.state ? 'Estado · ' + patch.state : 'Tarea actualizada en local');
-    const nextProj = {
-      ...S.proj,
-      tickets: nextTks,
-      events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tid, event: evText }, ...(S.proj.events || [])]
-    };
-    S.proj = nextProj;
-    await localStore.saveProject(nextProj);
-    toast(msg);
-    render({ resetScroll: false });
-    return true;
+    try {
+      const { comment, ...rest } = patch || {};
+      const nextTks = (S.proj.tickets || []).map(t => t.id === tid ? { ...t, ...rest, revision: Number(t.revision || 1) + 1 } : t);
+      const evText = comment || (patch?.state ? 'Estado · ' + patch.state : 'Tarea actualizada en local');
+      const nextProj = {
+        ...S.proj,
+        tickets: nextTks,
+        events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tid, event: evText }, ...(S.proj.events || [])]
+      };
+      S.proj = nextProj;
+      S.localUpdatedAt = new Date().toISOString();
+      await localStore.saveProject(nextProj);
+      recordOriginEntry(localStorage, offlineUid(), S.proj.project.id, { source: 'offline_usuario', action: 'local_save', ticketId: tid, actor: S.user?.displayName || 'Local', summary: evText, syncedToServer: false });
+      opLife.succeed(op.token);
+      toast(msg);
+      render({ resetScroll: false });
+      return true;
+    } catch (e) {
+      opLife.fail(op.token, issue(e, 'error.save'), { retryable: true, retryPayload: { tid, patch, msg } });
+      return false;
+    }
   }
   const saveOff = () => {
     const cur = (S.proj?.tickets || []).find(t => t.id === tid);
     const q = enqueueOfflineOp(localStorage, offlineUid(), S.proj.project.id, { kind: 'update_ticket', ticketId: tid, baseRev: cur?.revision || 1, author: S.user?.displayName || S.user?.email || 'Local', patch });
+    S.localUpdatedAt = new Date().toISOString();
     applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+    opLife.succeed(op.token);
     toast(lang === 'en' ? 'Saved locally (offline)' : 'Guardado en local (offline)');
     return true;
   };
   if (navigator.onLine === false && S.proj) return saveOff();
   try {
-    await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, patch });
-    toast(msg); await abrirProyecto(S.proj.project.id, true);
+    await syncApi({ action: 'actualizarTicketEdt', projectId: spaceId(), ticketId: tid, requestId: reqId, patch });
+    recordOriginEntry(localStorage, offlineUid(), S.proj.project.id, { source: 'servidor', action: 'server_update', ticketId: tid, actor: S.user?.displayName || S.user?.email || 'Propietario', summary: patch?.comment || (patch?.state ? 'Estado · ' + patch.state : 'Actualizado en servidor'), syncedToServer: true });
+    S.localUpdatedAt = new Date().toISOString();
+    S.syncError = '';
+    opLife.succeed(op.token);
+    await abrirProyecto(S.proj.project.id, true);
+    toast(msg);
     return true;
-  } catch (e) { if (isNetworkOfflineError(e) && S.proj) return saveOff(); toast(issue(e,'error.save')); return false; }
+  } catch (e) {
+    if (isNetworkOfflineError(e) && S.proj) return saveOff();
+    const errMsg = issue(e, 'error.save');
+    opLife.fail(op.token, errMsg, { retryable: true, retryPayload: { tid, patch, msg } });
+    toast(errMsg);
+    return false;
+  }
+}
+
+async function persistirPerfilServidor(pid, profileId) {
+  if (S.localMode || navigator.onLine === false) {
+    recordOriginEntry(localStorage, offlineUid(), pid, { source: 'offline_usuario', action: 'profile_local', summary: 'Perfil local: ' + profileId, syncedToServer: false });
+    return false;
+  }
+  try {
+    await syncApi({ action: 'actualizarPerfilProyectoEdt', projectId: spaceId() || pid, profile: profileId });
+    S.projects = (S.projects || []).map(x => x.id === pid ? { ...x, profile: profileId } : x);
+    recordOriginEntry(localStorage, offlineUid(), pid, { source: 'servidor', action: 'profile_server', summary: 'Perfil guardado en servidor: ' + profileId, syncedToServer: true });
+    return true;
+  } catch { return false; }
+}
+async function persistirEnlaceServidor(link) {
+  if (S.localMode || navigator.onLine === false) return null;
+  try {
+    const r = await syncApi({ action: 'guardarEnlaceCruzadoEdt', link });
+    if (r?.ok) recordOriginEntry(localStorage, offlineUid(), link.fromProjectId, { source: 'servidor', action: 'cross_link_add', ticketId: link.fromTicketId, summary: 'Enlace hacia ' + link.toProjectId + ':' + link.toTicketId, syncedToServer: true });
+    return r;
+  } catch { return null; }
+}
+async function eliminarEnlaceServidor(linkId, pid, tid) {
+  if (S.localMode || navigator.onLine === false) return null;
+  try {
+    const r = await syncApi({ action: 'eliminarEnlaceCruzadoEdt', linkId });
+    if (r?.ok) recordOriginEntry(localStorage, offlineUid(), pid, { source: 'servidor', action: 'cross_link_del', ticketId: tid, summary: 'Enlace eliminado en servidor', syncedToServer: true });
+    return r;
+  } catch { return null; }
+}
+async function hidratarGrafoServidor() {
+  if (S.localMode || navigator.onLine === false) return;
+  try {
+    const r = await syncApi({ action: 'leerGrafoCruzadoEdt' });
+    if (r?.ok && Array.isArray(r.links)) {
+      replaceCrossLinks(localStorage, offlineUid(), r.links);
+      if (S.view === 'inicio' || S.view === 'proyecto') render({ resetScroll: false });
+    }
+  } catch {}
+}
+async function abrirProyectoTicket(pid, tid) {
+  await abrirProyecto(pid, false);
+  if (S.proj?.project?.id === pid) { S.tid = tid; S.projDetailOpen = true; render({ resetScroll: false }); }
+}
+function vkProfileSvg(profId) {
+  const paths = profId === 'software'
+    ? ['M8 9l-3 3 3 3', 'M16 9l3 3-3 3', 'M14 6l-4 12']
+    : profId === 'creativo'
+      ? ['M4 7h16v10H4z', 'M9 7v10', 'M15 7v10']
+      : profId === 'operacion'
+        ? ['M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z']
+        : ['M4 6h16', 'M4 12h16', 'M4 18h10'];
+  return svgIcon(paths);
+}
+
+function buildProjectTile(p, onPick, ctaLabel) {
+  const profId = readProjectProfile(localStorage, offlineUid(), p);
+  const profCfg = getProfileConfig(profId, lang);
+  const isCurrent = S.proj?.project?.id === p.id;
+  return el('button', {
+    cls: 'btn proj-card vk-proj-tile',
+    type: 'button',
+    on: { click: () => onPick(p) }
+  },
+    el('span', { cls: 'vk-proj-tile-top' },
+      el('span', { cls: 'vk-proj-ico is-' + profId, 'aria-hidden': 'true' }, vkProfileSvg(profId)),
+      el('span', { cls: 'vk-proj-tag' }, profCfg.labelText)
+    ),
+    el('span', { cls: 'proj-card-name vk-proj-tile-title' }, p.nombre || p.id),
+    el('span', { cls: 'vk-proj-tile-foot' },
+      el('span', {}, isCurrent ? (lang === 'en' ? 'Active' : 'Activo') : ctaLabel),
+      svgIcon(['M9 6l6 6-6 6'])
+    )
+  );
+}
+
+function openProjectPreviewCard(p) {
+  const profId = readProjectProfile(localStorage, offlineUid(), p);
+  const profCfg = getProfileConfig(profId, lang);
+  const statsSlot = el('div', { cls: 'stack' },
+    el('p', { cls: 'muted', style: 'margin:0' }, lang === 'en' ? 'Loading project overview...' : 'Cargando resumen del proyecto...')
+  );
+  let close = null;
+  const paintStats = projData => {
+    if (!projData || projData.project?.id !== p.id) return;
+    const all = (projData.tickets || []).filter(t => !t.archived);
+    const depMap = computeDependencyStatus(all);
+    const done = all.filter(t => normSt(t.state) === 'aprobado').length;
+    const avail = all.filter(t => depMap.get(t.id)?.isAvailable).length;
+    const blk = all.filter(t => depMap.get(t.id)?.isDepBlocked || normSt(t.state) === 'bloqueado').length;
+    const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+    const goalTxt = projData.project?.goal ? readLabel(goalView(projData.project.goal)) : (lang === 'en' ? 'No goal defined yet.' : 'Sin objetivo registrado todavia.');
+    statsSlot.replaceChildren(
+      el('p', { cls: 'muted', style: 'margin:0' }, goalTxt),
+      el('div', { cls: 'vk-row-nowrap' },
+        el('span', { cls: 'vk-eyebrow' }, lang === 'en' ? 'Overall progress' : 'Avance general'),
+        el('strong', { style: 'font-size:13px' }, pct + '% (' + done + '/' + all.length + ')')
+      ),
+      el('div', { cls: 'vk-meter' }, el('i', { style: 'width:' + pct + '%' })),
+      el('div', { cls: 'vk-stat-grid' },
+        el('div', { cls: 'vk-stat-box' }, el('strong', {}, String(done)), el('small', {}, lang === 'en' ? 'Approved' : 'Aprobadas')),
+        el('div', { cls: 'vk-stat-box' }, el('strong', {}, String(avail)), el('small', {}, lang === 'en' ? 'Ready' : 'Disponibles')),
+        el('div', { cls: 'vk-stat-box' }, el('strong', {}, String(blk)), el('small', {}, lang === 'en' ? 'Blocked' : 'Bloqueadas'))
+      )
+    );
+  };
+
+  const body = el('div', { cls: 'stack' },
+    el('div', { cls: 'vk-row-nowrap' },
+      el('span', { cls: 'vk-row-tight' },
+        el('span', { cls: 'vk-proj-ico is-' + profId, 'aria-hidden': 'true' }, vkProfileSvg(profId)),
+        el('span', { cls: 'vk-proj-tag' }, profCfg.labelText)
+      ),
+      el('span', { cls: 'vk-pill info' }, p.id.slice(0, 12))
+    ),
+    statsSlot,
+    el('div', { cls: 'vk-btn-grid' },
+      el('button', { cls: 'btn ghost', type: 'button', on: { click: () => close?.() } }, lang === 'en' ? 'Close' : 'Cerrar'),
+      el('button', { cls: 'btn primary', type: 'button', on: { click: async () => { close?.(); await abrirProyecto(p.id, true); } } }, lang === 'en' ? 'Open in Tasks' : 'Abrir en Tareas')
+    )
+  );
+  close = openModal(p.nombre || p.id, body);
+  if (S.proj?.project?.id === p.id) {
+    paintStats(S.proj);
+  } else {
+    Promise.resolve(abrirProyecto(p.id, false)).then(() => paintStats(S.proj)).catch(() => {
+      statsSlot.replaceChildren(el('p', { cls: 'muted', style: 'margin:0' }, lang === 'en' ? 'Open in Tasks to load full details.' : 'Pulsa "Abrir en Tareas" para cargar el detalle completo.'));
+    });
+  }
+}
+
+function openQuickProjectSwitcher() {
+  let close = null;
+  const grid = S.projects.length
+    ? el('div', { cls: 'vk-proj-grid' }, ...S.projects.map(p =>
+        buildProjectTile(p, async proj => { close?.(); await abrirProyecto(proj.id, true); }, lang === 'en' ? 'Switch' : 'Abrir')
+      ))
+    : el('p', { cls: 'muted' }, L('home.empty'));
+  close = openModal(lang === 'en' ? 'Choose project' : 'Elegir proyecto', el('div', { cls: 'stack' }, grid));
 }
 
 function renderInicio(vp) {
-  const arrowIco = () => el('span', { cls: 'proj-card-arrow', 'aria-hidden': 'true' }, svgIcon(['M9 6l6 6-6 6']));
   const list = S.projects.length
-    ? el('div', { cls: 'stack' }, ...S.projects.map(p =>
-        el('button', { cls: 'btn proj-card', type: 'button', on: { click: () => abrirProyecto(p.id) } },
-          el('span', { cls: 'proj-card-name' }, p.nombre || p.id),
-          arrowIco()
-        )
+    ? el('div', { cls: 'vk-proj-grid' }, ...S.projects.map(p =>
+        buildProjectTile(p, openProjectPreviewCard, lang === 'en' ? 'Inspect' : 'Resumen')
       ))
     : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, L('home.empty')));
   const platformCard = el('button', { cls: 'plat-map-card', type: 'button', on: { click: () => go('mapa') } },
@@ -2348,30 +1500,55 @@ function renderInicio(vp) {
     ),
     el('span', { cls: 'plat-map-arrow', 'aria-hidden': 'true' }, svgIcon(['M9 6l6 6-6 6']))
   );
-  vp.replaceChildren(
+  const inboxCard = renderGlobalInboxCard({ el, lang, uid: offlineUid(), storage: localStorage, onJump: abrirProyectoTicket });
+  const nodes = [
     el('div', { cls: 'card stack' },
-      el('p', { cls: 'eyebrow' }, L('home.welcome')),
+      el('p', { cls: 'eyebrow' }, lang === 'en' ? 'videKode_ · Workspace' : 'videKode_ · Taller de construccion'),
       el('h1', {}, L('home.ask')),
       el('div', { cls: 'home-actions' },
         el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, L('home.new')),
         el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import'))
       )
     ),
+    inboxCard,
     el('h3', { style: 'margin:12px 4px 8px' }, L('home.projects', { count: S.projects.length })),
     list,
     platformCard
-  );
+  ].filter(Boolean);
+  vp.replaceChildren(...nodes);
 }
 
 function renderProyecto(vp) {
   if (!S.proj) {
     vp.classList.remove('is-proj-zero');
-    vp.replaceChildren(el('div', { cls: 'card stack' }, el('h2', {}, L('task.noProject')), el('p', { cls: 'muted' }, L('task.openFirst')), el('button', { cls: 'btn primary', type: 'button', on: { click: () => go('inicio') } }, L('task.home'))));
+    const pickerGrid = S.projects.length
+      ? el('div', { cls: 'vk-proj-grid' }, ...S.projects.map(p =>
+          buildProjectTile(p, proj => abrirProyecto(proj.id, true), lang === 'en' ? 'Open tasks' : 'Ver tareas')
+        ))
+      : el('div', { cls: 'card' }, el('p', { cls: 'muted', style: 'margin:0' }, L('home.empty')));
+    vp.replaceChildren(
+      el('div', { cls: 'card stack' },
+        el('p', { cls: 'eyebrow' }, lang === 'en' ? 'Tasks · Project selector' : 'Tareas · Selector de proyecto'),
+        el('h2', { style: 'margin:0' }, lang === 'en' ? 'Choose a project to continue' : 'Elige un proyecto aqui mismo'),
+        el('p', { cls: 'muted', style: 'margin:0' }, lang === 'en' ? 'Select any project below or create a new one without leaving Tasks.' : 'Selecciona cualquiera de tus proyectos sin salir de la pestana Tareas.'),
+        el('div', { cls: 'home-actions' },
+          el('button', { cls: 'btn primary', type: 'button', on: { click: modalNuevoProyecto } }, L('home.new')),
+          el('button', { cls: 'btn ghost', type: 'button', on: { click: modalImportarPlan } }, L('home.import'))
+        )
+      ),
+      el('h3', { style: 'margin:12px 4px 8px' }, L('home.projects', { count: S.projects.length })),
+      pickerGrid
+    );
     return;
   }
   vp.classList.add('is-proj-zero');
-  const { project, tickets, events } = S.proj;
+  const { project, tickets: allTicketsRaw, events } = S.proj;
+  const archivedTickets = allTicketsRaw.filter(t => t.archived);
+  const tickets = allTicketsRaw.filter(t => !t.archived);
   const depMap = computeDependencyStatus(tickets);
+  upsertProjectIndex(localStorage, offlineUid(), S.proj, depMap);
+  const activeProfId = readProjectProfile(localStorage, offlineUid(), project);
+  const profCfg = getProfileConfig(activeProfId, lang);
   const done = tickets.filter(t => normSt(t.state) === 'aprobado').length;
   const availCount = tickets.filter(t => depMap.get(t.id)?.isAvailable).length;
   const blockedCount = tickets.filter(t => {
@@ -2380,28 +1557,33 @@ function renderProyecto(vp) {
   }).length;
   const pct = tickets.length ? Math.round((done / tickets.length) * 100) : 0;
 
-  const filtered = tickets.filter(t => {
-    const info = depMap.get(t.id);
-    if (S.projFilter === 'available') return !!info?.isAvailable;
-    if (S.projFilter === 'blocked') return !!(info?.isDepBlocked || normSt(t.state) === 'bloqueado');
-    if (S.projFilter === 'approved') return normSt(t.state) === 'aprobado';
-    return true;
-  });
+  const filtered = S.projFilter === 'archived'
+    ? archivedTickets
+    : tickets.filter(t => {
+        const info = depMap.get(t.id);
+        if (S.projFilter === 'available') return !!info?.isAvailable;
+        if (S.projFilter === 'blocked') return !!(info?.isDepBlocked || normSt(t.state) === 'bloqueado');
+        if (S.projFilter === 'approved') return normSt(t.state) === 'aprobado';
+        return true;
+      });
 
-  if (!tickets.some(t => t.id === S.tid)) S.tid = filtered[0]?.id || tickets[0]?.id || null;
-  const cur = tickets.find(t => t.id === S.tid);
+  const visiblePool = S.projFilter === 'archived' ? archivedTickets : tickets;
+  if (!visiblePool.some(t => t.id === S.tid)) S.tid = filtered[0]?.id || visiblePool[0]?.id || null;
+  const cur = allTicketsRaw.find(t => t.id === S.tid);
   const curDep = cur ? depMap.get(cur.id) : null;
 
   const jumpToTicket = id => {
     if (!tickets.some(t => t.id === id)) return;
     S.tid = id;
+    S.projDetailOpen = true;
     if (!filtered.some(t => t.id === id)) S.projFilter = 'all';
-    render();
+    render({ resetScroll: false });
   };
 
   const readinessPill = info => {
     if (!info) return false;
     if (info.isAvailable) return el('span', { cls: 'pill pill-ready' }, L('dep.available'));
+    if (info.canPrepareDraft) return el('span', { cls: 'pill pill-prep' }, (lang === 'en' ? 'Prep · Blk (' : 'Preparable · Bloq. (') + info.unmetDeps.length + ')');
     if (info.isDepBlocked) return el('span', { cls: 'pill pill-depblock' }, L('dep.blockedCount', { count: info.unmetDeps.length }));
     return false;
   };
@@ -2418,78 +1600,225 @@ function renderProyecto(vp) {
     openModal(L('task.target'), el('div', { cls: 'stack' }, el('p', { cls: 'prose' }, () => readLabel(goalView(project.goal)))));
   };
 
-  const projStrip = el('div', { cls: 'card proj-strip' },
-    el('div', { cls: 'proj-strip-top' },
+  const syncQueue = readOfflineQueue(localStorage, offlineUid(), project.id);
+  const lastReceipt = readLastBatchReceipt(localStorage, offlineUid(), project.id);
+  const syncSnap = buildSyncSnapshot({
+    proj: S.proj,
+    source: S.localMode ? 'local_store' : S.syncSource,
+    account: S.localMode ? 'Local' : (S.user?.email || S.user?.displayName || 'Local'),
+    localUpdatedAt: S.localUpdatedAt,
+    remoteUpdatedAt: S.remoteUpdatedAt,
+    offlineQueue: syncQueue,
+    lastBatchReceipt: lastReceipt,
+    pendingRemote: S.pendingRemote,
+    syncError: S.syncError
+  });
+  const syncStatusLbl = {
+    sincronizado: lang === 'en' ? 'Synced' : 'Sincronizado',
+    remoto_mas_reciente: lang === 'en' ? 'Remote newer' : 'Remoto más reciente',
+    sin_importar: lang === 'en' ? 'Not imported' : 'Sin importar',
+    pendiente_local: lang === 'en' ? 'Local pending' : 'Pendiente local',
+    error_sync: lang === 'en' ? 'Sync error' : 'Error de sincronización'
+  }[syncSnap.status] || syncSnap.status;
+  const syncSrcLbl = {
+    remote: lang === 'en' ? 'Cloud' : 'Nube',
+    cache_offline: lang === 'en' ? 'Offline cache' : 'Caché offline',
+    local_store: lang === 'en' ? 'Local vault' : 'Bóveda local'
+  }[syncSnap.source] || syncSnap.source;
+  const openSyncDiagModal = () => {
+    const checkIn = el('input', { type: 'text', placeholder: lang === 'en' ? 'Verify IDs (e.g. VET-00, VET-01)' : 'Comprobar IDs (ej. VET-00, VET-01)' });
+    const checkOut = el('div', { cls: 'stack' });
+    const runCheck = () => {
+      const ids = checkIn.value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+      if (!ids.length) { checkOut.replaceChildren(); return; }
+      const res = compareExpectedBatch(S.proj, ids);
+      checkOut.replaceChildren(
+        el('div', { cls: 'ev-item' },
+          el('strong', {}, res.isNotImported
+            ? (lang === 'en' ? 'Not imported on this board: ' : 'Sin importar en este tablero: ') + res.missingIds.length + '/' + res.expectedCount
+            : (lang === 'en' ? 'All IDs present: ' : 'Todos los IDs presentes: ') + res.presentIds.length + '/' + res.expectedCount),
+          res.missingIds.length ? el('small', { cls: 'muted' }, (lang === 'en' ? 'Missing: ' : 'Faltantes: ') + res.missingIds.join(', ')) : false,
+          res.presentIds.length ? el('small', { cls: 'muted' }, (lang === 'en' ? 'Present: ' : 'Presentes: ') + res.presentIds.join(', ')) : false
+        )
+      );
+    };
+    let closeSyncModal = () => {};
+    const remoteBox = (S.pendingRemote && syncSnap.remoteDiff?.hasDiff) ? el('div', { cls: 'card stack' },
+      el('strong', {}, lang === 'en' ? 'Remote board is newer' : 'El tablero remoto es más reciente'),
+      el('small', { cls: 'muted' }, (lang === 'en' ? 'Local vs Remote: ' : 'Local vs Remoto: ') + syncSnap.remoteDiff.localCount + ' / ' + syncSnap.remoteDiff.remoteCount),
+      syncSnap.remoteDiff.onlyRemoteIds.length ? el('small', { cls: 'muted' }, (lang === 'en' ? 'New in remote: ' : 'Nuevas en remoto: ') + syncSnap.remoteDiff.onlyRemoteIds.join(', ')) : false,
+      syncSnap.remoteDiff.changedIds.length ? el('small', { cls: 'muted' }, (lang === 'en' ? 'Modified: ' : 'Modificadas: ') + syncSnap.remoteDiff.changedIds.join(', ')) : false,
+      el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => {
+        const m = mergeRemotePreservingDrafts({ localProj: S.proj, remoteProj: S.pendingRemote, offlineQueue: syncQueue, applyOps: applyOpsToProject });
+        S.proj = m.mergedProject;
+        S.pendingRemote = null;
+        S.syncSource = 'remote';
+        S.localUpdatedAt = new Date().toISOString();
+        saveLocalCache('project', m.mergedProject, project.id);
+        closeSyncModal();
+        render({ resetScroll: false });
+        toast(m.conflicts.length
+          ? (lang === 'en' ? 'Updated keeping drafts. Review conflicts: ' : 'Actualizado conservando borradores. Revisar conflictos: ') + m.conflicts.join(', ')
+          : (lang === 'en' ? 'Updated keeping local drafts' : 'Actualizado conservando borradores locales'));
+      } } }, lang === 'en' ? 'Update keeping drafts' : 'Actualizar conservando borradores')
+    ) : false;
+    const receiptBox = syncSnap.lastBatchReceipt ? el('div', { cls: 'ev-item' },
+      el('strong', {}, (lang === 'en' ? 'Last imported batch · ' : 'Último lote importado · ') + fmtSyncTs(syncSnap.lastBatchReceipt.at)),
+      el('small', { cls: 'muted' }, 'Op: ' + syncSnap.lastBatchReceipt.operationId.slice(0, 12) + ' · +' + syncSnap.lastBatchReceipt.created + ' / ~' + syncSnap.lastBatchReceipt.updated + ' / =' + syncSnap.lastBatchReceipt.skipped),
+      syncSnap.lastBatchReceipt.boardRevisionAfter ? el('small', { cls: 'muted' }, (lang === 'en' ? 'Rev: ' : 'Rev: ') + syncSnap.lastBatchReceipt.boardRevisionBefore + ' → ' + syncSnap.lastBatchReceipt.boardRevisionAfter) : false,
+      syncSnap.lastBatchReceipt.ids?.length ? el('small', { cls: 'muted' }, 'IDs: ' + syncSnap.lastBatchReceipt.ids.join(', ')) : false
+    ) : el('small', { cls: 'muted' }, lang === 'en' ? 'No batch import receipt recorded on this device.' : 'Sin recibo de lote importado registrado en este dispositivo.');
+    closeSyncModal = openModal(lang === 'en' ? 'Board revision & sync' : 'Revisión y sincronización del tablero', el('div', { cls: 'stack' },
+      el('div', { cls: 'ev-item' },
+        el('strong', {}, syncStatusLbl + ' · ' + syncSnap.revision.label),
+        el('small', { cls: 'muted' }, (lang === 'en' ? 'Source: ' : 'Origen: ') + syncSrcLbl + ' · ' + (lang === 'en' ? 'Account: ' : 'Cuenta: ') + syncSnap.account),
+        el('small', { cls: 'muted' }, (lang === 'en' ? 'Tasks: ' : 'Tareas: ') + syncSnap.revision.ticketCount + ' (' + syncSnap.revision.approvedCount + ' ' + (lang === 'en' ? 'approved' : 'aprobadas') + ') · ' + (lang === 'en' ? 'Offline queue: ' : 'Cola local: ') + syncSnap.pendingOfflineCount),
+        el('small', { cls: 'muted' }, (lang === 'en' ? 'Local update: ' : 'Actualización local: ') + fmtSyncTs(syncSnap.localUpdatedAt)),
+        el('small', { cls: 'muted' }, (lang === 'en' ? 'Remote update: ' : 'Actualización remota: ') + fmtSyncTs(syncSnap.remoteUpdatedAt))
+      ),
+      syncSnap.syncError ? el('div', { cls: 'ev-item' }, el('strong', {}, lang === 'en' ? 'Last sync error' : 'Último fallo de sincronización'), el('small', { cls: 'muted' }, syncSnap.syncError)) : false,
+      remoteBox,
+      receiptBox,
+      el('div', { cls: 'row-gap' }, checkIn, el('button', { cls: 'btn ghost sm', type: 'button', on: { click: runCheck } }, lang === 'en' ? 'Check IDs' : 'Verificar IDs')),
+      checkOut,
+      el('div', { cls: 'row-gap' },
+        el('button', { cls: 'btn primary sm', type: 'button', on: { click: () => { closeSyncModal(); void abrirProyecto(project.id, false); } } }, lang === 'en' ? 'Refresh remote now' : 'Comprobar remoto ahora'),
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => closeSyncModal() } }, L('common.close'))
+      )
+    ));
+  };
+
+  const offlineCount = readOfflineQueue(localStorage, offlineUid(), project.id).length;
+  const projStrip = el('div', { cls: 'card proj-strip gk-proj-strip' + (S.projActionsOpen ? ' is-open' : '') },
+    el('button', {
+      cls: 'gk-proj-pill', type: 'button', 'aria-expanded': S.projActionsOpen, 'data-sync-status': syncSnap.status,
+      on: { click: () => { S.projActionsOpen = !S.projActionsOpen; render({ resetScroll: false }); } }
+    },
+      el('span', { cls: 'gk-sync-dot', 'data-sync': syncSnap.status }),
+      el('span', { cls: 'gk-pill-status' }, syncStatusLbl),
+      el('span', { cls: 'gk-pill-sep' }, '·'),
       el('strong', { cls: 'proj-strip-pct' }, done + '/' + tickets.length + ' (' + pct + '%)'),
-      el('div', { cls: 'prog-bar proj-strip-bar' }, el('i', { style: 'width:' + pct + '%' })),
-      el('span', { cls: 'muted proj-strip-id' }, project.id.slice(0, 12))
+      el('div', { cls: 'prog-bar gk-mini-bar' }, el('i', { style: 'width:' + pct + '%' })),
+      el('span', { cls: 'gk-pill-act' }, (lang === 'en' ? 'Actions ' : 'Acciones ') + (S.projActionsOpen ? '▴' : '▾'))
     ),
-    el('div', { cls: 'h-scroll proj-strip-actions' },
-      el('button', { cls: 'btn primary sm', type: 'button', 'data-proj-action': 'mailbox', on: { click: openBuzonModal } }, lang === 'en' ? 'Drive / Mailbox' : 'Drive / Buzón'),
-      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'export', on: { click: exportarProyectoActual } }, L('batch.export')),
-      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'import', on: { click: modalImportarLote } }, L('batch.open')),
-      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'offline-delta', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta' + (readOfflineQueue(localStorage, offlineUid(), project.id).length ? ' (' + readOfflineQueue(localStorage, offlineUid(), project.id).length + ')' : '')),
-      el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'p2p-sync', on: { click: abrirModalP2p } }, 'P2P / BT'),
-      project.goal ? el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'goal', on: { click: openGoalModal } }, L('task.target')) : false
-    )
+    S.projActionsOpen ? el('div', { cls: 'gk-proj-tray' },
+      el('button', { cls: 'proj-sync-bar', type: 'button', 'data-sync-status': syncSnap.status, on: { click: openSyncDiagModal } },
+        el('span', { cls: 'pill proj-sync-pill', 'data-sync': syncSnap.status }, syncStatusLbl),
+        el('span', { cls: 'proj-sync-meta' }, syncSnap.revision.label + ' · ' + syncSrcLbl + ' · ' + syncSnap.account),
+        syncSnap.lastBatchReceipt ? el('span', { cls: 'proj-sync-batch' }, 'Lote +' + syncSnap.lastBatchReceipt.created) : false
+      ),
+      el('div', { cls: 'h-scroll proj-strip-actions' },
+        el('button', { cls: 'btn primary sm', type: 'button', 'data-proj-action': 'mailbox', on: { click: openBuzonModal } }, lang === 'en' ? 'Drive / Mailbox' : 'Drive / Buzón'),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'export', on: { click: exportarProyectoActual } }, L('batch.export')),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'import', on: { click: modalImportarLote } }, L('batch.open')),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'profile', on: { click: () => openProfileModal({ el, openModal, toast, lang, project, currentProfile: activeProfId, uid: offlineUid(), storage: localStorage, onSaveServer: pid => persistirPerfilServidor(project.id, pid), onChanged: () => render({ resetScroll: false }) }) } }, vkProfileSvg(activeProfId), el('span', { style: 'margin-left:4px' }, profCfg.labelText)), el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'switch-project', on: { click: openQuickProjectSwitcher } }, lang === 'en' ? 'Switch project' : 'Cambiar proyecto'),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'truth-center', on: { click: abrirCentroOffline } }, (lang === 'en' ? 'Truth / Offline' : 'Fuente / Offline') + (offlineCount ? ' (' + offlineCount + ')' : '')),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'offline-delta', on: { click: abrirModalDeltaOffline } }, 'Offline / Delta' + (offlineCount ? ' (' + offlineCount + ')' : '')),
+        el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'p2p-sync', on: { click: abrirModalP2p } }, 'P2P / BT'),
+        project.goal ? el('button', { cls: 'btn ghost sm', type: 'button', 'data-proj-action': 'goal', on: { click: openGoalModal } }, L('task.target')) : false
+      )
+    ) : false
   );
 
-  const controlsBar = el('div', { cls: 'h-scroll proj-ctrl' },
-    el('div', { cls: 'seg zt-seg-inline' },
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render(); } } }, L('mod.viewRail')),
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render(); } } }, L('mod.viewTree')),
-      el('button', { type: 'button', 'aria-pressed': S.projView === 'map', on: { click: () => { S.projView = 'map'; render(); } } }, L('map.viewMap'))
-    ),
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'all', on: { click: () => { S.projFilter = 'all'; render(); } } }, L('mod.filterAll', { count: tickets.length })),
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'available', on: { click: () => { S.projFilter = 'available'; render(); } } }, L('mod.filterAvail', { count: availCount })),
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'blocked', on: { click: () => { S.projFilter = 'blocked'; render(); } } }, L('mod.filterBlocked', { count: blockedCount })),
-    el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'approved', on: { click: () => { S.projFilter = 'approved'; render(); } } }, L('mod.filterDone', { count: done }))
+  const treeAll = buildModuleTree(filtered, depMap);
+  const modList = [];
+  const walkMods = nodes => { for (const n of nodes) { modList.push(n); if (n.children?.length) walkMods(n.children); } };
+  walkMods(treeAll);
+  if (S.projMod && !modList.some(m => m.path === S.projMod)) S.projMod = '';
+
+  const modSelect = el('select', {
+    cls: 'gk-mod-select', 'aria-label': lang === 'en' ? 'Phase or module' : 'Fase o módulo',
+    on: { change: e => { S.projMod = e.target.value; render({ resetScroll: false }); } }
+  },
+    el('option', { value: '', selected: !S.projMod }, (lang === 'en' ? 'All phases' : 'Todas las fases') + ' (' + filtered.length + ')'),
+    ...modList.map(m => el('option', { value: m.path, selected: S.projMod === m.path }, m.name + ' (' + m.stats.approved + '/' + m.stats.total + ')'))
   );
+
+  const qNorm = String(S.projSearch || '').trim().toLowerCase();
+  const getVisibleTickets = () => {
+    const q = String(S.projSearch || '').trim().toLowerCase();
+    return filtered.filter(t => {
+      if (S.projMod) {
+        const mp = parseModulePath(t.mission).join(' / ');
+        if (!(mp === S.projMod || mp.startsWith(S.projMod + ' / '))) return false;
+      }
+      if (!q) return true;
+      return (t.id + ' ' + taskTitle(t) + ' ' + (t.mission || '')).toLowerCase().includes(q);
+    });
+  };
+
+  const searchBtn = el('button', {
+    cls: 'chip gk-search-btn', type: 'button', 'aria-pressed': S.projSearchOpen || !!qNorm,
+    'aria-label': lang === 'en' ? 'Search tasks' : 'Buscar tareas',
+    on: { click: () => { S.projSearchOpen = !S.projSearchOpen; if (!S.projSearchOpen) S.projSearch = ''; render({ resetScroll: false }); } }
+  }, qNorm ? '✕' : '⌕');
+
+  const controlsBar = el('div', { cls: 'gk-ctrl-wrap' },
+    el('div', { cls: 'h-scroll proj-ctrl' },
+      el('div', { cls: 'seg zt-seg-inline gk-view-seg' },
+        el('button', { type: 'button', 'aria-pressed': S.projView === 'tree', on: { click: () => { S.projView = 'tree'; render({ resetScroll: false }); } } }, lang === 'en' ? 'List' : 'Lista'),
+        el('button', { type: 'button', 'aria-pressed': S.projView === 'rail', on: { click: () => { S.projView = 'rail'; render({ resetScroll: false }); } } }, L('mod.viewRail')),
+        el('button', { type: 'button', 'aria-pressed': S.projView === 'map', on: { click: () => { S.projView = 'map'; render({ resetScroll: false }); } } }, L('map.viewMap'))
+      ),
+      searchBtn,
+      modList.length ? modSelect : false,
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'all', on: { click: () => { S.projFilter = 'all'; render({ resetScroll: false }); } } }, L('mod.filterAll', { count: tickets.length })),
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'available', on: { click: () => { S.projFilter = 'available'; render({ resetScroll: false }); } } }, L('mod.filterAvail', { count: availCount })),
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'blocked', on: { click: () => { S.projFilter = 'blocked'; render({ resetScroll: false }); } } }, L('mod.filterBlocked', { count: blockedCount })),
+      el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'approved', on: { click: () => { S.projFilter = 'approved'; render({ resetScroll: false }); } } }, L('mod.filterDone', { count: done })),
+      archivedTickets.length ? el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projFilter === 'archived', on: { click: () => { S.projFilter = 'archived'; render({ resetScroll: false }); } } }, (lang === 'en' ? 'Archived' : 'Archivados') + ' (' + archivedTickets.length + ')') : false
+    ),
+    (S.projSearchOpen || qNorm) ? el('div', { cls: 'gk-search-row' },
+      el('input', {
+        cls: 'gk-search-in', type: 'search', value: S.projSearch || '',
+        placeholder: lang === 'en' ? 'Filter by title, ID or phase…' : 'Filtrar por título, ID o fase…',
+        on: { input: e => { S.projSearch = e.target.value; navSlot.replaceChildren(buildNavContent()); } }
+      })
+    ) : false
+  );
+
+  const buildList = list => el('div', { cls: 'gk-ticket-list' }, ...(list.length ? list.map(t => {
+    const info = depMap.get(t.id);
+    const st = normSt(t.state);
+    return el('button', {
+      cls: 'gk-tcard', type: 'button', 'data-s': st, 'aria-pressed': t.id === S.tid,
+      on: { click: () => { S.tid = t.id; S.projDetailOpen = true; render({ resetScroll: false }); } }
+    },
+      el('div', { cls: 'gk-tcard-title' }, taskTitle(t)),
+      el('div', { cls: 'gk-tcard-meta' },
+        el('span', { cls: 'gk-tcard-id' }, t.id),
+        el('span', { cls: 'pill', 'data-s': st }, EST[st] || t.state),
+        readinessPill(info),
+        el('span', { cls: 'gk-tcard-phase' }, parseModulePath(t.mission).at(-1))
+      )
+    );
+  }) : [el('div', { cls: 'card gk-empty-list' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')))]));
 
   const buildRail = list => el('div', { cls: 'rail zt-rail' }, ...(list.length ? list.map(t => {
     const info = depMap.get(t.id);
-    return el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; render(); } } },
+    return el('button', { cls: 't-card', type: 'button', 'aria-pressed': t.id === S.tid, on: { click: () => { S.tid = t.id; S.projDetailOpen = true; render({ resetScroll: false }); } } },
       el('div', { cls: 'row-between' }, el('span', { cls: 't-id' }, t.id), el('span', { cls: 'pill', 'data-s': normSt(t.state) }, EST[normSt(t.state)] || t.state)),
       el('span', { cls: 't-title' }, taskTitle(t)),
       el('div', { cls: 'row-gap zt-card-meta' }, readinessPill(info), el('small', { cls: 'muted' }, parseModulePath(t.mission).at(-1)))
     );
   }) : [el('p', { cls: 'muted', style: 'margin:4px 0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty'))]));
 
-  let navWidget;
-  if (S.projView === 'tree') {
-    const tree = buildModuleTree(filtered, depMap);
-    const modList = [];
-    const walk = nodes => {
-      for (const n of nodes) {
-        modList.push(n);
-        if (n.children?.length) walk(n.children);
-      }
-    };
-    walk(tree);
-    if (S.projMod && !modList.some(m => m.path === S.projMod)) S.projMod = '';
-    const modTickets = S.projMod
-      ? filtered.filter(t => {
-          const p = parseModulePath(t.mission).join(' / ');
-          return p === S.projMod || p.startsWith(S.projMod + ' / ');
-        })
-      : filtered;
-    const modStrip = el('div', { cls: 'h-scroll mod-strip' },
-      el('button', { cls: 'chip', type: 'button', 'aria-pressed': !S.projMod, on: { click: () => { S.projMod = ''; render(); } } }, (lang === 'en' ? 'All modules' : 'Todos') + ' (' + filtered.length + ')'),
-      ...modList.map(m => el('button', { cls: 'chip', type: 'button', 'aria-pressed': S.projMod === m.path, on: { click: () => { S.projMod = m.path; render(); } } }, m.name + ' · ' + m.stats.approved + '/' + m.stats.total))
-    );
-    navWidget = el('div', { cls: 'zt-nav-group' }, modStrip, buildRail(modTickets));
-  } else if (S.projView === 'map') {
-    navWidget = el('div', { cls: 'zt-map-wrap' }, renderProjectMap({
-      el, L, project, tickets: filtered, allTickets: tickets, depMap,
-      mode: S.mapMode, selectedId: S.tid, page: S.mapPage, search: S.mapSearch,
-      onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
-      onPage: p => { S.mapPage = p; render(); },
-      onSearch: q => { S.mapSearch = q; S.mapPage = 1; render(); },
-      onSelect: id => { S.tid = id; render(); }
-    }));
-  } else {
-    navWidget = buildRail(filtered);
-  }
+  const buildNavContent = () => {
+    const list = getVisibleTickets();
+    if (S.projView === 'tree') return buildList(list);
+    if (S.projView === 'map') {
+      return el('div', { cls: 'zt-map-wrap' }, renderProjectMap({
+        el, L, project, tickets: list, allTickets: tickets, depMap,
+        mode: S.mapMode, selectedId: S.tid, page: S.mapPage, search: S.mapSearch,
+        onMode: m => { S.mapMode = m; try { localStorage.setItem('edt_map_mode', m); } catch {} render(); },
+        onPage: p => { S.mapPage = p; render(); },
+        onSearch: q => { S.mapSearch = q; S.mapPage = 1; render(); },
+        onSelect: id => { S.tid = id; S.projDetailOpen = true; render({ resetScroll: false }); }
+      }));
+    }
+    return buildRail(list);
+  };
+  const navSlot = el('div', { cls: 'gk-nav-slot' }, buildNavContent());
 
   let stageNode = el('div', { cls: 'card zt-empty' }, el('p', { cls: 'muted', style: 'margin:0' }, tickets.length ? L('mod.emptyFilter') : L('task.empty')));
   if (cur) {
@@ -2505,7 +1834,7 @@ function renderProyecto(vp) {
       ));
     };
 
-    const seg = el('div', { cls: 'seg zt-face-seg' }, ...[['obj', L('task.overview')], ['elem', L('task.assets')], ['bit', L('task.log')]].map(([k, l]) =>
+    const seg = el('div', { cls: 'seg zt-face-seg' }, ...[['obj', L('task.overview')], ['elem', profCfg.assetsText], ['bit', L('task.log')]].map(([k, l]) =>
       el('button', { type: 'button', 'aria-pressed': S.face === k, on: { click: () => { S.face = k; render(); } } }, l)
     ));
 
@@ -2561,7 +1890,19 @@ function renderProyecto(vp) {
           ? el('div', { cls: 'dep-banner is-ready' }, el('strong', {}, L('dep.readyMsg')))
           : false;
 
+      const prepNotice = curDep?.canPrepareDraft
+        ? el('div', { cls: 'dep-banner is-prep' },
+            el('strong', {}, lang === 'en' ? 'Can prepare draft · Blocked by dependency' : 'Se puede preparar · Bloqueada por dependencia'),
+            el('small', { cls: 'muted' }, lang === 'en' ? 'Marked executable today in metadata, but graph prerequisites must be approved first.' : 'Marcada ejecutable hoy en metadatos, pero el grafo exige aprobar primero sus requisitos.'),
+            el('div', { cls: 'h-scroll zt-chips-row' }, ...(curDep.blockingDetails || []).map(b =>
+              b.missing
+                ? el('span', { cls: 'pill pill-depblock' }, (lang === 'en' ? 'Missing: ' : 'Ausente: ') + b.id)
+                : el('button', { cls: 'chip', type: 'button', on: { click: () => jumpToTicket(b.id) } }, (lang === 'en' ? 'Prerequisite: ' : 'Requisito: ') + b.id + ' (' + (readLabel(EST[b.state]) || b.state) + ')')
+            ))
+          )
+        : false;
       const orgBox = el('div', { cls: 'ev-item zt-org-box' },
+        prepNotice,
         el('div', { cls: 'org-hdr' },
           el('strong', {}, L('mod.current'), ': ' + parseModulePath(cur.mission).join(' / ')),
           el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => modalEditarEstructura(cur) } }, L('mod.edit'))
@@ -2670,20 +2011,160 @@ function renderProyecto(vp) {
       );
     }
 
-    stageNode = el('article', { cls: 'card zt-stage', id: 'edt-active-ticket' },
-      el('div', { cls: 'zt-ticket-hdr' },
-        el('h2', { cls: 'zt-ticket-title' }, cur.id + ' · ', taskTitle(cur)),
-        el('div', { cls: 'row-gap zt-ticket-pills' },
-          el('span', { cls: 'pill', 'data-s': normSt(cur.state) }, EST[normSt(cur.state)] || cur.state),
+    const persistProjectMutation = async (nextProj, tid, patchForCloud, okMsg) => {
+      S.proj = nextProj;
+      S.localUpdatedAt = new Date().toISOString();
+      if (S.localMode) {
+        await localStore.saveProject(nextProj);
+        toast(okMsg);
+        render({ resetScroll: false });
+        return true;
+      }
+      return guardarTicket(tid, patchForCloud, okMsg);
+    };
+    const openAgentPkgModal = () => {
+      const mb = project?.mailbox || {};
+      const pkgRes = buildTicketPackage({
+        project: S.proj,
+        ticketId: cur.id,
+        baseUrl: location.origin + '/edt',
+        bridgeConnected: Boolean(mb.enabled || mb.folderId || mb.lastSyncAt),
+        bridgeFolder: mb.folderName || ''
+      });
+      if (!pkgRes.ok) return toast(pkgRes.error);
+      const pkgJson = JSON.stringify(pkgRes.pkg, null, 2);
+      const propArea = el('textarea', { rows: '5', placeholder: lang === 'en' ? 'Paste EDT-TICKET-PROPOSAL/1 JSON here…' : 'Pega aquí la propuesta JSON (EDT-TICKET-PROPOSAL/1)…', style: 'font-family:monospace;font-size:12px' });
+      const pendingProps = (cur.proposals || []).filter(p => p.status === 'pendiente_aprobacion');
+      let closePkg = () => {};
+      closePkg = openModal((lang === 'en' ? 'Agent package · ' : 'Paquete agente · ') + cur.id, el('div', { cls: 'stack' },
+        el('div', { cls: 'ev-item' },
+          el('strong', {}, pkgRes.pkg.protocol + ' · r' + pkgRes.pkg.ticket.baseRevision),
+          el('small', { cls: 'muted' }, (lang === 'en' ? 'Bridge: ' : 'Puente: ') + pkgRes.pkg.bridge.mode),
+          el('small', { cls: 'muted batch-id-list' }, pkgRes.pkg.deepLink)
+        ),
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => { try { await navigator.clipboard.writeText(pkgJson); toast(lang === 'en' ? 'Ticket JSON copied' : 'Paquete JSON copiado'); } catch { toast('No se pudo copiar'); } } } }, lang === 'en' ? 'Copy ticket JSON' : 'Copiar JSON ticket'),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => { try { await navigator.clipboard.writeText(pkgRes.pkg.deepLink); toast(lang === 'en' ? 'Deep link copied' : 'Enlace profundo copiado'); } catch { toast('No se pudo copiar'); } } } }, lang === 'en' ? 'Copy link' : 'Copiar enlace')
+        ),
+        pendingProps.length ? el('div', { cls: 'stack' },
+          el('h3', {}, (lang === 'en' ? 'Pending proposals' : 'Propuestas por aprobar') + ' (' + pendingProps.length + ')'),
+          ...pendingProps.map(pr => el('div', { cls: 'ev-item stack' },
+            el('strong', {}, pr.id + ' · ' + pr.author + ' (r' + pr.baseRevision + ')'),
+            el('small', {}, pr.summary),
+            pr.files?.length ? el('small', { cls: 'muted' }, 'Archivos: ' + pr.files.join(', ')) : false,
+            el('div', { cls: 'row-gap' },
+              el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
+                const r = resolveStagedProposal({ project: S.proj, ticketId: cur.id, proposalId: pr.id, decision: 'aprobar', actor: S.user?.displayName || 'Propietario', isOwner: true });
+                if (!r.ok) return toast(r.error);
+                closePkg();
+                await persistProjectMutation(r.project, cur.id, { proposals: r.ticket.proposals, files: r.ticket.files, proof: r.ticket.proof, notes: r.ticket.notes, comment: 'Propuesta aprobada: ' + pr.id }, 'Propuesta aprobada y aplicada');
+              } } }, lang === 'en' ? 'Approve' : 'Aprobar'),
+              el('button', { cls: 'btn ghost sm', type: 'button', on: { click: async () => {
+                const r = resolveStagedProposal({ project: S.proj, ticketId: cur.id, proposalId: pr.id, decision: 'rechazar', actor: S.user?.displayName || 'Propietario', isOwner: true });
+                if (!r.ok) return toast(r.error);
+                closePkg();
+                await persistProjectMutation(r.project, cur.id, { proposals: r.ticket.proposals, comment: 'Propuesta rechazada: ' + pr.id }, 'Propuesta rechazada');
+              } } }, lang === 'en' ? 'Reject' : 'Rechazar')
+            )
+          ))
+        ) : false,
+        el('h3', {}, lang === 'en' ? 'Import agent proposal (manual JSON)' : 'Recibir propuesta de agente (JSON manual)'),
+        propArea,
+        el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+          const r = stageTicketProposal({ project: S.proj, proposal: propArea.value, actor: S.user?.displayName || 'agente', authorized: true });
+          if (!r.ok) return toast(r.error);
+          closePkg();
+          if (r.idempotent) return toast('Propuesta ya registrada (idempotente)');
+          await persistProjectMutation(r.project, cur.id, { proposals: r.ticket.proposals, comment: 'Propuesta recibida: ' + r.proposal.id }, 'Propuesta adjuntada para revisión');
+        } } }, lang === 'en' ? 'Stage proposal for review' : 'Adjuntar propuesta para revisión')
+      ));
+    };
+    const openArchiveModal = () => {
+      if (cur.archived) {
+        const r = restoreTicketSafe({ project: S.proj, ticketId: cur.id, actor: S.user?.displayName || 'Propietario', isOwner: true });
+        if (!r.ok) return toast(r.error);
+        S.projFilter = 'all';
+        void persistProjectMutation(r.project, cur.id, { archived: false, comment: 'Ticket restaurado desde papelera' }, 'Ticket restaurado');
+        return;
+      }
+      const depsOnMe = findDependentTickets(S.proj.tickets || [], cur.id);
+      const reasonIn = el('input', { type: 'text', placeholder: lang === 'en' ? 'Reason (e.g. duplicate or test ticket)' : 'Motivo (ej. ticket de prueba o duplicado)' });
+      let allowDeps = false;
+      const depChk = el('input', { type: 'checkbox', on: { change: () => { allowDeps = depChk.checked; } } });
+      let closeArch = () => {};
+      closeArch = openModal((lang === 'en' ? 'Archive ticket · ' : 'Archivar ticket · ') + cur.id, el('div', { cls: 'stack' },
+        el('p', { cls: 'muted', style: 'margin:0' }, lang === 'en' ? 'Reversible trash: keeps full history and can be restored anytime.' : 'Papelera reversible: conserva toda la bitácora y se puede restaurar en cualquier momento.'),
+        depsOnMe.length ? el('div', { cls: 'ev-item batch-box-warn' },
+          el('strong', {}, (lang === 'en' ? 'Active tickets depend on this one: ' : 'Tickets activos dependen de este: ') + depsOnMe.map(d => d.id).join(', ')),
+          el('label', { cls: 'batch-ack-row' }, depChk, el('span', {}, lang === 'en' ? 'Confirm archiving anyway' : 'Confirmo archivar revisando estas dependencias'))
+        ) : false,
+        reasonIn,
+        el('div', { cls: 'row-gap' },
+          el('button', { cls: 'btn primary sm', type: 'button', on: { click: async () => {
+            const r = archiveTicketSafe({ project: S.proj, ticketId: cur.id, reason: reasonIn.value, actor: S.user?.displayName || 'Propietario', isOwner: true, confirmed: true, allowWithDependents: allowDeps });
+            if (!r.ok) return toast(r.error);
+            closeArch();
+            await persistProjectMutation(r.project, cur.id, { archived: true, archiveReason: r.ticket.archiveReason, comment: 'Ticket archivado: ' + r.ticket.archiveReason }, 'Ticket archivado (reversible)');
+          } } }, lang === 'en' ? 'Confirm archive' : 'Confirmar archivo'),
+          el('button', { cls: 'btn ghost sm', type: 'button', on: { click: () => closeArch() } }, L('common.close'))
+        )
+      ));
+    };
+    const pendingPropCount = (cur.proposals || []).filter(p => p.status === 'pendiente_aprobacion').length;
+    const crossEval = evaluateCrossTicketLinks(localStorage, offlineUid(), project.id, cur.id);
+    const crossCount = crossEval.outgoing.length + crossEval.incoming.length;
+    const curSt = normSt(cur.state);
+    const nextActionMap = {
+      pendiente: { st: 'en_curso', es: 'Iniciar tarea', en: 'Start task' },
+      en_curso: { st: 'revision', es: 'Pasar a revisión', en: 'Move to review' },
+      revision: { st: 'aprobado', es: 'Aprobar tarea', en: 'Approve task' },
+      aprobado: { st: 'en_curso', es: 'Reabrir tarea', en: 'Reopen task' },
+      bloqueado: { st: 'en_curso', es: 'Desbloquear y seguir', en: 'Unblock & continue' }
+    };
+    const nextAct = nextActionMap[curSt] || nextActionMap.pendiente;
+    const closeDetail = () => { S.projDetailOpen = false; render({ resetScroll: false }); };
+
+    const sheetCard = el('article', { cls: 'card zt-stage gk-detail-sheet', id: 'edt-active-ticket', on: { click: e => e.stopPropagation() } },
+      el('div', { cls: 'gk-sheet-handle' }),
+      el('div', { cls: 'gk-sheet-top' },
+        el('div', { cls: 'gk-sheet-idrow' },
+          el('span', { cls: 'gk-tcard-id' }, cur.id),
+          el('span', { cls: 'pill', 'data-s': curSt }, EST[curSt] || cur.state),
+          readinessPill(curDep),
+          el('button', { cls: 'icon-btn gk-sheet-close', type: 'button', 'aria-label': L('common.close'), on: { click: closeDetail } }, '✕')
+        ),
+        el('h2', { cls: 'zt-ticket-title gk-sheet-title' }, taskTitle(cur)),
+        el('div', { cls: 'h-scroll zt-ticket-pills gk-sheet-acts' },
+          el('button', { cls: 'btn ghost sm', type: 'button', 'data-ticket-action': 'cross-links', on: { click: () => openCrossLinksModal({ el, openModal, toast, lang, project, ticket: cur, uid: offlineUid(), storage: localStorage, onAddServer: persistirEnlaceServidor, onRemoveServer: lid => eliminarEnlaceServidor(lid, project.id, cur.id), onJump: abrirProyectoTicket, onUpdated: () => render({ resetScroll: false }) }) } }, (lang === 'en' ? 'Links' : 'Conexiones') + (crossCount ? ' (' + crossCount + ')' : '')),
+          el('button', { cls: 'btn ghost sm', type: 'button', 'data-ticket-action': 'agent-pkg', on: { click: openAgentPkgModal } }, (lang === 'en' ? 'Agent / ID' : 'Agente / ID') + (pendingPropCount ? ' (' + pendingPropCount + ')' : '')),
+          el('button', { cls: 'btn ghost sm', type: 'button', 'data-ticket-action': 'archive', on: { click: openArchiveModal } }, cur.archived ? (lang === 'en' ? 'Restore' : 'Restaurar') : (lang === 'en' ? 'Archive' : 'Archivar')),
           el('button', { cls: 'btn ghost sm zt-expand-btn', type: 'button', on: { click: openFullTicket } }, lang === 'en' ? 'Expand' : 'Ampliar')
         )
       ),
       seg,
-      el('div', { cls: 'zt-deck' }, ...panes)
+      crossEval.crossBlocked ? el('div', { cls: 'dep-banner is-blocked gk-cross-alert' },
+        el('strong', {}, (lang === 'en' ? 'Blocked by another project: ' : 'Bloqueado por otro proyecto: ') + crossEval.unmetCross.map(x => x.target.projectName + ' · ' + x.toTicketId).join(', ')),
+        el('div', { cls: 'h-scroll zt-chips-row' }, ...crossEval.unmetCross.map(x =>
+          el('button', { cls: 'chip', type: 'button', on: { click: () => abrirProyectoTicket(x.toProjectId, x.toTicketId) } }, '↗ ' + x.target.projectName + ' · ' + x.toTicketId)
+        ))
+      ) : false,
+      el('div', { cls: 'zt-deck gk-sheet-deck' }, ...panes),
+      el('div', { cls: 'gk-sheet-foot' },
+        el('button', { cls: 'btn ghost sm', type: 'button', on: { click: closeDetail } }, L('common.close')),
+        el('button', {
+          cls: 'btn primary sm gk-sheet-cta', type: 'button',
+          on: { click: () => guardarTicket(cur.id, { state: nextAct.st }, L('task.statusChanged', { state: EST[nextAct.st] })) }
+        }, lang === 'en' ? nextAct.en : nextAct.es)
+      )
     );
+    stageNode = el('div', {
+      cls: 'gk-detail-backdrop' + (S.projDetailOpen ? ' is-open' : ''),
+      on: { click: closeDetail }
+    }, sheetCard);
   }
 
-  vp.replaceChildren(projStrip, controlsBar, navWidget, stageNode);
+  vp.classList.toggle('is-sheet-open', Boolean(cur && S.projDetailOpen));
+  vp.replaceChildren(projStrip, controlsBar, navSlot, stageNode);
 }
 function appsScriptTemplate(bridgeId) {
   return [
@@ -3321,6 +2802,23 @@ function modalInspectorElemento(info) {
         info.label ? el('div', { cls: 'muted' }, info.label) : false,
         info.contextoApp ? el('small', { cls: 'muted' }, 'Contexto: ' + Object.entries(info.contextoApp).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + v).join(' · ')) : false
       ),
+      S.reanchorTarget ? el('button', { cls: 'btn primary full', type: 'button', on: { click: async () => {
+        const rt = S.reanchorTarget;
+        const targetTk = (S.proj?.tickets || []).find(t => t.id === rt.ticketId);
+        if (!targetTk) { S.reanchorTarget = null; close(); return; }
+        const newLink = normalizeVisualLink({
+          selector: info.selector || '', path: info.path || S.liveUrl || '/', view: S.view || '',
+          componentId: compId, label: info.label || '', frameChain: Array.isArray(info.frameChain) ? info.frameChain : [],
+          version: S.proj?.versions?.publicada || 'v-edt-vivo-1', ...(info.anchor ? { anchor: info.anchor } : {})
+        });
+        const baseLinks = Array.isArray(targetTk.visualLinks) ? targetTk.visualLinks : [];
+        const nextLinks = rt.originalId && baseLinks.some(x => x.id === rt.originalId)
+          ? appendCorrectedReference(baseLinks, { originalId: rt.originalId, newLink, reason: rt.reason })
+          : [...baseLinks, { ...newLink, id: 'pt_' + Date.now().toString(36) }];
+        S.reanchorTarget = null;
+        close();
+        await guardarTicket(targetTk.id, { visualLinks: nextLinks, comment: 'Referencia visual reanclada conservando evidencia original' }, 'Punto reanclado');
+      } } }, 'Guardar reanclaje en ' + S.reanchorTarget.ticketId) : false,
       el('p', { cls: 'muted', style: 'margin:0' }, refText),
       el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
         close();
@@ -3337,6 +2835,8 @@ function modalInspectorElemento(info) {
           label: info.label || '',
           frameChain: Array.isArray(info.frameChain) ? info.frameChain : [],
           region: Boolean(info.region),
+          version: S.proj?.versions?.publicada || 'v-edt-vivo-1',
+          ...(info.anchor ? { anchor: info.anchor } : {}),
           ...(ctxApp ? { contextoApp: ctxApp } : {}),
           ...(info.regionRect ? { regionRect: info.regionRect } : {})
         });
@@ -3519,6 +3019,7 @@ function renderVivo(vp) {
         evOrig?.capture ? el('img', { src: evOrig.capture, alt: 'Evidencia original', style: 'max-width:100%;border-radius:8px;border:1px solid var(--line)' }) : false
       ),
       el('button', { cls: 'btn primary full', type: 'button', on: { click: () => {
+        S.reanchorTarget = { ticketId: req.ticketId, originalId: req.link?.id || '', reason: res.reason || 'selector_obsolete' };
         closeLoc();
         if (!S.editMode) toggleEdit();
         toast('Señala el nuevo punto para guardar una referencia corregida sin borrar la original.');
@@ -3779,13 +3280,25 @@ function scheduleAutoHydrate() {
         const pid = S.proj.project.id;
         const fresh = await syncApi({ action: 'abrirProyectoEdt', projectId: pid });
         hydrateFailCount = 0;
+        const nowIso = new Date().toISOString();
         const prevSig = JSON.stringify([S.proj.tickets, S.proj.events?.length, S.proj.project?.mailbox?.lastSyncAt]);
         const nextSig = JSON.stringify([fresh.tickets, fresh.events?.length, fresh.project?.mailbox?.lastSyncAt]);
+        S.remoteUpdatedAt = extractRemoteUpdatedAt(fresh, nowIso);
+        S.syncError = '';
         if (prevSig !== nextSig) {
-          saveLocalCache('project', fresh, pid);
-          applyOpenedProject(fresh, true);
+          const q = readOfflineQueue(localStorage, offlineUid(), pid);
+          if (q.length > 0) {
+            S.pendingRemote = fresh;
+            render({ resetScroll: false });
+          } else {
+            S.syncSource = 'remote';
+            S.localUpdatedAt = nowIso;
+            S.pendingRemote = null;
+            saveLocalCache('project', fresh, pid);
+            applyOpenedProject(fresh, true);
+          }
         }
-      } catch { hydrateFailCount += 1; }
+      } catch (e) { hydrateFailCount += 1; S.syncError = issue(e, 'error.project'); }
     }
     scheduleAutoHydrate();
   }, delay);
@@ -3810,7 +3323,7 @@ function render(opts = {}) {
     bind($('hdr-sub'),'text',S.view === 'mapa' ? L('map.platformSub') : L('nav.workspace'));
   }
   act.append(
-    el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('ann.helpBtn'), title: L('ann.helpBtn'), on: { click: () => visualAnnotator.isActive() ? visualAnnotator.stop() : visualAnnotator.start() } }, '?'),
+    (!(S.view === 'proyecto' && S.proj) || getProfileConfig(readProjectProfile(localStorage, offlineUid(), S.proj.project), lang).showInspector) ? el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('ann.helpBtn'), title: L('ann.helpBtn'), on: { click: () => visualAnnotator.isActive() ? visualAnnotator.stop() : visualAnnotator.start() } }, '?') : false,
     el('button', { cls: 'btn ghost hdr-icon', type: 'button', 'aria-label': L('nav.history'), on: { click: modalHistorial } },
       svgIcon(['M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0']),
       (S.proj?.events?.length ? el('i', { cls: 'hdr-dot' }) : false)
@@ -3819,7 +3332,9 @@ function render(opts = {}) {
       svgIcon(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21v-2a8 8 0 0 1 16 0v2'])
     )
   );
+  const hidePreviewDock = Boolean(S.proj && S.view === 'proyecto' && !getProfileConfig(readProjectProfile(localStorage, offlineUid(), S.proj.project), lang).showPreview);
   for (const b of $('dock').querySelectorAll('button')) {
+    if (b.dataset.nav === 'vivo') b.hidden = hidePreviewDock;
     if (b.dataset.nav === S.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   vp.classList.remove('is-proj-zero');
@@ -3864,6 +3379,10 @@ function applyOpenedProject(data, silent) {
   const _q = readOfflineQueue(localStorage, offlineUid(), data?.project?.id);
   S.proj = _q.length ? applyOpsToProject(data, _q) : data;
   S.invites = []; S.invitesLoaded = false; S.selExec = ''; S.selTask = ''; S.liveHtml = ''; S.liveMeta = null; S.liveSlot = '';
+  if (S.pendingDeepTicketId && (S.proj?.tickets || []).some(t => t.id === S.pendingDeepTicketId)) {
+    S.tid = S.pendingDeepTicketId;
+    S.pendingDeepTicketId = '';
+  }
   if (!silent) {
     S.view = 'proyecto';
     S.collapsedMods = {};
@@ -3885,29 +3404,78 @@ function applyOpenedProject(data, silent) {
 }
 
 async function abrirProyecto(id, silent = false) {
+  const op = opLife.begin('open_project', silent ? '' : L('project.opening'));
   if (S.localMode) {
-    const localData = await localStore.getProject(id);
-    if (localData) { applyOpenedProject(localData, silent); return; }
-    toast(L('error.project'));
+    try {
+      const localData = await localStore.getProject(id);
+      if (!opLife.isCurrent(op.token)) return;
+      if (localData) {
+        S.syncSource = 'local_store';
+        S.localUpdatedAt = new Date().toISOString();
+        S.remoteUpdatedAt = '';
+        S.syncError = '';
+        S.pendingRemote = null;
+        opLife.succeed(op.token);
+        clearToast();
+        applyOpenedProject(localData, silent);
+        return;
+      }
+      opLife.fail(op.token, L('error.project'), { retryable: true, retryPayload: { id, silent } });
+      toast(L('error.project'));
+    } catch (e) {
+      if (!opLife.isCurrent(op.token)) return;
+      const errMsg = issue(e, 'error.project');
+      opLife.fail(op.token, errMsg, { retryable: true, retryPayload: { id, silent } });
+      toast(errMsg);
+    }
     return;
   }
-  if (!silent) toast(L('project.opening'));
   try {
     const data = await syncApi({ action: 'abrirProyectoEdt', projectId: id });
+    if (!opLife.isCurrent(op.token)) return;
+    const nowIso = new Date().toISOString();
+    const q = readOfflineQueue(localStorage, offlineUid(), id);
+    if (silent && S.proj?.project?.id === id && q.length > 0 && compareBoardSnapshots(S.proj, data).hasDiff) {
+      S.pendingRemote = data;
+      S.remoteUpdatedAt = extractRemoteUpdatedAt(data, nowIso);
+      S.syncError = '';
+      opLife.succeed(op.token);
+      clearToast();
+      render({ resetScroll: false });
+      return;
+    }
+    S.syncSource = 'remote';
+    S.localUpdatedAt = nowIso;
+    S.remoteUpdatedAt = extractRemoteUpdatedAt(data, nowIso);
+    S.syncError = '';
+    S.pendingRemote = null;
+    if (data?.project?.profile) saveProjectProfile(localStorage, offlineUid(), data.project.id, data.project.profile);
     saveLocalCache('project', data, id);
+    opLife.succeed(op.token);
+    clearToast();
     applyOpenedProject(data, silent);
   } catch (e) {
+    if (!opLife.isCurrent(op.token)) return;
+    const errMsg = issue(e, 'error.project');
+    S.syncError = errMsg;
     const cached = readLocalCache('project', id);
     if (cached) {
+      S.syncSource = 'cache_offline';
+      S.localUpdatedAt = S.localUpdatedAt || new Date().toISOString();
+      opLife.fail(op.token, errMsg, { retryable: true, retryPayload: { id, silent } });
       applyOpenedProject(cached, silent);
       toast(L('map.offlineCache'));
       return;
     }
-    toast(issue(e, 'error.project'));
+    opLife.fail(op.token, errMsg, { retryable: true, retryPayload: { id, silent } });
+    toast(errMsg);
   }
 }
 
 async function cargarEntrada(openId = null) {
+  const dl = parseTicketDeepLink(location.search);
+  if (!openId && dl.projectId) openId = dl.projectId;
+  if (dl.ticketId) S.pendingDeepTicketId = dl.ticketId;
   if (S.localMode) {
     S.projects = await localStore.listProjects();
     $('auth-view').hidden = true; $('app-shell').hidden = false;
@@ -3918,7 +3486,9 @@ async function cargarEntrada(openId = null) {
   try {
     const d = await syncApi({ action: 'abrirEntradaEdt' });
     S.projects = d.proyectos || [];
+    for (const pr of S.projects) { if (pr?.profile) saveProjectProfile(localStorage, offlineUid(), pr.id, pr.profile); }
     saveLocalCache('projects', S.projects);
+    void hidratarGrafoServidor();
     $('auth-view').hidden = true; $('app-shell').hidden = false;
     if (openId) await abrirProyecto(openId); else render();
   } catch (e) {
@@ -4022,33 +3592,91 @@ if (typeof window !== 'undefined') {
   const registrarEdtEnBus = (bus) => {
     if (!bus || typeof bus.registerModule !== 'function') return;
     bus.registerModule('edt', {
-      version: '1.1',
-      descripcion: 'Caja negra auditable de proyectos, tickets por tipo, gramatica de flags y cierre diario.',
-      flagsRecomendados: ['EDT', 'CREAR', 'ACTUALIZAR', 'CERRAR', 'CIERRE_DIARIO', 'OFFLINE', 'NUBE', 'VERIFICADO'],
+      version: '2.0',
+      descripcion: 'Control JSON dual 100% paridad con la interfaz HTML de EDT (cero clics, minimo consumo de tokens, WebMCP).',
+      flagsRecomendados: ['EDT', 'CREAR', 'ACTUALIZAR', 'CERRAR', 'CIERRE_DIARIO', 'OFFLINE', 'NUBE', 'VERIFICADO', 'AUTO_AGENTE'],
       opsMeta: {
-        'proyectos.listar': { datos: 'ninguno', salida: 'Lista compacta de proyectos/carpetas disponibles' },
-        'proyecto.abrir': { datos: '{ projectId }', salida: 'Abre proyecto/carpeta en memoria' },
-        'tickets.listar': { datos: '{ state?, type?, limit? }', salida: 'Lista compacta de tickets del proyecto abierto' },
-        'ticket.leer': { datos: '{ ticketId }', salida: 'Detalle estructurado de un ticket' },
-        'ticket.actualizar': { datos: '{ ticketId, patch, comment? }', salida: 'Actualiza ticket (offline o nube) con diff' },
+        'proyectos.listar': { datos: 'ninguno', salida: 'Lista compacta de proyectos disponibles' },
+        'proyecto.abrir': { datos: '{ projectId, silent? }', salida: 'Abre proyecto en memoria' },
+        'proyecto.sync': { datos: '{ action?: "estado"|"refrescar"|"conciliar_borradores" }', salida: 'Diagnostico de revision, origen, recibo y conciliacion' },
+        'ui.navegar': { datos: '{ view?, projView?, projFilter?, face?, ticketId? }', salida: 'Cambia vista/filtro/ticket sin clics en el DOM' },
+        'tickets.listar': { datos: '{ state?, type?, availability?, includeArchived?, fields?, limit?, offset? }', salida: 'Lista paginada y proyectada de tickets' },
+        'ticket.leer': { datos: '{ ticketId }', salida: 'Detalle estructurado + dependencias + propuestas' },
+        'ticket.crear': { datos: '{ id?, title, goal?, mission?, criteria?, deps?, meta? }', salida: 'Crea ticket (local o nube) sin abrir modal' },
+        'ticket.actualizar': { datos: '{ ticketId, patch, comment?, requestId? }', salida: 'Actualiza ticket con diff e idempotencia' },
         'ticket.flags': { datos: '{ ticketId, flags: string[], nota?, patch? }', salida: 'Registra huella traducida ($0 IA) y cadena SHA-256' },
-        'cierre.consolidar': { datos: '{ fecha?, nota? }', salida: 'Consolida resumen diario de tickets en un bloque auditable' }
+        'ticket.paquete': { datos: '{ ticketId }', salida: 'Genera EDT-TICKET-PKG/1 saneado con deepLink y contrato de retorno' },
+        'ticket.proponer': { datos: '{ proposal }', salida: 'Adjunta EDT-TICKET-PROPOSAL/1 idempotente sin auto-aprobar' },
+        'ticket.propuesta.resolver': { datos: '{ ticketId, proposalId, decision: "aprobar"|"rechazar", note? }', salida: 'Aprueba o rechaza propuesta en espera' },
+        'ticket.archivar': { datos: '{ ticketId, reason?, confirmed: true, allowWithDependents? }', salida: 'Archiva ticket en papelera reversible revisando dependientes' },
+        'ticket.restaurar': { datos: '{ ticketId }', salida: 'Restaura ticket archivado conservando bitacora' },
+        'lote.previsualizar': { datos: '{ rawInput, onDuplicate?: "skip"|"update" }', salida: 'Dry-run de lote JSON con diffs, deps ausentes, ciclos y conflictos' },
+        'lote.importar': { datos: '{ rawInput, onDuplicate?: "skip"|"update", acknowledgeWarnings?: boolean, operationId? }', salida: 'Aplica lote validado y devuelve EDT-BATCH-RECEIPT/1' },
+        'cierre.consolidar': { datos: '{ fecha?, nota? }', salida: 'Consolida resumen diario auditable del tablero' }
       },
-      state: () => ({
-        localMode: Boolean(S.localMode),
-        view: S.view || 'inicio',
-        projectId: S.proj?.project?.id || null,
-        projectName: S.proj?.project?.nombre || null,
-        totalProjects: Array.isArray(S.projects) ? S.projects.length : 0,
-        totalTickets: Array.isArray(S.proj?.tickets) ? S.proj.tickets.length : 0,
-        ticketActivo: S.tid || null
-      }),
+      state: (scope = 'resumen', opts = {}) => {
+        const allTks = Array.isArray(S.proj?.tickets) ? S.proj.tickets : [];
+        const activeTks = allTks.filter(t => !t.archived);
+        const archivedTks = allTks.filter(t => t.archived);
+        const depMap = computeDependencyStatus(activeTks);
+        const q = S.proj?.project?.id ? readOfflineQueue(localStorage, offlineUid(), S.proj.project.id) : [];
+        const lastRec = S.proj?.project?.id ? readLastBatchReceipt(localStorage, offlineUid(), S.proj.project.id) : null;
+        const snap = S.proj ? buildSyncSnapshot({
+          proj: S.proj,
+          source: S.localMode ? 'local_store' : S.syncSource,
+          account: S.localMode ? 'Local' : (S.user?.email || S.user?.displayName || 'Local'),
+          localUpdatedAt: S.localUpdatedAt,
+          remoteUpdatedAt: S.remoteUpdatedAt,
+          offlineQueue: q,
+          lastBatchReceipt: lastRec,
+          pendingRemote: S.pendingRemote,
+          syncError: S.syncError
+        }) : null;
+
+        if (scope === 'sync') return snap || { status: 'sin_proyecto' };
+        if (scope === 'cola') return { pendingCount: q.length, ops: q.slice(0, 30) };
+        if (scope === 'archivados') return { total: archivedTks.length, items: archivedTks.map(t => ({ id: t.id, title: t.title, archivedAt: t.archivedAt || '', archiveReason: t.archiveReason || '' })) };
+        if (scope === 'bloqueos') {
+          return {
+            disponibles: activeTks.filter(t => depMap.get(t.id)?.isAvailable).map(t => t.id),
+            preparables: activeTks.filter(t => depMap.get(t.id)?.canPrepareDraft).map(t => ({ id: t.id, faltan: depMap.get(t.id)?.unmetDeps || [] })),
+            bloqueados: activeTks.filter(t => depMap.get(t.id)?.isDepBlocked && !depMap.get(t.id)?.canPrepareDraft).map(t => ({ id: t.id, faltan: depMap.get(t.id)?.unmetDeps || [] }))
+          };
+        }
+        if (scope === 'ticket') {
+          const tid = String(opts?.ticketId || S.tid || '').trim();
+          const t = allTks.find(x => x.id === tid);
+          return t ? { ticket: t, deps: depMap.get(t.id) || null } : { error: 'TICKET_NO_ENCONTRADO', ticketId: tid };
+        }
+        if (scope === 'anclas') {
+          const tid = String(opts?.ticketId || S.tid || '').trim();
+          const t = allTks.find(x => x.id === tid);
+          return { ticketId: tid || null, visualLinks: t?.visualLinks || [], reanchorTarget: S.reanchorTarget || null };
+        }
+        return {
+          localMode: Boolean(S.localMode),
+          view: S.view || 'inicio',
+          projView: S.projView,
+          projFilter: S.projFilter,
+          face: S.face,
+          opStatus: S.opState?.status || 'idle',
+          projectId: S.proj?.project?.id || null,
+          projectName: S.proj?.project?.name || S.proj?.project?.nombre || null,
+          boardRevision: snap?.revision?.label || null,
+          syncStatus: snap?.status || null,
+          totalProjects: Array.isArray(S.projects) ? S.projects.length : 0,
+          totalTickets: activeTks.length,
+          archivedTickets: archivedTks.length,
+          availableCount: activeTks.filter(t => depMap.get(t.id)?.isAvailable).length,
+          ticketActivo: S.tid || null
+        };
+      },
       handlers: {
         'proyectos.listar': () => ({
           ok: true,
           resumen: (S.projects || []).map((pr) => ({
             id: pr.id,
-            nombre: pr.nombre || pr.id,
+            nombre: pr.nombre || pr.name || pr.id,
             abierto: Boolean(S.proj?.project?.id === pr.id)
           })),
           flags: ['EDT', 'AUDITAR', 'VERIFICADO']
@@ -4057,42 +3685,113 @@ if (typeof window !== 'undefined') {
           const pid = String(datos?.projectId || '').trim();
           if (!pid) return { ok: false, resumen: { error: 'PROJECT_ID_REQUERIDO' } };
           const previo = S.proj?.project?.id || null;
-          await abrirProyecto(pid);
+          await abrirProyecto(pid, Boolean(datos?.silent));
           return {
-            ok: Boolean(S.proj && S.proj.project && S.proj.project.id === pid),
+            ok: Boolean(S.proj?.project?.id === pid),
             antes: { projectId: previo },
             despues: { projectId: S.proj?.project?.id || null },
-            resumen: S.proj?.project ? { id: S.proj.project.id, nombre: S.proj.project.nombre, tickets: (S.proj.tickets || []).length } : { error: 'NO_ABIERTO' },
+            resumen: S.proj?.project ? { id: S.proj.project.id, nombre: S.proj.project.name || S.proj.project.nombre, tickets: (S.proj.tickets || []).length, revision: deriveBoardRevision(S.proj).label } : { error: 'NO_ABIERTO' },
             flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO']
           };
         },
+        'proyecto.sync': async (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const act = String(datos?.action || 'estado');
+          if (act === 'refrescar') {
+            await abrirProyecto(S.proj.project.id, true);
+          } else if (act === 'conciliar_borradores' && S.pendingRemote) {
+            const q = readOfflineQueue(localStorage, offlineUid(), S.proj.project.id);
+            const m = mergeRemotePreservingDrafts({ localProj: S.proj, remoteProj: S.pendingRemote, offlineQueue: q, applyOps: applyOpsToProject });
+            S.proj = m.mergedProject; S.pendingRemote = null; S.syncSource = 'remote'; S.localUpdatedAt = new Date().toISOString();
+            saveLocalCache('project', m.mergedProject, S.proj.project.id);
+            render({ resetScroll: false });
+            return { ok: true, resumen: { preservedOpsCount: m.preservedOpsCount, conflicts: m.conflicts, revision: deriveBoardRevision(S.proj).label }, flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO'] };
+          }
+          const q = readOfflineQueue(localStorage, offlineUid(), S.proj.project.id);
+          const snap = buildSyncSnapshot({
+            proj: S.proj, source: S.localMode ? 'local_store' : S.syncSource,
+            account: S.localMode ? 'Local' : (S.user?.email || 'Local'),
+            localUpdatedAt: S.localUpdatedAt, remoteUpdatedAt: S.remoteUpdatedAt,
+            offlineQueue: q, lastBatchReceipt: readLastBatchReceipt(localStorage, offlineUid(), S.proj.project.id),
+            pendingRemote: S.pendingRemote, syncError: S.syncError
+          });
+          return { ok: true, resumen: snap, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+        },
+        'ui.navegar': (datos) => {
+          const antes = { view: S.view, projView: S.projView, projFilter: S.projFilter, face: S.face, tid: S.tid };
+          if (datos?.view && ['inicio', 'proyecto', 'agentes', 'mapa', 'vivo'].includes(datos.view)) S.view = datos.view;
+          if (datos?.projView && ['rail', 'tree', 'map'].includes(datos.projView)) S.projView = datos.projView;
+          if (datos?.projFilter && ['all', 'available', 'blocked', 'approved', 'archived'].includes(datos.projFilter)) S.projFilter = datos.projFilter;
+          if (datos?.face && ['obj', 'elem', 'bit'].includes(datos.face)) S.face = datos.face;
+          if (datos?.ticketId && (S.proj?.tickets || []).some(t => t.id === datos.ticketId)) S.tid = datos.ticketId;
+          render({ resetScroll: false });
+          return { ok: true, antes, despues: { view: S.view, projView: S.projView, projFilter: S.projFilter, face: S.face, tid: S.tid }, resumen: { ok: true }, flags: ['EDT', 'VERIFICADO'] };
+        },
         'tickets.listar': (datos) => {
           if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
-          const stFilter = datos?.state ? String(datos.state) : '';
+          const all = Array.isArray(S.proj.tickets) ? S.proj.tickets : [];
+          const pool = datos?.includeArchived ? all : all.filter(t => !t.archived);
+          const depMap = computeDependencyStatus(all.filter(t => !t.archived));
+          const stFilter = datos?.state ? normSt(datos.state) : '';
           const tpFilter = datos?.type ? String(datos.type) : '';
+          const avFilter = datos?.availability ? String(datos.availability) : '';
+          const offset = Math.max(0, Number(datos?.offset) || 0);
           const limit = Math.max(1, Math.min(200, Number(datos?.limit) || 50));
-          const items = (S.proj.tickets || [])
-            .filter((t) => (!stFilter || t.state === stFilter) && (!tpFilter || t.type === tpFilter || t.tipo === tpFilter))
-            .slice(0, limit)
-            .map((t) => ({
+          const fields = Array.isArray(datos?.fields) && datos.fields.length ? datos.fields.map(String) : null;
+          const filtered = pool.filter((t) => {
+            if (stFilter && normSt(t.state) !== stFilter) return false;
+            if (tpFilter && (t.ticketType || t.type || 'general') !== tpFilter) return false;
+            if (avFilter && depMap.get(t.id)?.executionCategory !== avFilter) return false;
+            return true;
+          });
+          const items = filtered.slice(offset, offset + limit).map((t) => {
+            const info = depMap.get(t.id);
+            const row = {
               id: t.id,
-              titulo: String(t.title || t.titulo || '').slice(0, 100),
-              state: t.state || 'pendiente',
-              type: t.type || t.tipo || 'general',
-              revision: Number(t.revision || 1)
-            }));
-          return {
-            ok: true,
-            resumen: { projectId: S.proj.project?.id || null, total: items.length, items },
-            flags: ['EDT', 'AUDITAR', 'VERIFICADO']
-          };
+              title: String(t.title || '').slice(0, 120),
+              state: normSt(t.state),
+              archived: Boolean(t.archived),
+              revision: Number(t.revision || 1),
+              executionCategory: info?.executionCategory || 'archivada',
+              unmetDeps: info?.unmetDeps || []
+            };
+            if (!fields) return row;
+            const proj = { id: t.id };
+            for (const f of fields) if (f in row) proj[f] = row[f]; else if (f in t) proj[f] = t[f];
+            return proj;
+          });
+          return { ok: true, resumen: { projectId: S.proj.project?.id || null, total: filtered.length, offset, limit, items }, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
         },
         'ticket.leer': (datos) => {
           if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
           const tid = String(datos?.ticketId || S.tid || '').trim();
           const t = (S.proj.tickets || []).find((x) => x.id === tid);
           if (!t) return { ok: false, resumen: { error: 'TICKET_NO_ENCONTRADO', ticketId: tid } };
-          return { ok: true, resumen: t, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+          const depMap = computeDependencyStatus((S.proj.tickets || []).filter(x => !x.archived));
+          return { ok: true, resumen: { ticket: t, deps: depMap.get(t.id) || null }, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+        },
+        'ticket.crear': async (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const title = String(datos?.title || '').trim();
+          if (!title) return { ok: false, resumen: { error: 'TITLE_REQUERIDO' } };
+          const tkId = String(datos?.id || '').trim() || ('AGT-' + Date.now().toString(36).toUpperCase().slice(-5));
+          const reqId = String(datos?.requestId || (crypto?.randomUUID ? crypto.randomUUID() : ('cr-' + Date.now())));
+          const newTk = {
+            id: tkId, title, goal: String(datos?.goal || '').trim(), mission: String(datos?.mission || 'General').trim() || 'General',
+            state: 'pendiente', revision: 1, criteria: Array.isArray(datos?.criteria) ? datos.criteria : [],
+            checks: Array.isArray(datos?.criteria) ? datos.criteria.map(() => false) : [],
+            deps: Array.isArray(datos?.deps) ? datos.deps : [],
+            ...(datos?.meta && typeof datos.meta === 'object' ? { meta: datos.meta } : {})
+          };
+          if (S.localMode) {
+            S.proj = { ...S.proj, tickets: [...(S.proj.tickets || []), newTk] };
+            await localStore.saveProject(S.proj);
+            S.tid = tkId; render({ resetScroll: false });
+            return { ok: true, resumen: { ticketId: tkId, mode: 'local' }, flags: ['EDT', 'CREAR', 'OFFLINE', 'AUTO_AGENTE'] };
+          }
+          const r = await syncApi({ action: 'crearTicketEdt', projectId: spaceId(), requestId: reqId, ticket: newTk });
+          await abrirProyecto(S.proj.project.id, true);
+          return { ok: true, resumen: { ticketId: r.ticketId || tkId, mode: 'cloud' }, flags: ['EDT', 'CREAR', 'NUBE', 'AUTO_AGENTE'] };
         },
         'ticket.actualizar': async (datos) => {
           if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
@@ -4102,16 +3801,10 @@ if (typeof window !== 'undefined') {
           const patch = Object.assign({}, datos?.patch && typeof datos.patch === 'object' ? datos.patch : {});
           if (datos?.comment) patch.comment = String(datos.comment).slice(0, 400);
           const antes = { state: cur.state || null, revision: Number(cur.revision || 1) };
-          const ok = await guardarTicket(tid, patch, 'Actualizado via JSON');
+          const ok = await guardarTicket(tid, patch, 'Actualizado via JSON', String(datos?.requestId || ''));
           const after = (S.proj.tickets || []).find((x) => x.id === tid) || cur;
           const despues = { state: after.state || null, revision: Number(after.revision || 1) };
-          return {
-            ok: Boolean(ok),
-            antes,
-            despues,
-            resumen: { ticketId: tid, state: despues.state, revision: despues.revision },
-            flags: ['EDT', 'ACTUALIZAR', S.localMode ? 'OFFLINE' : 'NUBE', 'AUTO_AGENTE']
-          };
+          return { ok: Boolean(ok), antes, despues, resumen: { ticketId: tid, state: despues.state, revision: despues.revision }, flags: ['EDT', 'ACTUALIZAR', S.localMode ? 'OFFLINE' : 'NUBE', 'AUTO_AGENTE'] };
         },
         'ticket.flags': async (datos, ctx) => {
           const flags = Array.isArray(datos?.flags) && datos.flags.length ? datos.flags : ctx.flags;
@@ -4125,31 +3818,102 @@ if (typeof window !== 'undefined') {
             const patch = Object.assign({}, datos?.patch && typeof datos.patch === 'object' ? datos.patch : {}, { comment: lineaHuella });
             guardadoEnTicket = Boolean(await guardarTicket(tid, patch, 'Huella registrada'));
           }
-          return {
-            ok: true,
-            resumen: { ticketId: tid || null, guardadoEnTicket, lineaHuella },
-            flags: trad.orden
-          };
+          return { ok: true, resumen: { ticketId: tid || null, guardadoEnTicket, lineaHuella }, flags: trad.orden };
+        },
+        'ticket.paquete': (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const tid = String(datos?.ticketId || S.tid || '').trim();
+          const mb = S.proj.project?.mailbox || {};
+          const res = buildTicketPackage({ project: S.proj, ticketId: tid, baseUrl: location.origin + '/edt', bridgeConnected: Boolean(mb.enabled || mb.folderId || mb.lastSyncAt), bridgeFolder: mb.folderName || '' });
+          return { ok: res.ok, resumen: res.ok ? res.pkg : { error: res.error }, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+        },
+        'ticket.proponer': async (datos, ctx) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const r = stageTicketProposal({ project: S.proj, proposal: datos?.proposal || datos, actor: ctx.actor || 'agente', authorized: true });
+          if (!r.ok) return { ok: false, resumen: { code: r.code, error: r.error } };
+          if (!r.idempotent) {
+            S.proj = r.project;
+            if (S.localMode) await localStore.saveProject(r.project);
+            else await guardarTicket(r.ticket.id, { proposals: r.ticket.proposals, comment: 'Propuesta agente: ' + r.proposal.id }, 'Propuesta registrada');
+            render({ resetScroll: false });
+          }
+          return { ok: true, resumen: r.receipt, flags: ['EDT', 'ACTUALIZAR', 'AUTO_AGENTE'] };
+        },
+        'ticket.propuesta.resolver': async (datos, ctx) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const r = resolveStagedProposal({ project: S.proj, ticketId: String(datos?.ticketId || S.tid || ''), proposalId: String(datos?.proposalId || ''), decision: String(datos?.decision || 'aprobar'), actor: ctx.actor || 'Propietario', isOwner: true, note: String(datos?.note || '') });
+          if (!r.ok) return { ok: false, resumen: { code: r.code, error: r.error } };
+          S.proj = r.project;
+          if (S.localMode) await localStore.saveProject(r.project);
+          else await guardarTicket(r.ticket.id, { proposals: r.ticket.proposals, files: r.ticket.files, proof: r.ticket.proof, notes: r.ticket.notes, comment: 'Propuesta ' + r.decision }, 'Propuesta ' + r.decision);
+          render({ resetScroll: false });
+          return { ok: true, resumen: { ticketId: r.ticket.id, decision: r.decision, revision: r.ticket.revision }, flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO'] };
+        },
+        'ticket.archivar': async (datos, ctx) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const r = archiveTicketSafe({ project: S.proj, ticketId: String(datos?.ticketId || S.tid || ''), reason: String(datos?.reason || ''), actor: ctx.actor || 'Propietario', isOwner: true, confirmed: Boolean(datos?.confirmed), allowWithDependents: Boolean(datos?.allowWithDependents) });
+          if (!r.ok) return { ok: false, resumen: { code: r.code, error: r.error, dependents: r.dependents || [] } };
+          S.proj = r.project;
+          if (S.localMode) await localStore.saveProject(r.project);
+          else await guardarTicket(r.ticket.id, { archived: true, archiveReason: r.ticket.archiveReason, comment: 'Archivado via JSON' }, 'Ticket archivado');
+          render({ resetScroll: false });
+          return { ok: true, resumen: { ticketId: r.ticket.id, archived: true }, flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO'] };
+        },
+        'ticket.restaurar': async (datos, ctx) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const r = restoreTicketSafe({ project: S.proj, ticketId: String(datos?.ticketId || S.tid || ''), actor: ctx.actor || 'Propietario', isOwner: true });
+          if (!r.ok) return { ok: false, resumen: { code: r.code, error: r.error } };
+          S.proj = r.project;
+          if (S.localMode) await localStore.saveProject(r.project);
+          else await guardarTicket(r.ticket.id, { archived: false, comment: 'Restaurado via JSON' }, 'Ticket restaurado');
+          render({ resetScroll: false });
+          return { ok: true, resumen: { ticketId: r.ticket.id, archived: false }, flags: ['EDT', 'ACTUALIZAR', 'VERIFICADO'] };
+        },
+        'lote.previsualizar': (datos) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const q = readOfflineQueue(localStorage, offlineUid(), S.proj.project.id);
+          const a = analyzeBatchImport({ rawInput: datos?.rawInput ?? datos?.tickets ?? '', existingTickets: S.proj.tickets || [], offlineQueue: q, onDuplicate: datos?.onDuplicate === 'update' ? 'update' : 'skip' });
+          return { ok: a.canApply, resumen: { canApply: a.canApply, requiresAck: a.requiresAck, summary: a.summary, hardErrors: a.hardErrors, warnings: a.warnings, items: a.items.map(i => ({ id: i.id, classification: i.classification, effectiveAction: i.effectiveAction, missingDeps: i.missingDeps, diffs: i.fieldDiffs.map(d => d.field) })) }, flags: ['EDT', 'AUDITAR', 'VERIFICADO'] };
+        },
+        'lote.importar': async (datos, ctx) => {
+          if (!S.proj) return { ok: false, resumen: { error: 'SIN_PROYECTO_ABIERTO' } };
+          const mode = datos?.onDuplicate === 'update' ? 'update' : 'skip';
+          const q = readOfflineQueue(localStorage, offlineUid(), S.proj.project.id);
+          const a = analyzeBatchImport({ rawInput: datos?.rawInput ?? datos?.tickets ?? '', existingTickets: S.proj.tickets || [], offlineQueue: q, onDuplicate: mode });
+          if (!a.canApply) return { ok: false, resumen: { error: 'LOTE_BLOQUEADO', hardErrors: a.hardErrors } };
+          if (a.requiresAck && !datos?.acknowledgeWarnings) return { ok: false, resumen: { error: 'CONFIRMACION_ADVERTENCIAS_REQUERIDA', warnings: a.warnings } };
+          const opId = String(datos?.operationId || (crypto?.randomUUID ? crypto.randomUUID() : ('imp-' + Date.now().toString(36))));
+          const revBefore = deriveBoardRevision(S.proj).label;
+          let receipt;
+          if (S.localMode || a.ticketsToSend.length === 0) {
+            const res = applyBatchLocally({ project: S.proj, analysis: a, operationId: opId, actor: ctx.actor || 'agente' });
+            if (S.localMode && (res.receipt.created + res.receipt.updated) > 0) { S.proj = res.project; await localStore.saveProject(S.proj); }
+            receipt = res.receipt;
+          } else {
+            const r = await syncApi({ action: 'importarLoteEdt', projectId: spaceId(), requestId: opId, tickets: a.ticketsToSend, onDuplicate: mode });
+            await abrirProyecto(S.proj.project.id, true);
+            receipt = buildBatchReceipt({
+              projectId: S.proj.project.id, operationId: opId, mode, boardRevisionBefore: revBefore, boardRevisionAfter: deriveBoardRevision(S.proj).label,
+              createdIds: a.items.filter(i => i.effectiveAction === 'crear').map(i => i.id),
+              updatedIds: a.items.filter(i => i.effectiveAction === 'actualizar' || i.effectiveAction === 'conflicto_actualizar').map(i => i.id),
+              unchangedIds: a.items.filter(i => i.effectiveAction === 'sin_cambios').map(i => i.id),
+              skippedIds: a.items.filter(i => i.effectiveAction === 'omitir').map(i => i.id),
+              errors: Array.isArray(r?.errors) ? r.errors.map(String) : [], warnings: a.warnings.map(w => w.message)
+            });
+          }
+          saveBatchReceipt(localStorage, offlineUid(), S.proj.project.id, receipt);
+          render({ resetScroll: false });
+          return { ok: true, resumen: receipt, flags: ['EDT', 'ACTUALIZAR', S.localMode ? 'OFFLINE' : 'NUBE', 'AUTO_AGENTE'] };
         },
         'cierre.consolidar': (datos) => {
           const fecha = String(datos?.fecha || new Date().toISOString().slice(0, 10)).slice(0, 10);
-          const tks = Array.isArray(S.proj?.tickets) ? S.proj.tickets : [];
+          const tks = Array.isArray(S.proj?.tickets) ? S.proj.tickets.filter(t => !t.archived) : [];
           const porEstado = {};
           for (const t of tks) {
-            const st = String(t.state || 'sin_estado');
+            const st = normSt(t.state);
             porEstado[st] = (porEstado[st] || 0) + 1;
           }
-          return {
-            ok: true,
-            resumen: {
-              fecha,
-              projectId: S.proj?.project?.id || null,
-              totalTickets: tks.length,
-              porEstado,
-              nota: datos?.nota ? String(datos.nota).slice(0, 240) : null
-            },
-            flags: ['EDT', 'CIERRE_DIARIO', S.localMode ? 'OFFLINE' : 'NUBE', 'VERIFICADO']
-          };
+          return { ok: true, resumen: { fecha, projectId: S.proj?.project?.id || null, totalTickets: tks.length, porEstado, nota: datos?.nota ? String(datos.nota).slice(0, 240) : null }, flags: ['EDT', 'CIERRE_DIARIO', S.localMode ? 'OFFLINE' : 'NUBE', 'VERIFICADO'] };
         }
       }
     });
@@ -4160,3 +3924,100 @@ if (typeof window !== 'undefined') {
     window.__GEOKATU_AGENT_QUEUE__.push(registrarEdtEnBus);
   }
 }
+
+
+window.__VK_EDT_BRIDGE__ = {
+  getBoardContext() {
+    const projects = (S.projects || []).map(p => ({ id: p.id, name: p.nombre || p.name || p.id }));
+    const activeProjectId = S.proj?.project?.id || projects[0]?.id || '';
+    const modules = S.proj?.tickets ? listModules(S.proj.tickets) : [];
+    return { projects, activeProjectId, modules, localMode: !!S.localMode };
+  },
+  async loadProjectModules(pid) {
+    if (pid && S.proj?.project?.id !== pid) {
+      try { await abrirProyecto(pid, false); } catch {}
+    }
+    return S.proj?.tickets ? listModules(S.proj.tickets) : [];
+  },
+  async saveInspectionTicket({ projectId, title, mission = 'Interfaz', goal = '', criteria = [] } = {}) {
+    const targetPid = projectId || S.proj?.project?.id || S.projects?.[0]?.id || '';
+    if (!targetPid) return { ok: false, error: 'NO_PROJECT' };
+    if (S.proj?.project?.id !== targetPid) {
+      await abrirProyecto(targetPid, false);
+    }
+    if (!S.proj || S.proj.project?.id !== targetPid) {
+      return { ok: false, error: 'PROJECT_LOAD_FAILED' };
+    }
+    const cleanTitle = String(title || '').trim().slice(0, 140) || 'Inspeccion visual videKode_';
+    const cleanMission = String(mission || 'Interfaz').trim().slice(0, 80) || 'Interfaz';
+    const cleanGoal = String(goal || '').trim();
+    const cleanCriteria = Array.isArray(criteria) ? criteria.map(x => String(x || '').trim()).filter(Boolean).slice(0, 20) : [];
+    const requestId = typeof crypto?.randomUUID === 'function'
+      ? 'req_' + crypto.randomUUID().replace(/-/g, '')
+      : 'req_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+
+    const saveOfflineFallback = async (reasonMsg = '') => {
+      const tkId = 'INS-' + Date.now().toString(36).toUpperCase().slice(-5);
+      const locTk = {
+        id: tkId, title: cleanTitle, goal: cleanGoal, mission: cleanMission,
+        state: 'pendiente', revision: 1,
+        criteria: cleanCriteria, checks: cleanCriteria.map(() => false), deps: []
+      };
+      if (S.localMode) {
+        S.proj = {
+          ...S.proj,
+          tickets: [...(S.proj.tickets || []), locTk],
+          events: [{ at: new Date().toISOString(), actorLabel: S.user?.displayName || 'Local', ticketId: tkId, event: 'Inspeccion guardada en local: ' + cleanTitle }, ...(S.proj.events || [])]
+        };
+        await localStore.saveProject(S.proj);
+        S.localUpdatedAt = new Date().toISOString();
+        return { ok: true, ticketId: tkId, projectId: targetPid, projectName: S.proj.project.name || targetPid, mode: 'local' };
+      }
+      const q = enqueueOfflineOp(localStorage, offlineUid(), targetPid, {
+        kind: 'create_ticket',
+        author: S.user?.displayName || S.user?.email || 'Local',
+        ticket: locTk
+      });
+      recordOriginEntry(localStorage, offlineUid(), targetPid, {
+        source: 'offline_usuario', action: 'queue_offline', ticketId: tkId,
+        actor: S.user?.displayName || S.user?.email || 'Local',
+        summary: 'Inspeccion en cola offline: ' + cleanTitle, syncedToServer: false
+      });
+      applyLocalProjectUpdate(applyOpsToProject(S.proj, [q[q.length - 1]]));
+      S.localUpdatedAt = new Date().toISOString();
+      return { ok: true, ticketId: tkId, projectId: targetPid, projectName: S.proj.project.name || targetPid, mode: 'offline_queue', note: reasonMsg };
+    };
+
+    if (S.localMode || navigator.onLine === false) {
+      return await saveOfflineFallback();
+    }
+    try {
+      const r = await syncApi({
+        action: 'crearTicketEdt',
+        projectId: spaceId(),
+        requestId,
+        ticket: {
+          title: cleanTitle,
+          goal: cleanGoal,
+          mission: cleanMission,
+          criteria: cleanCriteria,
+          deps: []
+        }
+      });
+      const newId = r?.ticketId || ('INS-' + Date.now().toString(36).toUpperCase().slice(-5));
+      S.tid = newId;
+      await abrirProyecto(targetPid, false);
+      return { ok: true, ticketId: newId, projectId: targetPid, projectName: S.proj?.project?.name || targetPid, mode: 'cloud' };
+    } catch (e) {
+      return await saveOfflineFallback(String(e?.message || ''));
+    }
+  },
+  async openTicket(projectId, ticketId) {
+    if (projectId && S.proj?.project?.id !== projectId) {
+      await abrirProyecto(projectId, false);
+    }
+    S.view = 'proyecto';
+    if (ticketId) { S.tid = ticketId; S.projDetailOpen = true; }
+    render({ resetScroll: false });
+  }
+};

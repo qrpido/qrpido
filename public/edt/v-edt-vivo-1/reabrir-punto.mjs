@@ -1,4 +1,5 @@
 import { elementScreenGeometry, relativeRectToScreen } from './annotator.mjs';
+import { disambiguateFrames, disambiguateCandidates, findMovedByStableAttr } from './inspector-anchor.mjs';
 
 const ALLOWED_ROUTE_RE = /^\/(?:[a-zA-Z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[a-zA-Z0-9._~!$&'()*+,;=:@%/?-]*)?(?:#[a-zA-Z0-9._~!$&'()*+,;=:@%/?-]*)?$/;
 const CTRL_RE = /[\u0000-\u001f\u007f]/;
@@ -27,7 +28,7 @@ const safeQueryAll = (doc, sel) => {
   try { return [...doc.querySelectorAll(sel)]; } catch { return []; }
 };
 
-export function resolveFrameChain(rootDoc, frameChain = [], rootFrames = []) {
+export function resolveFrameChain(rootDoc, frameChain = [], rootFrames = [], frameMeta = []) {
   let doc = rootDoc;
   const frames = [...rootFrames];
   if (!doc) return { ok: false, reason: 'frame_inaccessible', doc: null, frames, failedAt: 'root' };
@@ -38,10 +39,14 @@ export function resolveFrameChain(rootDoc, frameChain = [], rootFrames = []) {
     if (!hits.length) {
       return { ok: false, reason: 'frame_missing', doc: null, frames, failedAt: sel };
     }
+    let frame = hits[0];
     if (hits.length > 1) {
-      return { ok: false, reason: 'ambiguous_frame', doc: null, frames, failedAt: sel, matchCount: hits.length };
+      const resolvedFrame = disambiguateFrames(hits, Array.isArray(frameMeta) ? frameMeta[i] : null);
+      if (!resolvedFrame) {
+        return { ok: false, reason: 'ambiguous_frame', doc: null, frames, failedAt: sel, matchCount: hits.length };
+      }
+      frame = resolvedFrame;
     }
-    const frame = hits[0];
     let childDoc = null;
     try { childDoc = frame.contentDocument || null; } catch { childDoc = null; }
     if (!childDoc) {
@@ -70,7 +75,7 @@ export function resolveTargetWithIdentity({
   const actualVersion = String(currentVersion || '').trim();
   const versionMismatch = Boolean(expectedVersion && actualVersion && expectedVersion !== actualVersion);
 
-  const chainRes = resolveFrameChain(rootDoc, link.frameChain || [], rootFrames);
+  const chainRes = resolveFrameChain(rootDoc, link.frameChain || [], rootFrames, link.anchor?.frameMeta || link.frameMeta || []);
   if (!chainRes.ok) {
     return {
       ok: false,
@@ -96,6 +101,7 @@ export function resolveTargetWithIdentity({
 
   let target = null;
   let moved = false;
+  let matchedBy = 'selector';
 
   if (bySelector.length === 1) {
     const candidate = bySelector[0];
@@ -129,14 +135,16 @@ export function resolveTargetWithIdentity({
     }
     target = candidate;
   } else if (bySelector.length > 1) {
-    if (compId) {
-      const narrowed = bySelector.filter(el => String(el.getAttribute?.('data-edt-id') || '').trim() === compId);
-      if (narrowed.length === 1) target = narrowed[0];
+    const disamb = disambiguateCandidates(bySelector, link);
+    if (disamb?.target) {
+      target = disamb.target;
+      matchedBy = disamb.matchedBy;
     }
     if (!target) {
       return {
         ok: false,
         reason: 'ambiguous_selector',
+        anchorStatus: 'ambiguous',
         selector: leaf,
         matchCount: bySelector.length,
         expectedVersion,
@@ -150,18 +158,28 @@ export function resolveTargetWithIdentity({
   } else if (byCompId.length === 1) {
     target = byCompId[0];
     moved = true;
+    matchedBy = 'component_id';
   } else {
-    return {
-      ok: false,
-      reason: versionMismatch ? 'version_mismatch' : 'element_not_found',
-      selector: leaf,
-      expectedVersion,
-      actualVersion,
-      versionMismatch,
-      originalLink: link,
-      originalEvidence: evidence,
-      canReassign: true
-    };
+    const movedStable = findMovedByStableAttr(doc, link.anchor);
+    if (movedStable) {
+      target = movedStable;
+      moved = true;
+      matchedBy = 'stable_attr';
+    } else {
+      return {
+        ok: false,
+        reason: versionMismatch ? 'version_mismatch' : 'element_not_found',
+        obsolete: true,
+        anchorStatus: 'obsolete',
+        selector: leaf,
+        expectedVersion,
+        actualVersion,
+        versionMismatch,
+        originalLink: link,
+        originalEvidence: evidence,
+        canReassign: true
+      };
+    }
   }
 
   const regionRect = link.regionRect || evidence?.regionRect || null;
@@ -206,6 +224,8 @@ export function resolveTargetWithIdentity({
   return {
     ok: true,
     reason: 'verified',
+    anchorStatus: 'valid',
+    matchedBy,
     route: safeRoute,
     target,
     frames,

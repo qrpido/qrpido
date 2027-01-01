@@ -22,7 +22,7 @@ test('GK80 firebase.json expone Service-Worker-Allowed /edt solo para /edt/sw-ed
 test('GK80 edt.html y app.mjs cablean modo 100% local, candado PIN/Patron y SW', () => {
   const html = fs.readFileSync('public/edt.html', 'utf8');
   assert.match(html, /id="btn-offline-enter"/);
-  assert.match(html, /app\.mjs\?v=gk80r4/);
+  assert.match(html, /app\.mjs\?v=[a-z0-9._-]+/);
   const app = fs.readFileSync('public/edt/v-edt-vivo-1/app.mjs', 'utf8');
   assert.match(app, /from '\.\/boveda-local\.mjs\?v=gk80r2'/);
   assert.match(app, /from '\.\/lock-ui\.mjs\?v=gk80r2'/);

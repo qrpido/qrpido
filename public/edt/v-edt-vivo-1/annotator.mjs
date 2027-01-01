@@ -1,3 +1,4 @@
+import { buildSemanticAnchor, sanitizeVisualAnchor } from './inspector-anchor.mjs';
 import { summarizeMetaForAI } from './tipos-ticket.mjs?v=tt1';
 const PRIVATE_KEY_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi;
@@ -147,10 +148,14 @@ export function describeElement(el, exact = false) {
 
 export function describeFrameTarget(target, frames, region = false) {
   const frameChain = frames.map(frame => describeElement(frame, true).selector);
+  const anchorNode = region ? target : (target?.closest?.('[data-edt-id]') || target);
+  let anchor = null;
+  try { anchor = buildSemanticAnchor(anchorNode, { frames }); } catch { anchor = null; }
   return {
     ...describeElement(target, region),
     frameChain,
     region,
+    ...(anchor ? { anchor } : {}),
     ...(region ? { componentId: '', label: 'Marcar región del marco' } : {})
   };
 }
@@ -1012,6 +1017,14 @@ export function normalizeVisualLink(raw, fallback = {}) {
     if (Object.keys(cleanCtx).length) out.contextoApp = cleanCtx;
   }
   if (raw.regionRect && typeof raw.regionRect === 'object') out.regionRect = raw.regionRect;
+  if (raw.version) out.version = String(raw.version).trim().slice(0, 48);
+  if (raw.supersedes) out.supersedes = String(raw.supersedes).trim().slice(0, 64);
+  if (raw.correctedAt) out.correctedAt = String(raw.correctedAt).trim().slice(0, 40);
+  if (raw.correctionReason) out.correctionReason = String(raw.correctionReason).trim().slice(0, 240);
+  if (raw.anchor && typeof raw.anchor === 'object') {
+    const cleanAnchor = sanitizeVisualAnchor(raw.anchor);
+    if (cleanAnchor) out.anchor = cleanAnchor;
+  }
   return out;
 }
 

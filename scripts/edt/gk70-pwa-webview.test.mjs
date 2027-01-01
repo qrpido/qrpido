@@ -10,7 +10,7 @@ test('GK70 manifest-edt.json y edt.html cumplen contrato PWA aislado', () => {
   assert.equal(manifest.display, 'standalone');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
   const html = fs.readFileSync('public/edt.html', 'utf8');
-  assert.match(html, /<link rel="manifest" href="\/edt\/v-edt-vivo-1\/manifest-edt\.json">/);
+  assert.match(html, /<link rel="manifest" href="\/edt\/v-edt-vivo-1\/manifest-edt\.json(?:\?v=[a-z0-9._-]+)?">/);
   assert.match(html, /manifest-src 'self'/);
 });
 
