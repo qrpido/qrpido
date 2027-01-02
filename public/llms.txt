@@ -1,0 +1,27 @@
+# GEOKATU
+
+> Plataforma B2B Offline-First y asistente comercial por WhatsApp Business para comercios, clínicas y servicios en Latinoamérica y Estados Unidos.
+
+GEOKATU (https://www.geokatu.com) integra automatización de WhatsApp Business (motor determinista a $0 en IA + clasificación inteligente + transcripción de notas de voz), catálogo digital, agenda de citas con recordatorios proactivos, conciliación de pagos multi-país y operación comercial offline-first.
+
+## Módulos principales
+
+- [Activar Asistente WhatsApp](https://www.geokatu.com/activar): Panel operativo con bandeja en vivo, conciliación de comprobantes en 7 países (CO, US, VE, BR, MX, AR, CL) con OCR local offline, monitor de cuota y ahorro, catálogo express con control de agotados, semáforo de salud de línea + pausa global y calendario de citas con recordatorios proactivos.
+- [Planes y Tarifas](https://www.geokatu.com/planes): Planes mensuales, anuales y paquetes adicionales de mensajes para negocios y clínicas.
+- [Radar Comercial y Directorio](https://www.geokatu.com/geo): Mapa territorial de comercios y catálogos locales verificados.
+- [Punto de Venta (POS)](https://www.geokatu.com/pos): Terminal POS offline-first con escaneo de códigos de barras y sincronización de inventario.
+- [Bodega y Stock (WMS)](https://www.geokatu.com/wms): Gestión de existencias en piso de venta y bodega en tiempo real.
+- [Agenda y Citas](https://www.geokatu.com/agenda): Reservas de cupos, sincronización iCal/Google Calendar y confirmaciones automáticas por WhatsApp.
+- [Trámites y Certificación](https://www.geokatu.com/tramites): Verificación y notarización documental.
+
+## Capacidades clave del Asistente WhatsApp
+
+- **Motor determinista ($0 IA):** Responde catálogo, precios, disponibilidad, horarios, ubicación y agendamientos sin consumir tokens de IA.
+- **Agenda y recordatorios proactivos:** Envía recordatorios automáticos antes de cada cita (ej. 24 h y 2 h antes). Si el cliente responde "Sí", confirma asistencia; si cancela, libera el cupo al instante.
+- **Conciliación multi-país (7 países):** Lectura local de comprobantes bancarios y QR sin costo de IA para Colombia (COP), Estados Unidos (USD), Venezuela (VES/USD), Brasil (BRL/PIX), México (MXN/SPEI), Argentina (ARS/COELSA) y Chile (CLP).
+- **Control operativo total:** Pausa global del asistente en 1 toque, traspaso a asesor humano por chat, plantillas Meta (> 24 h) y simulador de pruebas sin enviar mensajes reales.
+
+## Políticas y legal
+
+- [Términos y Condiciones](https://www.geokatu.com/terminos)
+- [Política de Privacidad](https://www.geokatu.com/privacidad)
