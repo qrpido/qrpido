@@ -6,24 +6,31 @@
   <meta name="theme-color" content="#07090e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>KATU WhatsApp · Tu Asistente 24/7</title>
+  <title>GEOKATU WhatsApp · Tu Asistente 24/7</title>
   <link rel="manifest" href="/wa-cmv/manifest.json?v=v6" />
-  <link rel="stylesheet" href="/wa-cmv/styles.css" />
+  <link rel="stylesheet" href="/wa-cmv/styles.css?v=26" />
   <link rel="stylesheet" href="/katu/geokatu-theme.css?v=v5d">
-  <link rel="icon" type="image/svg+xml" href="/edt/v-edt-vivo-1/marca-geokatu.svg?v=v6">
+  <link rel="icon" type="image/svg+xml" href="/edt/v-edt-vivo-1/marca-geokatu.svg?v=v25">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=v6">
   <link rel="stylesheet" href="/wa-cmv/v12-addon.css?v=v12c">
   <link rel="stylesheet" href="/wa-cmv/activar-ui.css">
+  <link rel="stylesheet" href="/wa-cmv/onboarding-7.css?v=30">
+  <link rel="preconnect" href="https://accounts.google.com" crossorigin>
+  <link rel="preconnect" href="https://apis.google.com" crossorigin>
+  <link rel="preconnect" href="https://geo-katu.firebaseapp.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+  <link rel="dns-prefetch" href="https://accounts.google.com">
+  <link rel="dns-prefetch" href="https://geo-katu.firebaseapp.com">
+  <link rel="stylesheet" href="/wa-cmv/v13-addons.css?v=14" />
 </head>
-<body>
+<body class="gk-ob-locked">
   <div id="app-root">
     <!-- Barra superior fija 46px -->
     <header class="topbar glass">
       <div class="brand-compact">
         <span class="led-dot led-on" id="bot-led" aria-hidden="true"></span>
-        <svg class="icon-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-        </svg>
+        <svg class="icon-brand gk-brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><defs><linearGradient id="gkWsG" x1="10" y1="6" x2="26" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3bf07f"/><stop offset="100%" stop-color="#25d366"/></linearGradient><linearGradient id="gkWsK" x1="20" y1="10" x2="38" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ff8c2b"/><stop offset="100%" stop-color="#ff6b00"/></linearGradient></defs><path d="M24 4.2C14.8 10.6 10.4 18.6 10.4 26.2c0 6.8 3.6 12.2 9.4 15.6l4.6-15.4h-7.4L26.2 6.1A19 19 0 0 0 24 4.2Z" fill="url(#gkWsG)"/><path d="M28.2 7.5L23.6 21.6H31L21.8 42.1c.7.4 1.5.7 2.2 1 9.2-3.4 13.6-9.4 13.6-16.9 0-7.2-3.5-13.8-9.4-18.7Z" fill="url(#gkWsK)"/></svg>
         <div class="brand-meta">
           <strong class="brand-title" id="tenant-label">Mi Asistente</strong>
           <span class="mode-chip" id="modo-badge">Tienda</span>
@@ -31,6 +38,7 @@
       </div>
 
       <div class="topbar-actions">
+        <button type="button" class="gk-ws-lang-btn" id="btn-ws-lang" aria-label="Cambiar idioma">ES</button>
         <a href="/admin" class="btn-admin-pill" id="btn-superadmin-panel" hidden>Admin</a>
         <span class="pill-mini" id="sync-status" role="status" aria-live="polite">
           <span id="sync-status-text">Listo</span>
@@ -519,6 +527,7 @@
       <!-- VISTA 3: PEDIDOS / CITAS / GESTIONES -->
       <section class="tab-view scroll-container-y" data-view="gestiones" id="view-gestiones" aria-label="Pedidos o Gestiones">
         <div class="view-inner">
+          <article class="card glass gkc-shell" id="gkc-root" aria-label="Conciliación de pagos y comprobantes"></article>
           <article class="card glass">
             <div class="card-header">
               <div class="card-title-group">
@@ -539,17 +548,83 @@
       <!-- VISTA 4: CHATS (Handoff humano) -->
       <section class="tab-view scroll-container-y" data-view="handoff" id="view-handoff" aria-label="Chats con clientes">
         <div class="view-inner">
-          <article class="card glass" id="wa11">
-  <div class="card-header"><h2>Chats activos</h2><span class="badge" id="v-count">0</span></div>
-  <p class="row-meta" id="v-note" role="status">Inicia sesión para ver los mensajes de las últimas 24 horas.</p>
-  <div class="v-grid"><div><input type="hidden" id="v-filter" value="" /><div class="v-filter-chips" id="v-filter-chips" role="group" aria-label="Filtrar chats"><button type="button" class="v-chip is-active" data-vfilter="">Todos</button><button type="button" class="v-chip" data-vfilter="alert">Atención</button><button type="button" class="v-chip" data-vfilter="human">Tú</button><button type="button" class="v-chip" data-vfilter="bot">Asistente</button></div><div id="v-list"></div></div>
-  <div id="v-thread" hidden><div class="card-header"><strong id="v-title"></strong><button class="btn-secondary btn-xs" id="v-control">Atender yo</button></div>
-  <button class="btn-ghost" id="v-prev" hidden>Ver anteriores</button>
-  <div id="v-log" role="log"></div>
-  <div class="v-close-bar" id="v-close-bar" hidden><span class="row-meta">Cerrar con logro:</span><div class="v-close-chips"><button type="button" class="v-tag-btn" data-vtag="Pedido">@Pedido</button><button type="button" class="v-tag-btn" data-vtag="Confirma">@Confirma</button><button type="button" class="v-tag-btn" data-vtag="Reagenda">@Reagenda</button><button type="button" class="v-tag-btn" data-vtag="Consulta">@Consulta</button><button type="button" class="v-tag-btn" data-vtag="Resuelto">@Resuelto</button></div></div>
-  <form id="v-form" hidden><textarea id="v-text" maxlength="3500" rows="2" placeholder="Escribe tu respuesta" aria-label="Mensaje" required></textarea><button class="btn-primary" id="v-send">Enviar</button></form></div></div>
-  <p class="row-meta">Solo texto · Acceso temporal de 24 h. Los adjuntos requieren seguimiento. El historial abierto se limpia al cerrar sesión.</p>
-  </article>
+          <article class="gki-shell" id="wa11">
+            <span id="v-count" hidden>0</span>
+            <div class="gki-top-meta">
+              <span class="gki-brand-tag"><b class="gki-geo">GEO</b><b class="gki-katu">KATU</b> · Bandeja WhatsApp</span>
+              <span class="gki-tot-pill">30 d: <b id="v-kpi-total">0</b></span>
+            </div>
+            <div class="gki-kpis" id="v-kpis">
+              <button type="button" class="gki-kpi is-alert" data-vkpi="alert"><strong id="v-kpi-alert">0</strong><span>Requiere humano</span></button>
+              <button type="button" class="gki-kpi is-bot" data-vkpi="bot"><strong id="v-kpi-bot">0</strong><span>Piloto IA</span></button>
+              <button type="button" class="gki-kpi is-hist" data-vkpi="history"><strong id="v-kpi-hist">0</strong><span>Historial</span></button>
+            </div>
+            <div class="v-grid gki-grid">
+              <div class="gki-dir-col">
+                <div class="gki-bar">
+                  <div class="gki-search">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="v-search" placeholder="Buscar cliente, texto, voz o motivo..." autocomplete="off" />
+                  </div>
+                  <button type="button" class="gki-btn-ico" id="v-btn-filtros" aria-expanded="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
+                    <span>Filtros</span>
+                  </button>
+                  <button type="button" class="gki-btn-ico gki-btn-sq" id="v-refresh" title="Actualizar bandeja" aria-label="Actualizar bandeja">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+                  </button>
+                </div>
+                <input type="hidden" id="v-filter" value="" />
+                <div class="v-filter-chips gki-seg" id="v-filter-chips" role="group" aria-label="Filtrar chats">
+                  <button type="button" class="v-chip is-active" data-vfilter="">Activos</button>
+                  <button type="button" class="v-chip" data-vfilter="alert" id="v-tab-alert">Atención</button>
+                  <button type="button" class="v-chip" data-vfilter="human">Tú</button>
+                  <button type="button" class="v-chip" data-vfilter="bot">Piloto IA</button>
+                  <button type="button" class="v-chip" data-vfilter="history" id="v-tab-history">Historial</button>
+                </div>
+                <div class="gki-adv" id="v-adv-bar">
+                  <button type="button" class="gki-dd" data-vdd="motivo">Motivo: <b id="v-lbl-motivo">Todos</b> &#9662;</button>
+                  <button type="button" class="gki-dd" data-vdd="orden">Orden: <b id="v-lbl-orden">Urgentes</b> &#9662;</button>
+                </div>
+                <div class="gki-pop" id="v-dd-pop" hidden></div>
+                <div class="gki-list-box">
+                  <p class="gki-note" id="v-note" role="status">Inicia sesión para ver tus chats activos e historial.</p>
+                  <div id="v-list" class="gki-list"></div>
+                  <div class="gki-pag">
+                    <span id="v-pag-info">0 chats</span>
+                    <div class="gki-pag-ctrls">
+                      <button type="button" class="gki-pg-b" id="v-pag-prev" aria-label="Anterior">&#8249;</button>
+                      <span id="v-pag-num">1 / 1</span>
+                      <button type="button" class="gki-pg-b" id="v-pag-next" aria-label="Siguiente">&#8250;</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="v-thread" class="gki-thread" hidden>
+                <div class="card-header gki-th-head">
+                  <div class="gki-th-left">
+                    <button type="button" class="gki-back" id="v-back" aria-label="Volver a la lista">&#8592; Volver</button>
+                    <div class="gki-th-id">
+                      <strong id="v-title"></strong>
+                      <span class="gki-th-sub" id="v-sub"></span>
+                    </div>
+                  </div>
+                  <div class="gki-th-acts">
+                    <button type="button" class="btn-secondary btn-xs" id="v-archive">Archivar</button>
+                    <button type="button" class="btn-secondary btn-xs" id="v-control">Atender yo</button>
+                  </div>
+                </div>
+                <div class="gki-readonly-bar" id="v-readonly-bar" hidden>
+                  <span>Ventana Meta de 24 h vencida · Conversación en modo lectura (historial 30 días). Para reactivar este chat usa una plantilla aprobada en WhatsApp Business.</span>
+                </div>
+                <button type="button" class="btn-ghost" id="v-prev" hidden>Ver mensajes anteriores</button>
+                <div id="v-log" role="log"></div>
+                <div class="v-close-bar" id="v-close-bar" hidden><span class="row-meta">Cerrar con logro:</span><div class="v-close-chips"><button type="button" class="v-tag-btn" data-vtag="Pedido">@Pedido</button><button type="button" class="v-tag-btn" data-vtag="Confirma">@Confirma</button><button type="button" class="v-tag-btn" data-vtag="Reagenda">@Reagenda</button><button type="button" class="v-tag-btn" data-vtag="Consulta">@Consulta</button><button type="button" class="v-tag-btn" data-vtag="Resuelto">@Resuelto</button></div></div>
+                <form id="v-form" hidden><textarea id="v-text" maxlength="3500" rows="2" placeholder="Escribe tu respuesta" aria-label="Mensaje" required></textarea><button class="btn-primary" id="v-send">Enviar</button></form>
+              </div>
+            </div>
+            <p class="gki-foot-meta">Historial cifrado 30 días · Ventana libre Meta: 24 h · Notas de voz transcritas antes del filtro.</p>
+          </article>
   <article hidden>
             <div class="card-header">
               <div class="card-title-group">
@@ -634,7 +709,7 @@
             </div>
           </article>
 
-          <!-- Puente opcional con Super App KATU -->
+          <!-- Puente opcional con Super App GEOKATU -->
           <article class="card glass" id="card-puente-edt" aria-labelledby="heading-puente-edt">
             <div class="card-header">
               <div class="card-title-group">
@@ -642,17 +717,17 @@
                   <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                   <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                 </svg>
-                <h2 id="heading-puente-edt">Conectar con mi proyecto KATU (Opcional)</h2>
+                <h2 id="heading-puente-edt">Conectar con mi proyecto GEOKATU (Opcional)</h2>
               </div>
               <span class="badge" id="edt-vinculo-badge">Independiente</span>
             </div>
-            <p class="row-meta">Puedes usar esta app sola o vincularla a tu proyecto de Ventas y Atención creado en KATU.</p>
+            <p class="row-meta">Puedes usar esta app sola o vincularla a tu proyecto de Ventas y Atención creado en GEOKATU.</p>
             <div class="vault-inputs">
-              <input type="text" class="vault-input" id="input-proyecto-edt-id" maxlength="80" placeholder="Código de proyecto KATU (opcional)" />
+              <input type="text" class="vault-input" id="input-proyecto-edt-id" maxlength="80" placeholder="Código de proyecto GEOKATU (opcional)" />
               <button type="button" class="btn-secondary" id="btn-vincular-edt">Guardar vínculo</button>
             </div>
             <div class="action-row">
-              <a href="/edt" class="btn-ghost" id="link-abrir-edt">Ir a KATU</a>
+              <a href="/edt" class="btn-ghost" id="link-abrir-edt">Ir a GEOKATU</a>
             </div>
           </article>
 
@@ -818,14 +893,24 @@
   <script src="/wa-cmv/wizard.js" defer></script>
   <script src="/wa-cmv/auditor-tinder.js" defer></script>
   <script src="/katu/katu-tactile-select.js?v=v5" defer></script>
-  <script src="/wa-cmv/app.js" defer></script>
-<script src="/wa-cmv/portal.js?v=v12c" defer></script>
+  <script src="/wa-cmv/v13-playbook-editor.js?v=1" defer></script>
+  <script src="/wa-cmv/app.js?v=27" defer></script>
+<script src="/wa-cmv/portal.js?v=8?v=v13a" defer></script>
   <script src="/wa-cmv/embed-bridge.js" defer></script>
             <script src="/katu/katu-wa-zeroscroll.js?v=sa12" defer></script>
   <script src="/katu/agent-bus.js?v=1" defer></script>
 
   <script src="/katu/katu-embed.js?v=sa12" defer></script>
   <script src="/wa-cmv/v12-addon.js?v=v12d" defer></script>
+  <script src="/wa-cmv/v13-indicadores.js?v=2" defer></script>
+  <script src="/wa-cmv/v14-conciliacion.js?v=2" defer></script>
+  <script src="/wa-cmv/v14-catalogo.js?v=1" defer></script>
+  <script src="/wa-cmv/v14-salud-linea.js?v=1" defer></script>
+  <script src="/wa-cmv/v14-agenda.js?v=1" defer></script>
+  <script src="/wa-cmv/v13-inbox-huella.js?v=1" defer></script>
   <script src="/wa-cmv/handle-ui.js" defer></script>
+  <script type="module" src="/wa-cmv/onboarding-7.mjs?v=32"></script>
+  <script src="/wa-cmv/workspace-i18n.js?v=26" defer></script>
+  <script src="/gk-superadmin-global.js?v=1" defer></script>
 </body>
 </html>

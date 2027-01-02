@@ -419,6 +419,39 @@ async function manejarAgendaV11({ db, tenant, message, norm, chat = '', sim = fa
     }
   }
 
+  // 0c. Respuesta directa a recordatorio proactivo de confirmacion de asistencia
+  if (act === 'ag:asist_ok' || (!act && !intencion && /^(?:si|sí|si confirmo|confirmo|confirmado|confirmo asistencia|asisto|claro|dale|ok|ahi estare|allí estaré|voy|perfecto|de acuerdo|no puedo|no voy|cancelo|no asistire|no asistiré)\b/i.test(norm))) {
+    const activaRem = await buscarCitaActivaCliente(citasCol, chat, nowMs);
+    const remReciente = Boolean(
+      activaRem &&
+      Number(activaRem.ultimo_recordatorio_ms || 0) > 0 &&
+      (nowMs - Number(activaRem.ultimo_recordatorio_ms || 0)) <= 48 * 3600000 &&
+      activaRem.confirmacion_asistencia !== 'confirmada_cliente'
+    );
+    if (activaRem && (act === 'ag:asist_ok' || remReciente)) {
+      const esNegativa = !act && /^(?:no puedo|no voy|cancelo|no asistire|no asistiré)\b/i.test(norm);
+      if (esNegativa) {
+        intencion = 'cancelar';
+      } else {
+        if (!sim) {
+          await activaRem.ref.set({
+            confirmacion_asistencia: 'confirmada_cliente',
+            confirmada_cliente_en_ms: nowMs,
+            actualizado_en_ms: nowMs,
+          }, { merge: true });
+        }
+        return {
+          text: `¡Excelente! Tu asistencia para la cita ${activaRem.codigo} el ${activaRem.fecha} a las ${activaRem.hora} en ${nombreNegocio} quedó confirmada. Te esperamos.${sim ? ' [Simulacion]' : ''}`,
+          human: false,
+          layer: 'AGENDA_TX',
+          ids: ['tx_agenda_asistencia_confirmada'],
+          tags: ['@Confirma'],
+          draft: null,
+        };
+      }
+    }
+  }
+
   if (!intencion) return null;
   const bloquesExternos = await calGet({ db, tenant, key, nowMs });
 

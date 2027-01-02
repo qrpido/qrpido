@@ -197,14 +197,27 @@ const wa12RetomaScheduler = onSchedule(
       consolidarTelemetria: false,
       sendWithin24h: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
     });
+    const resRem = await require('./src/v11/agendaReminders')
+      .ejecutarBarridoRecordatoriosAgenda({
+        db,
+        ahoraMs,
+        sendWithin24h: (uid, chat, text, meta) => box.sendSystemNotice(uid, chat, text, meta),
+      })
+      .catch((e) => {
+        console.error('GK50_AGENDA_REMINDERS', e.message);
+        return { enviados: 0, pendientesPlantilla: 0, lecturasGlobalesInfra: 0, lecturasPorComercio: {} };
+      });
     const lecturasPorComercio = { ...(resRet.lecturasPorComercio || {}) };
+    for (const [cid, n] of Object.entries(resRem.lecturasPorComercio || {})) {
+      lecturasPorComercio[cid] = (lecturasPorComercio[cid] || 0) + Number(n || 0);
+    }
     for (const [cid, n] of Object.entries(resVenc.lecturasPorComercio || {})) {
       lecturasPorComercio[cid] = (lecturasPorComercio[cid] || 0) + Number(n || 0);
     }
     await consolidarTelemetriaProgramadaEnBatch({
       db,
       ahoraMs,
-      lecturasGlobalesInfra: Number(resVenc.lecturasGlobalesInfra || 0) + Number(resRet.lecturasGlobalesInfra || 0),
+      lecturasGlobalesInfra: Number(resVenc.lecturasGlobalesInfra || 0) + Number(resRet.lecturasGlobalesInfra || 0) + Number(resRem.lecturasGlobalesInfra || 0),
       lecturasPorComercio,
       reintentosPorComercio: resVenc.reintentosPorComercio || {},
     }).catch((e) => console.error('GK45_TELEMETRIA_SCHEDULER', e.message));
